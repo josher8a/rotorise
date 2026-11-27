@@ -2045,7 +2045,7 @@ const checkComponents = (
     schema: Record<string, unknown>,
     separator: string,
 ): void => {
-    const refuse = (key: string, reason: string): never => {
+    const refuse: (key: string, reason: string) => never = (key, reason) => {
         throw new RotoriseError(`'${key}': ${reason}`)
     }
     const list = (key: string, components: readonly unknown[]): void => {
@@ -2082,7 +2082,7 @@ const checkComponents = (
                         `the tag of ${String(at)} is a non-empty text, or false for no tag`,
                     )
                 }
-                if ((tag as string).includes(separator)) {
+                if (tag.includes(separator)) {
                     refuse(
                         key,
                         `the tag of ${String(at)} holds the separator '${separator}', and a segment that holds it reads back as two`,
