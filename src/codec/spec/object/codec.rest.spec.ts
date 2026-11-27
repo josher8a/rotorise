@@ -182,8 +182,14 @@ describe('an open object entry', () => {
      * key. The key is a typo, as an empty option list is at a union of options.
      */
     it('refuses a key set with no name, which would read as the wildcard', () => {
-        expect(() => object([union([]), optional(string)])).toThrow(
+        // a hand-built term, because `union([])` is `never`
+        const empty = codecOfTerm({ kind: 'union', options: [] }) as AnyCodec
+        // @ts-expect-error the type refuses a key that is no string codec, and the run time refuses it too
+        expect(() => object([empty, optional(string)])).toThrow(
             'an object entry key is a union with no option, which names no key',
+        )
+        expect(() => object([union([]), optional(string)])).toThrow(
+            'an object entry key must be `string` or a string literal key set',
         )
     })
 })

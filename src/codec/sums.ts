@@ -39,7 +39,7 @@ import type {
     TagIntersection,
 } from './derivedItem'
 import type { DecodeTerm, OwnsNull } from './pathModel'
-import { nullValue } from './prisms'
+import { never, nullValue } from './prisms'
 import type { Result } from './result'
 import { CodecError, failed, orThrow } from './result'
 import type {
@@ -895,6 +895,8 @@ export const union = <const Options extends readonly AnyCodec[]>(
 const joined = <T, A extends AttributeValue>(
     options: readonly AnyCodec[],
 ): AttributeCodec<T, A> => {
+    // the join of no element is the bottom, so a union of no option is `never`
+    if (options.length === 0) return never as unknown as AttributeCodec<T, A>
     const declared = { kind: 'union', options: options.map(termOf) } as const
     judgedBy(declared, judgeUnion(declared))
     return Object.assign(
