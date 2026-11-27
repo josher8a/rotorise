@@ -1901,11 +1901,14 @@ type Component = {
 }
 
 const componentOf = (component: unknown): Component | undefined => {
+    // an object reads as a record of unknown values, and the checker gives `object` no index (TS2339 on `{}`).
+    // A value that is no object is the name at `at`.
     const record =
         typeof component === 'object' && component !== null
             ? (component as Record<string, unknown>)
             : { at: component }
     const { at } = record
+    // the test narrows the local `at` and not `record.at`, so the record is no Component for the checker (TS2741).
     if (typeof at === 'string') return record as Component
     if (typeof at === 'number') return { ...record, at: String(at) }
     return undefined
@@ -2208,6 +2211,8 @@ const key =
         Separator extends string = '#',
     >(
         schema: Schema,
+        // the default of a type parameter is a type, and the checker does not take the literal for `Separator` (TS2322).
+        // A call that names a separator fixes `Separator` by that argument.
         separator: Separator = '#' as Separator,
         /** The text that the codec of a component writes, where the entry has a codec. */
         text?: (
@@ -2351,6 +2356,7 @@ const key =
                     )
                     if (refusedLabel !== undefined) return refusedLabel
                 }
+                // `shape` is the transform that the caller wrote at the type of its attribute, and this walk erases that type (TS2345, `unknown` to `never`).
                 const stored =
                     shape !== undefined
                         ? shape(value as never)
@@ -2358,6 +2364,8 @@ const key =
                           ? value
                           : text(path, value, attributes)
                 if (failed(stored)) return stored
+                // `push` refuses an object only. A symbol or a function passes this cast: a symbol throws a TypeError at the print,
+                // and a function prints its source. A typed entry refuses such a key attribute at `tableEntry`.
                 const refusedValue = push(path, stored as joinable)
                 if (refusedValue !== undefined) return refusedValue
                 printed++
@@ -3874,6 +3882,7 @@ const keyAttribute = (
 ): AttributeValue | CodecError | undefined => {
     let refused: CodecError | undefined
     for (const slot of slots) {
+        // a field that marks a codec holds it at `codec`, and `ObjectSlot` does not declare that member (TS18046 on `unknown`).
         const codec = ('codec' in slot ? slot.codec : slot) as {
             readonly encode: (value: unknown) => AttributeValue | CodecError
         }
@@ -4102,6 +4111,8 @@ const componentsOf = (
         }
         if (typeof value !== 'object') return
 
+        // the destructure reads `discriminator` after a `typeof` test, and reads `spec` through `Object.values` and `Object.hasOwn`,
+        // which take any value. The checker gives `object` no such members (TS2339 on `{}`).
         const { discriminator, spec: variants } = value as {
             discriminator?: unknown
             spec?: Record<string, unknown>
@@ -4512,6 +4523,8 @@ export const tableEntry =
         Roles,
         Indexes
     > => {
+        // the type of `options` holds an `ErrorMessage` where a call gives a bare separator (TS2339). `refuseBareSeparator`
+        // throws for a text, so the value that stays is the options record.
         const {
             codec: codecSpec,
             separator,
@@ -5518,6 +5531,8 @@ export const tableEntry =
                     'the call names keys and gives no item, so each component of a key has no attributes to be read from. The second argument is the item',
                 )
             }
+            // `Array.isArray` does not narrow a `readonly string[]` in the false branch, so `first` stays a union (TS2345).
+            // The false branch holds the record.
             const [names, given] = Array.isArray(first)
                 ? [first, second ?? noItem()]
                 : [tableKeyNames, first as Record<string, unknown>]

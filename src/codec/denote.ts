@@ -1537,6 +1537,8 @@ export const setPair = (
     }
     const member = one
     const setMember = setMembers[one]
+    // `member` is the member that the term of the element states (`one` above), so the read exists.
+    // The checker types the read as the whole `Result` (TS2322).
     const carried = (value: unknown): Result<string | Uint8Array> =>
         andThen(
             encodeAny(inner, value),
@@ -1559,6 +1561,8 @@ export const setPair = (
         decode: (attribute) =>
             andThen(
                 andThen(expect(setMember, attribute), (carried) => {
+                    // `expect` returns the payload of the set member, which holds text or bytes. The checker types it as
+                    // the union of the three set payloads (TS2345).
                     const members = carried as readonly (string | Uint8Array)[]
                     const fault = faultOfSet(setMember, members)
                     if (fault !== undefined) {
@@ -2207,6 +2211,7 @@ export const storedTooDeeply = (
     if (asRecord(attribute) === undefined) return notAnAttribute(attribute)
     // a payload of another type is the refusal of `expect`, so this walk reads the two containers only
     const list = Array.isArray(attribute.L) ? attribute.L : undefined
+    // `storedTooDeeply` parses each member first (`asRecord(attribute)` at the top), so the cast only types the map (TS2345 on `Record<string, unknown>`).
     const map = asRecord(attribute.M) as
         | Readonly<Record<string, AttributeValue | undefined>>
         | undefined
@@ -2903,6 +2908,8 @@ const isObjectUnion = (def: Term): def is Extract<Term, { kind: 'union' }> =>
 export const describeOf = (def: Term): string => {
     if (isObjectUnion(def)) {
         const bodies = def.options.map(
+            // `every` carries no guard, so `o` stays a `Term` (TS2339 on `body`). A predicate that narrows `def.options` fails the same way,
+            // because the narrowed `def` holds the intersection of two array types, which maps with the element type of the first.
             (o) => (o as Extract<Term, { kind: 'object' }>).body,
         )
         const names = new Set<string>()

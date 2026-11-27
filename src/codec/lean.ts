@@ -2436,6 +2436,8 @@ const assignmentRows = (
         mine.map(([entry, tag], k) => ({
             clause: leanClause([entry], `${at}.option${i}`),
             keeps: assigned.map((other) => {
+                // `mine` and `other` are each `keys.map(...)` over the same `keys`, so `other[k]` exists.
+                // The checker types an index read as possibly `undefined` (TS2488).
                 const [[, , alts], t] = other[k] as (typeof other)[number]
                 return alts.base === entry[2].base && t === tag
             }),
