@@ -963,12 +963,14 @@ export const altSem = (
      * result and the message are the attempt's whatever the lookup found.
      */
     const read = (attribute: AttributeValue, enclosing: number): Result<T> => {
-        const hit = named(attribute)
+        // a decode takes the stored value as it comes, so the value is parsed here, one time
+        const parsed = typeof attribute === 'object' && attribute !== null
+        const hit = parsed ? named(attribute) : undefined
         if (hit !== undefined) {
             const direct = hit.pair.decode(attribute, enclosing)
             if (!failed(direct)) return direct
         }
-        const member = memberOf(attribute)
+        const member = parsed ? memberOf(attribute) : undefined
         const carriedMap = member === 'M' ? attribute.M : undefined
         const names = carriedMap ? namesOf(carriedMap) : undefined
         return only(
@@ -1437,7 +1439,11 @@ export const literalsPair = (
             )
         },
         decode: (attribute, enclosing) => {
-            const carried = memberOf(attribute)
+            // a decode takes the stored value as it comes, and the value is not parsed here
+            const carried =
+                typeof attribute === 'object' && attribute !== null
+                    ? memberOf(attribute)
+                    : undefined
             const map = carried === 'M' ? attribute.M : undefined
             const refused = () =>
                 unmatchedAmong(

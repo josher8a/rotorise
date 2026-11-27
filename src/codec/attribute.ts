@@ -156,7 +156,7 @@ const memberNames = completeNames([
  */
 export const memberOf = (value: AttributeValue): AttributeName | undefined => {
     for (const name of memberNames) {
-        if (value?.[name] !== undefined) return name
+        if (value[name] !== undefined) return name
     }
     return undefined
 }
