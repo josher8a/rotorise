@@ -1431,16 +1431,33 @@ const samePredicate = (p: Refinement, q: Refinement): boolean =>
     p.arbitrary === q.arbitrary &&
     p.onThinSearch === q.onThinSearch
 
-/** A term that holds no other term. A component of the term graph never holds one. */
-export const leafKinds: ReadonlySet<Term['kind']> = new Set([
-    'string',
-    'number',
-    'boolean',
-    'binary',
-    'null',
-    'opaq',
-    'never',
-])
+/**
+ * A term that the term graph and the type vectors read as a leaf. A component of the term graph never
+ * holds one. The record has a row for each kind, so a new kind is a build error until the row says
+ * whether the kind is a leaf. `literal` holds no term and is not a leaf: the type vectors declare each
+ * literal as a constant, and a literal read as a leaf prints in place, which moves the declaration
+ * lines of `.pool.types` and the rows of the type bridge.
+ */
+const leafRow = {
+    string: true,
+    number: true,
+    boolean: true,
+    binary: true,
+    null: true,
+    literal: false,
+    opaq: true,
+    never: true,
+    ref: false,
+    list: false,
+    object: false,
+    union: false,
+    set: false,
+    held: false,
+    refine: false,
+    legacy: false,
+} satisfies Record<Term['kind'], boolean>
+
+export const isLeaf = (t: Term): boolean => leafRow[t.kind]
 
 /**
  * The terms that a term reads one step down, through a `ref` that has a target.
@@ -1528,7 +1545,7 @@ export const componentsOf = (roots: readonly Term[]): readonly Component[] => {
         stack.push(t)
         on.add(t)
         for (const c of childrenOf(t)) {
-            if (leafKinds.has(c.kind)) continue
+            if (isLeaf(c)) continue
             parents.set(c, [...(parents.get(c) ?? []), t])
             if (!index.has(c)) {
                 visit(c)
@@ -1546,7 +1563,7 @@ export const componentsOf = (roots: readonly Term[]): readonly Component[] => {
             comps.push(comp)
         }
     }
-    for (const r of roots) if (!leafKinds.has(r.kind) && !index.has(r)) visit(r)
+    for (const r of roots) if (!isLeaf(r) && !index.has(r)) visit(r)
     const external = new Set(roots)
     const out: Component[] = []
     for (const comp of comps) {

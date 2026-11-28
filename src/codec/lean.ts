@@ -2800,8 +2800,22 @@ const graphChildOf = (
             if (u.suf.length > 0) return undefined
             return [step(u.spread ?? nothingAt, `.pos ${s}`, true)]
         }
-        default:
+        // a ground kind, a literal, a set and an adapter have no child in the graph walk
+        case 'ref':
+        case 'string':
+        case 'number':
+        case 'boolean':
+        case 'binary':
+        case 'null':
+        case 'literal':
+        case 'set':
+        case 'held':
+        case 'refine':
+        case 'legacy':
             return []
+        // the arm for a kind that has no row is the build error, so a new container has children in the walk
+        default:
+            return u satisfies never
     }
 }
 

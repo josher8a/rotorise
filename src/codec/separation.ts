@@ -880,8 +880,23 @@ export const joinParts = (t: Term): Term[] => {
                       suf: row.slice(t.pre.length),
                   }))
         }
-        default:
+        // a term that is its own one part: a leaf, a set, an adapter and a `ref`
+        case 'ref':
+        case 'string':
+        case 'number':
+        case 'binary':
+        case 'null':
+        case 'literal':
+        case 'set':
+        case 'held':
+        case 'refine':
+        case 'legacy':
+        case 'opaq':
+        case 'never':
             return [t]
+        // the arm for a kind that has no row is the build error, so a new container is split in its parts
+        default:
+            return t satisfies never
     }
 }
 

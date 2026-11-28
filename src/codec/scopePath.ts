@@ -185,8 +185,18 @@ export const childrenOf = (
         // a primitive, a literal and a set each store a member that no segment enters. A set is
         // unordered, so no document path addresses a member of one. A walk whose frontier admits no
         // codec, as an empty frontier does, throws 'no attribute is declared' with kind `vacant`
-        default:
+        case 'string':
+        case 'number':
+        case 'boolean':
+        case 'binary':
+        case 'null':
+        case 'literal':
+        case 'set':
+        case 'never':
             return []
+        // the arm for a kind that has no row is the build error, so a new container enters no segment in silence
+        default:
+            return def satisfies never
     }
 }
 

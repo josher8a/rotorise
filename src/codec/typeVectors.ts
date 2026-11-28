@@ -73,7 +73,7 @@ import {
     componentsOf,
     type Field,
     ground,
-    leafKinds,
+    isLeaf,
     resolvedTerm,
     sameTerm,
     targetOf,
@@ -327,7 +327,7 @@ const printerOf = (
     }
     /** The constant of a term, declared once, as the print of the term as a root. */
     const ref = (t: Term): string => {
-        if (leafKinds.has(t.kind)) return print(t, inline)
+        if (isLeaf(t)) return print(t, inline)
         const scc = sccs.get(t)
         if (scc !== undefined && t.kind !== 'ref') return entryOf(scc, t)
         const n = nameOf(t)
@@ -382,7 +382,7 @@ const printerOf = (
     /** A term of a scope: a `ref` of the scope prints as `ref`, and a term with one parent is in place. */
     const member = (scc: Scc, t: Term): string =>
         print(t, (c) => {
-            if (leafKinds.has(c.kind)) return print(c, inline)
+            if (isLeaf(c)) return print(c, inline)
             if (sccs.get(c) !== scc) return ref(c)
             const target = chase(c)
             const key = scc.keys.get(target)
