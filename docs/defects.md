@@ -801,7 +801,7 @@ refusal of the codec.
 An entry with a codec refuses the same name at run time, with the refusal of the codec. An entry with
 no codec holds no fact that tells a name that the entity holds from a name that the entity does not
 hold, so the run time refuses only a name that is no path, or that holds a position.
-Measured 2026-11-19 with `npx vitest --run src/codec/spec/object/codec.keyupdates.held.spec.ts`:
+Measured 2026-11-19 with `npx vitest --run src/codec/spec/update/refusals.spec.ts`:
 
     type OwnedPet = { petId: string; note: string; owner: { name: string } }
     const Pets = tableEntry<OwnedPet>()({ PK: ['petId'], GSI1PK: ['owner.name'] })
@@ -818,7 +818,7 @@ Measured 2026-11-19 with `npx vitest --run src/codec/spec/object/codec.keyupdate
 that changes no key, and no error, where the entry has no codec.
 
 **Pin.** `src/codec/spec/object/codec.entryexact.spec.ts` pins the refusal of the type.
-`src/codec/spec/object/codec.keyupdates.held.spec.ts` pins the empty patch of the entry with no
+`src/codec/spec/update/refusals.spec.ts` pins the empty patch of the entry with no
 codec, and the refusal of the codec.
 
 ---
@@ -828,7 +828,7 @@ codec, and the refusal of the codec.
 **Observation.** With a codec, keyUpdates asks the codec of each changed name for the value, and
 refuses a value that the codec refuses. The type refuses a name in excess at each depth. An entry
 with no codec holds no codec to ask, so the run time checks no value. Measured 2026-11-19 with
-`npx vitest --run src/codec/spec/object/codec.keyupdates.value.spec.ts`:
+`npx vitest --run src/codec/spec/update/refusals.spec.ts`:
 
     type OwnedPet = { petId: string; note: string; owner: { name: string; alias?: string } }
     const Plain = tableEntry<OwnedPet>()({ PK: ['petId'], GSI1PK: ['owner.name'] })
@@ -840,7 +840,7 @@ with no codec holds no codec to ask, so the run time checks no value. Measured 2
 **Effect.** In code with no type check, a change that carries a wrong value gives a key patch and
 no error, where the entry has no codec.
 
-**Pin.** `src/codec/spec/object/codec.keyupdates.value.spec.ts` pins the patch of the entry with no
+**Pin.** `src/codec/spec/update/refusals.spec.ts` pins the patch of the entry with no
 codec, and the refusal of the codec.
 
 ---

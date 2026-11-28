@@ -1,4 +1,27 @@
 /**
+ * A change rebuilds each key that it invalidates, and removes the key of a `null` arm.
+ *
+ * Key maintenance.
+ *
+ * The hand-written form is fifty lines whose whole job is: when `status` or `updatedAt` change,
+ * also rewrite `GSI1SK`, `GSI2PK` and `GSI2SK`. Every update path has to call it, and a new path
+ * that forgot to would leave three indexes pointing at values the item no longer has — the write
+ * succeeding, nothing failing, until something reads the index.
+ *
+ * Kept apart from encoding on purpose. Folding it into a patch would change what patching means
+ * against using the schema alone, and it is not the same beast: encoding an attribute needs a
+ * codec, rebuilding a key needs only the schema.
+ *
+ *
+ * A key update removes the key of a `null` arm.
+ *
+ * The key part of a row is a function from a key name to an optional string: a `null` arm gives no
+ * key. A key update is that function at the keys that the change touches. A map of `SET` values
+ * cannot remove an attribute, so the result has two parts, as the `SET` and `REMOVE` clauses of an
+ * `UpdateExpression`. The key that `toEntry` writes for the merged item is in `set`. The key that
+ * `toEntry` omits is in `remove`.
+ *
+ *
  * `patch` against the key-schema shapes a real table reaches for.
  *
  * The simple case — a key built from a plain list of components — is covered elsewhere. These are
@@ -6,16 +29,341 @@
  * whose variants carry transform tuples; a transform with a default; and the `TAG` discriminant
  * that tends to appear in every key of a single-table design.
  */
-import { describe, expect, it } from 'vitest'
+
+import { describe, expect, expectTypeOf, it } from 'vitest'
 import { RotoriseError, tableEntry } from '../../../Rotorise'
 import {
     CodecError,
     discriminatedUnion,
     item,
+    item as itemOf,
     number,
     object,
+    optional,
     string,
 } from '../../codec'
+
+type Adoption = {
+    adoptionId: string
+    userId: string
+    status: 'DRAFT' | 'READY' | 'PACKING' | 'CANCELED'
+    updatedAt: string
+    currentLegIndex: number
+    adoptionGroupId?: string
+}
+
+/** A schema of the size these grow to, minus the parts that do not bear on keys. */
+const Adoption = tableEntry<Adoption>()(
+    {
+        PK: ['adoptionId'],
+        SK: ['adoptionId'],
+        GSI1PK: ['userId'],
+        GSI1SK: ['status', 'updatedAt'],
+        GSI2PK: ['status'],
+        GSI2SK: ['updatedAt'],
+        GSI3PK: [
+            { at: 'adoptionGroupId', value: (x?: string) => x, default: '' },
+        ],
+        GSI3SK: ['adoptionId'],
+    },
+    {
+        codec: itemOf(
+            object({
+                adoptionId: string,
+                userId: string,
+                status: string('DRAFT', 'READY', 'PACKING', 'CANCELED'),
+                updatedAt: string,
+                currentLegIndex: number,
+                adoptionGroupId: optional(string),
+            }),
+        ),
+    },
+)
+
+const change = {
+    status: 'PACKING',
+    updatedAt: '2026-08-26T00:00:00.000Z',
+} as const
+
+type Pet =
+    | { petId: string; status: 'ADOPTED'; owner: string }
+    | {
+          petId: string
+          status: 'AVAILABLE'
+          species: 'CAT' | 'DOG'
+          shelter: string
+      }
+
+const Pets = tableEntry<Pet>()({
+    PK: ['petId'],
+    GSI1PK: {
+        discriminator: 'status',
+        spec: { ADOPTED: null, AVAILABLE: ['shelter'] },
+    },
+    GSI2PK: {
+        discriminator: 'status',
+        spec: {
+            ADOPTED: ['owner'],
+            AVAILABLE: {
+                discriminator: 'species',
+                spec: { CAT: ['shelter'], DOG: null },
+            },
+        },
+    },
+    GSI3PK: ['petId'],
+})
+
+const adopted = { status: 'ADOPTED', owner: 'ann' } as const
+
+const availableCat = {
+    status: 'AVAILABLE',
+    species: 'CAT',
+    shelter: 's1',
+} as const
+
+const availableDog = {
+    status: 'AVAILABLE',
+    species: 'DOG',
+    shelter: 's1',
+} as const
+
+/** The key part of the merged item, as `toEntry` writes it, against the two parts of the update. */
+const expectAgreement = (
+    update: { set: Record<string, unknown>; remove: readonly string[] },
+    merged: Pet,
+) => {
+    const entry: Record<string, unknown> = Pets.unsafeToEntry(merged)
+    for (const [name, value] of Object.entries(update.set)) {
+        expect(value).toEqual({ S: entry[name] })
+    }
+    for (const name of update.remove) {
+        expect(entry).not.toHaveProperty(name)
+        expect(update.set).not.toHaveProperty(name)
+    }
+}
+
+type Nickname = { petId: string; nickname?: string | undefined }
+
+const Nicknames = tableEntry<Nickname>()({
+    PK: ['petId'],
+    GSI1PK: 'nickname',
+    GSI2PK: ['petId'],
+})
+
+type ItemWriter = {
+    unsafeToItem: (row: unknown) => Record<string, { S: string }>
+    unsafeKeyUpdates: (changed: unknown) => {
+        set: Record<string, { S: string }>
+    }
+}
+
+describe('the keys a change invalidates', () => {
+    it('rebuilds exactly the three maintainAdoptionKeys rebuilds', () => {
+        const { set: keys } = Adoption.unsafeKeyUpdates(change)
+
+        expect(Object.keys(keys).sort()).toEqual(['GSI1SK', 'GSI2PK', 'GSI2SK'])
+        expect(keys.GSI1SK).toEqual({
+            S: 'STATUS#PACKING#UPDATEDAT#2026-08-26T00:00:00.000Z',
+        })
+        expect(keys.GSI2PK).toEqual({ S: 'STATUS#PACKING' })
+        expect(keys.GSI2SK).toEqual({ S: 'UPDATEDAT#2026-08-26T00:00:00.000Z' })
+    })
+
+    it('leaves alone the keys the change does not touch', () => {
+        const { set: keys } = Adoption.unsafeKeyUpdates(change)
+        // PK/SK and GSI3 come from adoptionId, GSI1PK from userId — none are changing
+        for (const untouched of ['PK', 'SK', 'GSI1PK', 'GSI3PK', 'GSI3SK']) {
+            expect(keys).not.toHaveProperty(untouched)
+        }
+    })
+
+    it('returns nothing when no key component changes', () => {
+        expect(Adoption.unsafeKeyUpdates({ currentLegIndex: 1 })).toEqual({
+            set: {},
+            remove: [],
+        })
+    })
+
+    it('does not encode the attributes — that is the codec, separately', () => {
+        expect(Adoption.codec.unsafeEncodePartial(change)).toEqual({
+            status: { S: 'PACKING' },
+            updatedAt: { S: '2026-08-26T00:00:00.000Z' },
+        })
+        // an UpdateItem is the two put together, by the caller who knows they want both
+        expect({
+            ...Adoption.codec.unsafeEncodePartial(change),
+            ...Adoption.unsafeKeyUpdates(change).set,
+        }).toEqual({
+            status: { S: 'PACKING' },
+            updatedAt: { S: '2026-08-26T00:00:00.000Z' },
+            GSI1SK: {
+                S: 'STATUS#PACKING#UPDATEDAT#2026-08-26T00:00:00.000Z',
+            },
+            GSI2PK: { S: 'STATUS#PACKING' },
+            GSI2SK: { S: 'UPDATEDAT#2026-08-26T00:00:00.000Z' },
+        })
+    })
+})
+
+describe('a component the change does not carry', () => {
+    it('is a compile error, not a runtime one', () => {
+        // GSI1SK is built from status *and* updatedAt; changing one alone cannot rebuild it.
+        // A thunk, so this asserts the type and never runs — the runtime guard below is a backstop
+        // for callers who reach this through a cast.
+        const _incomplete = () =>
+            // @ts-expect-error 'updatedAt' has to be written in the change
+            Adoption.unsafeKeyUpdates({ status: 'CANCELED' })
+        expect(typeof _incomplete).toBe('function')
+    })
+
+    it('is still refused at runtime, for a caller who cast past the type', () => {
+        const untyped = Adoption.unsafeKeyUpdates as (c: object) => unknown
+        expect(() => untyped({ status: 'CANCELED' })).toThrow(
+            /'GSI1SK' is built from 'status', 'updatedAt'.*'updatedAt' is not given.*Write 'updatedAt' in the change/s,
+        )
+    })
+
+    it('is built when the change writes every component of the key', () => {
+        const { set: keys } = Adoption.unsafeKeyUpdates({
+            status: 'CANCELED',
+            updatedAt: '2026-08-26T00:00:00.000Z',
+        })
+        expect(keys.GSI1SK).toEqual({
+            S: 'STATUS#CANCELED#UPDATEDAT#2026-08-26T00:00:00.000Z',
+        })
+        expect(keys.GSI2PK).toEqual({ S: 'STATUS#CANCELED' })
+    })
+
+    it('is not completed by an attribute that the key does not hold', () => {
+        // 'userId' is a component of GSI1PK and not of GSI1SK, so it does not complete the block
+        const _wrongAttribute = () =>
+            // @ts-expect-error 'updatedAt' has to be written in the change
+            Adoption.unsafeKeyUpdates({ status: 'CANCELED', userId: 'u1' })
+        expect(typeof _wrongAttribute).toBe('function')
+    })
+
+    it('asks for nothing once the change writes the whole block', () => {
+        expect(Object.keys(Adoption.unsafeKeyUpdates(change).set)).toHaveLength(
+            3,
+        )
+    })
+})
+
+describe('the change of a key that a `null` arm builds', () => {
+    it('removes the key of a change into a `null` arm', () => {
+        const update = Pets.unsafeKeyUpdates(adopted)
+        expect(update.remove).toEqual(['GSI1PK'])
+        expect(update.set).toEqual({ GSI2PK: { S: 'OWNER#ann' } })
+    })
+
+    it('removes the key of a change into a `null` arm of a nested match', () => {
+        const update = Pets.unsafeKeyUpdates(availableDog)
+        expect(update.remove).toEqual(['GSI2PK'])
+        expect(update.set).toEqual({ GSI1PK: { S: 'SHELTER#s1' } })
+    })
+
+    it('sets the key of a change out of a `null` arm', () => {
+        const update = Pets.unsafeKeyUpdates(availableCat)
+        expect(update.remove).toEqual([])
+        expect(update.set).toEqual({
+            GSI1PK: { S: 'SHELTER#s1' },
+            GSI2PK: { S: 'SHELTER#s1' },
+        })
+    })
+
+    it('leaves a key out of both parts when the change does not touch the key', () => {
+        const update = Pets.unsafeKeyUpdates(adopted)
+        expect(update.set).not.toHaveProperty('GSI3PK')
+        expect(update.remove).not.toContain('GSI3PK')
+    })
+})
+
+describe('the agreement of a key update with `toEntry`', () => {
+    it('sets the key that toEntry writes, and removes the key that toEntry omits, for an adopted pet', () => {
+        expectAgreement(Pets.unsafeKeyUpdates(adopted), {
+            petId: 'p1',
+            ...adopted,
+        })
+    })
+
+    it('sets the key that toEntry writes, and removes the key that toEntry omits, for an available cat', () => {
+        expectAgreement(Pets.unsafeKeyUpdates(availableCat), {
+            petId: 'p1',
+            ...availableCat,
+        })
+    })
+
+    it('sets the key that toEntry writes, and removes the key that toEntry omits, for an available dog', () => {
+        expectAgreement(Pets.unsafeKeyUpdates(availableDog), {
+            petId: 'p1',
+            ...availableDog,
+        })
+    })
+})
+
+describe('the change of a key that an attribute holds', () => {
+    it('removes the key of a change that leaves the attribute undefined', () => {
+        const update = Nicknames.unsafeKeyUpdates({ nickname: undefined })
+        expect(update).toEqual({ set: {}, remove: ['GSI1PK'] })
+        const entry: Record<string, unknown> = Nicknames.unsafeToEntry({
+            petId: 'p1',
+            nickname: undefined,
+        })
+        expect(entry).not.toHaveProperty('GSI1PK')
+    })
+})
+
+describe('the type of `remove`', () => {
+    it('names the keys that an attribute holds, because the attribute can be absent', () => {
+        const { remove } = Nicknames.unsafeKeyUpdates({ nickname: 'rex' })
+        expectTypeOf(remove).toEqualTypeOf<readonly 'GSI1PK'[]>()
+    })
+
+    it('names the keys whose spec reaches a `null` arm, and no other key', () => {
+        const { remove } = Pets.unsafeKeyUpdates(adopted)
+        expectTypeOf(remove).toEqualTypeOf<readonly ('GSI1PK' | 'GSI2PK')[]>()
+    })
+})
+
+describe('the type of an entry holds a key that builds no value as optional', () => {
+    const rowOf = (pet: Pet) => Pets.unsafeToEntry(pet)
+    const adoptedPet = { petId: 'p1', ...adopted } as const
+    const dogPet = { petId: 'p1', ...availableDog } as const
+
+    it('is absent from the row, so the type holds the key as optional for a member that can build it', () => {
+        const read = (row: ReturnType<typeof rowOf>) => {
+            // @ts-expect-error the row of an adopted pet holds no GSI1PK, so the key can be absent
+            const text: string = row.GSI1PK
+            return text
+        }
+        expect(typeof read).toBe('function')
+        expect(rowOf(adoptedPet)).not.toHaveProperty('GSI1PK')
+        expect(rowOf({ petId: 'p1', ...availableCat })).toHaveProperty(
+            'GSI1PK',
+            'SHELTER#s1',
+        )
+    })
+
+    it('holds the key as optional with no value for a member that builds no value', () => {
+        const row = Pets.unsafeToEntry(adoptedPet)
+        expectTypeOf(row.GSI1PK).toEqualTypeOf<undefined>()
+        expect(row).not.toHaveProperty('GSI1PK')
+    })
+
+    it('gives the key that a null arm builds the type undefined, as the row holds no such key', () => {
+        const key = Pets.unsafeKey('GSI1PK', adoptedPet)
+        expectTypeOf(key).toEqualTypeOf<undefined>()
+        expect(key).toBeUndefined()
+    })
+
+    it('holds a key that each member builds as required, beside the optional key', () => {
+        const row = Pets.unsafeToEntry(dogPet)
+        expectTypeOf(row.GSI3PK).toEqualTypeOf<'PETID#p1'>()
+        expectTypeOf(row.GSI2PK).toEqualTypeOf<undefined>()
+        expect(row).toHaveProperty('GSI3PK', 'PETID#p1')
+        expect(row).not.toHaveProperty('GSI2PK')
+    })
+})
 
 describe('shipments', () => {
     type Shipment = {
@@ -392,13 +740,6 @@ describe('a literal decides a component only when it admits one value', () => {
         expect(Object.keys(keys).sort()).toEqual(['GSI1PK', 'GSI2PK'])
     })
 })
-
-type ItemWriter = {
-    unsafeToItem: (row: unknown) => Record<string, { S: string }>
-    unsafeKeyUpdates: (changed: unknown) => {
-        set: Record<string, { S: string }>
-    }
-}
 
 describe('a constant is only ever as good as the codec that claims it', () => {
     type Row =
