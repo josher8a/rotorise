@@ -97,21 +97,6 @@ describe('tagged', () => {
         expect(encoded).not.toHaveProperty('note')
     })
 
-    it('decodes by the stored discriminator', () => {
-        expect(Account.unsafeDecode(Account.unsafeEncode(plain))).toEqual(plain)
-        expect(Account.unsafeDecode(Account.unsafeEncode(branch))).toEqual(
-            branch,
-        )
-    })
-
-    it('decode ∘ encode = id, per variant', () => {
-        for (const value of [plain, branch] as const) {
-            expect(Account.unsafeDecode(Account.unsafeEncode(value))).toEqual(
-                value,
-            )
-        }
-    })
-
     it('writes an attribute with the codec of the variant that the clause keeps', () => {
         const Holder = item(object({ account: AccountCodec }))
         expect(

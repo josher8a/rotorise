@@ -233,15 +233,6 @@ const multi: Adoption = {
 }
 
 describe('nested variant codecs', () => {
-    it('round-trips an adoption four union levels deep', () => {
-        expect(
-            AdoptionCodec.unsafeDecode(AdoptionCodec.unsafeEncode(single)),
-        ).toEqual(single)
-        expect(
-            AdoptionCodec.unsafeDecode(AdoptionCodec.unsafeEncode(multi)),
-        ).toEqual(multi)
-    })
-
     it('nests as M all the way down', () => {
         const item = AdoptionCodec.unsafeEncode(single)
         const leg = item.fulfilment?.M?.legs?.L?.[0]

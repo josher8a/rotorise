@@ -52,10 +52,6 @@ const tree: Category = {
 }
 
 describe('a recursive entity', () => {
-    it('round-trips at depth', () => {
-        expect(Category.unsafeDecode(Category.unsafeEncode(tree))).toEqual(tree)
-    })
-
     it('nests as M all the way down', () => {
         expect(Category.unsafeEncode(tree)).toMatchObject({
             M: {

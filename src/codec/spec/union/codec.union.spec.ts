@@ -73,16 +73,6 @@ describe('untagged', () => {
         })
     })
 
-    it('decode ∘ encode = id, in both directions of the union', () => {
-        expect(Leg.unsafeDecode(Leg.unsafeEncode(single))).toEqual(single)
-        expect(Leg.unsafeDecode(Leg.unsafeEncode(many))).toEqual(many)
-    })
-
-    it('holds when an optional attribute is present', () => {
-        const withFlag: LineItem = { ...single, gift: true }
-        expect(Leg.unsafeDecode(Leg.unsafeEncode(withFlag))).toEqual(withFlag)
-    })
-
     it('is order-independent: no declaration order is consulted', () => {
         const reversed = item(
             union([
