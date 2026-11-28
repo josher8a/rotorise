@@ -8,27 +8,43 @@ import type { ErrorMessage, Exact, NonEmptyArray, show } from './utils'
 // and `ValidatePaths` reads the paths that a spec holds. The pins below state the two shapes.
 type AnyPathPin = `${string}.${string}`
 type Joinable = string | number | bigint | boolean | null | undefined
+type PathTuplePin = readonly [string, string, ...string[]]
+type WholePathPin = {
+    readonly at: PathTuplePin
+    readonly tag?: never
+    readonly value?: never
+    readonly default?: never
+}
 type PathComponents =
     | AnyPathPin
     | {
-          readonly at: AnyPathPin
+          readonly at: AnyPathPin | PathTuplePin
           readonly tag?: string | false
           readonly value?: (key: never) => Joinable
           readonly default?: unknown
       }
 type LooseArmPin =
-    | (string | { readonly at: string })[]
+    | (string | { readonly at: string | PathTuplePin })[]
     | string
+    | WholePathPin
     | null
-    | { discriminator: string; spec: { [literal: string]: unknown } }
-    | { discriminator: string; cases: unknown[] }
+    | {
+          discriminator: string | PathTuplePin
+          spec: { [literal: string]: unknown }
+      }
+    | { discriminator: string | PathTuplePin; cases: unknown[] }
 type PathMatchPin = {
     discriminator: AnyPathPin
     spec: { [literal: string]: LooseArmPin }
     cases?: never
 }
+type PathTupleMatchPin = {
+    discriminator: PathTuplePin
+    spec: { [literal: string]: LooseArmPin }
+    cases?: never
+}
 type CasesMatchPin = {
-    discriminator: string
+    discriminator: string | PathTuplePin
     spec?: ErrorMessage<'a match holds spec or cases, not both'>
     cases: [[string | number, ...(string | number)[]], LooseArmPin][]
 }
@@ -527,7 +543,9 @@ describe('DynamoDB Utils', () => {
                           | PathComponents
                       >
                     | null
+                    | WholePathPin
                     | PathMatchPin
+                    | PathTupleMatchPin
                     | CasesMatchPin
                     | {
                           discriminator: 'a'
@@ -579,7 +597,9 @@ describe('DynamoDB Utils', () => {
                                         | PathComponents
                                     >
                                   | null
+                                  | WholePathPin
                                   | PathMatchPin
+                                  | PathTupleMatchPin
                                   | CasesMatchPin
                               a2:
                                   | 'a'
@@ -627,7 +647,9 @@ describe('DynamoDB Utils', () => {
                                         | PathComponents
                                     >
                                   | null
+                                  | WholePathPin
                                   | PathMatchPin
+                                  | PathTupleMatchPin
                                   | CasesMatchPin
                           }
                       }
@@ -681,7 +703,9 @@ describe('DynamoDB Utils', () => {
                                         | PathComponents
                                     >
                                   | null
+                                  | WholePathPin
                                   | PathMatchPin
+                                  | PathTupleMatchPin
                                   | CasesMatchPin
                                   | {
                                         discriminator: 'a'
@@ -741,7 +765,9 @@ describe('DynamoDB Utils', () => {
                                                       | PathComponents
                                                   >
                                                 | null
+                                                | WholePathPin
                                                 | PathMatchPin
+                                                | PathTupleMatchPin
                                                 | CasesMatchPin
                                             a2:
                                                 | 'a'
@@ -797,7 +823,9 @@ describe('DynamoDB Utils', () => {
                                                       | PathComponents
                                                   >
                                                 | null
+                                                | WholePathPin
                                                 | PathMatchPin
+                                                | PathTupleMatchPin
                                                 | CasesMatchPin
                                         }
                                     }
@@ -1355,7 +1383,9 @@ describe('DynamoDB Utils', () => {
                           | PathComponents
                       >
                     | null
+                    | WholePathPin
                     | PathMatchPin
+                    | PathTupleMatchPin
                     | CasesMatchPin
                     | {
                           discriminator: 'a'
@@ -1397,7 +1427,9 @@ describe('DynamoDB Utils', () => {
                                         | PathComponents
                                     >
                                   | null
+                                  | WholePathPin
                                   | PathMatchPin
+                                  | PathTupleMatchPin
                                   | CasesMatchPin
                               a2:
                                   | 'a'
@@ -1425,7 +1457,9 @@ describe('DynamoDB Utils', () => {
                                         | PathComponents
                                     >
                                   | null
+                                  | WholePathPin
                                   | PathMatchPin
+                                  | PathTupleMatchPin
                                   | CasesMatchPin
                           }
                       }

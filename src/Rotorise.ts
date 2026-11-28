@@ -816,7 +816,11 @@ type ValueAt<E, P extends string> = P extends `${string}.${string}`
  * The value of a key name. `ValueAt` reads a name that is a string: an attribute, or the value at
  * the path of a name with a `.`. A name that is no string is a key of the entity, and no path.
  */
-type ValueOfKey<E, P> = P extends string ? ValueAt<E, P> : ValueOf<E, P>
+type ValueOfKey<E, P> = P extends string
+    ? ValueAt<E, P>
+    : P extends PathTuple
+      ? ValueAt<E, JoinPath<P>>
+      : ValueOf<E, P>
 
 type LastName<P extends string> = P extends `${string}.${infer Tail}`
     ? LastName<Tail>
@@ -905,6 +909,63 @@ type AnyPath = `${string}.${string}`
 type NonPath<Entity> = Exclude<keyof Entity, AnyPath>
 
 /**
+ * A path of a key in the tuple form: the names from the top level down. A path has two names or
+ * more, because one name is an attribute, and an attribute is written as a string.
+ */
+type PathTuple = readonly [string, string, ...string[]]
+
+/** The names of a path joined by `.`: the text that the types below read a path as. */
+type JoinPath<T extends readonly string[]> = T extends readonly [
+    infer Head extends string,
+    ...infer Tail extends readonly string[],
+]
+    ? Tail extends readonly []
+        ? Head
+        : `${Head}.${JoinPath<Tail>}`
+    : never
+
+/** The text of a name, or of a path in the tuple form. */
+type AtText<A> = A extends PathTuple ? JoinPath<A> : A
+
+/** A component with its path in the tuple form read as its text. */
+type JoinedAt<C> = C extends { readonly at: infer A extends PathTuple }
+    ? { [K in keyof C]: K extends 'at' ? JoinPath<A> : C[K] }
+    : C
+
+/**
+ * A key spec with each path in the tuple form read as its text: the `at` of a component, a
+ * discriminator, and a whole spec that is a record with `at`. The shape of a match stays.
+ */
+type JoinSpec<S> = S extends readonly unknown[]
+    ? { [I in keyof S]: JoinedAt<S[I]> }
+    : S extends { readonly at: infer A extends PathTuple }
+      ? JoinPath<A>
+      : S extends { discriminator: infer D; spec: infer Arms }
+        ? {
+              [K in keyof S]: K extends 'discriminator'
+                  ? AtText<D>
+                  : K extends 'spec'
+                    ? { [L in keyof Arms]: JoinSpec<Arms[L]> }
+                    : S[K]
+          }
+        : S extends { discriminator: infer D; cases: infer C }
+          ? {
+                [K in keyof S]: K extends 'discriminator'
+                    ? AtText<D>
+                    : K extends 'cases'
+                      ? {
+                            [I in keyof C]: C[I] extends readonly [
+                                infer Literals,
+                                infer Branch,
+                            ]
+                                ? readonly [Literals, JoinSpec<Branch>]
+                                : C[I]
+                        }
+                      : S[K]
+            }
+          : S
+
+/**
  * A component that reads a path: the path, the path with a tag, or the path with a transform.
  *
  * The limit: the parameter of the transform has no contextual type. The constraint types it as
@@ -915,7 +976,7 @@ type NonPath<Entity> = Exclude<keyof Entity, AnyPath>
 type PathComponent =
     | AnyPath
     | {
-          readonly at: AnyPath
+          readonly at: AnyPath | PathTuple
           readonly tag?: string | false
           // `never` states no type for the parameter: ValidatePaths reads the value at the path, and
           // a function with no annotation reads a parameter of no type, so the checker refuses it
@@ -976,21 +1037,28 @@ type NeedsExactCheck<S, Depth extends unknown[] = []> = S extends string
     : S extends readonly unknown[]
       ? NeedsExactCheck<S[number], Depth>
       : S extends { readonly at: infer A }
-        ? NeedsExactCheck<A, Depth>
+        ? A extends PathTuple
+            ? 'tuple'
+            : NeedsExactCheck<A, Depth>
         : S extends { discriminator: infer D; spec: infer Arms }
           ? Depth['length'] extends 4
               ? never
               :
-                    | NeedsExactCheck<D, Depth>
+                    | NeedsDiscriminator<D, Depth>
                     | NeedsExactCheck<Arms[keyof Arms], [...Depth, 0]>
           : S extends { discriminator: infer D; cases: infer C }
             ? Depth['length'] extends 4
                 ? never
                 :
                       | 'cases'
-                      | NeedsExactCheck<D, Depth>
+                      | NeedsDiscriminator<D, Depth>
                       | NeedsExactCheck<ArmOfCases<C>, [...Depth, 0]>
             : never
+
+/** The marker of a discriminator in the tuple form, or the path that the discriminator holds. */
+type NeedsDiscriminator<D, Depth extends unknown[]> = D extends PathTuple
+    ? 'tuple'
+    : NeedsExactCheck<D, Depth>
 
 /** The reason that a key cannot read an attribute whose own name holds a `.`. One text for the type and the run time. */
 type DotIsPath = typeof dotIsPath
@@ -999,10 +1067,10 @@ type DotIsPath = typeof dotIsPath
  * A name that no option holds as a name or a path. An option that declares the whole name of a path
  * gets the reason: a key reads a name with a `.` as a path.
  */
-type NoSuchName<E, N> = N extends string
-    ? N extends (E extends unknown ? keyof E : never)
-        ? ErrorMessage<`'${N}' is an attribute of the entity, and ${DotIsPath}`>
-        : ErrorMessage<`'${N}' is no name or path of the entity`>
+type NoSuchName<E, N> = AtText<N> extends infer T extends string
+    ? T extends (E extends unknown ? keyof E : never)
+        ? ErrorMessage<`'${T}' is an attribute of the entity, and ${DotIsPath}`>
+        : ErrorMessage<`'${T}' is no name or path of the entity`>
     : never
 
 /**
@@ -1011,7 +1079,7 @@ type NoSuchName<E, N> = N extends string
  * The type is `never` where the value is always present.
  */
 type AbsentValue<N, V> = undefined extends V
-    ? ErrorMessage<`'${N & string}' can be absent: write a record with a default`>
+    ? ErrorMessage<`'${AtText<N> & string}' can be absent: write a record with a default`>
     : never
 
 /**
@@ -1028,7 +1096,7 @@ type AbsentOrNull<N, V> = [AbsentValue<N, V>] extends [never]
  * absent value only, so a tag with a default meets this refusal and no other.
  */
 type NullValue<N, V> = null extends V
-    ? ErrorMessage<`'${N & string}' can be null: write a record with a function that reads the null`>
+    ? ErrorMessage<`'${AtText<N> & string}' can be null: write a record with a function that reads the null`>
     : never
 
 /** What a name can be where the value is `V`: a value that can be absent or `null` needs a transform. */
@@ -1041,7 +1109,7 @@ type NameOfValue<E, N, V> = [V] extends [never]
 /** One component of a spec, against the options of the entity that its arm reads. */
 type ValidateComponent<E, C> = C extends string
     ? NameOfValue<E, C, ValueOfKey<E, C>>
-    : C extends { readonly at: infer P extends string }
+    : C extends { readonly at: infer P extends string | PathTuple }
       ? [ValueOfKey<E, P>] extends [never]
           ? NoSuchName<E, P>
           : C extends { readonly value: unknown }
@@ -1088,11 +1156,21 @@ type ValidateSpec<E, S> = S extends string
         : S
     : S extends readonly unknown[]
       ? { [I in keyof S]: ValidateComponent<E, S[I]> }
-      : S extends { discriminator: infer D extends string; spec: infer Arms }
-        ? ValidateMatchPaths<E, D, Arms>
-        : S extends { discriminator: infer D extends string; cases: infer C }
-          ? ValidateCasesMatch<E, D, C>
-          : S
+      : S extends { readonly at: infer P extends PathTuple }
+        ? [ValueOfKey<E, P>] extends [never]
+            ? NoSuchName<E, P>
+            : S
+        : S extends {
+                discriminator: infer D extends string | PathTuple
+                spec: infer Arms
+            }
+          ? ValidateMatchPaths<E, AtText<D>, Arms, D>
+          : S extends {
+                  discriminator: infer D extends string | PathTuple
+                  cases: infer C
+              }
+            ? ValidateCasesMatch<E, AtText<D>, C, D>
+            : S
 
 /**
  * The options that can hold no value at the discriminator: an option that lacks the name, and an
@@ -1107,13 +1185,15 @@ type LacksValueAt<E, D> = E extends unknown
     : never
 
 /**
- * The discriminator of a match. The run time selects the arm by the value at the discriminator,
- * and throws for an item that holds no value there. So each option that the match reads holds a
- * value at the discriminator, and a discriminator that can be absent is refused on its own slot.
+ * The discriminator of a match, as the caller wrote it. The run time selects the arm by the value at
+ * the discriminator, and throws for an item that holds no value there. So each option that the match
+ * reads holds a value at the discriminator, and a discriminator that can be absent is refused on its
+ * own slot.
  */
-type PresentDiscriminator<E, D> = [LacksValueAt<E, D>] extends [never]
-    ? D
-    : AbsentDiscriminator<D>
+type PresentRaw<E, D, Raw> = [LacksValueAt<E, D>] extends [never]
+    ? Raw
+    : Raw &
+          ErrorMessage<`'${D & string}' can be absent, and a match selects its arm by the value of '${D & string}'`>
 
 /** The refusal of a discriminator that can be absent, on the slot of the discriminator. */
 type AbsentDiscriminator<D> = D &
@@ -1123,8 +1203,8 @@ type AbsentDiscriminator<D> = D &
  * A match: the arms name the literals of the value at the discriminator and no other, and each arm
  * is a spec of the options that its literal selects.
  */
-type ValidateMatchPaths<E, D extends string, Arms> = {
-    discriminator: PresentDiscriminator<E, D>
+type ValidateMatchPaths<E, D extends string, Arms, Raw = D> = {
+    discriminator: PresentRaw<E, D, Raw>
     spec: {
         [Literal in ValueOfKey<E, D> & PropertyKey]: Literal extends keyof Arms
             ? ValidateSpec<ExtractVariant<E, D, Literal>, Arms[Literal]>
@@ -1230,24 +1310,33 @@ type ArmOfLiteral<C, L> = C extends readonly unknown[]
  * list of components that the types of a key read is mutable, so the arm is made mutable here.
  */
 type ExpandSpec<S> = S extends readonly unknown[]
-    ? DeepMutable<S>
-    : S extends { discriminator: infer D; cases: infer C }
-      ? {
-            discriminator: D
-            spec: { [L in LiteralOfCases<C>]: ExpandSpec<ArmOfLiteral<C, L>> }
-        }
-      : S extends { discriminator: infer D; spec: infer Arms }
-        ? { discriminator: D; spec: { [L in keyof Arms]: ExpandSpec<Arms[L]> } }
-        : S
+    ? JoinSpec<DeepMutable<S>>
+    : S extends { readonly at: infer A extends PathTuple }
+      ? JoinPath<A>
+      : S extends { discriminator: infer D; cases: infer C }
+        ? {
+              discriminator: AtText<D>
+              spec: {
+                  [L in LiteralOfCases<C>]: ExpandSpec<ArmOfLiteral<C, L>>
+              }
+          }
+        : S extends { discriminator: infer D; spec: infer Arms }
+          ? {
+                discriminator: AtText<D>
+                spec: { [L in keyof Arms]: ExpandSpec<Arms[L]> }
+            }
+          : S
 
 /** The schema with each grouped match written as a match of one arm for each literal. A schema with no group is unchanged. */
 type ExpandCases<Schema> = string extends keyof Schema
     ? Schema
-    : 'cases' extends NeedsExactCheck<Schema[keyof Schema]>
-      ? {
+    : [
+            Extract<NeedsExactCheck<Schema[keyof Schema]>, 'cases' | 'tuple'>,
+        ] extends [never]
+      ? Schema
+      : {
             [K in keyof Schema]: ExpandSpec<Schema[K]>
         }
-      : Schema
 
 /** Whether each option holds the name or the path. */
 type HeldByEach<E, P extends string> = false extends (
@@ -1287,8 +1376,8 @@ type ValidateGroupArm<E, Arm> = IsUnion<E> extends false
 /** The name or the path that a component reads. */
 type NameOfComponent<C> = C extends string
     ? C
-    : C extends { readonly at: infer P extends string }
-      ? P
+    : C extends { readonly at: infer P extends string | PathTuple }
+      ? AtText<P>
       : never
 
 /** One case of a match, against the options that the match reads: the literals it names, then its arm. */
@@ -1316,11 +1405,11 @@ type ValidateCases<E, D extends string, C, Seen = never> = C extends readonly [
  * discriminator, no case repeats a literal, the cases cover each literal, and each arm is a spec of
  * the options that its literals select.
  */
-type ValidateCasesMatch<E, D extends string, C> = {
+type ValidateCasesMatch<E, D extends string, C, Raw = D> = {
     discriminator: [
         Exclude<ValueOfKey<E, D> & PropertyKey, LiteralOfCases<C>>,
     ] extends [never]
-        ? PresentDiscriminator<E, D>
+        ? PresentRaw<E, D, Raw>
         : ErrorMessage<`'${D}' has the literal '${Exclude<ValueOfKey<E, D> & PropertyKey, LiteralOfCases<C>> & (string | number)}', and no case names it`>
     cases: ValidateCases<E, D, C>
 }
@@ -1437,11 +1526,13 @@ type KeyLeaves<Spec> = string extends Spec
       ? Spec
       : Spec extends readonly unknown[]
         ? never
-        : Spec extends { spec: infer Arms }
-          ? KeyLeaves<Arms[keyof Arms]>
-          : Spec extends { cases: infer C }
-            ? KeyLeaves<ArmOfCases<C>>
-            : never
+        : Spec extends { readonly at: infer A extends PathTuple }
+          ? AtText<A>
+          : Spec extends { spec: infer Arms }
+            ? KeyLeaves<Arms[keyof Arms]>
+            : Spec extends { cases: infer C }
+              ? KeyLeaves<ArmOfCases<C>>
+              : never
 
 /** The arms of a key spec that are a list of components, at any depth of a match. */
 type KeyListArms<Spec> = string extends Spec
@@ -1541,43 +1632,49 @@ type ValidateKeyCarrier<
     ? ValidateLeaf<E, Enc, CodecSpec, KeyName, Spec, All>
     : Spec extends readonly unknown[]
       ? Spec
-      : Spec extends { discriminator: infer D; spec: infer Arms }
-        ? {
-              discriminator: D
-              spec: {
-                  [L in keyof Arms]: ValidateKeyCarrier<
-                      E,
-                      Enc,
-                      CodecSpec,
-                      KeyName,
-                      Arms[L],
-                      All
-                  >
-              }
-          }
-        : Spec extends { discriminator: infer D; cases: infer C }
+      : Spec extends { readonly at: infer A extends PathTuple }
+        ? [ValidateLeaf<E, Enc, CodecSpec, KeyName, JoinPath<A>, All>] extends [
+              JoinPath<A>,
+          ]
+            ? Spec
+            : ValidateLeaf<E, Enc, CodecSpec, KeyName, JoinPath<A>, All>
+        : Spec extends { discriminator: infer D; spec: infer Arms }
           ? {
                 discriminator: D
-                cases: {
-                    [I in keyof C]: C[I] extends readonly [
-                        infer Literals,
-                        infer Branch,
-                    ]
-                        ? [
-                              Literals,
-                              ValidateKeyCarrier<
-                                  E,
-                                  Enc,
-                                  CodecSpec,
-                                  KeyName,
-                                  Branch,
-                                  All
-                              >,
-                          ]
-                        : C[I]
+                spec: {
+                    [L in keyof Arms]: ValidateKeyCarrier<
+                        E,
+                        Enc,
+                        CodecSpec,
+                        KeyName,
+                        Arms[L],
+                        All
+                    >
                 }
             }
-          : Spec
+          : Spec extends { discriminator: infer D; cases: infer C }
+            ? {
+                  discriminator: D
+                  cases: {
+                      [I in keyof C]: C[I] extends readonly [
+                          infer Literals,
+                          infer Branch,
+                      ]
+                          ? [
+                                Literals,
+                                ValidateKeyCarrier<
+                                    E,
+                                    Enc,
+                                    CodecSpec,
+                                    KeyName,
+                                    Branch,
+                                    All
+                                >,
+                            ]
+                          : C[I]
+                  }
+              }
+            : Spec
 
 /**
  * The refusal of a key name that the codec declares. The codec writes no key name: the model derives
@@ -1660,10 +1757,19 @@ type extractHeadOrPass<T> = T extends {
  * recovered from such an entity, which is why the way through is to name the closed part: see the
  * second type argument to {@link tableEntry}.
  */
+/** A whole spec that reads one path: a record with `at`, and no tag, no transform and no default. */
+type WholePath = {
+    readonly at: PathTuple
+    readonly tag?: never
+    readonly value?: never
+    readonly default?: never
+}
+
 type FullKeySpecSimple<Entity> =
     | NonEmptyArray<InputSpec<MergeIntersectionObject<Entity>>>
     | (keyof Entity & string)
     | AnyPath
+    | WholePath
     | null
 
 /**
@@ -1712,33 +1818,46 @@ type PathMatch = {
     cases?: never
 }
 
+/** A match on a path in the tuple form, with the arms in the form `spec`. */
+type PathTupleMatch = {
+    discriminator: PathTuple
+    spec: { [literal: string]: LooseArm }
+    cases?: never
+}
+
 /**
  * A match that groups literals: each case is a list of literals and the arm that they share. The
  * constraint is shallow for the same reason: {@link ValidatePaths} reads the cases.
  */
 type CasesMatch = {
-    discriminator: string
+    discriminator: string | PathTuple
     spec?: ErrorMessage<'a match holds spec or cases, not both'>
     cases: [[string | number, ...(string | number)[]], LooseArm][]
 }
 
 type LooseArm =
-    | (string | { readonly at: string })[]
+    | (string | { readonly at: string | PathTuple })[]
     | string
+    | WholePath
     | null
-    | { discriminator: string; spec: { [literal: string]: unknown } }
-    | { discriminator: string; cases: unknown[] }
+    | {
+          discriminator: string | PathTuple
+          spec: { [literal: string]: unknown }
+      }
+    | { discriminator: string | PathTuple; cases: unknown[] }
 
 type NestedKeySpec<Entity, Used extends PropertyKey> =
     | FullKeySpecSimple<Entity>
     | DiscriminatedSchema<Entity, MergeIntersectionObject<Entity>, Used>
     | PathMatch
+    | PathTupleMatch
     | CasesMatch
 
 type FullKeySpec<Entity> =
     | FullKeySpecSimple<Entity>
     | DiscriminatedSchema<Entity, MergeIntersectionObject<Entity>>
     | PathMatch
+    | PathTupleMatch
     | CasesMatch
 
 type RotoriseErrorKind = 'refused'
@@ -2161,6 +2280,100 @@ const expandCases = (spec: unknown): unknown => {
     }
     // `fromEntries` defines each property, so a literal such as `__proto__` is a key like any other
     return { discriminator: spec.discriminator, spec: Object.fromEntries(arms) }
+}
+
+/**
+ * The text of a path in the tuple form, for the reader that takes a text: the segments joined by `.`.
+ * A path has two segments or more, because one segment is a name, and a name is written as a string.
+ * A segment is a name that holds no `.`, `[` or `]`, and has a character: the text reads each of the
+ * three as a part of the grammar of a path, so a segment that holds one has no text that reads back as
+ * the same segments. The refusal names the key and the place, and never a value of an item.
+ */
+const textOfPath = (key: string, place: string, path: unknown): string => {
+    const refuse = (reason: string): never => {
+        throw new RotoriseError(
+            `'${key}': ${place} is a path of two names or more: ${reason}`,
+        )
+    }
+    if (!Array.isArray(path) || path.length < 2) {
+        return refuse(
+            'a path of one name is a name, and a name is written as a string',
+        )
+    }
+    for (const [at, segment] of path.entries()) {
+        if (typeof segment !== 'string' || /^$|[.[\]]/.test(segment)) {
+            return refuse(
+                `the segment ${at} is no name that the text of a path can hold, because a name has a character and holds no '.', '[' or ']'`,
+            )
+        }
+    }
+    return path.join('.')
+}
+
+/**
+ * The key spec with each path in the tuple form read as its text: a component record with `at`, a
+ * discriminator, and a whole spec that is a record with `at`. A spec with no tuple stays the same
+ * object. A whole spec that is a record holds `at` and no other property.
+ */
+const readTuples = (key: string, spec: unknown): unknown => {
+    if (Array.isArray(spec)) {
+        const read = spec.map((component) => {
+            if (
+                typeof component !== 'object' ||
+                component === null ||
+                Array.isArray(component) ||
+                !Array.isArray((component as { at?: unknown }).at)
+            )
+                return component
+            const record = component as { at: unknown }
+            return {
+                ...record,
+                at: textOfPath(key, 'the `at` of a component', record.at),
+            }
+        })
+        return read.every((component, i) => component === spec[i]) ? spec : read
+    }
+    if (typeof spec !== 'object' || spec === null) return spec
+    if ('discriminator' in spec) {
+        const match = spec as {
+            discriminator: unknown
+            spec?: Record<string, unknown>
+            cases?: unknown
+        }
+        const discriminator = Array.isArray(match.discriminator)
+            ? textOfPath(key, 'the discriminator', match.discriminator)
+            : match.discriminator
+        const read: Record<string, unknown> = { ...match, discriminator }
+        if (match.spec !== undefined && typeof match.spec === 'object') {
+            read.spec = Object.fromEntries(
+                Object.entries(match.spec).map(([literal, arm]) => [
+                    literal,
+                    readTuples(key, arm),
+                ]),
+            )
+        }
+        if (Array.isArray(match.cases)) {
+            read.cases = match.cases.map((entry: unknown) =>
+                Array.isArray(entry) && entry.length === 2
+                    ? [entry[0], readTuples(key, entry[1])]
+                    : entry,
+            )
+        }
+        return read
+    }
+    if ('at' in spec) {
+        const names = Object.keys(spec)
+        if (
+            names.length !== 1 ||
+            !Array.isArray((spec as { at: unknown }).at)
+        ) {
+            throw new RotoriseError(
+                `'${key}': a whole spec that is a record holds \`at\` and no other property, and \`at\` is a path of two names or more`,
+            )
+        }
+        return textOfPath(key, 'the whole spec', (spec as { at: unknown }).at)
+    }
+    return spec
 }
 
 /** A key spec that matches: a discriminator and one arm for each literal. */
@@ -3432,17 +3645,21 @@ export type KeyComponents<Spec, Given = unknown> = Spec extends string
         ? {
               [I in keyof Spec]: Spec[I] extends string
                   ? Spec[I]
-                  : Spec[I] extends { readonly at: infer Named extends string }
-                    ? Named
+                  : Spec[I] extends {
+                          readonly at: infer Named extends string | PathTuple
+                      }
+                    ? AtText<Named>
                     : never
           }[number]
-        : Spec extends {
-                discriminator: infer Discriminator extends string
-                spec: infer Variants
-            }
-          ? // the discriminator chooses which list applies, so it is a component of the key
-            Discriminator | VariantComponents<Variants, Discriminator, Given>
-          : never
+        : Spec extends { readonly at: infer Named extends PathTuple }
+          ? AtText<Named>
+          : Spec extends {
+                  discriminator: infer Discriminator extends string
+                  spec: infer Variants
+              }
+            ? // the discriminator chooses which list applies, so it is a component of the key
+              Discriminator | VariantComponents<Variants, Discriminator, Given>
+            : never
 
 /**
  * The value of a name at the given item of an update, as `givenFrom` reads it at run time: the entry of
@@ -4074,7 +4291,8 @@ const agreedConstant = (codec: TaggedRuntime, component: string): unknown => {
 export const keyComponents = (
     spec: unknown,
     given: Record<string, unknown> = {},
-): ReadonlySet<string> => componentsOf(spec, given, valueAt).components
+): ReadonlySet<string> =>
+    componentsOf(readTuples('the spec', spec), given, valueAt).components
 
 /**
  * The one walk, which also says whether a discriminant chose anything along the way.
@@ -4146,10 +4364,10 @@ type PlainComponent = string | number | bigint | boolean | null | undefined
  */
 type StoredName<C> = C extends string | number
     ? `${C}`
-    : C extends { readonly at: infer P extends string | number }
+    : C extends { readonly at: infer P extends string | number | PathTuple }
       ? C extends { readonly value: unknown }
           ? never
-          : `${P}`
+          : `${AtText<P> & (string | number)}`
       : never
 
 /**
@@ -4553,7 +4771,7 @@ export const tableEntry =
         const expanded = Object.fromEntries(
             Object.entries(schema).map(([name, spec]) => [
                 name,
-                expandCases(spec),
+                expandCases(readTuples(name, spec)),
             ]),
         )
 
