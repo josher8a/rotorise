@@ -811,9 +811,14 @@ describe('fits splits the option into its parts before it reads a union pattern'
         expect(fits(termOf(object(fields(11))), termOf(halves))).toBe(false)
     })
 
-    it('does not fit a refinement of a base to the union of its literals, because the predicate is opaque', () => {
+    it('fits a refinement of a base to the union of the literals of the base, because the refinement holds a part of the base', () => {
         const refined = refine(boolean, (v): v is boolean => v === true)
-        expect(fits(termOf(refined), termOf(both))).toBe(false)
+        expect(fits(termOf(refined), termOf(both))).toBe(true)
+    })
+
+    it('does not fit a refinement of a base to a literal of the base, because the predicate is opaque', () => {
+        const refined = refine(boolean, (v): v is boolean => v === true)
+        expect(fits(termOf(refined), termOf(boolean(true)))).toBe(false)
     })
 })
 

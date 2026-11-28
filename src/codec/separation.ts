@@ -32,6 +32,7 @@ import {
     holdsNoValue,
     resolvedTerm,
     sameAdapter,
+    sameTerm,
 } from './term'
 import { own, sameLiteral } from './value'
 
@@ -748,9 +749,12 @@ export const fits = (a: Term, p: Term): boolean => below(a, opened(p), 'value')
  * set where its element is below the element. A list is below a list of one element where each
  * position and the spread are below that element. A refinement on the side of the option reads
  * through, because a refinement holds a part of the pairs of its inner term, as the model's
- * `rowSpecC` reads it. An older reading on the side of the pattern reads through, because it holds
- * each pair of its current form. A pair that no rule here covers is below only where the two terms
- * are one term, so the answer errs towards no fit.
+ * `rowSpecC` reads it. A refinement on the side of the pattern holds an option that is a refinement
+ * with the same predicate, where the inner term of the option is below the inner term of the pattern.
+ * It also holds an option that is below one option of a pattern union. The host cannot read a
+ * predicate, so no other option is below a refinement of the pattern. An older reading on the side of
+ * the pattern reads through, because it holds each pair of its current form. A pair that no rule here
+ * covers is below only where the two terms are one term, so the answer errs towards no fit.
  *
  * The literal rule is `Calculus.altsSub`. Two objects compare on their {@link aligned} slots: each
  * slot of the option is below the slot of the pattern at the absent row ({@link absentBelow}) and at
@@ -890,6 +894,16 @@ export const fitsNode = (
 ): boolean => {
     if (holdsNoValue(A) || P.kind === 'opaq') return true
     if (A.kind === 'union') return A.options.every((one) => fits(one, P))
+    if (A.kind === 'refine') {
+        return (
+            // `sameTerm` of the two refinements over one inner term compares the predicates and no more
+            (P.kind === 'refine' &&
+                sameTerm({ ...A, inner: P.inner }, P) &&
+                fits(A.inner, P.inner)) ||
+            (P.kind === 'union' && P.options.some((one) => fits(A, one))) ||
+            fits(A.inner, P)
+        )
+    }
     if (P.kind === 'union') {
         const { options } = P
         return joinParts(A).every((part) =>
@@ -899,7 +913,6 @@ export const fitsNode = (
     // a refinement holds a part of the pairs of its inner term, and an older reading holds each
     // pair of its current form. Two older readings of one reader hold the same older pairs, so
     // they compare at their current forms
-    if (A.kind === 'refine') return fits(A.inner, P)
     if (P.kind === 'legacy')
         return (
             (A.kind === 'legacy' && A.r === P.r && fits(A.inner, P.inner)) ||

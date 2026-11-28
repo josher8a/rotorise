@@ -2544,9 +2544,10 @@ describe('fits is the order of the meet', () => {
      * **The stated limits.** A pair can disagree for one of three causes, and the test asserts the
      * cause of each pair that disagrees.
      *
-     * - The refinement limit: the pattern holds a refinement. The meet refines the option by the
-     *   predicate, and the host cannot read the predicate, so `fits` answers no, and the sample
-     *   finds no value that the predicate refuses.
+     * - The refinement limit: the pattern holds a refinement, and the option holds no refinement of the
+     *   same predicate over an inner term below the inner term of the pattern. The meet refines the
+     *   option by the predicate, and the host cannot read the predicate, so `fits` answers no, and the
+     *   sample finds no value that the predicate refuses.
      * - The closure limit: the option holds an older reading of a part of the pattern, and the meet
      *   holds that part of the pattern. The older reader of the pool returns a value that the
      *   current form cannot write, so the older reading holds the pairs of the current form and no
@@ -2610,8 +2611,6 @@ describe('fits is the order of the meet', () => {
             '4.605 lr',
             '4.720 lr',
             '4.848 rl',
-            '4.850 lr',
-            '4.850 rl',
             '4.901 lr',
             '4.928 rl',
         ])
