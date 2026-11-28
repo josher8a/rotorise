@@ -769,44 +769,6 @@ literal to the base type, the two rows give the verdict of today.
 
 ---
 
-## Known: a codec reads an attribute that holds two members, and the member that it reads follows the codec and the order of the names
-
-**Observation.** A stored attribute holds one member, and the type of an attribute refuses a value
-that holds two. The run time counts no member. A codec of one member reads that member, and reads
-no other name. A `union` and the opaque codec read the member whose name comes first in the object.
-The run rows are behind a cast. Measured 2026-11-12 with `tsc --noEmit` on TypeScript 7 and
-`npx vitest --run`:
-
-    string.decode({ S: 'Rex', N: '1' })
-      type checker: refused, '{ S: string; N: string; }' is not assignable to 'AttributeValue'
-      runtime:      gives 'Rex'
-
-    number.decode({ S: 'Rex', N: '1' })
-      runtime:      gives 1
-
-    string.encode('Rex')
-      runtime:      gives { S: 'Rex' }
-
-    union([string, number]).decode({ S: 'Rex', N: '1' })
-      runtime:      gives 'Rex'
-
-    union([string, number]).decode({ N: '1', S: 'Rex' })
-      runtime:      gives 1
-
-    opaque.decode({ S: 'Rex', N: '1' })
-      runtime:      gives 'Rex'
-
-    opaque.decode({ N: '1', S: 'Rex' })
-      runtime:      gives a number whose JSON form is { digits: '1' }
-
-**Effect.** Two objects that hold the same two members give two decoded values. An attribute that
-the read admits does not write back: the write gives one member. The input is a value that the
-type refuses, so the input is data with no type, or a cast.
-
-**Pin.** None.
-
----
-
 ## Known: the type accepts a name of each member of a union that holds no literal name, where the codec refuses the value
 
 **Observation.** ExactDeep drops a member of a union where the value holds another literal at a name
