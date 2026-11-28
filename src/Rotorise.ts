@@ -1799,16 +1799,6 @@ type extractHeadOrPass<T> = T extends {
     ? A
     : T
 
-/**
- * A key spec that is not discriminated: a list of components, one attribute name, or nothing.
- *
- * Checked against the attributes the entity *states*. An entity carrying a string index signature
- * states none that can be found: `keyof ({ id: string } & { [key: string]: unknown })` is
- * `string | number`, because a literal unioned with `string` is `string` — so `'id'` is gone before
- * any filtering can see it, in `keyof` and in a homomorphic mapped type alike. Nothing can be
- * recovered from such an entity, which is why the way through is to name the closed part: see the
- * second type argument to {@link tableEntry}.
- */
 /** A whole spec that reads one path: a record with `at`, and no tag, no transform and no default. */
 type WholePath = {
     readonly at: PathTuple
@@ -1817,6 +1807,16 @@ type WholePath = {
     readonly default?: never
 }
 
+/**
+ * A key spec that is not discriminated: a list of components, one name, one path, or nothing.
+ *
+ * Checked against the attributes the entity *states*. An entity carrying a string index signature
+ * states none that can be found: `keyof ({ id: string } & { [key: string]: unknown })` is
+ * `string | number`, because a literal unioned with `string` is `string` — so `'id'` is gone before
+ * any filtering can see it, in `keyof` and in a homomorphic mapped type alike. Nothing can be
+ * recovered from such an entity, which is why the way through is to name the closed part: see the
+ * second type argument to {@link tableEntry}.
+ */
 type FullKeySpecSimple<Entity> =
     | NonEmptyArray<InputSpec<MergeIntersectionObject<Entity>>>
     | (keyof Entity & string)
