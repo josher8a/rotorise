@@ -1,14 +1,21 @@
 /**
+ * A value held as something else is the same stored attribute: failure belongs to the inner codec, and the held side restricts both halves.
+ *
  * The same stored attribute, held as something else.
  *
  * Two words this library keeps apart. An attribute is **stored** as `S`, `N`, `SS`; it is **held**,
  * in code, as a `string`, a `Date`, an array. `held` changes only the second, which makes it the
  * answer to "my values arrive as an array and `set(...)` wants a `Set`" — nothing about the table has
  * to change for that, so nothing about what is written does either.
+ *
+ *
+ * The pair of a `held` writes the held value through the adapter to the stored form, and reads the
+ * stored form back through the adapter. The constructor and the bare term share one pair.
  */
+
 import { describe, expect, it } from 'vitest'
 import type { S, SS } from '../../attribute'
-import { memberOf } from '../../attribute'
+import { DynamoNumber, memberOf } from '../../attribute'
 import type { AnyCodec, Encoded } from '../../codec'
 import {
     array,
@@ -33,8 +40,11 @@ import {
     union,
     valueKinds,
 } from '../../codec'
+import { termOf } from '../../denote'
+import { dynamoNumber } from '../../prisms'
 import { viewsDisjoint } from '../../scoped'
 import type { StandardSchemaV1 } from '../../standard'
+import { clauseForm } from '../../term'
 import { checkEncodePaths, checkRoundTrip } from '../../testing'
 
 /** A Standard Schema v1 written by hand: a foreign held side that admits a `Date`. */
@@ -683,5 +693,47 @@ describe('the held side is the write occupancy of a union option', () => {
         expect(() => codecOfTerm({ kind: 'set', elem: onInner.def })).toThrow(
             /cannot carry `legacy`/,
         )
+    })
+})
+
+describe('the pair of a held codec', () => {
+    const upper = held(string, string, {
+        encode: (s: string) => s.toUpperCase(),
+        decode: (s: string) => s.toLowerCase(),
+    })
+    const rebuilt = codecOfTerm({ ...termOf(upper) }) as AnyCodec
+
+    for (const [name, codec] of [
+        ['constructor', upper as AnyCodec],
+        ['bare term', rebuilt],
+    ] as const) {
+        it(`${name}: encodes the held value to the stored form`, () => {
+            expect(codec.encode('ab' as never)).toEqual({ S: 'AB' })
+        })
+        it(`${name}: decodes the stored form back to the held value`, () => {
+            expect(codec.decode({ S: 'AB' } as never)).toBe('ab')
+        })
+    }
+})
+
+/**
+ * The form of a numeric literal under an adapter names the held side of the adapter, so a
+ * clause at a caller adapter that hands over text reads as `decimal`, as the library `decimal` does.
+ */
+describe('the form of a numeric literal is read off the held side of its adapter', () => {
+    const litter = DynamoNumber.from('5') as unknown as DynamoNumber<'5'>
+
+    it('reads a caller adapter that hands over text as decimal', () => {
+        const asText = held(dynamoNumber(litter), string('5'), {
+            encode: (text: '5') => DynamoNumber.from(text),
+            decode: (stored: DynamoNumber) => stored.toString() as '5',
+        })
+        expect(clauseForm(asText.def)?.form).toBe('decimal')
+    })
+
+    it('reads the library adapters by their held side', () => {
+        expect(clauseForm(decimal('5').def)?.form).toBe('decimal')
+        expect(clauseForm(number(5).def)?.form).toBe('number')
+        expect(clauseForm(dynamoNumber(litter).def)?.form).toBe('dynamoNumber')
     })
 })

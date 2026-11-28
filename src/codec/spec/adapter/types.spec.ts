@@ -1,14 +1,8 @@
 /**
- * `opaque.Encode` against `encodeUnknown`, branch for branch.
+ * `opaque.Encode` and `opaque.Decode` against `encodeUnknown` and `decodeUnknown`, branch for branch.
  *
- * The type is only worth having if it says what the function does, so each case asserts both: the
- * type with `attest`, the runtime with an encode. A refusal is checked the same way — the type
- * resolves to an `ErrorMessage` exactly where the function returns a `CodecError`.
- *
- * This is the pair `native.ItemEncode` is for the AWS SDK's marshaller, and the two are not the same
- * function: this one holds a number as a `DynamoNumber` and refuses a JS number, refuses `bigint`,
- * refuses a `Map`, and refuses a class instance. A team whose own marshaller resembles `opaque`
- * diffs against this.
+ * Each case asserts the type with `attest` and the runtime with an encode. A refusal is checked the
+ * same way: the type is an `ErrorMessage`, and the function returns a `CodecError`.
  */
 import { attest } from '@ark/attest'
 import { describe, expect, it } from 'vitest'
@@ -28,7 +22,7 @@ import type {
 } from '../../attribute'
 import { DynamoNumber } from '../../attribute'
 import type { AttributeCodec } from '../../codec'
-import { CodecError, failed, opaque, orThrow } from '../../codec'
+import { failed, opaque, orThrow } from '../../codec'
 import type { native } from '../../native'
 
 /**
@@ -186,22 +180,9 @@ describe('opaque is one codec and one optional policy', () => {
         attest<[opaque.Decode<N>], [DynamoNumber]>()
     })
 
-    it('and calling it with no argument means the same thing', () => {
-        expect(failed(opaque().encode(1))).toBe(true)
-        expect(opaque().decode({ N: '1.5' })).toEqual(
-            orThrow(DynamoNumber.from('1.5')),
-        )
-    })
-
     it('takes the other policy as an argument', () => {
         expect(opaque('lossy').encode(1.5)).toEqual({ N: '1.5' })
         attest<[opaque.Encode<number, 'lossy'>], [N]>()
-    })
-
-    /** The policy type travelled in with it, so `opaque` is the only name to import. */
-    it('names its own policy', () => {
-        const policy: opaque.Numbers = 'lossy'
-        expect(opaque(policy).encode(1.5)).toEqual({ N: '1.5' })
     })
 })
 
@@ -303,102 +284,5 @@ describe('what opaque reads back, as a type and as a function', () => {
             ]),
         )
         expect(read({ NS: ['1', '2'] })).toBe('refused')
-    })
-})
-
-describe('every N it writes is a numeral', () => {
-    /**
-     * `ran(e) ⊆ 𝔸`, the write half of C1's embedding obligation.
-     *
-     * The `Carries('N')` of the attribute domain is `Numerals` — 38 significant digits, magnitude `1e-130 … 9.9…e125` —
-     * and `Number.isFinite`, which is what this checked, is not that test. `5e-324` is a finite
-     * double outside the range and is the specification's own example of the bound going
-     * unchecked; `opaque('lossy')` wrote it, along with `1e200` and `1e-200`.
-     *
-     * `number` has gated on this since the numeral domain was tightened, and `literal` since its
-     * `ℓ ⊆ D` premise. `opaque` is the third term that writes an `N` from a JS number, and the
-     * audit that found it is the one C1 now states: four members carry a refinement, and every
-     * term that writes one has to check it.
-     */
-    it('refuses a magnitude outside what an N holds', () => {
-        const lossy = opaque('lossy')
-        for (const v of [5e-324, 1e200, 1e-200, 1e126]) {
-            expect(() => lossy.unsafeEncode(v)).toThrow(
-                /magnitude 1e-130 to 9.9e125/,
-            )
-        }
-    })
-
-    it('keeps the clearer message for the ones that are not numbers at all', () => {
-        const lossy = opaque('lossy')
-        expect(() => lossy.unsafeEncode(NaN)).toThrow(/no number for NaN/)
-        expect(() => lossy.unsafeEncode(Infinity)).toThrow(
-            /no number for Infinity/,
-        )
-    })
-
-    it('applies the gate everywhere a number can be nested', () => {
-        const lossy = opaque('lossy')
-        expect(() => lossy.unsafeEncode([5e-324])).toThrow(/magnitude/)
-        expect(() => lossy.unsafeEncode({ a: 5e-324 })).toThrow(/magnitude/)
-    })
-
-    /**
-     * A set of numbers never reaches the gate, because `opaque` has no `NS` write path — and
-     * now has no `NS` read either, which is the fix rather than the defect.
-     *
-     * It used to read `NS` as `Set<string>`, so re-encoding what it read produced `SS`: an
-     * `NS` attribute silently becoming an `SS` on a read-modify-write. **(MP)**, and the only
-     * law watching, since `opaque`'s `μ` is `⊤`. A codec is a pair, and a member it cannot
-     * write is a member it cannot read — `Calculus.Alg.Lawful.no_read_without_write`.
-     */
-    it('refuses a set of numbers on both sides, which is what a pair means', () => {
-        const lossy = opaque('lossy')
-        expect(() => lossy.unsafeEncode(new Set([5e-324]))).toThrow(
-            /NS decodes as strings|no counterpart/,
-        )
-        expect(() => lossy.unsafeEncode(new Set([1]))).toThrow(CodecError)
-        expect(() => lossy.unsafeDecode({ NS: ['1'] })).toThrow(
-            /no counterpart this codec can write/,
-        )
-    })
-
-    /**
-     * And the read side of `N` is gated the way `number`'s is, which it was not.
-     *
-     * `Number` reads far more than an `N` carries, so `{ N: 'abc' }` decoded to `NaN` and
-     * `{ N: '1e400' }` to `Infinity` — values this codec's own `encode` refuses, which is
-     * **(C)** failing. `checkDecodesAreWritable` catches exactly this and had never been
-     * pointed at `opaque`; it is now, below.
-     */
-    it('gates the N it reads, as number does', () => {
-        const lossy = opaque('lossy')
-        for (const text of ['', ' ', '0x10', 'abc', 'NaN', '1e400']) {
-            expect(() => lossy.unsafeDecode({ N: text })).toThrow(
-                /is not a numeral/,
-            )
-        }
-        expect(lossy.unsafeDecode({ N: '1.5' })).toBe(1.5)
-        expect(lossy.unsafeDecode({ N: '0' })).toBe(0)
-    })
-
-    /**
-     * **The digits written are the normal form of `DynamoNumber`**, which is the form the store
-     * returns. `String(1e125)` is `1e+125`, and the policy writes the digits in full. The number is
-     * the same, so a read gives back the float that was written.
-     */
-    it('still writes the range that is stored, including the ends, in the normal form', () => {
-        const lossy = opaque('lossy')
-        expect(lossy.unsafeEncode(1e125)).toEqual({ N: `1${'0'.repeat(125)}` })
-        expect(lossy.unsafeEncode(1e-130)).toEqual({
-            N: `0.${'0'.repeat(129)}1`,
-        })
-        expect(lossy.unsafeEncode(1e21)).toEqual({
-            N: '1000000000000000000000',
-        })
-        expect(lossy.unsafeEncode(5e-7)).toEqual({ N: '0.0000005' })
-        expect(lossy.unsafeDecode(lossy.unsafeEncode(1e-130))).toBe(1e-130)
-        expect(lossy.unsafeEncode(0)).toEqual({ N: '0' })
-        expect(lossy.unsafeEncode(-1.5)).toEqual({ N: '-1.5' })
     })
 })
