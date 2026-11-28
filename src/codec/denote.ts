@@ -785,7 +785,8 @@ const storedKeyAt = (
     let at: AttributeValue | undefined = attribute
     for (const name of path) {
         at = at.M?.[name]
-        if (at === undefined) return undefined
+        // a stored member of a map that is `null` is no attribute, and it reads no key
+        if (typeof at !== 'object' || at === null) return undefined
     }
     // a payload of another type reads no key, and the attempt that follows refuses the attribute
     const member = memberOf(at)
