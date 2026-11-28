@@ -175,7 +175,7 @@ export type WallOver<W extends string, C> = [CycleEntryOf<TermOf<C>>] extends [
  *
  * So this is a written obligation, and `checkIso` is how a caller discharges it: it generates for
  * the inner codec and checks `encode(decode(y))`, which is the half a table depends on. The
- * failure mode it catches, unrefused today and pinned in `codec.laws.spec.ts`, is an adapter that
+ * failure mode it catches, unrefused today and pinned in `core/laws.spec.ts`, is an adapter that
  * *normalises* — `{ encode: v => v.toUpperCase(), decode: v => v }` reads `'a'` back as `'A'`,
  * and every read-modify-write on that row rewrites the value.
  */

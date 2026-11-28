@@ -688,7 +688,7 @@ describe('a codec of a constructor and the codec of its term agree', () => {
  * both routes read the wrong term. The SDK reads no term of ours, so a wrong term writes bytes that
  * the SDK does not write.
  *
- * The adaptations are the ones of `conformance.spec.ts`: a set sorts its elements, and a value
+ * The adaptations are the ones of `core/conformance.spec.ts`: a set sorts its elements, and a value
  * beyond `MAX_SAFE_INTEGER` is out of the range of the SDK. One more: the SDK refuses `undefined`
  * unless the call asks for the removal, and a codec omits an attribute that holds `undefined`.
  */

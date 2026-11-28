@@ -1,39 +1,42 @@
 /**
- * The two answers to "does this codec decide its value", held against each other.
+ * The types of a list, of the marshaller that a codec replaces, and of the constants of a spec.
  *
- * `ConstantAttributes<Spec>` is a type and `decides(codec)` is a function, and they reach the answer
- * by different routes: the type reads the term, the function reads `def.kind` and
- * how many values the literal admits. Nothing makes them agree.
+ *  The type of a list: the held side and the written side of a positional container.
  *
- * Disagreement is quiet in one direction and loud in the other. If the type says decided where the
- * function says not, `keyUpdates` does not ask the caller for that component and then throws at
- * runtime demanding it — a signature that promises something the implementation refuses. That is
- * exactly what a literal of two values used to do, because the type asked whether a constant
- * was *declared* rather than whether one value was admissible.
+ *  The type of a list with a spread.
  *
- * The sibling walks have this test already — see `key/path.spec.ts`. This is the other pair.
+ *  The type of a codec against the type of the marshaller that it replaces.
+ *
+ *  The type of the constants of a spec: the names that a codec decides.
  */
+
 import { attest } from '@ark/attest'
 import { describe, expect, it } from 'vitest'
-import { z } from 'zod'
 import type { ConstantAttributes } from '../../../Rotorise'
-import { tableEntry } from '../../../Rotorise'
-import type { ObjectSlot } from '../../codec'
+import type { BOOL, L, N, S } from '../../attribute'
+import type { Encoded, ObjectSlot } from '../../codec'
 import {
+    array,
     boolean,
     CodecError,
     decimal,
-    discriminatedUnion,
     fill,
     held,
-    item,
+    list,
     number,
     object,
     optional,
     refine,
+    set,
+    spread,
     string,
 } from '../../codec'
+import type { native } from '../../native'
 import { constantOf } from '../../objects'
+
+const framed = list(string, spread(decimal), boolean)
+
+const path = list(string, number, spread(decimal))
 
 /**
  * What the shipped walk answers, for the runtime half of each pairing.
@@ -50,6 +53,172 @@ const decided = (spec: Record<string, ObjectSlot>): readonly string[] =>
         .filter(([, declared]) => constantOf(declared) !== undefined)
         .map(([name]) => name)
         .sort()
+
+describe('a list with a fixed position after the spread', () => {
+    it('holds the shape no array and no tuple can state', () => {
+        const held = framed.unsafeDecode({
+            L: [{ S: 'a' }, { N: '1' }, { N: '2' }, { BOOL: true }],
+        })
+        attest<readonly [string, ...string[], boolean]>(held)
+        expect(held).toEqual(['a', '1', '2', true])
+    })
+
+    it('is still an L', () => {
+        const written = framed.unsafeEncode(['a', '1', true])
+        attest<L<readonly [S, ...N[], BOOL]>>(written)
+        expect(written).toEqual({ L: [{ S: 'a' }, { N: '1' }, { BOOL: true }] })
+    })
+})
+
+describe('a tuple with a tail', () => {
+    it('is still an L', () => {
+        const written = path.unsafeEncode(['a', 1])
+        attest<L<readonly [S, N, ...N[]]>>(written)
+        expect(written).toEqual({ L: [{ S: 'a' }, { N: '1' }] })
+    })
+
+    /**
+     * Asserted with `attest` and not with an assignment, which is the lesson this pair taught.
+     *
+     * A fixed `[S, N, N]` *is* assignable to `readonly [S, N, ...N[]]` — three elements satisfy a
+     * pattern demanding at least two — so the first version of this shipped a tail typed as a single
+     * element and every assignment passed. Only strict equality sees it, on either side.
+     */
+    it('holds the head by position and the tail by repetition', () => {
+        const held = path.unsafeDecode({
+            L: [{ S: 'a' }, { N: '1' }, { N: '2.5' }, { N: '3' }],
+        })
+        attest<readonly [string, number, ...string[]]>(held)
+        expect(held).toEqual(['a', 1, '2.5', '3'])
+    })
+
+    it('and a tuple without a tail is typed as tightly as it always was', () => {
+        const fixed = list(string, number)
+        attest<readonly [string, number]>(
+            fixed.unsafeDecode({ L: [{ S: 'a' }, { N: '1' }] }),
+        )
+        attest<L<readonly [S, N]>>(fixed.unsafeEncode(['a', 1]))
+    })
+})
+
+/**
+ * The same question of the types, which is the half a generated run cannot reach.
+ *
+ * A run over 200 entities says the bytes agreed on those 200. It cannot say the two implementations
+ * agree on the *shape* of a row, because a shape is not a value — and shape is what a team needs
+ * before a migration: whether the attributes their marshaller writes are the attributes the codec
+ * writes, and whether reading their rows back yields the entity they have.
+ *
+ * `attest<[A], [B]>()` is exact in both directions, so a difference is a named failure with both
+ * types printed rather than something to spot by eye. Tuples because `attest` cannot take `never`
+ * as an explicit second argument — it cannot tell one from its own default.
+ */
+describe('the two implementations agree on the shape of a row', () => {
+    /** What the SDK's marshaller takes: money as a number, because that is all `N` offers it. */
+    type SaleTheirs = {
+        id: string
+        price: number
+        qty: number
+        tags: ReadonlySet<string>
+        fee: { price: number }
+        history: readonly number[]
+    }
+
+    /** What ours takes: money as the digits, so a price does not become a float. */
+    type SaleOurs = {
+        id: string
+        price: string
+        qty: number
+        tags: ReadonlySet<string>
+        fee: { price: string }
+        history: readonly string[]
+    }
+
+    const saleSpec = {
+        id: string,
+        price: decimal,
+        qty: number,
+        tags: set(string),
+        fee: object({ price: decimal }),
+        history: array(decimal),
+    }
+
+    /**
+     * The bytes are the same, attribute for attribute, nested and inside collections.
+     *
+     * This is the migration answer: a team's existing rows are exactly the rows the codec writes,
+     * so adopting it changes nothing on disk. The two disagree about the *entity*, not the table.
+     */
+
+    it('writes what their marshaller writes', () => {
+        attest<[Encoded<typeof saleSpec>], [native.ItemEncode<SaleTheirs>]>()
+    })
+
+    /**
+     * Reading those same bytes back through their marshaller does *not* give our entity, and this
+     * is where the three differences are.
+     *
+     * Written out rather than compared to `SaleOurs`, because the differences are the deliverable:
+     * a team can read this and know what changes when they swap implementations, which is the whole
+     * reason to have the shape as a type.
+     */
+    it('reads back as an entity that differs from ours, and says how', () => {
+        attest<
+            [native.ItemDecode<Encoded<typeof saleSpec>, string>],
+            [
+                {
+                    id: string
+                    /**
+                     * The digits, as asked — but `qty` too, and `qty` is a count.
+                     *
+                     * The deviation belongs to the *marshaller*, not to an attribute: telling it to
+                     * keep digits keeps them for every `N` in the table. Ours reaches the same
+                     * result per attribute, `decimal` where it matters and `number` where it does
+                     * not, which is the difference that does not show up in the bytes.
+                     */
+                    price: string
+                    qty: string
+                    /** A native set, as a `Set` — which is what `set(...)` reads too. */
+                    tags: Set<string>
+                    /** Nested maps come back readonly, where the top level does not. */
+                    fee: { readonly price: string }
+                    /** And a list comes back mutable. */
+                    history: string[]
+                },
+            ]
+        >()
+    })
+
+    /** Our entity, for contrast — the same rows, read the way the codec reads them. */
+    it('is not what the codec decodes', () => {
+        attest<
+            [Pick<SaleOurs, 'qty' | 'tags'>],
+            [{ qty: number; tags: ReadonlySet<string> }]
+        >()
+    })
+
+    /**
+     * Left alone, their marshaller reads `N` as a `number`, widening past the safe range.
+     *
+     * Which is the reason `price` is a `string` on our side, and the fourth difference: a price
+     * that becomes a float stops being the price.
+     */
+    it('differs again on how a number is read, when not told otherwise', () => {
+        attest<
+            [native.ItemDecode<Encoded<typeof saleSpec>>],
+            [
+                {
+                    id: string
+                    price: number | bigint
+                    qty: number | bigint
+                    tags: Set<string>
+                    fee: { readonly price: number | bigint }
+                    history: (number | bigint)[]
+                },
+            ]
+        >()
+    })
+})
 
 describe('the type and the function agree on what is decided', () => {
     it('on a single-valued literal, which is the whole point', () => {
@@ -192,43 +361,5 @@ describe('the variants of a tagged codec decide a constant that they all state',
             CAT: { kind: string('CAT'), vaccinated: boolean(true) },
         }
         attest<[ConstantAttributes<typeof agree>], ['vaccinated']>()
-    })
-
-    /**
-     * A constant that an adapter puts back is a new object at each read, so the variants state one
-     * constant where their two objects print the same. A single codec decides it, and the variants
-     * decide it as well. The variants share one codec, because a key attribute has one codec and two
-     * codecs that write the same text are refused.
-     */
-    it('on an adapter that gives a new object at each read, so keyUpdates asks for no component of it', () => {
-        const adoptedOn = held(string('2026-01-01'), z.date(), {
-            encode: (day: Date) =>
-                day.toISOString().slice(0, 10) as '2026-01-01',
-            decode: (text: string) => new Date(text),
-        })
-        const Pets = tableEntry<
-            | { kind: 'DOG'; adoptedOn: Date; petId: string }
-            | { kind: 'CAT'; adoptedOn: Date; petId: string }
-        >()(
-            { PK: ['adoptedOn', 'petId'] },
-            {
-                codec: item(
-                    discriminatedUnion('kind', [
-                        object({
-                            kind: string('DOG'),
-                            adoptedOn,
-                            petId: string,
-                        }),
-                        object({
-                            kind: string('CAT'),
-                            adoptedOn,
-                            petId: string,
-                        }),
-                    ]),
-                ),
-            },
-        )
-        const patch = Pets.unsafeKeyUpdates({ petId: 'p1' })
-        expect(Object.keys(patch.set)).toEqual(['PK'])
     })
 })

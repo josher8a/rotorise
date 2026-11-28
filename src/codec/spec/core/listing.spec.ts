@@ -404,7 +404,7 @@ describe('the law', () => {
         checkRoundTrip(Listing, { count: 300, seed: 20260826, refine })
     })
 
-    /** (C), against attributes nobody would write — see `codec.laws.spec.ts`. */
+    /** (C), against attributes nobody would write — see `core/laws.spec.ts`. */
     it('and everything it reads, it can write back', () => {
         checkDecodesAreWritable(Listing, {
             count: 60,

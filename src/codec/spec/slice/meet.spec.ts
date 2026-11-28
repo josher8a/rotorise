@@ -41,10 +41,12 @@ import {
     checkRoundTrip,
     rngFrom,
 } from '../../testing'
-import { defOf } from './fixtures'
 
 const Pet = object({ petId: string, name: string })
 const Price = object({ price: decimal, gift: optional(boolean) })
+
+/** The definition of a codec, read through `AnyCodec` because a meet at `never` has the type `never`. */
+const defOf = (codec: AnyCodec) => codec.def
 
 describe('the meet of two closed objects', () => {
     /**

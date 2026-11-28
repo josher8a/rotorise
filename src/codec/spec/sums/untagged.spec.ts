@@ -56,7 +56,30 @@ import { accepts } from '../../denote'
 import { dynamoNumber } from '../../prisms'
 import { failed } from '../../result'
 import { arbitraryOf, checkRoundTrip, rngFrom, roundTrip } from '../../testing'
-import { byPetId, byPetIds, type Order } from './fixtures'
+
+type Order =
+    | {
+          readonly status: 'placed'
+          readonly petId: string
+          readonly shipDate?: string
+      }
+    | { readonly status: 'delivered'; readonly petId: string }
+    | { readonly status: 'placed'; readonly petIds: string }
+    | { readonly status: 'delivered'; readonly petIds: string }
+
+const byPetId = discriminatedUnion('status', [
+    object({
+        status: string('placed'),
+        petId: string,
+        shipDate: optional(string),
+    }),
+    object({ status: string('delivered'), petId: string }),
+])
+
+const byPetIds = discriminatedUnion('status', [
+    object({ status: string('placed'), petIds: string }),
+    object({ status: string('delivered'), petIds: string }),
+])
 
 type LineItem =
     | {

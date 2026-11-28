@@ -39,7 +39,7 @@
  *
  * The order of the slice, `fits`, is a preorder: each term fits a structural copy of itself, and where `a`
  * fits `b` and `b` fits `c`, then `a` fits `c`. The pool is each subterm of the codecs that the generator of
- * `codec.decodeboundary.spec.ts` draws. A copy is a new object, so the identity test of `below` gives no answer.
+ * `core/boundary.spec.ts` draws. A copy is a new object, so the identity test of `below` gives no answer.
  */
 
 import { describe, expect, expectTypeOf, it } from 'vitest'

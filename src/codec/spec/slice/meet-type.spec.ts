@@ -35,7 +35,9 @@ import { meetOrdered } from '../../meet'
 import { dynamoNumber } from '../../prisms'
 import { failed, orThrow } from '../../result'
 import { fits } from '../../separation'
-import { defOf } from './fixtures'
+
+/** The definition of a codec, read through `AnyCodec` because a meet at `never` has the type `never`. */
+const defOf = (codec: AnyCodec) => codec.def
 
 describe('the type of a meet reads the values that the run time keeps', () => {
     /** A base meets its literal at the literal, in the type and in the term. */

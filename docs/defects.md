@@ -213,7 +213,7 @@ below:
 type. A value with the type of a declared field at an undeclared name compiles, and the run time
 refuses the value.
 
-**Pin.** `src/codec/spec/object/codec.rest.spec.ts`: the type admits a declared field type at an
+**Pin.** `src/codec/spec/core/rest.spec.ts`: the type admits a declared field type at an
 undeclared name, and the run time refuses the value. The baseline of the type bridge,
 formal/scripts/type_bridge_baseline.txt, holds 1 id of the group decoded, for that value.
 
@@ -333,7 +333,7 @@ states no lower bound. Measured 2026-11-13 with `tsc --noEmit` on TypeScript 7 a
 
 **Effect.** The call builds in the type and throws at construction.
 
-**Pin.** `src/codec/spec/literal/codec.literalbase.spec.ts` pins the refusal of the empty call at
+**Pin.** `src/codec/spec/core/literal-base.spec.ts` pins the refusal of the empty call at
 the type, and pins the throw and the former that the message names, for each former.
 
 ---
@@ -367,7 +367,7 @@ and `decimal('1', '1')`, where the same type gives the pair of `'dog'` for `stri
 have one type for every value, so the type cannot tell a repeat from two values.
 `decimal('1', '1.0')` does not build in the type: the spelling `'1.0'` is refused.
 
-**Pin.** `src/codec/spec/literal/codec.literalbase.spec.ts` pins the throw for `string` and
+**Pin.** `src/codec/spec/core/literal-base.spec.ts` pins the throw for `string` and
 `binary`, and the positions for `string`. The same file pins the former that the message names.
 `src/codec/spec/wire/set.spec.ts` pins the throw of `set` at each base. No test pins
 the mark of a repeat or the type that reads the constant.

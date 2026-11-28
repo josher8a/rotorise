@@ -1,15 +1,10 @@
 /**
- * The one positional container: a prefix, at most one spread, and a suffix.
+ * The positional container: a prefix, at most one spread, and a suffix.
  *
- * `array` and `tuple` name two shapes of it, and neither can say `[A, ...B[], C]` — a fixed
- * position *after* a spread. `list` is the constructor of the term both build, so it says every
- * shape they say and that one too. The model carries the same constructor, with `Term.array` and
- * `Term.tuple` as definitions over it.
+ * A list with a spread: some declared positions, and any number of one more thing among them.
  */
 
-import { attest } from '@ark/attest'
 import { describe, expect, it } from 'vitest'
-import type { BOOL, L, N, S } from '../../attribute'
 import {
     array,
     boolean,
@@ -18,29 +13,19 @@ import {
     item,
     list,
     never as nothing,
+    number,
     object,
     spread,
     string,
+    union,
 } from '../../codec'
 import { checkEncodePaths, checkRoundTrip } from '../../testing'
 
 const framed = list(string, spread(decimal), boolean)
 
+const path = list(string, number, spread(decimal))
+
 describe('a list with a fixed position after the spread', () => {
-    it('holds the shape no array and no tuple can state', () => {
-        const held = framed.unsafeDecode({
-            L: [{ S: 'a' }, { N: '1' }, { N: '2' }, { BOOL: true }],
-        })
-        attest<readonly [string, ...string[], boolean]>(held)
-        expect(held).toEqual(['a', '1', '2', true])
-    })
-
-    it('is still an L', () => {
-        const written = framed.unsafeEncode(['a', '1', true])
-        attest<L<readonly [S, ...N[], BOOL]>>(written)
-        expect(written).toEqual({ L: [{ S: 'a' }, { N: '1' }, { BOOL: true }] })
-    })
-
     /**
      * **The suffix aligns from the right**, so which term reads a position depends on the length of
      * the value. This is the whole content of the shape: at length two the boolean is at index one,
@@ -91,6 +76,7 @@ describe('the shapes a builder already names', () => {
      * same declaration written as a `list` are one codec. The model states the same two equations
      * as definitions.
      */
+
     it('is what array builds', () => {
         expect(list(spread(string)).def).toEqual(array(string).def)
     })
@@ -113,6 +99,7 @@ describe('what a list refuses at the declaration', () => {
      * names that term, and a declaration with two spellings, one of them a trap, is the shape a
      * constructor should not have.
      */
+
     it('refuses a declared position at never', () => {
         // the type refuses it first, and a cast is the only way to reach the constructor
         expect(() =>
@@ -150,5 +137,95 @@ describe('what a list refuses at the declaration', () => {
             // @ts-expect-error a list has at most one spread
             list(string, spread(decimal), decimal, spread(string)),
         ).toThrow(/at most one spread/)
+    })
+})
+
+describe('a tuple with a tail', () => {
+    it('writes as many tail elements as it is given', () => {
+        expect(path.unsafeEncode(['a', 1, '2.5', '3'])).toEqual({
+            L: [{ S: 'a' }, { N: '1' }, { N: '2.5' }, { N: '3' }],
+        })
+    })
+
+    it('requires the head, and says so as a minimum', () => {
+        expect(() => path.unsafeEncode(['a'] as never)).toThrow(CodecError)
+        expect(() => path.unsafeDecode({ L: [{ S: 'a' }] })).toThrow(CodecError)
+    })
+
+    /**
+     * **Pins wording no law has, deliberately.** That a tail element's failure carries its
+     * *index* is the claim — `at [2]`, not merely that the tuple refused — so the position is the
+     * subject rather than a stand-in for a refusal.
+     */
+    it('checks a tail element, naming its position', () => {
+        expect(() =>
+            path.unsafeDecode({
+                L: [{ S: 'a' }, { N: '1' }, { S: 'x' }],
+            }),
+        ).toThrow(/at \[2\]: expected attribute member 'N', found 'S'/)
+    })
+
+    it('leaves a tuple without one exactly as strict as it was', () => {
+        const fixed = list(string, number)
+        expect(() =>
+            fixed.unsafeDecode({ L: [{ S: 'a' }, { N: '1' }, { N: '2' }] }),
+        ).toThrow(CodecError)
+    })
+
+    it('admits a tail and nothing else', () => {
+        const every = list(spread(string))
+        expect(every.unsafeEncode(['a', 'b'])).toEqual({
+            L: [{ S: 'a' }, { S: 'b' }],
+        })
+        expect(every.unsafeDecode({ L: [] })).toEqual([])
+    })
+
+    it('round-trips, tails included', () => {
+        checkRoundTrip(item(object({ path })), { count: 200, seed: 20260828 })
+        checkEncodePaths(item(object({ path })), { count: 100, seed: 20260828 })
+    })
+})
+
+describe('where a tail cannot go', () => {
+    /**
+     * A spread is only a thing to be **once**. It used to have to be last as well, which was never
+     * the rule: it held only because the one container taking a spread had no positions after it.
+     * A list has a suffix, so a spread before a fixed position is an ordinary shape.
+     */
+
+    it('is refused a second time, and admitted before a fixed position', () => {
+        expect(() => list(spread(string), number)).not.toThrow()
+        const _wrong = () => [
+            // @ts-expect-error a list has at most one spread
+            list(spread(string), spread(number)),
+        ]
+        expect(typeof _wrong).toBe('function')
+    })
+
+    it('is refused where there are no positions at all', () => {
+        const _wrong = () => [
+            // @ts-expect-error an array is already every element
+            array(spread(string)),
+            // @ts-expect-error an item has names, not positions
+            object({ a: spread(string) }),
+            // @ts-expect-error nor is a union option a position
+            union([spread(string), number]),
+        ]
+        expect(typeof _wrong).toBe('function')
+    })
+
+    /**
+     * The rule is that marking an element changes nothing about the element, and the tuple is
+     * where it can be seen — a rest is a *position*, so it means nothing anywhere else.
+     *
+     * This used to read `writes(spread(decimal))`, asking a marker what it writes. That worked
+     * because `spread(c)` was `c` with a definition stamped on it, so a bare rest had an `encode`
+     * and answered as its element. It is a marker now and answers nothing, which is the point:
+     * asking a position what it writes is a question with no subject.
+     */
+    it('but the element underneath is untouched by the mark', () => {
+        expect(
+            list(string, spread(decimal)).unsafeEncode(['a', '1.5', '2']),
+        ).toEqual({ L: [{ S: 'a' }, { N: '1.5' }, { N: '2' }] })
     })
 })

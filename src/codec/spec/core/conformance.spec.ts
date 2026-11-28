@@ -1,18 +1,13 @@
 /**
  * Checking a codec against the marshaller a table was already written with.
  *
- * The question adoption turns on. A team has a hand-written marshaller and a table full of rows it
- * wrote; before swapping in a codec they need to know whether the bytes change and whether the
- * existing rows still read back the same. Asked over generated entities, not the three anyone
- * thinks to try by hand.
+ *  Checking a codec against the marshaller a table was already written with.
  */
-import { attest } from '@ark/attest'
+
 import * as sdk from '@aws-sdk/util-dynamodb'
 import { describe, expect, it } from 'vitest'
 import type { AttributeMap, AttributeValue } from '../../attribute'
-import type { Encoded } from '../../codec'
 import {
-    array,
     CodecError,
     decimal,
     held,
@@ -22,7 +17,6 @@ import {
     set,
     string,
 } from '../../codec'
-import type { native } from '../../native'
 import type { Reference } from '../../testing'
 import {
     arbitraryOf,
@@ -73,6 +67,7 @@ describe('a codec that matches the marshaller it replaces', () => {
 
 describe('a codec that does not', () => {
     /** The divergence this session started from: money stored as `S` by one, `N` by the other. */
+
     it('reports the attribute where the bytes differ', () => {
         const asString: Reference<Pet> = {
             marshall: (pet) => ({
@@ -236,124 +231,6 @@ describe('the difference is reported as a path', () => {
 })
 
 /**
- * The same question of the types, which is the half a generated run cannot reach.
- *
- * A run over 200 entities says the bytes agreed on those 200. It cannot say the two implementations
- * agree on the *shape* of a row, because a shape is not a value — and shape is what a team needs
- * before a migration: whether the attributes their marshaller writes are the attributes the codec
- * writes, and whether reading their rows back yields the entity they have.
- *
- * `attest<[A], [B]>()` is exact in both directions, so a difference is a named failure with both
- * types printed rather than something to spot by eye. Tuples because `attest` cannot take `never`
- * as an explicit second argument — it cannot tell one from its own default.
- */
-describe('the two implementations agree on the shape of a row', () => {
-    /** What the SDK's marshaller takes: money as a number, because that is all `N` offers it. */
-    type SaleTheirs = {
-        id: string
-        price: number
-        qty: number
-        tags: ReadonlySet<string>
-        fee: { price: number }
-        history: readonly number[]
-    }
-
-    /** What ours takes: money as the digits, so a price does not become a float. */
-    type SaleOurs = {
-        id: string
-        price: string
-        qty: number
-        tags: ReadonlySet<string>
-        fee: { price: string }
-        history: readonly string[]
-    }
-
-    const saleSpec = {
-        id: string,
-        price: decimal,
-        qty: number,
-        tags: set(string),
-        fee: object({ price: decimal }),
-        history: array(decimal),
-    }
-
-    /**
-     * The bytes are the same, attribute for attribute, nested and inside collections.
-     *
-     * This is the migration answer: a team's existing rows are exactly the rows the codec writes,
-     * so adopting it changes nothing on disk. The two disagree about the *entity*, not the table.
-     */
-    it('writes what their marshaller writes', () => {
-        attest<[Encoded<typeof saleSpec>], [native.ItemEncode<SaleTheirs>]>()
-    })
-
-    /**
-     * Reading those same bytes back through their marshaller does *not* give our entity, and this
-     * is where the three differences are.
-     *
-     * Written out rather than compared to `SaleOurs`, because the differences are the deliverable:
-     * a team can read this and know what changes when they swap implementations, which is the whole
-     * reason to have the shape as a type.
-     */
-    it('reads back as an entity that differs from ours, and says how', () => {
-        attest<
-            [native.ItemDecode<Encoded<typeof saleSpec>, string>],
-            [
-                {
-                    id: string
-                    /**
-                     * The digits, as asked — but `qty` too, and `qty` is a count.
-                     *
-                     * The deviation belongs to the *marshaller*, not to an attribute: telling it to
-                     * keep digits keeps them for every `N` in the table. Ours reaches the same
-                     * result per attribute, `decimal` where it matters and `number` where it does
-                     * not, which is the difference that does not show up in the bytes.
-                     */
-                    price: string
-                    qty: string
-                    /** A native set, as a `Set` — which is what `set(...)` reads too. */
-                    tags: Set<string>
-                    /** Nested maps come back readonly, where the top level does not. */
-                    fee: { readonly price: string }
-                    /** And a list comes back mutable. */
-                    history: string[]
-                },
-            ]
-        >()
-    })
-
-    /** Our entity, for contrast — the same rows, read the way the codec reads them. */
-    it('is not what the codec decodes', () => {
-        attest<
-            [Pick<SaleOurs, 'qty' | 'tags'>],
-            [{ qty: number; tags: ReadonlySet<string> }]
-        >()
-    })
-
-    /**
-     * Left alone, their marshaller reads `N` as a `number`, widening past the safe range.
-     *
-     * Which is the reason `price` is a `string` on our side, and the fourth difference: a price
-     * that becomes a float stops being the price.
-     */
-    it('differs again on how a number is read, when not told otherwise', () => {
-        attest<
-            [native.ItemDecode<Encoded<typeof saleSpec>>],
-            [
-                {
-                    id: string
-                    price: number | bigint
-                    qty: number | bigint
-                    tags: Set<string>
-                    fee: { readonly price: number | bigint }
-                    history: (number | bigint)[]
-                },
-            ]
-        >()
-    })
-})
-
-/**
  * The link the chain was missing: a codec against the *real* SDK, not a stand-in.
  *
  * Until now two things were established separately — the port agrees with `@aws-sdk/util-dynamodb`
@@ -398,6 +275,7 @@ describe('a codec against the SDK itself', () => {
      * an array had been storing lists. Holding it as a `Set` removes the disagreement rather than
      * adapting around it: only a `Set` reaches `SS`, in either marshaller.
      */
+
     it('reaches SS from the same value the SDK does', () => {
         const ours = Row.unsafeEncode(row)
         const theirs = sdk.marshall(row) as AttributeMap

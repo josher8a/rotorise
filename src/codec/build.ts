@@ -111,7 +111,7 @@ export type AnyCodec = CodecShape<never, unknown, AttributeValue>
  * kind of a value before the codec reads the value, and answers a {@link CodecError} for a value that
  * the codec does not write. So the cast states a check that the codec makes, and a caller states it
  * here one time. A throw comes only from an accessor of the value that the codec reads, never from
- * the codec. `codec.routes.spec.ts` pins the claim over the drawn pool.
+ * the codec. `core/routes.spec.ts` pins the claim over the drawn pool.
  */
 export const encodeAny = (
     codec: Pick<AnyCodec, 'encode'>,

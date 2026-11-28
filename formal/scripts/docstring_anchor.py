@@ -15,7 +15,7 @@ comment above it, and the comment drifts down onto whatever comes next:
     `term.ts`; `setBase`'s, resting on `constantOf`; `Encoded`'s and `EncodedBy`'s,
     fifty lines above two published types that carried no docstring at all; a deleted
     `untagged`'s; `fuelFor`'s in `lean.ts`, above `fuelForValue`; and one in
-    `codec.laws.spec.ts` describing a `held` test while sitting above a `nullable` one.
+    `core/laws.spec.ts` describing a `held` test while sitting above a `nullable` one.
 
 Three passes in a row, and every check stayed green through all of them: `tsc` does not
 read a comment, `biome` does not, `name_drift.py` reads the Lean side, and the suite
@@ -40,7 +40,7 @@ below alongside the block that follows it:
     /** ... the specific note ... */
     it('...', () => {
 
-`conformance.spec.ts` carries this pattern. A module docstring at the head of a file needs no
+`core/conformance.spec.ts` carries this pattern. A module docstring at the head of a file needs no
 marker: nothing precedes it, so it is the file's own and is skipped by construction.
 
 The sharper question this cannot ask is whether the first sentence names a declaration
