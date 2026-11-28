@@ -19,25 +19,19 @@ changed item (`update_keyPart`), at the member of the key name.
 
 A part of a row names the attribute that it reads, and prints the value as the plain component of
 the host does: the upper case name, then the value. A change writes a value or removes the attribute.
-A part with a transform or a tag is outside the rows. A name is a path of names joined by `.`, and
-the model reads it through `PathName`: a write to a path reaches the paths above it and the paths
-below it, as the host reads it.
+A part with a transform or a tag is outside the rows. A name is a path, a list of names, and a name may hold a `.`. The model reads a path through
+`PathName`: a write to a path reaches the paths above it and the paths below it, as the host reads it.
 -/
 
 namespace Calculus
 
 namespace DerivedKey
 
-/-- **The order of the names of a row.** A name is a path of names joined by `.`. A path is above
-    another where the characters of the first, and one `.`, begin the characters of the second. The
-    host refuses an empty name, so the prefix at a `.` is the prefix of the lists of names. A row
-    reads the characters of a string, so this instance is in the host bridge, and the key update
-    reads no string. -/
-instance : PathName String where
-  pre m n := decide (m.toList = n.toList) || (m.toList ++ ['.']).isPrefixOf n.toList
-  pre_refl n := by
-    rw [show decide (n.toList = n.toList) = true from decide_eq_true rfl]
-    rfl
+/-- **The order of the names of a row.** A name is a path, a list of names, and a name may hold a `.`.
+    A path is above another where the list of the first is a prefix of the list of the second. -/
+instance : PathName (List String) where
+  pre m n := m.isPrefixOf n
+  pre_refl n := by simp
 
 /-- The key of an item as the host gives it to a patch: a printed key at the member of the key
     (`false` for a string, `true` for a number), no key, or a throw. The host throws where a segment
@@ -53,9 +47,9 @@ def Out.written (c : Char) (numeric : Bool) (o : Out) : Option (Option (Bool × 
 structure UpdateKey where
   name : String
   numeric : Bool
-  tree : Tree String
+  tree : Tree (List String)
   ofTable : Bool
-  footprint : List String
+  footprint : List (List String)
 
 /-- What the host did with an update. A refusal is of one kind: the change writes a decided
     attribute at another value, the change touches a key that it cannot rewrite, or the build of a
@@ -72,13 +66,13 @@ inductive HostUpdate where
 structure UpdateRow where
   name : String
   keys : List UpdateKey
-  decided : List (String × String)
-  changed : List (String × Option String)
+  decided : List (List String × String)
+  changed : List (List String × Option String)
   sep : Char
   host : HostUpdate
 
 /-- The keys of a row, as the model reads them. -/
-def UpdateRow.keyDefs (r : UpdateRow) : List (KeyDef String Bool) :=
+def UpdateRow.keyDefs (r : UpdateRow) : List (KeyDef (List String) Bool) :=
   r.keys.map fun k => KeyDef.ofTree k.name k.numeric k.tree k.ofTable
 
 /-- What the model gives for a row. -/
@@ -90,11 +84,16 @@ def UpdateRow.model (r : UpdateRow) : HostUpdate :=
   | .patch p => .patch p
 
 /-- The names of two lists are the same set. -/
-def sameNames (a b : List String) : Bool := a.all (b.contains ·) && b.all (a.contains ·)
+def sameNames {α : Type} [BEq α] (a b : List α) : Bool := a.all (b.contains ·) && b.all (a.contains ·)
+
+/-- The decided value at a path, as `update` reads it: by the equality of the decidable order of the
+    names. The list instance `BEq` of a path is another instance, so a statement names this one. -/
+def lookupAt (dec : List (List String × String)) (n : List String) : Option String :=
+  @List.lookup _ _ instBEqOfDecidableEq n dec
 
 /-- The footprint that the host read at the given item, against the footprint of the model. -/
 def UpdateRow.footOk (r : UpdateRow) : Bool :=
-  let g : Item String := given (fun n => r.decided.lookup n) ⟨r.changed⟩
+  let g : Item (List String) := given (lookupAt r.decided) ⟨r.changed⟩
   r.keys.all fun k => sameNames k.footprint (k.tree.foot g)
 
 /-- The comparator of a row: the footprints are the host's, and the result is the host's. -/
@@ -121,11 +120,11 @@ theorem updateRowOk_of_failing {rows : List UpdateRow} (h : failingUpdates rows 
 section Connect
 
 variable {KS : Finset String} {mem : {k // k ∈ KS} → DerivedItem.Member}
-  (hb : ∀ k, mem k ≠ DerivedItem.Member.b) (c : Char) (specs : {k // k ∈ KS} → KeySpec String)
+  (hb : ∀ k, mem k ≠ DerivedItem.Member.b) (c : Char) (specs : {k // k ∈ KS} → KeySpec (List String))
 
 /-- **A key of the schema is at a key name of the key part.** The name is a key name, the spec of
     the name is the spec of the key, and the member of the name is the member of the key. -/
-def KeyDef.AtKeyName (k : KeyDef String Bool) : Prop :=
+def KeyDef.AtKeyName (k : KeyDef (List String) Bool) : Prop :=
   ∃ h : k.name ∈ KS, specs ⟨k.name, h⟩ = k.spec ∧ mem ⟨k.name, h⟩ = memberOfNumeric k.mem
 
 /-- **Two reads at one member are one read.** The printed key at the member `m`, and the component
@@ -151,14 +150,14 @@ theorem render_get_eq {m m' : DerivedItem.Member} (e : m = m') (hm : m ≠ Deriv
     the name of its key. A key outside `P` has the component of the key part of the first item. The
     premises are those of `update_commute`, and that each key of the schema is at a key name of
     the key part (`KeyDef.AtKeyName`). -/
-theorem update_keyPart {keys : List (KeyDef String Bool)} {dec : List (String × String)}
-    {ch : List (String × Option String)} {P : List (String × Option (Bool × String))}
+theorem update_keyPart {keys : List (KeyDef (List String) Bool)} {dec : List (List String × String)}
+    {ch : List (List String × Option String)} {P : List (String × Option (Bool × String))}
     (hnd : (keys.map KeyDef.name).Nodup) (hP : update (Out.written c) keys dec ch = .patch P)
-    {x : Item String} (hx : ∀ n v, dec.lookup n = some v → x n = some v)
+    {x : Item (List String)} (hx : ∀ n v, lookupAt dec n = some v → x n = some v)
     (ht : ∀ k ∈ keys, KeyDef.AtKeyName (mem := mem) specs k)
     {kp : DerivedItem.KeyPart KS mem}
     (hk : DerivedItem.keyPartOf libraryView hb c specs
-      (applied (fun n => dec.lookup n) ⟨ch⟩ x) = some kp) :
+      (applied (lookupAt dec) ⟨ch⟩ x) = some kp) :
     ∀ k ∈ keys, ∀ h : k.name ∈ KS,
       (∀ v, (k.name, v) ∈ P → v = renderKey (mem ⟨k.name, h⟩) (kp ⟨k.name, h⟩)) ∧
       ((∀ v, (k.name, v) ∉ P) → ∀ kx, DerivedItem.keyPartOf libraryView hb c specs x = some kx →
@@ -182,7 +181,7 @@ theorem update_keyPart {keys : List (KeyDef String Bool)} {dec : List (String ×
       split at hkx
       next hall' =>
         have hkx' := congrFun (Option.some.inj hkx) ⟨k.name, h'⟩
-        have e : keyOf false false (applied (fun n => dec.lookup n) ⟨ch⟩ x) (specs ⟨k.name, h'⟩) =
+        have e : keyOf false false (applied (lookupAt dec) ⟨ch⟩ x) (specs ⟨k.name, h'⟩) =
             keyOf false false x (specs ⟨k.name, h'⟩) := by
           rw [hsp]; exact hcom.2 hnot
         rw [← hkp, ← hkx']

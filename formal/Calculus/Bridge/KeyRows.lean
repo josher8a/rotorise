@@ -10,7 +10,7 @@ the host read and what the host gave: the key spec as a tree, the attributes of 
 tree reads, the options, the separator, the key or the refusal, and whether the segments are usable
 as a key. A leaf of plain components holds the name and the label of each component, and the model
 reads each name at the item of the row (`Part.named`), so the rule of the empty text is in the
-model. A path is read by the emitter, which writes the flat name and the text in the item. A leaf
+model. A path is a list of names, and the emitter writes the path and the text in the item. A leaf
 with a tag, a transform or a default holds the parts that the host evaluated, and the model joins
 them. The comparator selects the arm that
 the item reaches (`KeyMatch.select`), and states that `DerivedKey.build` gives the segments that
@@ -43,8 +43,8 @@ inductive HostKey where
     parts that the host evaluated for the item. -/
 structure KeyRow where
   name : String
-  spec : KeySpec String
-  item : List (String × String)
+  spec : KeySpec (List String)
+  item : List (List String × String)
   allowPartial : Bool
   enforce : Bool
   sep : Char
@@ -52,7 +52,7 @@ structure KeyRow where
   lawful : Bool
 
 /-- The item of a row, as the selection reads it. -/
-def KeyRow.itemOf (r : KeyRow) : Item String := fun n => r.item.lookup n
+def KeyRow.itemOf (r : KeyRow) : Item (List String) := fun n => r.item.lookup n
 
 /-- What the model gives for a row: the key of the arm that the item selects. -/
 def KeyRow.out (r : KeyRow) : Out := keyOf r.allowPartial r.enforce r.itemOf r.spec

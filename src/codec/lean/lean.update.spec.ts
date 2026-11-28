@@ -28,10 +28,15 @@ import {
 } from '../lean'
 
 type Pairs = readonly (readonly [string, string])[]
+/** A path of two names or more, as the library reads it. A bare string is one name, a `.` included. */
+type PathTuple = readonly [string, string, ...string[]]
+type Name = string | PathTuple
+const pathOfName = (name: Name): readonly string[] =>
+    typeof name === 'string' ? [name] : name
 /** The value of a change at a name: a string, a number, `null` where the change removes the attribute, or an object. */
 type Value = string | number | null | { readonly [key: string]: Value }
 /** A change: a value at each written path. The model reads a name of a change as a path, as `PathName` states. */
-type Changes = readonly (readonly [string, Value])[]
+type Changes = readonly (readonly [Name, Value])[]
 
 /**
  * The entries of a change, as the model reads them: a string at its path, and a removal. An object
@@ -39,9 +44,9 @@ type Changes = readonly (readonly [string, Value])[]
  * below it.
  */
 const flatten = (
-    name: string,
+    name: readonly string[],
     value: Value,
-): (readonly [string, string | null])[] =>
+): (readonly [readonly string[], string | null])[] =>
     value === null || typeof value === 'string'
         ? [[name, value]]
         : typeof value === 'number'
@@ -49,7 +54,7 @@ const flatten = (
           : [
                 [name, null],
                 ...Object.entries(value).flatMap(([key, below]) =>
-                    flatten(`${name}.${key}`, below),
+                    flatten([...name, key], below),
                 ),
             ]
 
@@ -61,8 +66,8 @@ const flatten = (
 const changeObject = (changed: Changes): Record<string, unknown> => {
     const root: Record<string, unknown> = {}
     for (const [name, value] of changed) {
-        const path = name.split('.')
-        const last = path.pop() ?? name
+        const path = [...pathOfName(name)]
+        const last = path.pop() ?? ''
         let at = root
         for (const step of path) {
             const below = at[step] ?? (at[step] = {})
@@ -72,7 +77,7 @@ const changeObject = (changed: Changes): Record<string, unknown> => {
         }
         if (Object.hasOwn(at, last))
             throw new Error(
-                `the change writes '${name}' two times or above itself`,
+                `the change writes '${pathOfName(name).join('/')}' two times or above itself`,
             )
         at[last] = value ?? undefined
     }
@@ -80,29 +85,33 @@ const changeObject = (changed: Changes): Record<string, unknown> => {
 }
 
 /** A leaf of plain components. */
-const parts = (...names: string[]): UpdateTree => ({
+const parts = (...names: Name[]): UpdateTree => ({
     kind: 'arm',
-    arm: { kind: 'components', names },
+    arm: { kind: 'components', names: names.map(pathOfName) },
 })
 const nothing: UpdateTree = { kind: 'arm', arm: { kind: 'null' } }
-const attr = (name: string): UpdateTree => ({
+const attr = (name: Name): UpdateTree => ({
     kind: 'arm',
-    arm: { kind: 'attr', name },
+    arm: { kind: 'attr', name: pathOfName(name) },
 })
 const match = (
-    discriminator: string,
+    discriminator: Name,
     ...arms: (readonly [string, UpdateTree])[]
-): UpdateTree => ({ kind: 'match', discriminator, arms })
+): UpdateTree => ({
+    kind: 'match',
+    discriminator: pathOfName(discriminator),
+    arms,
+})
 
-/** The path of a name in this table: a name with a `.` is a path of two names, and the host reads it as a tuple. */
-const pathOf = (name: string): string | string[] =>
-    name.includes('.') ? name.split('.') : name
+/** The name in the form that the library reads: one name is a string, and a path is a tuple. */
+const nameOf = (path: readonly string[]): unknown =>
+    path.length === 1 ? path[0] : path
 
 /** The spec that the host reads for a tree. */
 const specOf = (tree: UpdateTree): unknown => {
     if (tree.kind === 'match') {
         return {
-            discriminator: pathOf(tree.discriminator),
+            discriminator: nameOf(tree.discriminator),
             spec: Object.fromEntries(
                 tree.arms.map(([literal, arm]) => [literal, specOf(arm)]),
             ),
@@ -111,12 +120,14 @@ const specOf = (tree: UpdateTree): unknown => {
     switch (tree.arm.kind) {
         case 'components':
             return tree.arm.names.map((name) =>
-                name.includes('.') ? { at: pathOf(name) } : name,
+                name.length === 1 ? name[0] : { at: name },
             )
         case 'null':
             return null
         case 'attr':
-            return tree.arm.name
+            return tree.arm.name.length === 1
+                ? tree.arm.name[0]
+                : { at: tree.arm.name }
         case 'missing':
             throw new Error('the host has no spec for the arm that it lacks')
     }
@@ -156,12 +167,12 @@ const entryOf = (schema: Schema): Host => {
     const names = new Set<string>(schema.decided.map(([name]) => name))
     const visit = (tree: UpdateTree): void => {
         if (tree.kind === 'match') {
-            names.add(tree.discriminator)
+            names.add(tree.discriminator[0] ?? '')
             for (const [, arm] of tree.arms) visit(arm)
         } else if (tree.arm.kind === 'components') {
-            for (const name of tree.arm.names) names.add(name)
+            for (const name of tree.arm.names) names.add(name[0] ?? '')
         } else if (tree.arm.kind === 'attr') {
-            names.add(tree.arm.name)
+            names.add(tree.arm.name[0] ?? '')
         }
     }
     for (const key of schema.keys) visit(key.tree)
@@ -171,7 +182,7 @@ const entryOf = (schema: Schema): Host => {
             key.numeric &&
             key.tree.kind === 'arm' &&
             key.tree.arm.kind === 'attr'
-                ? [key.tree.arm.name]
+                ? [key.tree.arm.name[0] ?? '']
                 : [],
         ),
     )
@@ -251,12 +262,11 @@ const footprintOf = (
     key: KeyDefinition,
     decided: Pairs,
     changed: Changes,
-): string[] =>
-    // the vectors name a component by the names of its path joined with a `.`
+): readonly (readonly string[])[] =>
     keyComponents(specOf(key.tree), {
         ...Object.fromEntries(decided),
         ...changeObject(changed),
-    }).map((path) => path.join('.'))
+    })
 
 const rowOf = (
     name: string,
@@ -274,8 +284,12 @@ const rowOf = (
     return {
         name,
         keys,
-        decided: schema.decided,
-        changed: changed.flatMap(([key, value]) => flatten(key, value)),
+        decided: schema.decided.map(
+            ([name, value]) => [[name], value] as const,
+        ),
+        changed: changed.flatMap(([key, value]) =>
+            flatten(pathOfName(key), value),
+        ),
         separator,
         outcome: hostOutcome(entryOf(schema), schema, changed),
     }
@@ -317,6 +331,17 @@ const pets: Schema = {
 /** A pet and its owner: a key reads a path into the object of the owner, and the entry has no codec. */
 const owners: Schema = {
     name: 'owners',
+    decided: [],
+    plain: true,
+    keys: [
+        { name: 'PK', tree: parts('petId'), ofTable: true },
+        { name: 'GSI1PK', tree: parts(['owner', 'name']) },
+    ],
+}
+
+/** A pet whose attribute is named `owner.name`: the name holds a `.`, and the key reads no path. */
+const dotted: Schema = {
+    name: 'dotted',
     decided: [],
     plain: true,
     keys: [
@@ -426,7 +451,8 @@ const cases: readonly [string, Schema, Changes][] = [
     ['rebuilds_one_key', shipments, [['provider', 'p1']]],
     ['holds_the_separator', shipments, [['status', 'A#B']]],
     ['writes_an_empty_component', shipments, [['status', '']]],
-    ['writes_a_dotted_name_as_a_path', owners, [['owner.name', 'ann']]],
+    ['writes_a_path_of_two_names', owners, [[['owner', 'name'], 'ann']]],
+    ['writes_a_name_with_a_dot', dotted, [['owner.name', 'ann']]],
     ['moves_the_item_by_a_component', shipments, [['shipmentId', 's2']]],
     ['removes_an_attribute_key', pets, [['nickname', null]]],
     ['removes_a_component_of_a_leaf', shipments, [['provider', null]]],
@@ -444,8 +470,8 @@ const cases: readonly [string, Schema, Changes][] = [
     ['writes_a_parent_of_a_component', owners, [['owner', { name: 'ann' }]]],
     ['writes_an_empty_parent', owners, [['owner', {}]]],
     ['removes_a_parent', owners, [['owner', null]]],
-    ['writes_a_child_of_a_component', wholes, [['owner.name', 'ann']]],
-    ['writes_a_child_of_a_path', owners, [['owner.name.first', 'ann']]],
+    ['writes_a_child_of_a_component', wholes, [[['owner', 'name'], 'ann']]],
+    ['writes_a_child_of_a_path', owners, [[['owner', 'name', 'first'], 'ann']]],
     ['writes_a_number', aged, [['age', 3]]],
     ['writes_a_fraction', aged, [['age', 1.5]]],
     ['removes_a_number', aged, [['age', null]]],
@@ -537,14 +563,21 @@ describe('the key updates of the pool', () => {
         })
     })
 
-    it('prints the last name of a path, and reads a written dotted name as that path', () => {
-        expect(row('owners_writes_a_dotted_name_as_a_path').outcome).toEqual({
+    it('prints the last name of a path, and reads a written path as that path', () => {
+        expect(row('owners_writes_a_path_of_two_names').outcome).toEqual({
             kind: 'patch',
             entries: [['GSI1PK', [false, 'NAME#ann']]],
         })
         expect(row('owners_writes_a_parent_of_a_component').outcome).toEqual({
             kind: 'patch',
             entries: [['GSI1PK', [false, 'NAME#ann']]],
+        })
+    })
+
+    it('prints a name with a dot as one name, and builds its key from the attribute of that name', () => {
+        expect(row('dotted_writes_a_name_with_a_dot').outcome).toEqual({
+            kind: 'patch',
+            entries: [['GSI1PK', [false, 'OWNER.NAME#ann']]],
         })
     })
 
@@ -606,10 +639,10 @@ describe('the key updates of the pool', () => {
             (key) => key.name === 'GSI2PK',
         )
         expect([...(lacking?.footprint ?? [])].sort()).toEqual([
-            'owner',
-            'shelter',
-            'species',
-            'status',
+            ['owner'],
+            ['shelter'],
+            ['species'],
+            ['status'],
         ])
     })
 

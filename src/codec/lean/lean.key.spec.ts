@@ -44,24 +44,33 @@ import {
 } from '../lean'
 
 type Transform = (value: unknown) => unknown
+/** A path of two names or more, as the library reads it. A bare string is one name, a `.` included. */
+type PathTuple = readonly [string, string, ...string[]]
+type Names = string | PathTuple
 type Component =
     | string
     | {
-          readonly at: string
+          readonly at: Names
           readonly tag?: string | false
           readonly value?: Transform
           readonly default?: unknown
       }
 type Discriminated =
     | {
-          readonly discriminator: string
+          readonly discriminator: Names
           readonly spec: Readonly<Record<string, Arm>>
       }
     | {
-          readonly discriminator: string
+          readonly discriminator: Names
           readonly cases: readonly (readonly [readonly string[], Arm])[]
       }
-type Arm = readonly Component[] | string | null | Discriminated
+/** An arm that reads one attribute is a name, or a record with the path of the attribute. */
+type Arm =
+    | readonly Component[]
+    | string
+    | { readonly at: PathTuple }
+    | null
+    | Discriminated
 type Spec = readonly Component[] | Discriminated
 type Item = Readonly<Record<string, unknown>>
 type Config = {
@@ -73,7 +82,7 @@ type Config = {
 /** A component that prints the result of a function, with a constant tag or with none. */
 const shaped =
     (tag: string | false, value: Transform) =>
-    (at: string, fallback?: unknown): Component => ({
+    (at: Names, fallback?: unknown): Component => ({
         at,
         tag,
         value,
@@ -83,64 +92,16 @@ const tagless = shaped(false, (x) => x)
 const tagged = shaped('T', (x) => x)
 const untagged = shaped(false, (x) => x)
 const nulled = shaped(false, () => null)
-const bracket = (at: string, fallback?: unknown): Component => ({
+const bracket = (at: Names, fallback?: unknown): Component => ({
     at,
     value: (x) => `<${String(x)}>`,
     ...(fallback === undefined ? {} : { default: fallback }),
 })
 const doubled = shaped('N', (x) => Number(x) * 2)
 
-/**
- * The key spec in the form that the library reads. The model of this file writes a path as names
- * joined by `.`, and the library reads a path as a tuple of names, so a name with a `.` splits here.
- */
-const pathOf = (name: string): string | string[] =>
-    name.includes('.') ? name.split('.') : name
-
-const sourceOf = (spec: unknown): unknown => {
-    if (typeof spec === 'string') {
-        return spec.includes('.') ? { at: pathOf(spec) } : spec
-    }
-    if (Array.isArray(spec)) {
-        return spec.map((component: unknown) =>
-            typeof component === 'string'
-                ? component.includes('.')
-                    ? { at: pathOf(component) }
-                    : component
-                : {
-                      ...(component as object),
-                      at: pathOf((component as { at: string }).at),
-                  },
-        )
-    }
-    if (typeof spec !== 'object' || spec === null) return spec
-    const match = spec as {
-        discriminator: string
-        spec?: Record<string, unknown>
-        cases?: readonly (readonly [unknown, unknown])[]
-    }
-    return {
-        discriminator: pathOf(match.discriminator),
-        ...(match.spec === undefined
-            ? {}
-            : {
-                  spec: Object.fromEntries(
-                      Object.entries(match.spec).map(([literal, arm]) => [
-                          literal,
-                          sourceOf(arm),
-                      ]),
-                  ),
-              }),
-        ...(match.cases === undefined
-            ? {}
-            : {
-                  cases: match.cases.map(([literals, arm]) => [
-                      literals,
-                      sourceOf(arm),
-                  ]),
-              }),
-    }
-}
+/** The names of a path: a string is one name. */
+const pathOfNames = (at: Names): readonly string[] =>
+    typeof at === 'string' ? [at] : at
 
 /** The table entry of `src/` for a schema with one key. */
 const entryOf = (spec: Spec, separator: string) => {
@@ -152,7 +113,7 @@ const entryOf = (spec: Spec, separator: string) => {
         readonly toEntry: (item: object) => Record<string, unknown> | CodecError
         readonly fromEntry: (entry: object) => unknown
     }
-    return make({ K: sourceOf(spec) }, { separator })
+    return make({ K: spec }, { separator })
 }
 
 /** The builder of `src/`, reached through the table entry. */
@@ -185,9 +146,9 @@ const segmentsOf = (part: KeyPart & object): string[] =>
           : [part.tag, part.value]
 
 /** The value at a path of names, through own properties of objects, or `undefined`. */
-const readAt = (item: unknown, path: string): unknown => {
+const readAt = (item: unknown, path: readonly string[]): unknown => {
     let current: unknown = item
-    for (const name of path.split('.')) {
+    for (const name of path) {
         if (
             typeof current !== 'object' ||
             current === null ||
@@ -201,13 +162,13 @@ const readAt = (item: unknown, path: string): unknown => {
 
 /** A copy of an item with a value at a path, or without the name at the path where the value is `DROP`. */
 const DROP = Symbol('drop')
-const writeAt = (item: Item, path: string, value: unknown): Item => {
-    const [head, ...rest] = path.split('.') as [string, ...string[]]
+const writeAt = (item: Item, path: readonly string[], value: unknown): Item => {
+    const [head = '', ...rest] = path
     const { [head]: below, ...others } = item
     if (rest.length === 0)
         return value === DROP ? others : { ...others, [head]: value }
     const inner = typeof below === 'object' && below !== null ? below : {}
-    return { ...others, [head]: writeAt(inner as Item, rest.join('.'), value) }
+    return { ...others, [head]: writeAt(inner as Item, rest, value) }
 }
 
 /**
@@ -222,7 +183,7 @@ const tagsOf = (components: readonly Component[]): (string | undefined)[] =>
         const tag = 'tag' in record ? record.tag : undefined
         return tag === false
             ? undefined
-            : (tag ?? (record.at.split('.').pop() ?? record.at).toUpperCase())
+            : (tag ?? plainLabel(pathOfNames(record.at)))
     })
 
 /**
@@ -243,11 +204,11 @@ const partsOf = (
         : components.slice(0, depth)) {
         const record =
             typeof component === 'string' ? { at: component } : component
-        const name = record.at
+        const name = pathOfNames(record.at)
         const tag = 'tag' in record ? record.tag : undefined
         const transform = 'value' in record ? record.value : undefined
         const fallback = 'default' in record ? record.default : undefined
-        const printed = (name.split('.').pop() ?? name).toUpperCase()
+        const printed = plainLabel(name)
         const read = readAt(item, name)
         const value = read === undefined ? fallback : read
         const shapedPart = (text: unknown): KeyPart =>
@@ -277,10 +238,13 @@ const partsOf = (
     return parts
 }
 
+const samePath = (a: readonly string[], b: readonly string[]): boolean =>
+    a.length === b.length && a.every((name, at) => name === b[at])
+
 /** The arm that the item of a row reaches, as `KeyMatch.select` states it. */
 const selectArm = (tree: KeyTree, item: KeyRow['item']): KeyArm => {
     if (tree.kind === 'arm') return tree.arm
-    const value = item.find(([name]) => name === tree.discriminator)?.[1]
+    const value = item.find(([name]) => samePath(name, tree.discriminator))?.[1]
     const arm =
         tree.kind === 'cases'
             ? tree.cases.find(([literals]) =>
@@ -299,11 +263,11 @@ const selectArm = (tree: KeyTree, item: KeyRow['item']): KeyArm => {
  * for the parts that the emitter evaluates.
  */
 const plainParts = (
-    parts: readonly (readonly [name: string, label: string])[],
+    parts: readonly (readonly [name: readonly string[], label: string])[],
     item: KeyRow['item'],
 ): KeyPart[] =>
     parts.map(([name, label]) => {
-        const value = item.find(([at]) => at === name)?.[1]
+        const value = item.find(([at]) => samePath(at, name))?.[1]
         return value === undefined || value === ''
             ? undefined
             : { kind: 'named', name: label, value }
@@ -364,7 +328,7 @@ const modelSegments = (row: KeyRow): string[] | undefined => {
 const modelKey = (row: KeyRow): string | undefined => {
     const arm = selectArm(row.tree, row.item)
     return arm.kind === 'attr'
-        ? row.item.find(([name]) => name === arm.name)?.[1]
+        ? row.item.find(([name]) => samePath(name, arm.name))?.[1]
         : modelSegments(row)?.join(row.separator)
 }
 
@@ -458,16 +422,23 @@ const cases: readonly Case[] = [
             },
         },
     },
-    { name: 'path', spec: ['meta.a', 'b'] },
-    { name: 'pathTag', spec: [{ at: 'meta.a', tag: 'PRICE' }, 'b'] },
+    { name: 'path', spec: [{ at: ['meta', 'a'] }, 'b'] },
+    { name: 'pathTag', spec: [{ at: ['meta', 'a'], tag: 'PRICE' }, 'b'] },
     { name: 'tagOnly', spec: [{ at: 'a', tag: 'PRICE' }, 'b'] },
-    { name: 'pathTransform', spec: [doubled('meta.n'), 'meta.b'] },
-    { name: 'pathDefault', spec: [tagged('meta.c', 'dflt'), 'a'] },
+    {
+        name: 'pathTransform',
+        spec: [doubled(['meta', 'n']), { at: ['meta', 'b'] }],
+    },
+    { name: 'pathDefault', spec: [tagged(['meta', 'c'], 'dflt'), 'a'] },
     {
         name: 'pathDiscriminator',
         spec: {
-            discriminator: 'meta.kind',
-            spec: { x: ['meta.a'], y: 'meta.b', z: null },
+            discriminator: ['meta', 'kind'],
+            spec: {
+                x: [{ at: ['meta', 'a'] }],
+                y: { at: ['meta', 'b'] },
+                z: null,
+            },
         },
     },
     {
@@ -476,14 +447,14 @@ const cases: readonly Case[] = [
             discriminator: 'kind',
             spec: {
                 x: {
-                    discriminator: 'meta.kind',
+                    discriminator: ['meta', 'kind'],
                     spec: {
-                        p: [{ at: 'meta.a', tag: 'T' }],
-                        q: 'meta.b',
+                        p: [{ at: ['meta', 'a'], tag: 'T' }],
+                        q: { at: ['meta', 'b'] },
                         r: null,
                     },
                 },
-                y: ['a', 'meta.b'],
+                y: ['a', { at: ['meta', 'b'] }],
                 z: null,
             },
         },
@@ -544,10 +515,10 @@ const cases: readonly Case[] = [
     {
         name: 'groupedPath',
         spec: {
-            discriminator: 'meta.kind',
+            discriminator: ['meta', 'kind'],
             cases: [
-                [['x', 'y'], ['meta.a']],
-                [['z'], 'meta.b'],
+                [['x', 'y'], [{ at: ['meta', 'a'] }]],
+                [['z'], { at: ['meta', 'b'] }],
             ],
         },
     },
@@ -555,8 +526,20 @@ const cases: readonly Case[] = [
     { name: 'dashTagless', spec: [tagless('a'), 'b'], separator: '-' },
 ]
 
+/** An arm that reads the attribute at a path. */
+const isPathArm = (
+    arm: Arm | Component[] | string,
+): arm is { readonly at: PathTuple } =>
+    typeof arm === 'object' &&
+    arm !== null &&
+    !Array.isArray(arm) &&
+    'at' in arm
+
 const isDiscriminated = (arm: Arm): arm is Discriminated =>
-    typeof arm === 'object' && arm !== null && !Array.isArray(arm)
+    typeof arm === 'object' &&
+    arm !== null &&
+    !Array.isArray(arm) &&
+    'discriminator' in arm
 
 /** The arm of each literal of a match, for a match that groups literals and for one that does not. */
 const entriesOf = (arm: Discriminated): (readonly [string, Arm])[] =>
@@ -570,20 +553,24 @@ const entriesOf = (arm: Discriminated): (readonly [string, Arm])[] =>
  * The names of the components of a list arm that all read a plain name or a path, or `undefined`
  * where one component has a tag, a transform or a default. The model reads such an arm at the item.
  */
-const plainNamesOf = (arm: readonly Component[]): string[] | undefined => {
-    const names: string[] = []
+const plainNamesOf = (
+    arm: readonly Component[],
+): (readonly string[])[] | undefined => {
+    const names: (readonly string[])[] = []
     for (const component of arm) {
         const record =
             typeof component === 'string' ? { at: component } : component
         if ('tag' in record || 'value' in record || 'default' in record)
             return undefined
-        names.push(record.at)
+        names.push(pathOfNames(record.at))
     }
     return names
 }
 
 const plainLabelOf = (component: Component): string =>
-    plainLabel(typeof component === 'string' ? component : component.at)
+    plainLabel(
+        pathOfNames(typeof component === 'string' ? component : component.at),
+    )
 
 /** The tree of an arm for an item: each arm is evaluated, and the item selects one. */
 const treeOf = (arm: Arm, item: Item, depth: number | undefined): KeyTree =>
@@ -591,7 +578,7 @@ const treeOf = (arm: Arm, item: Item, depth: number | undefined): KeyTree =>
         ? 'cases' in arm
             ? {
                   kind: 'cases',
-                  discriminator: arm.discriminator,
+                  discriminator: pathOfNames(arm.discriminator),
                   cases: arm.cases.map(
                       ([literals, inner]) =>
                           [literals, treeOf(inner, item, depth)] as const,
@@ -599,7 +586,7 @@ const treeOf = (arm: Arm, item: Item, depth: number | undefined): KeyTree =>
               }
             : {
                   kind: 'match',
-                  discriminator: arm.discriminator,
+                  discriminator: pathOfNames(arm.discriminator),
                   arms: Object.entries(arm.spec).map(
                       ([literal, inner]) =>
                           [literal, treeOf(inner, item, depth)] as const,
@@ -611,43 +598,55 @@ const treeOf = (arm: Arm, item: Item, depth: number | undefined): KeyTree =>
                   arm === null
                       ? { kind: 'null' }
                       : typeof arm === 'string'
-                        ? { kind: 'attr', name: arm }
-                        : plainNamesOf(arm) !== undefined
-                          ? {
-                                kind: 'plain',
-                                full: arm.length,
-                                tags: arm.map(plainLabelOf),
-                                parts: (plainNamesOf(arm) ?? [])
-                                    .slice(0, depth)
-                                    .map((name) => [name, plainLabel(name)]),
-                            }
-                          : {
-                                kind: 'leaf',
-                                full: arm.length,
-                                tags: tagsOf(arm),
-                                parts: partsOf(arm, item, depth),
-                            },
+                        ? { kind: 'attr', name: [arm] }
+                        : isPathArm(arm)
+                          ? { kind: 'attr', name: arm.at }
+                          : plainNamesOf(arm) !== undefined
+                            ? {
+                                  kind: 'plain',
+                                  full: arm.length,
+                                  tags: arm.map(plainLabelOf),
+                                  parts: (plainNamesOf(arm) ?? [])
+                                      .slice(0, depth)
+                                      .map((name) => [name, plainLabel(name)]),
+                              }
+                            : {
+                                  kind: 'leaf',
+                                  full: arm.length,
+                                  tags: tagsOf(arm),
+                                  parts: partsOf(arm, item, depth),
+                              },
           }
 
+/** The identity of a path in a table: the text of its list of names. */
+const keyOfPath = (path: readonly string[]): string => JSON.stringify(path)
+
+/** The paths without a repeat. */
+const distinct = (
+    paths: readonly (readonly string[])[],
+): (readonly string[])[] => [
+    ...new Map(paths.map((path) => [keyOfPath(path), path])).values(),
+]
+
 /** The attributes that a tree reads: each discriminator, and each attribute that an arm names. */
-const readNames = (arm: Arm): string[] =>
+const readNames = (arm: Arm): (readonly string[])[] =>
     isDiscriminated(arm)
         ? [
-              arm.discriminator,
+              pathOfNames(arm.discriminator),
               ...entriesOf(arm).flatMap(([, inner]) => readNames(inner)),
           ]
         : typeof arm === 'string'
-          ? [arm]
-          : []
+          ? [[arm]]
+          : isPathArm(arm)
+            ? [arm.at]
+            : []
 
 /** The printed attributes of the item that the tree reads: the discriminators, the attributes of an arm of one attribute, and each component of a plain leaf. */
 const itemOf = (spec: Spec, item: Item): KeyRow['item'] =>
-    [
-        ...new Set([
-            ...readNames(spec),
-            ...componentsOf(spec).flatMap((arm) => plainNamesOf(arm) ?? []),
-        ]),
-    ].flatMap((name) => {
+    distinct([
+        ...readNames(spec),
+        ...componentsOf(spec).flatMap((arm) => plainNamesOf(arm) ?? []),
+    ]).flatMap((name) => {
         const value = readAt(item, name)
         return value === undefined || value === null
             ? []
@@ -663,33 +662,36 @@ const componentsOf = (arm: Arm): readonly (readonly Component[])[] =>
           : []
 
 /** The attributes that a spec reads, other than its discriminators: components and named attributes. */
-const namesOf = (spec: Spec): string[] => [
-    ...new Set([
+const namesOf = (spec: Spec): (readonly string[])[] =>
+    distinct([
         ...componentsOf(spec)
             .flat()
-            .map((c) => (typeof c === 'string' ? c : c.at)),
+            .map((c) => pathOfNames(typeof c === 'string' ? c : c.at)),
         ...readNames(spec).filter(
-            (name) => !discriminatorsOf(spec).includes(name),
+            (name) =>
+                !discriminatorsOf(spec).some(
+                    (d) => keyOfPath(d) === keyOfPath(name),
+                ),
         ),
-    ]),
-]
+    ])
 
-const discriminatorsOf = (arm: Arm): string[] =>
+const discriminatorsOf = (arm: Arm): (readonly string[])[] =>
     isDiscriminated(arm)
         ? [
-              arm.discriminator,
+              pathOfNames(arm.discriminator),
               ...entriesOf(arm).flatMap(([, inner]) => discriminatorsOf(inner)),
           ]
         : []
 
-type Path = Readonly<Record<string, string>>
+/** The literal that each discriminator holds, by the identity of its path. */
+type Assignment = Readonly<Record<string, string>>
 
 /** The assignments of discriminators that reach each arm that is not a match. */
-const pathsOf = (arm: Arm): Path[] =>
+const pathsOf = (arm: Arm): Assignment[] =>
     isDiscriminated(arm)
         ? entriesOf(arm).flatMap(([literal, inner]) =>
               pathsOf(inner).map((path) => ({
-                  [arm.discriminator]: literal,
+                  [keyOfPath(pathOfNames(arm.discriminator))]: literal,
                   ...path,
               })),
           )
@@ -698,13 +700,16 @@ const pathsOf = (arm: Arm): Path[] =>
 /** Each match of a spec, with the assignments that reach it. */
 const stopsOf = (
     arm: Arm,
-    prefix: Path = {},
-): { prefix: Path; discriminator: string }[] =>
+    prefix: Assignment = {},
+): { prefix: Assignment; discriminator: readonly string[] }[] =>
     isDiscriminated(arm)
         ? [
-              { prefix, discriminator: arm.discriminator },
+              { prefix, discriminator: pathOfNames(arm.discriminator) },
               ...entriesOf(arm).flatMap(([literal, inner]) =>
-                  stopsOf(inner, { ...prefix, [arm.discriminator]: literal }),
+                  stopsOf(inner, {
+                      ...prefix,
+                      [keyOfPath(pathOfNames(arm.discriminator))]: literal,
+                  }),
               ),
           ]
         : []
@@ -724,9 +729,10 @@ const prototypeNames = [
  */
 const itemsOf = (one: Case): Item[] => {
     const sep = one.separator ?? '#'
-    const reach = (prefix: Path): Item =>
+    const reach = (prefix: Assignment): Item =>
         Object.entries(prefix).reduce(
-            (item, [path, literal]) => writeAt(item, path, literal),
+            (item, [path, literal]) =>
+                writeAt(item, JSON.parse(path) as string[], literal),
             base,
         )
     const onPaths = pathsOf(one.spec).flatMap((path) => {
@@ -746,8 +752,8 @@ const itemsOf = (one: Case): Item[] => {
                 writeAt(start, name, null),
                 writeAt(start, name, `x${sep}y`),
             )
-            if (name.includes('.'))
-                items.push(writeAt(start, name.split('.')[0] ?? name, DROP))
+            if (name.length > 1)
+                items.push(writeAt(start, name.slice(0, 1), DROP))
         }
         return items
     })
@@ -905,13 +911,13 @@ describe('the derived key rows, against the model of a key', () => {
         }
         const nested: KeyTree = {
             kind: 'match',
-            discriminator: 'TAG',
+            discriminator: ['TAG'],
             arms: [
                 [
                     'ANIMAL',
                     {
                         kind: 'match',
-                        discriminator: 'SPECIE',
+                        discriminator: ['SPECIE'],
                         arms: [['DOG', leaf]],
                     },
                 ],
@@ -922,8 +928,8 @@ describe('the derived key rows, against the model of a key', () => {
                 name: 'nested',
                 tree: nested,
                 item: [
-                    ['TAG', 'ANIMAL'],
-                    ['SPECIE', 'DOG'],
+                    [['TAG'], 'ANIMAL'],
+                    [['SPECIE'], 'DOG'],
                 ],
                 allowPartial: false,
                 enforce: false,
@@ -944,14 +950,14 @@ describe('the derived key rows, against the model of a key', () => {
                 kind: 'plain',
                 full: 2,
                 tags: ['A', 'B'],
-                parts: [['meta.a', 'A']],
+                parts: [[['meta', 'a'], 'A']],
             },
         }
         const text = leanKeyModule([
             {
                 name: 'plain',
                 tree,
-                item: [['meta.a', '1']],
+                item: [[['meta', 'a'], '1']],
                 allowPartial: true,
                 enforce: false,
                 separator: '#',
@@ -960,7 +966,7 @@ describe('the derived key rows, against the model of a key', () => {
             },
         ])
         expect(text).toContain(
-            '.leaf ⟨2, [Part.named "meta.a" "A"], [(some "A"), (some "B")]⟩',
+            '.leaf ⟨2, [Part.named ["meta", "a"] "A"], [(some "A"), (some "B")]⟩',
         )
         expect(text).not.toContain('.const 2')
     })
@@ -979,7 +985,9 @@ describe('the derived key rows, against the model of a key', () => {
         expect(kinds.get('pathTransform')).toEqual(new Set(['leaf']))
         expect(kinds.get('default')).toEqual(new Set(['leaf']))
         const row = rows.find((one) => one.name.startsWith('path_'))
-        expect(row?.item.some(([name]) => name === 'meta.a')).toBe(true)
+        expect(row?.item.some(([name]) => samePath(name, ['meta', 'a']))).toBe(
+            true,
+        )
     })
 
     it('reads back each item that the entry wrote, for each spec of the pool', () => {
@@ -1328,7 +1336,10 @@ type ItemSpec = {
     readonly keys: readonly {
         readonly name: string
         readonly numeric: boolean
-        readonly spec: string | readonly string[]
+        readonly spec:
+            | string
+            | { readonly at: PathTuple }
+            | readonly Component[]
     }[]
 }
 
@@ -1348,10 +1359,14 @@ const itemSpecs: readonly ItemSpec[] = [
             { name: 'PK', numeric: false, spec: ['petId'] },
             { name: 'GSI1SK', numeric: true, spec: 'age' },
             { name: 'GSI2SK', numeric: true, spec: 'weight' },
-            { name: 'GSI3SK', numeric: true, spec: 'owner.age' },
+            { name: 'GSI3SK', numeric: true, spec: { at: ['owner', 'age'] } },
             { name: 'GSI4SK', numeric: false, spec: 'nick' },
             { name: 'GSI5SK', numeric: false, spec: ['petId', 'nick'] },
-            { name: 'GSI6SK', numeric: false, spec: ['petId', 'owner.age'] },
+            {
+                name: 'GSI6SK',
+                numeric: false,
+                spec: ['petId', { at: ['owner', 'age'] }],
+            },
         ],
     },
     {
@@ -1373,8 +1388,15 @@ const itemSpecs: readonly ItemSpec[] = [
         ),
         keys: [
             { name: 'PK', numeric: false, spec: ['petId'] },
-            { name: 'GSI1SK', numeric: false, spec: ['petId', 'owner.name'] },
-            { name: 'GSI2SK', numeric: false, spec: 'owner.name' },
+            {
+                name: 'GSI1SK',
+                numeric: false,
+                spec: ['petId', { at: ['owner', 'name'] }],
+            },
+            { name: 'GSI2SK', numeric: false, spec: { at: ['owner', 'name'] } },
+            // the attribute `owner.name`: a name that holds a `.` is one name, and no path of two names
+            { name: 'GSI3SK', numeric: false, spec: 'owner.name' },
+            { name: 'GSI4SK', numeric: false, spec: ['petId', 'owner.name'] },
         ],
     },
     {
@@ -1469,9 +1491,7 @@ const itemRows = (): ItemRow[] => {
             }
         }
         const entry = make(
-            Object.fromEntries(
-                one.keys.map((key) => [key.name, sourceOf(key.spec)]),
-            ),
+            Object.fromEntries(one.keys.map((key) => [key.name, key.spec])),
             { codec: one.codec, separator },
         )
         for (const draw of itemDraws) {
@@ -1484,19 +1504,30 @@ const itemRows = (): ItemRow[] => {
                     kind: 'arm',
                     arm:
                         typeof key.spec === 'string'
-                            ? { kind: 'attr', name: key.spec }
-                            : {
-                                  kind: 'plain',
-                                  full: key.spec.length,
-                                  tags: key.spec.map(plainLabel),
-                                  parts: key.spec.map(
-                                      (component) =>
-                                          [
-                                              component,
-                                              plainLabel(component),
-                                          ] as const,
-                                  ),
-                              },
+                            ? { kind: 'attr', name: [key.spec] }
+                            : isPathArm(key.spec)
+                              ? { kind: 'attr', name: key.spec.at }
+                              : {
+                                    kind: 'plain',
+                                    full: (key.spec as readonly Component[])
+                                        .length,
+                                    tags: (
+                                        key.spec as readonly Component[]
+                                    ).map(plainLabelOf),
+                                    parts: (
+                                        key.spec as readonly Component[]
+                                    ).map((component) => {
+                                        const names = pathOfNames(
+                                            typeof component === 'string'
+                                                ? component
+                                                : component.at,
+                                        )
+                                        return [
+                                            names,
+                                            plainLabel(names),
+                                        ] as const
+                                    }),
+                                },
                 },
             }))
             // a refusal of a key has a kind of a key. The model has no row for a write that the codec
@@ -1614,12 +1645,14 @@ describe('the item rows, against the model of the row of an item', () => {
         expect(row?.outcome.kind).toBe('refused')
     })
 
-    it('reads a key name as a path, never as the attribute of the whole name', () => {
+    it('reads a path as a path, and a name with a dot as the attribute of that name', () => {
         const row = rows.find((one) => one.name.startsWith('owners_'))
         expect(attributesOf(row as ItemRow)).toMatchObject({
             PK: [false, 'PETID#p1'],
             GSI1SK: [false, 'PETID#p1#NAME#NAME'],
             GSI2SK: [false, 'NAME'],
+            GSI3SK: [false, 'FLAT'],
+            GSI4SK: [false, 'PETID#p1#OWNER.NAME#FLAT'],
         })
     })
 

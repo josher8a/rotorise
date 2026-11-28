@@ -3973,10 +3973,13 @@ export type KeyArm =
           readonly full: number
           /** The tag of each component of the spec: the label of a plain component. */
           readonly tags: readonly string[]
-          readonly parts: readonly (readonly [name: string, label: string])[]
+          readonly parts: readonly (readonly [
+              name: readonly string[],
+              label: string,
+          ])[]
       }
     | { readonly kind: 'null' }
-    | { readonly kind: 'attr'; readonly name: string }
+    | { readonly kind: 'attr'; readonly name: readonly string[] }
     | { readonly kind: 'missing' }
 
 /**
@@ -3988,12 +3991,12 @@ export type KeyTree =
     | { readonly kind: 'arm'; readonly arm: KeyArm }
     | {
           readonly kind: 'match'
-          readonly discriminator: string
+          readonly discriminator: readonly string[]
           readonly arms: readonly (readonly [string, KeyTree])[]
       }
     | {
           readonly kind: 'cases'
-          readonly discriminator: string
+          readonly discriminator: readonly string[]
           readonly cases: readonly (readonly [readonly string[], KeyTree])[]
       }
 
@@ -4009,7 +4012,7 @@ export type KeyTree =
 export type KeyRow = {
     readonly name: string
     readonly tree: KeyTree
-    readonly item: readonly (readonly [string, string])[]
+    readonly item: readonly (readonly [readonly string[], string])[]
     readonly allowPartial: boolean
     readonly enforce: boolean
     readonly separator: string
@@ -4098,19 +4101,23 @@ const leanKeyPart = (part: KeyPart): string =>
           : `some (.shaped ${part.tag === undefined ? 'none' : `(some ${leanString(part.tag)})`} ${leanString(part.value)})`
 
 /**
- * **The label of a plain component**: the upper case of the last name of the path. A name with a
- * `.` is a path, so the host prints the last name (`printedName`). Both row emitters call this
+ * **The label of a plain component**: the upper case of the last name of the path. The host prints
+ * the last name (`printedName`). Both row emitters call this
  * function, so the label has one statement. The model prints the label as emitted text and holds
  * no case rule.
  */
-export const plainLabel = (name: string): string =>
-    (name.split('.').pop() ?? name).toUpperCase()
+export const plainLabel = (path: readonly string[]): string =>
+    (path[path.length - 1] ?? '').toUpperCase()
+
+/** A path as a list of names. A name holds any character, a `.` included. */
+const leanNames = (path: readonly string[]): string =>
+    `[${path.map(leanString).join(', ')}]`
 
 const leanPlainParts = (
-    parts: readonly (readonly [string, string])[],
+    parts: readonly (readonly [readonly string[], string])[],
 ): string =>
     parts
-        .map(([n, label]) => `Part.named ${leanString(n)} ${leanString(label)}`)
+        .map(([n, label]) => `Part.named ${leanNames(n)} ${leanString(label)}`)
         .join(', ')
 
 const leanKeyArm = (arm: KeyArm): string =>
@@ -4119,20 +4126,20 @@ const leanKeyArm = (arm: KeyArm): string =>
         : arm.kind === 'plain'
           ? `.leaf ⟨${arm.full}, [${leanPlainParts(arm.parts)}], [${arm.tags.map((tag) => leanTag(tag)).join(', ')}]⟩`
           : arm.kind === 'attr'
-            ? `.attr ${leanString(arm.name)}`
+            ? `.attr ${leanNames(arm.name)}`
             : `.${arm.kind}`
 
 const leanKeyTree = (tree: KeyTree): string =>
     tree.kind === 'arm'
         ? `.arm (${leanKeyArm(tree.arm)})`
         : tree.kind === 'cases'
-          ? `.match_ ${leanString(tree.discriminator)} (KeySpec.ofCases [${tree.cases
+          ? `.match_ ${leanNames(tree.discriminator)} (KeySpec.ofCases [${tree.cases
                 .map(
                     ([literals, arm]) =>
                         `([${literals.map(leanString).join(', ')}], ${leanKeyTree(arm)})`,
                 )
                 .join(', ')}])`
-          : `.match_ ${leanString(tree.discriminator)} (KeySpec.ofList [${tree.arms
+          : `.match_ ${leanNames(tree.discriminator)} (KeySpec.ofList [${tree.arms
                 .map(
                     ([literal, arm]) =>
                         `(${leanString(literal)}, ${leanKeyTree(arm)})`,
@@ -4230,7 +4237,7 @@ export const leanKeyModule = (
     const lines = rows.map(
         (row, i) =>
             `  { name := ${leanString(row.name)}, spec := ${leanKeyTree(row.tree)},
-    item := [${row.item.map(([name, value]) => `(${leanString(name)}, ${leanString(value)})`).join(', ')}],
+    item := [${row.item.map(([name, value]) => `(${leanNames(name)}, ${leanString(value)})`).join(', ')}],
     allowPartial := ${row.allowPartial}, enforce := ${row.enforce}, sep := Char.ofNat ${(chars[i]?.[0] ?? '').codePointAt(0)},
     host := ${leanKeyOutcome(row.outcome)}, lawful := ${row.lawful} }`,
     )
@@ -4303,9 +4310,12 @@ end Calculus
  * reads one attribute and gives its printed value as the key, or the arm that the host lacks.
  */
 export type UpdateArm =
-    | { readonly kind: 'components'; readonly names: readonly string[] }
+    | {
+          readonly kind: 'components'
+          readonly names: readonly (readonly string[])[]
+      }
     | { readonly kind: 'null' }
-    | { readonly kind: 'attr'; readonly name: string }
+    | { readonly kind: 'attr'; readonly name: readonly string[] }
     | { readonly kind: 'missing' }
 
 /** **A key spec of an update row as a tree**: an arm, or a match on one discriminator. */
@@ -4313,7 +4323,7 @@ export type UpdateTree =
     | { readonly kind: 'arm'; readonly arm: UpdateArm }
     | {
           readonly kind: 'match'
-          readonly discriminator: string
+          readonly discriminator: readonly string[]
           readonly arms: readonly (readonly [string, UpdateTree])[]
       }
 
@@ -4327,7 +4337,7 @@ export type UpdateKey = {
     readonly numeric: boolean
     readonly tree: UpdateTree
     readonly ofTable: boolean
-    readonly footprint: readonly string[]
+    readonly footprint: readonly (readonly string[])[]
 }
 
 /**
@@ -4355,9 +4365,9 @@ export type UpdateOutcome =
 export type UpdateRow = {
     readonly name: string
     readonly keys: readonly UpdateKey[]
-    readonly decided: readonly (readonly [string, string])[]
+    readonly decided: readonly (readonly [readonly string[], string])[]
     /** A written value, or `null` where the change removes the attribute. */
-    readonly changed: readonly (readonly [string, string | null])[]
+    readonly changed: readonly (readonly [readonly string[], string | null])[]
     readonly separator: string
     readonly outcome: UpdateOutcome
 }
@@ -4368,29 +4378,31 @@ const leanUpdateArm = (arm: UpdateArm): string =>
               arm.names.map((n) => [n, plainLabel(n)]),
           )}], [${arm.names.map((n) => `some ${leanString(plainLabel(n))}`).join(', ')}]⟩`
         : arm.kind === 'attr'
-          ? `.attr ${leanString(arm.name)}`
+          ? `.attr ${leanNames(arm.name)}`
           : `.${arm.kind}`
 
 const leanUpdateTree = (tree: UpdateTree): string =>
     tree.kind === 'arm'
         ? `Tree.arm (${leanUpdateArm(tree.arm)})`
-        : `Tree.match_ ${leanString(tree.discriminator)} [${tree.arms
+        : `Tree.match_ ${leanNames(tree.discriminator)} [${tree.arms
               .map(
                   ([literal, arm]) =>
                       `(${leanString(literal)}, ${leanUpdateTree(arm)})`,
               )
               .join(', ')}]`
 
-const leanPairs = (pairs: readonly (readonly [string, string])[]): string =>
-    `[${pairs.map(([name, value]) => `(${leanString(name)}, ${leanString(value)})`).join(', ')}]`
+const leanPairs = (
+    pairs: readonly (readonly [readonly string[], string])[],
+): string =>
+    `[${pairs.map(([name, value]) => `(${leanNames(name)}, ${leanString(value)})`).join(', ')}]`
 
 const leanChanges = (
-    pairs: readonly (readonly [string, string | null])[],
+    pairs: readonly (readonly [readonly string[], string | null])[],
 ): string =>
     `[${pairs
         .map(
             ([name, value]) =>
-                `(${leanString(name)}, ${value === null ? 'none' : `some ${leanString(value)}`})`,
+                `(${leanNames(name)}, ${value === null ? 'none' : `some ${leanString(value)}`})`,
         )
         .join(', ')}]`
 
@@ -4426,7 +4438,7 @@ export const leanUpdateModule = (rows: readonly UpdateRow[]): string => {
     keys := [${row.keys
         .map(
             (key) =>
-                `{ name := ${leanString(key.name)}, numeric := ${key.numeric}, tree := ${leanUpdateTree(key.tree)}, ofTable := ${key.ofTable}, footprint := [${key.footprint.map(leanString).join(', ')}] }`,
+                `{ name := ${leanString(key.name)}, numeric := ${key.numeric}, tree := ${leanUpdateTree(key.tree)}, ofTable := ${key.ofTable}, footprint := [${key.footprint.map(leanNames).join(', ')}] }`,
         )
         .join(',\n      ')}],
     decided := ${leanPairs(row.decided)}, changed := ${leanChanges(row.changed)},

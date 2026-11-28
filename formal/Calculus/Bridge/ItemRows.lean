@@ -43,7 +43,7 @@ def libraryView : StringView where
     absent value and the empty text are an absent part, as the host gives no component
     for either. Any other text is the component at the label. The label is an emitted text: the
     model needs no case rule on a string. -/
-def Part.named (n label : String) : Part String :=
+def Part.named (n : List String) (label : String) : Part (List String) :=
   ⟨some n, fun v => match v with
     | none => none
     | some t => if t = "" then none else some (Comp.named label t)⟩
@@ -58,7 +58,7 @@ inductive HostItem where
 structure ItemKey where
   name : String
   numeric : Bool
-  spec : KeySpec String
+  spec : KeySpec (List String)
 
 /-- A row of the item: the name, the keys, the value of the item as a map of attributes, the
     separator, and what the host did. -/
@@ -97,7 +97,7 @@ def ItemRow.mem (r : ItemRow) : {k // k ∈ r.names} → DerivedItem.Member :=
   fun k => memberOfNumeric ((r.keyAt k.1).any ItemKey.numeric)
 
 /-- The key spec of a key name of a row. -/
-def ItemRow.specs (r : ItemRow) : {k // k ∈ r.names} → KeySpec String :=
+def ItemRow.specs (r : ItemRow) : {k // k ∈ r.names} → KeySpec (List String) :=
   fun k => ((r.keyAt k.1).map ItemKey.spec).getD (.arm .missing)
 
 /-- The text of a key part at its member: no key is none, a string is the text, and a number is the

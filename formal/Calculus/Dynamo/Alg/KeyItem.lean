@@ -78,20 +78,18 @@ def readPath : Attr → List String → Option Attr
   | v, [] => some v
   | v, s :: r => (mA.out v).bind fun m => (m.at s).bind fun w => readPath w r
 
-/-- **The item as the key spec reads it**: the printed text at each name. A name is a path of names
-    that reads into the maps of the item, one own property for each segment. The path is the name split
-    at each `.`, so a name with no `.` is the one name of the attribute. The item never gives an attribute
-    whose own name holds a `.`, as DynamoDB reads a `.` in a name of an expression as a path separator. -/
-def itemOf (t : Value) : DerivedKey.Item String :=
-  fun nm =>
-    (readPath t ((DerivedKey.split '.' nm.toList).map String.ofList)).bind printedAttr
+/-- **The item as the key spec reads it**: the printed text at each name. A name is a path, a list of
+    names that reads into the maps of the item, one own property for each name. A name may hold a `.`,
+    which is an ordinary character, so the path `["a.b"]` and the path `["a", "b"]` are two paths. -/
+def itemOf (t : Value) : DerivedKey.Item (List String) :=
+  fun p => (readPath t p).bind printedAttr
 
 variable {KS} {mem}
-variable (V : DerivedKey.StringView) (hb : ∀ k, mem k ≠ .b) (c : Char) (specs : {k // k ∈ KS} → DerivedKey.KeySpec String)
+variable (V : DerivedKey.StringView) (hb : ∀ k, mem k ≠ .b) (c : Char) (specs : {k // k ∈ KS} → DerivedKey.KeySpec (List String))
 
 /-- **The key part that the keys build at an item, or a refusal.** Each key name reads its spec at the
     item with `keyOf`, and gives the carrier of its member. One refused key refuses the key part. -/
-def keyPartOf (item : DerivedKey.Item String) : Option (KeyPart KS mem) :=
+def keyPartOf (item : DerivedKey.Item (List String)) : Option (KeyPart KS mem) :=
   if h : ∀ k, (carrierOf V c (mem k) (hb k) (DerivedKey.keyOf false false item (specs k))).isSome then
     some fun k => (carrierOf V c (mem k) (hb k) (DerivedKey.keyOf false false item (specs k))).get (h k)
   else none
@@ -99,7 +97,7 @@ def keyPartOf (item : DerivedKey.Item String) : Option (KeyPart KS mem) :=
 /-- **A composite key whose segments are not good refuses the key part.** A key name at a string
     member whose key is the segments of a list that is not good (it holds the separator, or it is
     empty) has no key part, so the row refuses the item. -/
-theorem keyPartOf_none_of_bad {item : DerivedKey.Item String} {k : {k // k ∈ KS}}
+theorem keyPartOf_none_of_bad {item : DerivedKey.Item (List String)} {k : {k // k ∈ KS}}
     (hk : mem k = .s) {ss : List String}
     (ho : DerivedKey.keyOf false false item (specs k) = .segs ss) (hg : ¬ DerivedKey.Good V c ss) :
     keyPartOf V hb c specs item = none := by
