@@ -39,7 +39,9 @@ import { keyComponents, tableEntry } from '../../../Rotorise'
  * returning a subset, and nothing here passes `given`.
  */
 const found = (spec: unknown): readonly string[] =>
-    [...keyComponents(spec)].sort()
+    keyComponents(spec)
+        .map((path) => path.join('.'))
+        .sort()
 
 describe('the type walk and the runtime walk agree', () => {
     it('on a bare attribute name', () => {
@@ -120,11 +122,13 @@ describe('the type walk and the runtime walk agree', () => {
             spec: { CARD: ['vendorId'], PICKUP: ['storeId'] },
         } as const
 
-        const wide = keyComponents(spec)
-        const narrow = keyComponents(spec, { type: 'CARD' })
+        const wide = keyComponents(spec).map((path) => path.join('.'))
+        const narrow = keyComponents(spec, { type: 'CARD' }).map((path) =>
+            path.join('.'),
+        )
 
         expect([...narrow].sort()).toEqual(['type', 'vendorId'])
-        for (const component of narrow) expect(wide.has(component)).toBe(true)
+        for (const component of narrow) expect(wide).toContain(component)
     })
 
     /**
@@ -146,5 +150,26 @@ describe('the type walk and the runtime walk agree', () => {
         expect(
             Pets.unsafeKeyUpdates({ meta: { kind: 'DOG' }, collar: 'red' }).set,
         ).toEqual({ GSI1PK: { S: 'COLLAR#red' } })
+    })
+})
+
+describe('the components that the runtime walk gives are paths of names', () => {
+    it('gives a name as a path of one name, and a path as its names', () => {
+        expect(keyComponents(['petId', { at: ['owner', 'name'] }])).toEqual([
+            ['petId'],
+            ['owner', 'name'],
+        ])
+    })
+
+    it('keeps a name that holds a dot apart from the path of two names, because the text joined by a dot is no identity', () => {
+        expect(
+            keyComponents([
+                { at: ['owner.name', 'x'] },
+                { at: ['owner', 'name', 'x'] },
+            ]),
+        ).toEqual([
+            ['owner.name', 'x'],
+            ['owner', 'name', 'x'],
+        ])
     })
 })

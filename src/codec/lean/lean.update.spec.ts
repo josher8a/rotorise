@@ -225,12 +225,12 @@ const footprintOf = (
     key: KeyDefinition,
     decided: Pairs,
     changed: Changes,
-): string[] => [
-    ...keyComponents(specOf(key.tree), {
+): string[] =>
+    // the vectors name a component by the names of its path joined with a `.`
+    keyComponents(specOf(key.tree), {
         ...Object.fromEntries(decided),
         ...changeObject(changed),
-    }),
-]
+    }).map((path) => path.join('.'))
 
 const rowOf = (
     name: string,

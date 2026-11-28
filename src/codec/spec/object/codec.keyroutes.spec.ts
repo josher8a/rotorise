@@ -20,7 +20,7 @@ const agree = (
     update: () => unknown,
 ) => {
     expect(key()).toBe(`${label}#${row[name as keyof Rows]}`)
-    expect([...keyComponents(spec)]).toEqual([name])
+    expect(keyComponents(spec)).toEqual([[name]])
     expect(update()).toEqual({
         set: { SK: { S: `${label}#new` } },
         remove: [],
@@ -87,6 +87,6 @@ describe('the routes of a component agree on its name, in each form of the compo
 
     it('is a number that stands alone as the spec that keyComponents reads', () => {
         // the type of a key spec refuses a bare number, and the export reads an unknown spec
-        expect([...keyComponents(0)]).toEqual(['0'])
+        expect(keyComponents(0)).toEqual([['0']])
     })
 })

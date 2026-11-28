@@ -64,14 +64,19 @@ describe('a component that reads a path as a tuple', () => {
         expect(run).toThrow(/a path of one name is a name/)
     })
 
-    it('refuses a name that holds a dot, because the text of a path cannot carry it in this form', () => {
-        const run = () =>
-            tableEntry<Transfer>()({
-                // @ts-expect-error the entity holds no path `to.ownerId.x`: the dot of a name is a separator of the text
-                PK: [{ at: ['to.ownerId', 'x'] }],
-            })
-        expect(run).toThrow(RotoriseError)
-        expect(run).toThrow(/holds no '\.', '\[' or '\]'/)
+    it('reads a name that holds a dot as one name of the path, because a path is a list of names', () => {
+        const Dotted = tableEntry<Transfer>()({
+            // @ts-expect-error the type of a key reads the text of a path until the grammar of the dot ends: the entity holds no path `to.ownerId.x`
+            PK: [{ at: ['to.ownerId', 'x'] }],
+        })
+        const key = Dotted.unsafeKey as never as (
+            name: string,
+            item: object,
+        ) => unknown
+        expect(key('PK', { 'to.ownerId': { x: 'v' } })).toBe('X#v')
+        expect(() => key('PK', { to: { ownerId: { x: 'v' } } })).toThrow(
+            /not found/,
+        )
     })
 })
 

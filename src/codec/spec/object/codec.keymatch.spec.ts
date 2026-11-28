@@ -245,7 +245,7 @@ describe('the type of a nested key match', () => {
                 },
                 { tag: 'ANIMAL', specie: 'DOG' },
             ),
-        ).toEqual(new Set(['tag', 'specie', 'breed']))
+        ).toEqual([['tag'], ['specie'], ['breed']])
     })
 })
 
@@ -280,7 +280,12 @@ describe('the change of a key that a nested match builds', () => {
             },
             { tag: 'ANIMAL' },
         )
-        expect([...names].sort()).toEqual(['breed', 'id', 'specie', 'tag'])
+        expect(names.map((path) => path.join('.')).sort()).toEqual([
+            'breed',
+            'id',
+            'specie',
+            'tag',
+        ])
     })
 
     it('reads no variant for a value that names a property of the prototype', () => {
@@ -291,6 +296,6 @@ describe('the change of a key that a nested match builds', () => {
             },
             { tag: 'constructor' },
         )
-        expect([...names]).toEqual(['tag'])
+        expect(names).toEqual([['tag']])
     })
 })

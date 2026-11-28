@@ -1907,8 +1907,10 @@ const dotIsPath =
     'a `.` in a key name is a path separator, as in DynamoDB, so a key cannot read an attribute whose own name holds a `.`' as const
 
 /**
- * The segments of a key path: the document path of {@link parsePath}, without a position, because a
- * key does not read into a list. A path that `parsePath` refuses, a position, and the empty path are refused.
+ * The segments of a key path in the dotted text: the document path of {@link parsePath}, without a
+ * position, because a key does not read into a list. A path that `parsePath` refuses, a position,
+ * and the empty path are refused. The text is an input of this step only: the entry reads each
+ * path once, where it reads its schema, and the run time holds the segments.
  */
 const pathSegments = (path: string): string[] => {
     const refused = () =>
@@ -1929,17 +1931,53 @@ const pathSegments = (path: string): string[] => {
     return names
 }
 
+/**
+ * A path of a key: the names from the top level down. A name is a path of one name. The run time
+ * holds a path as the list of its names, and joins the names with a `.` in a message only: a name
+ * that holds a `.` joins to the text of a path of two names, so the text is no identity.
+ */
+type Path = readonly string[]
+
+const isNames = (value: unknown): value is Path =>
+    Array.isArray(value) && value.every((name) => typeof name === 'string')
+
+/**
+ * The paths that the schemas hold, one list for each distinct path. A set or a map of the paths of
+ * a schema keys by the list, so two equal paths are one list. A path that a caller gives is no
+ * entry of the table: the caller owns the text, and `samePath` compares the names.
+ */
+const heldPaths = new Map<string, Path>()
+
+/** The one list of a path of the schema. The text of the table is the list of the names, which is injective. */
+const pathOf = (names: Path): Path => {
+    const key = JSON.stringify(names)
+    const held = heldPaths.get(key)
+    if (held !== undefined) return held
+    // a copy, so a caller that keeps the list it gave cannot change the path of the table
+    const copy = [...names]
+    heldPaths.set(key, copy)
+    return copy
+}
+
+/** The text of a path for a message: the names joined with a `.`. The text names a path and is no identity. */
+const shown = (path: Path): string => path.join('.')
+
+/** The text of the value that a component names, for a message. */
+const shownAt = (at: unknown): string => (isNames(at) ? shown(at) : String(at))
+
+/** Whether two paths have the same names. */
+const samePath = (a: Path, b: Path): boolean =>
+    a.length === b.length && a.every((name, at) => name === b[at])
+
 /** How a key name reads a value at a carrier: an item reads one way, and the given item of an update reads another. */
 type KeyNameReader = (
     attributes: Readonly<Record<string, unknown>>,
-    path: string,
+    path: Path,
 ) => unknown
 
 /**
- * The value of a key name at an item. An item is a document. A name that holds no `.` is an
- * attribute of the item. A name with a `.` is a path, as DynamoDB reads a `.` in a name of an
- * expression: the path reads into objects, one own property for each name, and a missing name gives
- * `undefined`. The item never gives an attribute whose own name holds a `.`.
+ * The value of a path at an item. An item is a document. The path reads into objects, one own
+ * property for each name, and a missing name gives `undefined`.
  */
 const walk = (attributes: object, segments: readonly string[]): unknown => {
     let current: unknown = attributes
@@ -1956,30 +1994,17 @@ const walk = (attributes: object, segments: readonly string[]): unknown => {
     return current
 }
 
-const valueAt: KeyNameReader = (attributes, path) =>
-    walk(attributes, path.includes('.') ? pathSegments(path) : [path])
+const valueAt: KeyNameReader = walk
 
-/** The segments of each path of a schema that holds a `.`: a constant of the schema. */
-type Segments = ReadonlyMap<string, readonly string[]>
-
-/**
- * The reader of an entry: the path of a key component is a constant of the schema, so the entry
- * parses the path once, where the schema is read, and the reader walks the stored segments. Each
- * path that the reader reads is a path of the schema, so a path that the table lacks is a broken
- * invariant.
- */
-const readerOf =
-    (segments: Segments): KeyNameReader =>
-    (attributes, path) => {
-        if (!path.includes('.')) return walk(attributes, [path])
-        const known = segments.get(path)
-        if (known === undefined) {
-            throw new RotoriseError(
-                `the path '${path}' is not in the table of the schema`,
-            )
-        }
-        return walk(attributes, known)
-    }
+/** The text of a path of the schema as a flat name, held for each list. */
+const flatTexts = new WeakMap<Path, string>()
+const flatOf = (path: Path): string => {
+    const held = flatTexts.get(path)
+    if (held !== undefined) return held
+    const text = shown(path)
+    flatTexts.set(path, text)
+    return text
+}
 
 /**
  * The value of a key name at the given item of an update. The given item is `{ ...decided, ...changed }`,
@@ -1988,10 +2013,12 @@ const readerOf =
  */
 const givenFrom =
     (read: KeyNameReader): KeyNameReader =>
-    (attributes, path) =>
-        Object.hasOwn(attributes, path)
-            ? attributes[path]
+    (attributes, path) => {
+        const flat = flatOf(path)
+        return Object.hasOwn(attributes, flat)
+            ? attributes[flat]
             : read(attributes, path)
+    }
 
 /**
  * What a component of a list prints for the attributes: the model's `Option Comp`. A component with
@@ -2001,7 +2028,7 @@ const givenFrom =
  * attribute, its tag, its transform and its value, and the component that does not gives `undefined`.
  */
 type Part = {
-    readonly path: string
+    readonly path: Path
     readonly tag: string | false | undefined
     readonly shape: ((value: never) => unknown) | undefined
     readonly value: unknown
@@ -2013,23 +2040,19 @@ type Part = {
  * `checkComponents` refuses such a value before a reader runs, and `componentsOf` skips it.
  */
 type Component = {
-    readonly at: string
+    readonly at: Path
     readonly tag?: string | false
     readonly value?: (value: never) => unknown
     readonly default?: unknown
 }
 
 const componentOf = (component: unknown): Component | undefined => {
-    // an object reads as a record of unknown values, and the checker gives `object` no index (TS2339 on `{}`).
-    // A value that is no object is the name at `at`.
-    const record =
-        typeof component === 'object' && component !== null
-            ? (component as Record<string, unknown>)
-            : { at: component }
+    if (typeof component !== 'object' || component === null) return undefined
+    // an object reads as a record of unknown values, and the checker gives `object` no index (TS2339 on `{}`)
+    const record = component as Record<string, unknown>
     const { at } = record
     // the test narrows the local `at` and not `record.at`, so the record is no Component for the checker (TS2741).
-    if (typeof at === 'string') return record as Component
-    if (typeof at === 'number') return { ...record, at: String(at) }
+    if (Array.isArray(at)) return record as Component
     return undefined
 }
 
@@ -2060,7 +2083,7 @@ const parts = (
     components.map((component) => partOf(component, attributes, read))
 
 const componentName = (component: unknown): string =>
-    componentOf(component)?.at ?? String(component)
+    shownAt(componentOf(component)?.at ?? component)
 
 /**
  * What a key spec gives at the attributes: the model's `Arm`. A list of components is a `leaf`. A
@@ -2072,12 +2095,19 @@ const componentName = (component: unknown): string =>
 type Arm =
     | { readonly kind: 'leaf'; readonly components: readonly unknown[] }
     | { readonly kind: 'null' }
-    | { readonly kind: 'attr'; readonly name: string }
+    | { readonly kind: 'attr'; readonly name: Path }
     | {
           readonly kind: 'missing'
-          readonly discriminator: string
+          readonly discriminator: Path
           readonly named: boolean
       }
+
+/** A whole spec that reads one path: the entry wrote each name and each path of the spec as a record with `at`. */
+const isWhole = (value: unknown): value is { readonly at: Path } =>
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Array.isArray((value as { at?: unknown }).at)
 
 /** Whether an attribute holds a value. A `null` is no value, as the model reads an item. */
 const isValue = (value: unknown): boolean =>
@@ -2090,7 +2120,7 @@ const select = (
 ): Arm => {
     let arm = spec
     while (isMatch(arm)) {
-        const discriminator = String(arm.discriminator)
+        const discriminator = arm.discriminator
         const literal = read(attributes, discriminator)
         // a `null` value is no value: it selects no arm
         if (!isValue(literal))
@@ -2103,48 +2133,65 @@ const select = (
     }
     if (arm === null) return { kind: 'null' }
     if (Array.isArray(arm)) return { kind: 'leaf', components: arm }
-    return { kind: 'attr', name: String(arm) }
+    if (isWhole(arm)) return { kind: 'attr', name: arm.at }
+    throw new RotoriseError('a whole spec holds no path')
 }
 
 /** The name that a component prints: the name of an attribute, or the last name of a path. */
-const printedName = (path: string): string =>
-    (path.split('.').pop() ?? path).toString().toUpperCase()
+const printedName = (path: Path): string => (path.at(-1) ?? '').toUpperCase()
+
+/** Whether the names of the first path begin the names of the second. */
+const isPrefix = (
+    above: readonly string[],
+    below: readonly string[],
+): boolean =>
+    above.length <= below.length &&
+    above.every((name, at) => name === below[at])
 
 /**
  * Two key paths are related when one is the other, or one is a prefix of the other at a name. A
  * write to a path changes each key that reads a related path.
  */
-const related = (a: string, b: string): boolean =>
-    a === b || a.startsWith(`${b}.`) || b.startsWith(`${a}.`)
+const related = (a: Path, b: Path): boolean => {
+    const first = a
+    const second = b
+    return isPrefix(first, second) || isPrefix(second, first)
+}
 
-/** Whether an item that holds these names holds the path: it holds the path, or a path above it. */
-const holdsPath = (path: string, names: Iterable<string>): boolean => {
-    for (const name of names) {
-        if (path === name || path.startsWith(`${name}.`)) return true
-    }
+/** Whether an item that holds these paths holds the path: it holds the path, or a path above it. */
+const holdsPath = (path: Path, held: Iterable<Path>): boolean => {
+    const names = path
+    for (const above of held) if (isPrefix(above, names)) return true
     return false
 }
 
-const relatedToAny = (path: string, names: Iterable<string>): boolean => {
+const relatedToAny = (path: Path, names: Iterable<Path>): boolean => {
     for (const name of names) if (related(path, name)) return true
     return false
 }
 
 /** The attribute that a component enters: the first name of its path. A decided attribute is an attribute. */
-const decidedName = (component: string): string =>
-    component.split('.')[0] ?? component
+const decidedName = (component: Path): string => component[0] ?? ''
+
+/** The paths of the names that a caller gave, held up to a bound: a name past the bound parses on each call. */
+const namedPaths = new Map<string, Path>()
+const namedPathBound = 256
 
 /**
- * Refuses each name or path of a schema that is no key path, once, where the schema is read, and
- * gives the segments of each path.
+ * The path of a name that a change or an item holds. A change names a path in the dotted text,
+ * so a name with a `.` is a path of more than one name, and a name that is no key path is a path of
+ * one name. The path is no entry of the table of the schema: a caller owns the text.
  */
-const checkPaths = (schema: Record<string, unknown>): Segments => {
-    const segments = new Map<string, readonly string[]>()
-    for (const spec of Object.values(schema))
-        for (const path of componentsOf(spec, {}, valueAt).components)
-            if (path.includes('.')) segments.set(path, pathSegments(path))
-            else pathSegments(path)
-    return segments
+const pathOfName = (name: string): Path => {
+    const held = namedPaths.get(name)
+    if (held !== undefined) return held
+    const read = parsePathResult(name)
+    const path =
+        read instanceof CodecError || read.length === 0 || !isNames(read)
+            ? [name]
+            : read
+    if (namedPaths.size < namedPathBound) namedPaths.set(name, path)
+    return path
 }
 
 /**
@@ -2191,25 +2238,25 @@ const checkComponents = (
                 }
             }
             const { at, tag, value } = record
-            if (typeof at !== 'string' && typeof at !== 'number') {
+            if (!isNames(at)) {
                 refuse(key, 'a component record names its attribute at `at`')
             }
             if (tag !== undefined && tag !== false) {
                 if (typeof tag !== 'string' || tag === '') {
                     refuse(
                         key,
-                        `the tag of ${String(at)} is a non-empty text, or false for no tag`,
+                        `the tag of ${shownAt(at)} is a non-empty text, or false for no tag`,
                     )
                 }
                 if (tag.includes(separator)) {
                     refuse(
                         key,
-                        `the tag of ${String(at)} holds the separator '${separator}', and a segment that holds it reads back as two`,
+                        `the tag of ${shownAt(at)} holds the separator '${separator}', and a segment that holds it reads back as two`,
                     )
                 }
             }
             if (value !== undefined && typeof value !== 'function') {
-                refuse(key, `the value of ${String(at)} is a function`)
+                refuse(key, `the value of ${shownAt(at)} is a function`)
             }
         }
     }
@@ -2247,7 +2294,7 @@ const expandCases = (spec: unknown): unknown => {
             ? spec
             : { ...spec, spec: Object.fromEntries(expanded) }
     }
-    const name = String(spec.discriminator)
+    const name = shownAt(spec.discriminator)
     if ('spec' in spec) {
         throw new RotoriseError(
             `Match on ${name} holds both spec and cases: write one`,
@@ -2283,56 +2330,71 @@ const expandCases = (spec: unknown): unknown => {
 }
 
 /**
- * The text of a path in the tuple form, for the reader that takes a text: the segments joined by `.`.
- * A path has two segments or more, because one segment is a name, and a name is written as a string.
- * A segment is a name that holds no `.`, `[` or `]`, and has a character: the text reads each of the
- * three as a part of the grammar of a path, so a segment that holds one has no text that reads back as
- * the same segments. The refusal names the key and the place, and never a value of an item.
+ * The path in the tuple form. A path has two names or more, because one name is an attribute, and
+ * an attribute is written as a string. A name has a character. The refusal names the key and the
+ * place, and never a value of an item.
  */
-const textOfPath = (key: string, place: string, path: unknown): string => {
+const pathOfTuple = (key: string, place: string, path: unknown): Path => {
     const refuse = (reason: string): never => {
         throw new RotoriseError(
             `'${key}': ${place} is a path of two names or more: ${reason}`,
         )
     }
-    if (!Array.isArray(path) || path.length < 2) {
+    if (!isNames(path) || path.length < 2) {
         return refuse(
             'a path of one name is a name, and a name is written as a string',
         )
     }
     for (const [at, segment] of path.entries()) {
-        if (typeof segment !== 'string' || /^$|[.[\]]/.test(segment)) {
-            return refuse(
-                `the segment ${at} is no name that the text of a path can hold, because a name has a character and holds no '.', '[' or ']'`,
-            )
+        if (segment === '') {
+            return refuse(`the name ${at} has no character`)
         }
     }
-    return path.join('.')
+    return pathOf(path)
 }
 
 /**
- * The key spec with each path in the tuple form read as its text: a component record with `at`, a
- * discriminator, and a whole spec that is a record with `at`. A spec with no tuple stays the same
- * object. A whole spec that is a record holds `at` and no other property.
+ * The path of a name or of a path in the dotted text, or of a path in the tuple form. A name that
+ * is a number is the text of the number. The text is an input of this step only. A value that is no
+ * name and no path stays as it is.
  */
-const readTuples = (key: string, spec: unknown): unknown => {
+const pathOfInput = (key: string, place: string, value: unknown): unknown => {
+    if (Array.isArray(value)) return pathOfTuple(key, place, value)
+    if (typeof value === 'number') return pathOf([String(value)])
+    if (typeof value === 'string') return pathOf(pathSegments(value))
+    return value
+}
+
+/**
+ * The key spec with each name and each path read as a list of names: a name of a list is a record
+ * with `at`, the `at` of a component record, a discriminator, and a whole spec that is a name or a
+ * record with `at`. A whole spec that is a record holds `at` and no other property. A value that is
+ * no name and no path stays as it is, and `checkComponents` refuses it.
+ */
+const readPaths = (key: string, spec: unknown): unknown => {
     if (Array.isArray(spec)) {
-        const read = spec.map((component) => {
-            if (
-                typeof component !== 'object' ||
-                component === null ||
-                Array.isArray(component) ||
-                !Array.isArray((component as { at?: unknown }).at)
-            )
-                return component
-            const record = component as { at: unknown }
-            return {
-                ...record,
-                at: textOfPath(key, 'the `at` of a component', record.at),
+        return spec.map((component) => {
+            // an array is no component, and `checkComponents` refuses it
+            if (Array.isArray(component)) return component
+            if (typeof component === 'object' && component !== null) {
+                const record = component as Record<string, unknown>
+                return 'at' in record
+                    ? {
+                          ...record,
+                          at: pathOfInput(
+                              key,
+                              'the `at` of a component',
+                              record.at,
+                          ),
+                      }
+                    : component
             }
+            const read = pathOfInput(key, 'a component', component)
+            return isNames(read) ? { at: read } : component
         })
-        return read.every((component, i) => component === spec[i]) ? spec : read
     }
+    if (typeof spec === 'string' || typeof spec === 'number')
+        return { at: pathOfInput(key, 'the whole spec', spec) }
     if (typeof spec !== 'object' || spec === null) return spec
     if ('discriminator' in spec) {
         const match = spec as {
@@ -2340,38 +2402,39 @@ const readTuples = (key: string, spec: unknown): unknown => {
             spec?: Record<string, unknown>
             cases?: unknown
         }
-        const discriminator = Array.isArray(match.discriminator)
-            ? textOfPath(key, 'the discriminator', match.discriminator)
-            : match.discriminator
-        const read: Record<string, unknown> = { ...match, discriminator }
+        const read: Record<string, unknown> = {
+            ...match,
+            discriminator: pathOfInput(
+                key,
+                'the discriminator',
+                match.discriminator,
+            ),
+        }
         if (match.spec !== undefined && typeof match.spec === 'object') {
             read.spec = Object.fromEntries(
                 Object.entries(match.spec).map(([literal, arm]) => [
                     literal,
-                    readTuples(key, arm),
+                    readPaths(key, arm),
                 ]),
             )
         }
         if (Array.isArray(match.cases)) {
             read.cases = match.cases.map((entry: unknown) =>
                 Array.isArray(entry) && entry.length === 2
-                    ? [entry[0], readTuples(key, entry[1])]
+                    ? [entry[0], readPaths(key, entry[1])]
                     : entry,
             )
         }
         return read
     }
     if ('at' in spec) {
-        const names = Object.keys(spec)
-        if (
-            names.length !== 1 ||
-            !Array.isArray((spec as { at: unknown }).at)
-        ) {
+        const record = spec as { at: unknown }
+        if (Object.keys(spec).length !== 1 || !Array.isArray(record.at)) {
             throw new RotoriseError(
                 `'${key}': a whole spec that is a record holds \`at\` and no other property, and \`at\` is a path of two names or more`,
             )
         }
-        return textOfPath(key, 'the whole spec', (spec as { at: unknown }).at)
+        return { at: pathOfTuple(key, 'the whole spec', record.at) }
     }
     return spec
 }
@@ -2379,7 +2442,7 @@ const readTuples = (key: string, spec: unknown): unknown => {
 /** A key spec that matches: a discriminator and one arm for each literal. */
 const isMatch = (
     value: unknown,
-): value is { discriminator: PropertyKey; spec: Record<string, unknown> } =>
+): value is { discriminator: Path; spec: Record<string, unknown> } =>
     typeof value === 'object' &&
     value !== null &&
     !Array.isArray(value) &&
@@ -2429,19 +2492,18 @@ const key =
         separator: Separator = '#' as Separator,
         /** The text that the codec of a component writes, where the entry has a codec. */
         text?: (
-            path: string,
+            path: Path,
             value: unknown,
             attributes: Record<string, unknown>,
             alone?: boolean,
         ) => Result<unknown>,
         /** How a key name reads a value at the carrier of the call: an item, or the given item of an update. */
-        read: (segments: Segments) => KeyNameReader = readerOf,
+        reading: KeyNameReader = valueAt,
     ) => {
         checkComponents(schema, separator)
-        const reading = read(checkPaths(schema))
         // the label of a path is a constant of the schema, so each key builds the text once
-        const labels = new Map<string, string>()
-        const labelOf = (path: string): string => {
+        const labels = new Map<Path, string>()
+        const labelOf = (path: Path): string => {
             const known = labels.get(path)
             if (known !== undefined) return known
             const label = printedName(path)
@@ -2481,8 +2543,8 @@ const key =
                 // an error names the discriminator and holds no value
                 return keyRefusal(
                     arm.named
-                        ? `Discriminator value of ${arm.discriminator} not found in the spec`
-                        : `Discriminator ${arm.discriminator} not found in the attributes`,
+                        ? `Discriminator value of ${shown(arm.discriminator)} not found in the spec`
+                        : `Discriminator ${shown(arm.discriminator)} not found in the attributes`,
                 )
             }
             // a `null` arm gives no key, as an attribute key gives none
@@ -2500,7 +2562,7 @@ const key =
                 const empty = nonEmpty(
                     stored,
                     true,
-                    `the attribute '${arm.name}' is empty, so the key is empty. Give '${arm.name}' a value, or leave it out.`,
+                    `the attribute '${shown(arm.name)}' is empty, so the key is empty. Give '${shown(arm.name)}' a value, or leave it out.`,
                 )
                 if (empty !== undefined) return empty
                 // a typed entry refuses a key attribute that is stored as none of S, N and B, at `tableEntry`
@@ -2522,21 +2584,29 @@ const key =
                 }
                 structure = structure.slice(0, config.depth)
             }
-            const segments: { component: string; segment: joinable }[] = []
+            const segments: {
+                path: Path
+                what: string | undefined
+                segment: joinable
+            }[] = []
             let printed = 0
 
             // An object has no text of its own, so the key cannot print it. The refusal names the
             // component, and never the value.
+            // The text of the component is built where a refusal names it, and not for each print.
+            const textOf = (path: Path, what: string | undefined): string =>
+                what === undefined ? shown(path) : `${what} ${shown(path)}`
             const push = (
-                component: string,
+                path: Path,
+                what: string | undefined,
                 segment: joinable,
             ): CodecError | undefined => {
                 if (typeof segment === 'object' && segment !== null) {
                     return keyRefusal(
-                        `buildCompositeKey: the value of ${component} is an object, so the key cannot print it. Give the attribute a codec that writes text or a number.`,
+                        `buildCompositeKey: the value of ${textOf(path, what)} is an object, so the key cannot print it. Give the attribute a codec that writes text or a number.`,
                     )
                 }
-                segments.push({ component, segment })
+                segments.push({ path, what, segment })
                 return undefined
             }
 
@@ -2562,9 +2632,8 @@ const key =
                 const { path, tag, shape, value } = part
                 if (tag !== false) {
                     const refusedLabel = push(
-                        tag === undefined
-                            ? `the name ${path}`
-                            : `the tag of ${path}`,
+                        path,
+                        tag === undefined ? 'the name' : 'the tag of',
                         tag ?? labelOf(path),
                     )
                     if (refusedLabel !== undefined) return refusedLabel
@@ -2579,7 +2648,7 @@ const key =
                 if (failed(stored)) return stored
                 // `push` refuses an object only. A symbol or a function passes this cast: a symbol throws a TypeError at the print,
                 // and a function prints its source. A typed entry refuses such a key attribute at `tableEntry`.
-                const refusedValue = push(path, stored as joinable)
+                const refusedValue = push(path, undefined, stored as joinable)
                 if (refusedValue !== undefined) return refusedValue
                 printed++
             }
@@ -2593,14 +2662,14 @@ const key =
              * separator in a part that precedes it. The refusal names the component, and never the
              * value that it printed.
              */
-            for (const { component, segment } of segments) {
+            for (const { path, what, segment } of segments) {
                 if (
                     segment !== undefined &&
                     segment !== null &&
                     String(segment).includes(separator)
                 ) {
                     return keyRefusal(
-                        `buildCompositeKey: the print of ${component} holds the separator, so the key cannot be read back. Remove the separator from the value, or choose another separator.`,
+                        `buildCompositeKey: the print of ${textOf(path, what)} holds the separator, so the key cannot be read back. Remove the separator from the value, or choose another separator.`,
                         'separator',
                     )
                 }
@@ -4291,8 +4360,9 @@ const agreedConstant = (codec: TaggedRuntime, component: string): unknown => {
 export const keyComponents = (
     spec: unknown,
     given: Record<string, unknown> = {},
-): ReadonlySet<string> =>
-    componentsOf(readTuples('the spec', spec), given, valueAt).components
+): readonly (readonly string[])[] => [
+    ...componentsOf(readPaths('the spec', spec), given, valueAt).components,
+]
 
 /**
  * The one walk, which also says whether a discriminant chose anything along the way.
@@ -4309,15 +4379,15 @@ const componentsOf = (
     spec: unknown,
     given: Record<string, unknown>,
     read: KeyNameReader,
-): { components: ReadonlySet<string>; narrows: boolean } => {
-    const components = new Set<string>()
+): { components: ReadonlySet<Path>; narrows: boolean } => {
+    const components = new Set<Path>()
     let narrows = false
 
     const walk = (value: unknown): void => {
         if (value === null || value === undefined) return
-        // a name of the entity is a string or a number, and a number names an attribute by its text
-        if (typeof value === 'string' || typeof value === 'number') {
-            components.add(String(value))
+        // the entry wrote each name and each path of the spec as a record with `at`
+        if (isWhole(value)) {
+            components.add(value.at)
             return
         }
         if (Array.isArray(value)) {
@@ -4335,7 +4405,7 @@ const componentsOf = (
             discriminator?: unknown
             spec?: Record<string, unknown>
         }
-        if (typeof discriminator !== 'string') return
+        if (!isNames(discriminator)) return
         components.add(discriminator)
         narrows = true
 
@@ -4771,7 +4841,7 @@ export const tableEntry =
         const expanded = Object.fromEntries(
             Object.entries(schema).map(([name, spec]) => [
                 name,
-                expandCases(readTuples(name, spec)),
+                expandCases(readPaths(name, spec)),
             ]),
         )
 
@@ -4801,8 +4871,7 @@ export const tableEntry =
         for (const [index, given] of Object.entries(indexes ?? {}))
             namesOf(`the index '${index}'`, given)
 
-        const pathTable = checkPaths(expanded)
-        const readItem = readerOf(pathTable)
+        const readItem = valueAt
         const readGiven = givenFrom(readItem)
 
         const buildKey = key()(
@@ -4818,7 +4887,7 @@ export const tableEntry =
             sep,
             (path, value, given, alone) =>
                 storedText(path, value, given, alone),
-            (segments) => givenFrom(readerOf(segments)),
+            readGiven,
         )
 
         /**
@@ -4859,9 +4928,9 @@ export const tableEntry =
             attributes === undefined
                 ? undefined
                 : isTagged(attributes)
-                  ? (component: string) =>
+                  ? (component: Path) =>
                         agreedConstant(attributes, decidedName(component))
-                  : (component: string) => {
+                  : (component: Path) => {
                         // the spec and not the codec that a member marks:
                         // the two marks are the answer here, so the declaration is what is read.
                         // A component meets a decided attribute through its first name
@@ -4869,7 +4938,7 @@ export const tableEntry =
                             attributes.spec,
                             decidedName(component),
                         )
-                        return found && decidedBy(component, found)
+                        return found && decidedBy(shown(component), found)
                     }
 
         /**
@@ -4905,11 +4974,11 @@ export const tableEntry =
             }
         })
 
-        const quoted = (names: Iterable<string>) =>
-            [...names].map((x) => `'${x}'`).join(', ')
+        const quoted = (names: Iterable<Path>) =>
+            [...names].map((x) => `'${shown(x)}'`).join(', ')
 
         /** Whether the codec decides a component: a component meets a decided attribute through its first name. */
-        const isDecided = (component: string): boolean =>
+        const isDecided = (component: Path): boolean =>
             Object.hasOwn(decided, decidedName(component))
 
         /**
@@ -4918,10 +4987,11 @@ export const tableEntry =
          * This is the one statement of the predicate: the step of a key and the message of a refusal
          * both read it.
          */
-        const touchedBy =
-            (changed: Record<string, unknown>) => (component: string) =>
-                relatedToAny(component, Object.keys(changed)) &&
-                !isDecided(component)
+        const touchedBy = (changed: Record<string, unknown>) => {
+            const written = Object.keys(changed).map(pathOfName)
+            return (component: Path) =>
+                relatedToAny(component, written) && !isDecided(component)
+        }
 
         /**
          * The attributes that the keys tie to the change, the change included.
@@ -4932,12 +5002,10 @@ export const tableEntry =
         const blockOf = (
             changed: Record<string, unknown>,
             given: Record<string, unknown>,
-        ): Set<string> => {
-            const block = new Set(
-                Object.keys(changed).filter(
-                    (name) => !Object.hasOwn(decided, name),
-                ),
-            )
+        ): Path[] => {
+            const block = Object.keys(changed)
+                .filter((name) => !Object.hasOwn(decided, name))
+                .map(pathOfName)
             for (let grew = true; grew; ) {
                 grew = false
                 for (const key of keys) {
@@ -4947,9 +5015,12 @@ export const tableEntry =
                     if (![...components].some((c) => relatedToAny(c, block)))
                         continue
                     for (const component of components) {
-                        if (isDecided(component) || block.has(component))
+                        if (
+                            isDecided(component) ||
+                            block.some((held) => samePath(held, component))
+                        )
                             continue
-                        block.add(component)
+                        block.push(component)
                         grew = true
                     }
                 }
@@ -4970,17 +5041,17 @@ export const tableEntry =
             step: {
                 key: string
                 ofTable: boolean
-                components: ReadonlySet<string>
+                components: ReadonlySet<Path>
             },
         ): CodecError => {
             const block = blockOf(changed, given)
             const touched = [...step.components].filter(touchedBy(changed))
-            const givenNames = Object.keys(given)
+            const givenNames = Object.keys(given).map(pathOfName)
             const missing = [...step.components].filter(
                 (c) => !holdsPath(c, givenNames),
             )
             const head = step.ofTable
-                ? `'${step.key}' is the table's own key and is built from ${quoted(step.components)}. This change writes ${quoted(Object.keys(changed))}.`
+                ? `'${step.key}' is the table's own key and is built from ${quoted(step.components)}. This change writes ${quoted(Object.keys(changed).map(pathOfName))}.`
                 : `'${step.key}' is built from ${quoted(step.components)} and this change touches ${quoted(touched)}, so it has to be rebuilt, but ${quoted(missing)} ${missing.length === 1 ? 'is' : 'are'} not given.`
             for (const key of keys) {
                 if (!key.ofTable) continue
@@ -5042,24 +5113,23 @@ export const tableEntry =
                 .filter((slot) => slot !== undefined)
         }
 
-        const pathSlots = new Map<string, ObjectSlot | undefined>()
+        const pathSlots = new Map<Path, ObjectSlot | undefined>()
         /** The refusal of a path that the codec cannot address, with the reason of `at`. */
-        const pathRefusal = (path: string, error: CodecError): CodecError =>
+        const pathRefusal = (path: Path, error: CodecError): CodecError =>
             keyRefusal(
-                `'${path}' is a component of a key, and the codec cannot address that path, so the key cannot print the stored text. ${error.message}${slotsAt(path).length > 0 ? ` The codec declares an attribute of that name, but ${dotIsPath}.` : ''}`,
+                `'${shown(path)}' is a component of a key, and the codec cannot address that path, so the key cannot print the stored text. ${error.message}${slotsAt(shown(path)).length > 0 ? ` The codec declares an attribute of that name, but ${dotIsPath}.` : ''}`,
             )
         /**
          * The codec that the entry writes at a path below the top level, or the refusal of a path
          * that the codec cannot address, with the reason of `at`. The located codec of `at` is that
          * codec.
          */
-        const pathAt = (path: string): ObjectSlot | CodecError | undefined => {
+        const pathAt = (path: Path): ObjectSlot | CodecError | undefined => {
             // an entry without a codec states no slot
             if (attributes === undefined) return undefined
             if (pathSlots.has(path)) return pathSlots.get(path)
             const refused = (error: CodecError) => pathRefusal(path, error)
-            const segments = parsePathResult(path)
-            if (segments instanceof CodecError) return refused(segments)
+            const segments = path
             let found: AnyCodec
             try {
                 // the checks of `at` read the type of the codec, and a codec of `never` states none, so the segments cast with the codec
@@ -5127,7 +5197,7 @@ export const tableEntry =
          * field, or of the rest.
          */
         const componentSlots = (
-            name: string,
+            name: Path,
             item?: Record<string, unknown>,
         ): Result<readonly ObjectSlot[]> => {
             // the slots of a name are a fact of the schema. Only a tagged codec reads the tags of the
@@ -5143,12 +5213,14 @@ export const tableEntry =
             if (ofSchema && !failed(slots)) slotMemo.set(name, slots)
             return slots
         }
-        const slotMemo = new Map<string, readonly ObjectSlot[]>()
+        const slotMemo = new Map<Path, readonly ObjectSlot[]>()
         const slotsOf = (
-            name: string,
+            name: Path,
             item?: Record<string, unknown>,
         ): Result<readonly ObjectSlot[]> => {
-            if (!name.includes('.')) return fieldSlots(name, item)
+            const [field, ...below] = name
+            if (field !== undefined && below.length === 0)
+                return fieldSlots(field, item)
             // a key cannot print the stored text at a path that is refused
             const slot = pathAt(name)
             if (failed(slot)) return slot
@@ -5160,12 +5232,12 @@ export const tableEntry =
          * and so is a name that the codec declares no field of, and holds no rest for. The run time
          * gives an error value for each item of such a key, so the refusal moves to the schema.
          */
-        const slotsAtConstruction = (name: string): readonly ObjectSlot[] => {
+        const slotsAtConstruction = (name: Path): readonly ObjectSlot[] => {
             const slots = componentSlots(name)
             if (failed(slots)) throw new RotoriseError(slots.message)
             if (attributes !== undefined && slots.length === 0)
                 throw new RotoriseError(
-                    `'${name}' is a component of a key, and the codec declares no attribute of that name, so the key cannot print the stored text`,
+                    `'${shown(name)}' is a component of a key, and the codec declares no attribute of that name, so the key cannot print the stored text`,
                 )
             return slots
         }
@@ -5176,7 +5248,7 @@ export const tableEntry =
          * follows its attribute on every route that writes a row.
          */
         const storedText = (
-            path: string,
+            path: Path,
             value: unknown,
             item: Record<string, unknown>,
             alone = false,
@@ -5211,7 +5283,7 @@ export const tableEntry =
                 if (typeof written.N === 'string') return written.N
             }
             return keyRefusal(
-                `'${path}' is a component of a key, and the codec writes no text or number for the value, so the key cannot print it.`,
+                `'${shown(path)}' is a component of a key, and the codec writes no text or number for the value, so the key cannot print it.`,
             )
         }
 
@@ -5223,10 +5295,15 @@ export const tableEntry =
          */
         const oneCodec = (
             name: string,
-            field: string,
+            field: Path,
             slots: readonly ObjectSlot[],
         ): void => {
-            if (isTagged(attributes) && field === attributes.discriminator)
+            const [top, ...below] = field
+            if (
+                isTagged(attributes) &&
+                below.length === 0 &&
+                top === attributes.discriminator
+            )
                 return
             const [firstSlot, ...otherSlots] = slots
             if (
@@ -5237,7 +5314,7 @@ export const tableEntry =
                 )
             ) {
                 throw new RotoriseError(
-                    `'${name}' is built from '${field}', which two variants write with two codecs. A key attribute has one codec, so every variant writes the key one way.`,
+                    `'${name}' is built from '${shown(field)}', which two variants write with two codecs. A key attribute has one codec, so every variant writes the key one way.`,
                 )
             }
         }
@@ -5280,20 +5357,21 @@ export const tableEntry =
                                 )
                             )
                                 throw new RotoriseError(
-                                    `'${name}' prints '${field}' as a component, and the codec writes it as ${[...stored].join(' and ')}. A component is text or a number: write the attribute as S or N.`,
+                                    `'${name}' prints '${shown(field)}' as a component, and the codec writes it as ${[...stored].join(' and ')}. A component is text or a number: write the attribute as S or N.`,
                                 )
                         }
                     }
-                } else if (typeof value === 'string') {
+                } else if (isWhole(value)) {
                     // a slot of two members is one field stored as two types. A second slot of the
                     // field is another variant. A path has the one slot of the codec at the path
-                    const written = slotsAtConstruction(value)
-                    oneCodec(name, value, written)
+                    const field = value.at
+                    const written = slotsAtConstruction(field)
+                    oneCodec(name, field, written)
                     for (const [at, slot] of written.entries()) {
                         const stored = storedAt(slot)
                         if (stored.size > 1) {
                             throw new RotoriseError(
-                                `'${name}' is built from '${value}', which is stored as more than one type (${[...stored].join(' and ')}). A key attribute has one type.`,
+                                `'${name}' is built from '${shown(field)}', which is stored as more than one type (${[...stored].join(' and ')}). A key attribute has one type.`,
                             )
                         }
                         for (const member of stored)
@@ -5301,8 +5379,8 @@ export const tableEntry =
                                 found.set(
                                     member,
                                     at === 0
-                                        ? `'${value}'`
-                                        : `'${value}' in another variant`,
+                                        ? `'${shown(field)}'`
+                                        : `'${shown(field)}' in another variant`,
                                 )
                     }
                 }
@@ -5356,9 +5434,12 @@ export const tableEntry =
             if (attributes === undefined || selected.kind !== 'attr')
                 return asKey(name, value)
             const field = selected.name
-            // a name with a `.` is a path, so the attribute that the codec wrote under the name is no reading
+            // a path of more than one name is no attribute, so the attribute that the codec wrote under the name is no reading
+            const [top] = field
             let encoded: AttributeValue | CodecError | undefined =
-                field.includes('.') ? undefined : written?.[field]
+                top === undefined || field.length > 1
+                    ? undefined
+                    : written?.[top]
             if (encoded === undefined) {
                 const slots = componentSlots(field, item)
                 if (failed(slots)) return slots
@@ -5612,7 +5693,7 @@ export const tableEntry =
                 arm.kind === 'leaf'
                     ? arm.components
                     : arm.kind === 'attr'
-                      ? [arm.name]
+                      ? [{ at: arm.name }]
                       : []
             const printed = parts(components, attributes, readItem)
             // a `null` arm and a missing arm have no part, so the names of the spec stand for the parts
