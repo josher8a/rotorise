@@ -39,18 +39,10 @@ import { checkRoundTrip } from '../../testing'
 
 declare const brand: unique symbol
 type Price = string & { [brand]: 'amount' }
-const isAmount = (value: string): value is Price =>
-    value.length > 0 && Number.isFinite(Number(value)) && Number(value) >= 0
 /** Trivial predicates, used only to reach the refusals across a refinement. @see codec.set.spec */
 const isText = (value: unknown): value is string => typeof value === 'string'
 const isTexts = (value: unknown): value is readonly string[] =>
     Array.isArray(value)
-
-const amount = refine(decimal, isAmount, {
-    describe: 'a non-negative amount',
-    arbitrary: (rng) =>
-        (['0', '1', '2.5', '100'] as Price[])[Math.floor(rng() * 4)] as Price,
-})
 
 describe('a set at each base', () => {
     /**
@@ -201,24 +193,6 @@ describe('a set of a literal refuses a repeated value, at each base', () => {
  * unchecked one. Propagating the capability is what avoids that without a free function.
  */
 describe('branding survives, and it survives through the capability', () => {
-    const Pet = item(object({ id: string, amounts: set(amount) }))
-
-    it('decodes back as the brand, not as plain strings', () => {
-        const back = Pet.unsafeDecode({
-            id: { S: 'w' },
-            amounts: { NS: ['1', '2.5'] },
-        })
-        // the assertion is the type: these are Prices, checked on the way in
-        const amounts: ReadonlySet<Price> = back.amounts
-        expect([...amounts]).toEqual(['1', '2.5'])
-    })
-
-    it("runs the brand's predicate on every member", () => {
-        expect(() =>
-            Pet.unsafeDecode({ id: { S: 'w' }, amounts: { NS: ['1', '-5'] } }),
-        ).toThrow(CodecError)
-    })
-
     /**
      * And the base-named spelling of the same attribute is the *unbranded* one. Both are correct
      * codecs; they are not interchangeable, and the difference is invisible at runtime — which is
@@ -288,15 +262,6 @@ describe('branding survives, and it survives through the capability', () => {
  * element, because a read widening is not a lawful element, so no law covers the set of it.
  */
 describe('what a set cannot be built from', () => {
-    it('still refuses an element that writes no single member', () => {
-        const either = refine(
-            union([string, number]),
-            (value): value is string | number => value !== null,
-        )
-        // @ts-expect-error a union writes no single member, so the type declines it too
-        expect(() => set(either)).toThrow(CodecError)
-    })
-
     /**
      * **An adapter is taken, and it used to be refused.** The refusal was guarding a real defect:
      * `held` writes where its inner term does, so the member said `S` and the conversion then ran

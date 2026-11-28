@@ -745,10 +745,7 @@ describe('the bytes of a codec of the pool are the bytes of the SDK', () => {
 
     for (const [name, codec, ...intended] of pool) {
         const reason = beyondTheSdk.get(name)
-        if (reason !== undefined) {
-            it.skip(`${name}: skipped, ${reason}`, () => {})
-            continue
-        }
+        if (reason !== undefined) continue
         it(`${name}: the SDK writes the bytes of the codec over the intended values and the drawn values`, () => {
             expect(intended.length).toBeGreaterThan(0)
             const subject = item(

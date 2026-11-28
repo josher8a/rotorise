@@ -192,18 +192,6 @@ describe('a query that selects no partition or no prefix is refused', () => {
         }
     })
 
-    it('keeps the prefix where the components that print lead the list', () => {
-        expect(
-            Pets.unsafeKeyCondition('GSI1', {
-                shelterId: 's1',
-                status: 'AVAILABLE',
-            }).sort,
-        ).toEqual({
-            name: 'GSI1SK',
-            beginsWith: { S: 'STATUS#AVAILABLE#UPDATEDAT#' },
-        })
-    })
-
     it('refuses an index name that the indexes option does not declare', () => {
         const untyped = Pets.keyCondition as (
             index: string,

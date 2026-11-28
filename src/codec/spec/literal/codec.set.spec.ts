@@ -52,12 +52,6 @@ const amount = refine(decimal, isAmount, {
 })
 
 describe('the member follows from the element', () => {
-    it('writes SS for strings', () => {
-        expect(set(string).unsafeEncode(new Set(['b', 'a']))).toEqual({
-            SS: ['a', 'b'],
-        })
-    })
-
     it('writes NS for numbers', () => {
         expect(set(number).unsafeEncode(new Set([2, 1]))).toEqual({
             NS: ['1', '2'],

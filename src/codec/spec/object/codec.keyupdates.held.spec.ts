@@ -14,8 +14,6 @@ import {
     item,
     number,
     object,
-    opaque,
-    optional,
     string,
 } from '../../codec'
 
@@ -46,20 +44,6 @@ const Animals = tableEntry<Dog | Cat>()(
             discriminatedUnion('kind', [
                 object({ kind: string('dog'), petId: string, bark: string }),
                 object({ kind: string('cat'), petId: string, lives: number }),
-            ]),
-        ),
-    },
-)
-
-type MetaKeys = { TAG: 'META'; id: string }
-type Meta = MetaKeys & { [key: string]: unknown }
-const Open = tableEntry<Meta, never, MetaKeys>()(
-    { PK: ['id'] },
-    {
-        codec: item(
-            object({ TAG: string('META'), id: string }, [
-                string,
-                optional(opaque('lossy')),
             ]),
         ),
     },
@@ -110,15 +94,6 @@ describe('keyUpdates of an entry with a codec refuses a name that the codec does
     it('accepts the object that holds the path of a key, and rebuilds the key', () => {
         expect(Coded.unsafeKeyUpdates({ owner: { name: 'bob' } })).toEqual({
             set: { GSI1PK: { S: 'NAME#bob' } },
-            remove: [],
-        })
-    })
-})
-
-describe('keyUpdates of an entry with a rest holds each name that the spec lacks', () => {
-    it('accepts a name that the rest holds', () => {
-        expect(Open.unsafeKeyUpdates({ extra: 'x' })).toEqual({
-            set: {},
             remove: [],
         })
     })

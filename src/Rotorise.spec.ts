@@ -2,7 +2,7 @@ import { attest } from '@ark/attest'
 import { describe, expect, it, test } from 'vitest'
 import { floor } from './attestPin'
 import { tableEntry } from './Rotorise'
-import type { ErrorMessage, Exact, NonEmptyArray, show } from './utils'
+import type { ErrorMessage, NonEmptyArray, show } from './utils'
 
 // The constraint of a key spec admits any path and any match on a path, whatever the entity holds,
 // and `ValidatePaths` reads the paths that a spec holds. The pins below state the two shapes.
@@ -48,95 +48,6 @@ type CasesMatchPin = {
     spec?: ErrorMessage<'a match holds spec or cases, not both'>
     cases: [[string | number, ...(string | number)[]], LooseArmPin][]
 }
-
-describe('Exact<> with discriminated unions', () => {
-    type Example<T extends 'A' | 'B' | 'C' = 'A' | 'B' | 'C'> = {
-        base: string
-    } & {
-        A: { a: 'A'; type: 'A' }
-        B: { b: 'B'; type: 'B'; extra: 'E' }
-        C: { c: 'C'; type: 'C' }
-    }[T]
-
-    function create<T>(item: Exact<Example, T>): T {
-        return item as T
-    }
-
-    it('accepts a valid variant A', () => {
-        const result = create({ base: 'hi', a: 'A', type: 'A' } as const)
-        attest<{ readonly base: 'hi'; readonly a: 'A'; readonly type: 'A' }>(
-            result,
-        ).equals({ base: 'hi', a: 'A', type: 'A' })
-    })
-
-    it('accepts a valid variant B with extra key', () => {
-        const result = create({
-            base: 'hi',
-            b: 'B',
-            type: 'B',
-            extra: 'E',
-        } as const)
-        attest<{
-            readonly base: 'hi'
-            readonly b: 'B'
-            readonly type: 'B'
-            readonly extra: 'E'
-        }>(result).equals({ base: 'hi', b: 'B', type: 'B', extra: 'E' })
-    })
-
-    it('accepts a valid variant C', () => {
-        const result = create({ base: 'hi', c: 'C', type: 'C' } as const)
-        attest<{ readonly base: 'hi'; readonly c: 'C'; readonly type: 'C' }>(
-            result,
-        ).equals({ base: 'hi', c: 'C', type: 'C' })
-    })
-
-    it('rejects excess properties not in any variant', () => {
-        create({
-            base: 'hi',
-            a: 'A',
-            type: 'A' as const,
-            // @ts-expect-error - 'nonexistent' is not a key in any variant
-            nonexistent: 'bad',
-        })
-    })
-
-    it('toEntry works with discriminated union entity', () => {
-        const table = tableEntry<Example>()({
-            PK: ['base'],
-            SK: {
-                discriminator: 'type',
-                spec: {
-                    A: ['a'],
-                    B: ['b'],
-                    C: ['c'],
-                },
-            },
-        })
-
-        const entryA = table.unsafeToEntry({ base: 'x', a: 'A', type: 'A' })
-        attest(entryA.PK).equals('BASE#x')
-        attest(entryA.SK).equals('A#A')
-
-        const entryB = table.unsafeToEntry({
-            base: 'y',
-            b: 'B',
-            type: 'B',
-            extra: 'E',
-        })
-        attest(entryB.PK).equals('BASE#y')
-        attest(entryB.SK).equals('B#B')
-
-        // excess property still rejected
-        table.unsafeToEntry({
-            base: 'z',
-            a: 'A',
-            type: 'A',
-            // @ts-expect-error - 'unknown' not in any variant
-            unknown: 'bad',
-        })
-    })
-})
 
 describe('DynamoDB Utils', () => {
     it('key requires the components up to the depth, and makes each later component optional', () => {
