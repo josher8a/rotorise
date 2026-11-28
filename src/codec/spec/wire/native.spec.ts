@@ -1,4 +1,6 @@
 /**
+ * `native` agrees with the SDK it was ported from, branch for branch, and refuses what the SDK refuses.
+ *
  * The ported marshaller, held against the one it was ported from.
  *
  * `native` reproduces `@aws-sdk/util-dynamodb`'s `convertToAttr` / `convertToNative` so a table
@@ -16,6 +18,16 @@
  * where the port stops being faithful on purpose: the SDK does not check that an `N` carries a
  * numeral, in either direction, and this does. The port also refuses a set that the SDK writes
  * with a loose rule.
+ *
+ *
+ * `native` follows `convertToAttr` of `@aws-sdk/util-dynamodb`, branch for branch.
+ *
+ * Each test names the function of the SDK that states the rule, read from the source of the
+ * installed version. A port that drifts from a branch writes a row that the SDK would not write.
+ *
+ *
+ * Two cases of the options that no type reflects: a hostile class instance is refused by name, and
+ * `marshall` with `convertTopLevelContainer` is `encode`.
  */
 
 import { File } from 'node:buffer'
@@ -35,7 +47,15 @@ import type {
     SS,
 } from '../../attribute'
 import { DynamoNumber } from '../../attribute'
-import { CodecError, item, object, opaque, orThrow, termOf } from '../../codec'
+import {
+    CodecError,
+    failed,
+    item,
+    object,
+    opaque,
+    orThrow,
+    termOf,
+} from '../../codec'
 import { native } from '../../native'
 import { fits } from '../../separation'
 import { arbitraryOf, rngFrom } from '../../testing'
@@ -53,6 +73,7 @@ type OptionsAreTheirs = native.Options extends Pick<
 >
     ? true
     : never
+
 const optionsAreTheirs: OptionsAreTheirs = true
 
 /** And every option we name exists there at all, rather than only being compatible in shape. */
@@ -62,6 +83,7 @@ type NoInventedOptions = Exclude<
 > extends never
     ? true
     : never
+
 const noInventedOptions: NoInventedOptions = true
 
 /**
@@ -79,7 +101,9 @@ const noInventedOptions: NoInventedOptions = true
  * (`marshall`'s default). See the assertions below.
  */
 type UnrepresentedOptions = Exclude<keyof marshallOptions, keyof native.Options>
+
 const unrepresented: UnrepresentedOptions = 'convertTopLevelContainer'
+
 void unrepresented
 
 /** Values chosen for the branches, not for realism. */
@@ -105,6 +129,11 @@ const values: readonly [string, unknown][] = [
     ['empty list', []],
     ['map', new Map([['a', 'x']])],
 ]
+
+const encoded = (value: unknown, options: native.Options = {}) => {
+    const out = native(options).encode(value)
+    return failed(out) ? `refused` : out
+}
 
 describe('the port agrees with the SDK it was ported from', () => {
     it('names the options the SDK names, and invents none', () => {
@@ -1330,5 +1359,75 @@ describe('a consumer names the codec that native is, and that a call of native g
         ).toEqualTypeOf<native.Codec>()
         expectTypeOf(native).toMatchTypeOf<native.Codec>()
         expect(native({}).encode('Rex')).toEqual({ S: 'Rex' })
+    })
+})
+
+describe('convertToMapAttrFromIterable keeps the entries that convertToMapAttrFromEnumerableProps keeps', () => {
+    it('drops a function value of a Map, as it drops one of an object', () => {
+        const entries = new Map<string, unknown>([
+            ['name', 'Rex'],
+            ['bark', () => 1],
+        ])
+        expect(native.encode(entries)).toEqual({ M: { name: { S: 'Rex' } } })
+        expect(native.encode({ name: 'Rex', bark: () => 1 })).toEqual({
+            M: { name: { S: 'Rex' } },
+        })
+    })
+
+    it('drops an undefined value of a Map where removeUndefinedValues is set, and refuses it otherwise', () => {
+        const entries = new Map([['nickname', undefined]])
+        expect(native({ removeUndefinedValues: true }).encode(entries)).toEqual(
+            { M: {} },
+        )
+        expect(native.encode(entries)).toBeInstanceOf(CodecError)
+    })
+})
+
+describe('convertToAttr reads a boxed primitive by constructor.name', () => {
+    it('writes a boxed String as S, a boxed Number as N and a boxed Boolean as BOOL', () => {
+        expect(native.encode(new String('PET'))).toEqual({ S: 'PET' })
+        expect(native.encode(new Number(5))).toEqual({ N: '5' })
+        expect(native.encode(new Boolean(true))).toEqual({ BOOL: true })
+    })
+
+    it('writes the boxed primitive as its primitive, whatever convertClassInstanceToMap says', () => {
+        expect(
+            native({ convertClassInstanceToMap: true }).encode(
+                new String('PET'),
+            ),
+        ).toEqual({ S: 'PET' })
+    })
+})
+
+describe('convertToAttr tries convertClassInstanceToMap last', () => {
+    it('writes a binary view as B where convertClassInstanceToMap is set', () => {
+        expect(
+            native({ convertClassInstanceToMap: true }).encode(
+                new Uint8Array([1, 2]),
+            ),
+        ).toEqual({ B: new Uint8Array([1, 2]) })
+    })
+})
+
+describe('the two options a type cannot reflect', () => {
+    it('refuses a class instance whose own rendering throws, rather than throwing with it', () => {
+        // the refusal names the value it rejects, and naming it runs the caller's toString
+        class Hostile {
+            toString(): string {
+                throw new Error('toString threw')
+            }
+        }
+        expect(encoded(new Hostile())).toBe('refused')
+    })
+})
+
+describe('the top-level container is the choice between two types', () => {
+    type Row = { a: number }
+    const row: Row = { a: 1 }
+
+    it('and marshall with the option set is Encode again', () => {
+        expect(sdk.marshall(row, { convertTopLevelContainer: true })).toEqual(
+            native.encode(row),
+        )
     })
 })

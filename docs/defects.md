@@ -369,7 +369,7 @@ have one type for every value, so the type cannot tell a repeat from two values.
 
 **Pin.** `src/codec/spec/literal/codec.literalbase.spec.ts` pins the throw for `string` and
 `binary`, and the positions for `string`. The same file pins the former that the message names.
-`src/codec/spec/literal/codec.setbase.spec.ts` pins the throw of `set` at each base. No test pins
+`src/codec/spec/wire/set.spec.ts` pins the throw of `set` at each base. No test pins
 the mark of a repeat or the type that reads the constant.
 
 ---

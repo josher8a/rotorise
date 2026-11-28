@@ -357,7 +357,7 @@ describe('the two implementations agree on the shape of a row', () => {
  * The link the chain was missing: a codec against the *real* SDK, not a stand-in.
  *
  * Until now two things were established separately — the port agrees with `@aws-sdk/util-dynamodb`
- * (`native.spec.ts`, over generated values), and a codec agrees with a hand-written reference
+ * (`wire/native.spec.ts`, over generated values), and a codec agrees with a hand-written reference
  * (above). Neither says a codec agrees with the SDK, which is what a team migrating off
  * `marshall`/`unmarshall` is actually asking.
  *
@@ -428,7 +428,7 @@ describe('a codec against the SDK itself', () => {
     /**
      * With both adaptations named, a codec and the real SDK agree over generated rows.
      *
-     * This is the link that was missing. `native.spec.ts` establishes port ≡ SDK and the checks
+     * This is the link that was missing. `wire/native.spec.ts` establishes port ≡ SDK and the checks
      * above establish codec ≡ a hand-written reference; neither says codec ≡ SDK, which is what a
      * team leaving `marshall`/`unmarshall` is actually asking. With this, `native.ItemEncode<T>` no
      * longer rests on a shape somebody wrote down: `Encoded<Spec>` equals `native.ItemEncode<T>` as

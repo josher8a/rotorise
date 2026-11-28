@@ -15,7 +15,7 @@
  * change of shape rather than a change of data. Pair it with `checkAgainst` from
  * `rotorise/testing` to prove each attribute as it is replaced.
  *
- * Verified against the real SDK by two laws in `native.spec.ts`. The write law draws generated
+ * Verified against the real SDK by two laws in `wire/native.spec.ts`. The write law draws generated
  * values under every combination of the four options, and compares the write with `convertToAttr`.
  * On each value the two write the same stored data or both refuse. The read law compares the read
  * with `convertToNative` under the default options. The write law counts by name each deviation

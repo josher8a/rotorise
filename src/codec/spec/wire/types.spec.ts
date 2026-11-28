@@ -1,5 +1,5 @@
 /**
- * The options, as they show in the types — and the two that cannot.
+ * The options, as they show in the types, and the two that cannot.
  *
  * Each case asserts the type with `attest` and the runtime with an encode, because a shape that
  * described one configuration while the marshaller ran another is the failure worth preventing here:
@@ -130,16 +130,6 @@ describe('the two options a type cannot reflect', () => {
         ).toEqual({ M: { id: { S: 't' } } })
     })
 
-    it('refuses a class instance whose own rendering throws, rather than throwing with it', () => {
-        // the refusal names the value it rejects, and naming it runs the caller's toString
-        class Hostile {
-            toString(): string {
-                throw new Error('toString threw')
-            }
-        }
-        expect(encoded(new Hostile())).toBe('refused')
-    })
-
     it('and a boolean is a boolean regardless', () => {
         attest<[native.Encode<boolean>], [BOOL]>()
         expect(encoded(true)).toEqual({ BOOL: true })
@@ -172,11 +162,5 @@ describe('the top-level container is the choice between two types', () => {
     it('marshall unwraps by default, which is ItemEncode', () => {
         expect(sdk.marshall(row)).toEqual({ a: { N: '1' } })
         attest<[native.ItemEncode<Row>], [{ a: N }]>()
-    })
-
-    it('and marshall with the option set is Encode again', () => {
-        expect(sdk.marshall(row, { convertTopLevelContainer: true })).toEqual(
-            native.encode(row),
-        )
     })
 })
