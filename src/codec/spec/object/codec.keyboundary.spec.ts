@@ -91,7 +91,7 @@ describe('a key with enforceBoundary', () => {
 
 describe('a key of a path component with enforceBoundary', () => {
     type Nested = { a: { x: string }; b: string }
-    const Paths = tableEntry<Nested>()({ P: ['a.x', 'b'] })
+    const Paths = tableEntry<Nested>()({ P: [{ at: ['a', 'x'] }, 'b'] })
     const as = { a: { x: '1' }, b: '2' } as const
 
     it('ends a full key with no separator, and a cut key with the separator, in the type and at run time', () => {

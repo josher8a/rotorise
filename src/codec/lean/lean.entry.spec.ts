@@ -486,7 +486,7 @@ add({
             id: 'pathAttr',
             form: 'path',
             codec: 'none',
-            schema: "{ PK: ['petId'], SK: 'owner.id' }",
+            schema: "{ PK: ['petId'], SK: { at: ['owner', 'id'] } }",
             keys: ['SK'],
             keyArgs: ['owned', 'unowned', 'blankOwner', 'ownedLit'],
             configs: ['none'],
@@ -496,7 +496,7 @@ add({
             id: 'pathList',
             form: 'path-list',
             codec: 'none',
-            schema: "{ PK: ['petId'], SK: ['owner.id'] }",
+            schema: "{ PK: ['petId'], SK: [{ at: ['owner', 'id'] }] }",
             keys: ['SK'],
             keyArgs: ['owned', 'unowned', 'ownedLit'],
             configs: ['none'],
@@ -506,7 +506,7 @@ add({
             id: 'pathDefault',
             form: 'path-default',
             codec: 'none',
-            schema: "{ PK: ['petId'], SK: [{ at: 'owner.id', tag: false, value: (id: string) => id, default: 'none' }] }",
+            schema: "{ PK: ['petId'], SK: [{ at: ['owner', 'id'], tag: false, value: (id: string) => id, default: 'none' }] }",
             keys: ['SK'],
             keyArgs: ['owned', 'unowned'],
             configs: ['none'],
@@ -516,7 +516,7 @@ add({
             id: 'pathDefaultOpts',
             form: 'default-options',
             codec: 'none',
-            schema: "{ PK: ['petId'], SK: [{ at: 'owner.id', tag: 'ID', default: 'none' }] }",
+            schema: "{ PK: ['petId'], SK: [{ at: ['owner', 'id'], tag: 'ID', default: 'none' }] }",
             keys: ['SK'],
             keyArgs: ['owned', 'unowned'],
             configs: ['none'],
@@ -548,7 +548,7 @@ add({
             id: 'pathTag',
             form: 'transform-options',
             codec: 'none',
-            schema: "{ PK: ['petId'], SK: [{ at: 'shelter.code', tag: 'AT' }, 'petId'] }",
+            schema: "{ PK: ['petId'], SK: [{ at: ['shelter', 'code'], tag: 'AT' }, 'petId'] }",
             keys: ['SK'],
             keyArgs: ['ok', 'blankCode'],
             configs: ['none', 'partial'],
@@ -558,7 +558,7 @@ add({
             id: 'pathTagDefault',
             form: 'default-options',
             codec: 'none',
-            schema: "{ PK: ['petId'], SK: [{ at: 'shelter.code', tag: 'AT', default: 'x' }] }",
+            schema: "{ PK: ['petId'], SK: [{ at: ['shelter', 'code'], tag: 'AT', default: 'x' }] }",
             keys: ['SK'],
             keyArgs: ['ok'],
             configs: ['none'],
@@ -568,7 +568,7 @@ add({
             id: 'pathPlain',
             form: 'path',
             codec: 'none',
-            schema: "{ PK: ['petId'], SK: ['shelter.code'] }",
+            schema: "{ PK: ['petId'], SK: [{ at: ['shelter', 'code'] }] }",
             keys: ['SK'],
             keyArgs: ['ok', 'blankCode'],
             configs: ['none'],
@@ -600,7 +600,7 @@ add({
             id: 'pathList',
             form: 'path-list',
             codec: 'none',
-            schema: "{ PK: ['id'], SK: ['meta.a'] }",
+            schema: "{ PK: ['id'], SK: [{ at: ['meta', 'a'] }] }",
             keys: ['SK'],
             keyArgs: ['a', 'b'],
             configs: ['none'],
@@ -610,7 +610,7 @@ add({
             id: 'pathAttr',
             form: 'path',
             codec: 'none',
-            schema: "{ PK: ['id'], SK: 'meta.a' }",
+            schema: "{ PK: ['id'], SK: { at: ['meta', 'a'] } }",
             keys: ['SK'],
             keyArgs: ['a', 'b'],
             configs: ['none'],
@@ -663,7 +663,7 @@ add({
             id: 'dottedList',
             form: 'path-list',
             codec: 'none',
-            schema: "{ PK: ['petId'], GSI1SK: ['owner.name'] }",
+            schema: "{ PK: ['petId'], GSI1SK: [{ at: ['owner', 'name'] }] }",
             keys: ['GSI1SK'],
             keyArgs: ['both'],
             configs: ['none'],
@@ -842,7 +842,7 @@ add({
             id: 'codecPath',
             form: 'path-list',
             codec: 'record',
-            schema: "{ PK: ['id'], SK: ['meta.note'] }",
+            schema: "{ PK: ['id'], SK: [{ at: ['meta', 'note'] }] }",
             options:
                 '{ codec: item(object({ id: string, meta: nullable(object({ note: string })) })) }',
             keys: ['SK'],
@@ -864,7 +864,7 @@ add({
             id: 'noCodec',
             form: 'path-list',
             codec: 'none',
-            schema: "{ PK: ['id'], SK: ['meta.note'] }",
+            schema: "{ PK: ['id'], SK: [{ at: ['meta', 'note'] }] }",
             keys: ['SK'],
             keyArgs: ['noted', 'nulled'],
             configs: ['none'],
@@ -889,7 +889,7 @@ add({
             id: 'attr',
             form: 'attr',
             codec: 'none',
-            schema: "{ PK: ['petId'], GSI1PK: 'owner.name' }",
+            schema: "{ PK: ['petId'], GSI1PK: { at: ['owner', 'name'] } }",
             keys: ['GSI1PK'],
             keyArgs: ['one'],
             configs: ['none'],
@@ -899,7 +899,7 @@ add({
             id: 'list',
             form: 'path-list',
             codec: 'none',
-            schema: "{ PK: ['petId'], GSI1PK: ['owner.name'] }",
+            schema: "{ PK: ['petId'], GSI1PK: [{ at: ['owner', 'name'] }] }",
             keys: ['GSI1PK'],
             keyArgs: ['one'],
             configs: ['none'],
@@ -995,7 +995,7 @@ const ARMS: Record<string, Arm> = {
     },
     path: {
         more: ' owner?: { id: string };',
-        spec: "'owner.id'",
+        spec: "{ at: ['owner', 'id'] }",
         codec: ', owner: optional(object({ id: string }))',
         present: ", owner: { id: 'o1' }",
     },
@@ -1417,16 +1417,26 @@ const KINDS: Record<string, Kind> = {
         lacking: 'ownerId',
     },
 }
+/** The text of a path in the tuple form: a name with a `.` in this table is a path of two names. */
+const pathText = (name: string) =>
+    `[${name
+        .split('.')
+        .map((n) => `'${n}'`)
+        .join(', ')}]`
+const nameText = (name: string) =>
+    name.includes('.') ? `{ at: ${pathText(name)} }` : `'${name}'`
+const discText = (disc: string) =>
+    disc.includes('.') ? pathText(disc) : `'${disc}'`
 const armText = (names: readonly string[]) =>
-    `[${names.map((n) => `'${n}'`).join(', ')}]`
+    `[${names.map(nameText).join(', ')}]`
 const matchText = (
     disc: string,
     arms: readonly (readonly [readonly string[], readonly string[]])[],
     form: string,
 ) =>
     form === 'spec'
-        ? `{ discriminator: '${disc}', spec: { ${arms.flatMap(([lits, names]) => lits.map((l) => `${l}: ${armText(names)}`)).join(', ')} } }`
-        : `{ discriminator: '${disc}', cases: [${arms.map(([lits, names]) => `[[${lits.map((l) => `'${l}'`).join(', ')}], ${armText(names)}]`).join(', ')}] }`
+        ? `{ discriminator: ${discText(disc)}, spec: { ${arms.flatMap(([lits, names]) => lits.map((l) => `${l}: ${armText(names)}`)).join(', ')} } }`
+        : `{ discriminator: ${discText(disc)}, cases: [${arms.map(([lits, names]) => `[[${lits.map((l) => `'${l}'`).join(', ')}], ${armText(names)}]`).join(', ')}] }`
 const tagOf = (disc: string, value: string): string | null => {
     const leaf = disc.split('.').at(-1) as string
     const m = new RegExp(`\\b${leaf}: ('[A-Z]+')`).exec(value)
@@ -1477,7 +1487,10 @@ for (const [kindId, kind] of Object.entries(KINDS)) {
                         .slice(1)
                         .map(([lits, name]) => [lits, [name]] as const),
                 ]
-                const pk = place === 'otherpath' ? "['owner.id']" : "['petId']"
+                const pk =
+                    place === 'otherpath'
+                        ? "[{ at: ['owner', 'id'] }]"
+                        : "['petId']"
                 specs.push({
                     id: `${place}_${form}_${pole}`,
                     extra: { place, pole },
@@ -1494,7 +1507,7 @@ for (const [kindId, kind] of Object.entries(KINDS)) {
                     ...(kind.absent === true
                         ? pole === 'neg' || form === 'cases'
                             ? {
-                                  at: `discriminator: '${kind.disc}'`,
+                                  at: `discriminator: ${discText(kind.disc)}`,
                                   rule: 'can be absent',
                               }
                             : {}
@@ -1520,7 +1533,7 @@ for (const [kindId, kind] of Object.entries(KINDS)) {
         id: 'nullArms',
         form: 'match-null-arms',
         codec: 'none',
-        schema: `{ PK: ['petId'], SK: { discriminator: '${kind.disc}', spec: { ${kind.arms.flatMap(([lits]) => lits.map((l) => `${l}: null`)).join(', ')} } } }`,
+        schema: `{ PK: ['petId'], SK: { discriminator: ${discText(kind.disc)}, spec: { ${kind.arms.flatMap(([lits]) => lits.map((l) => `${l}: null`)).join(', ')} } } }`,
         keys: ['SK'],
         keyArgs: Object.keys(vars),
         configs: ['none'],

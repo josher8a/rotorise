@@ -20,9 +20,12 @@ import {
 } from '../../codec'
 
 type Owned = { petId: string; note: string; owner: { name: string } }
-const Plain = tableEntry<Owned>()({ PK: ['petId'], GSI1PK: ['owner.name'] })
+const Plain = tableEntry<Owned>()({
+    PK: ['petId'],
+    GSI1PK: [{ at: ['owner', 'name'] }],
+})
 const Coded = tableEntry<Owned>()(
-    { PK: ['petId'], GSI1PK: ['owner.name'] },
+    { PK: ['petId'], GSI1PK: [{ at: ['owner', 'name'] }] },
     {
         codec: item(
             object({
@@ -85,10 +88,10 @@ describe('keyUpdates of an entry with a codec refuses a name that the codec does
         expect(refusal.reason).toBe("no attribute is declared at 'owner.nick'")
     })
 
-    it('refuses the empty name, because a name has a character', () => {
+    it('refuses the empty name, because no attribute is declared there', () => {
         expect(
             refusalOf(Coded.keyUpdates(through({ '': 1 }))).reason,
-        ).toContain('a name has a character')
+        ).toContain("no attribute is declared at ''")
     })
 
     it('throws the same refusal from the twin that throws', () => {
@@ -104,8 +107,8 @@ describe('keyUpdates of an entry with a codec refuses a name that the codec does
         })
     })
 
-    it('accepts a dotted name that the codec enters, and rebuilds the key', () => {
-        expect(Coded.unsafeKeyUpdates({ 'owner.name': 'bob' })).toEqual({
+    it('accepts the object that holds the path of a key, and rebuilds the key', () => {
+        expect(Coded.unsafeKeyUpdates({ owner: { name: 'bob' } })).toEqual({
             set: { GSI1PK: { S: 'NAME#bob' } },
             remove: [],
         })
@@ -118,12 +121,6 @@ describe('keyUpdates of an entry with a rest holds each name that the spec lacks
             set: {},
             remove: [],
         })
-    })
-
-    it('gives the refusal of the codec for a path below an attribute of the rest', () => {
-        const refusal = refusalOf(Open.keyUpdates({ 'extra.x': 'x' }))
-        expect(refusal.kind).toBe('refused')
-        expect(refusal.reason).toContain('a path cannot go into an adapter')
     })
 })
 
@@ -160,7 +157,7 @@ describe('keyUpdates of an entry with a tagged codec refuses a name that every v
     })
 })
 
-describe('keyUpdates of an entry with no codec refuses only a name that is no key path', () => {
+describe('keyUpdates of an entry with no codec refuses no name', () => {
     it('gives the empty patch for a well formed name that no key reads, because the run time holds no fact about the name', () => {
         expect(Plain.unsafeKeyUpdates({ note: 'n' })).toEqual({
             set: {},
@@ -171,36 +168,16 @@ describe('keyUpdates of an entry with no codec refuses only a name that is no ke
             remove: [],
         })
     })
-
-    it('refuses a name with an empty segment, with the kind of the parser', () => {
-        const refusal = refusalOf(Plain.keyUpdates(through({ 'a..b': 1 })))
-        expect(refusal.kind).toBe('refused')
-    })
-
-    it('refuses a name that holds a position, because a key does not read into a list', () => {
-        const refusal = refusalOf(Plain.keyUpdates(through({ 'a[0]': 1 })))
-        expect(refusal.kind).toBe('key')
-    })
-
-    it('refuses the empty name', () => {
-        refusalOf(Plain.keyUpdates(through({ '': 1 })))
-    })
-
-    it('throws the refusal from the twin that throws', () => {
-        expect(() => Plain.unsafeKeyUpdates(through({ 'a..b': 1 }))).toThrow(
-            "'a..b' is no document path",
-        )
-    })
 })
 
-describe('the type of a change reads a name with a dot as a path', () => {
+describe('the type of a change reads a name with a dot as an attribute', () => {
     type Dotted = { id: string; 'a.b': string }
     const Flat = tableEntry<Dotted>()({ PK: ['id'] })
 
-    it('refuses a flat name with a dot that no key reads as a path, as the run time reads the name as a path', () => {
-        const refused = () =>
-            // @ts-expect-error 'a.b' is a path, and no key reads it
-            Flat.keyUpdates({ 'a.b': 'x' })
-        expect(refused).toBeTypeOf('function')
+    it('accepts a flat name with a dot, because the name is an attribute', () => {
+        expect(Flat.unsafeKeyUpdates({ 'a.b': 'x' })).toEqual({
+            set: {},
+            remove: [],
+        })
     })
 })

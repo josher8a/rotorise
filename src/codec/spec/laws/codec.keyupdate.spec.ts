@@ -1,13 +1,13 @@
 /**
  * **A change and the changed pet agree on the keys.** For each entry of a generated pool, each pet and
  * each part of the pet, the patch of `keyUpdates(part)` holds the key that `toEntry` or `toItem` gives
- * for the pet with each value of the part written at the path of its name, on each key that the patch
+ * for the pet with each value of the part written at its name, on each key that the patch
  * writes. A key that the patch removes is absent in the changed pet, and a key that the patch omits is
  * equal before and after. A part writes a value, or writes `undefined`, which takes the value away.
  * The pool declares names over `owner` (text, or an object with `name` and `id`), `'owner.name'`
  * and `'owner.id'`, reads `owner`, `'owner.name'` and `'owner.id'`
  * as a list and as a key of one attribute, and builds each entry with no codec, with a closed codec,
- * with an open codec that holds the name of a path in the rest, with a closed codec of optional fields, and with a tagged codec. One part writes `'owner.name'` and the object `owner` in one change. The schema
+ * with an open codec that holds the name of a path in the rest, with a closed codec of optional fields, and with a tagged codec. One part writes the attribute `'owner.name'` and the object `owner` in one change. The schema
  * and the pet of a generated entry are cast, because the pool holds entries that the type refuses.
  * An entry that the construction refuses is counted and is no comparison.
  */
@@ -19,6 +19,10 @@ type Owner = 'none' | 'text' | 'object'
 const flats = [[], ['owner.name'], ['owner.id'], ['owner.name', 'owner.id']]
 const keyNames = ['owner', 'owner.name', 'owner.id'] as const
 const forms = ['list', 'one'] as const
+
+/** The component of a key name: a name with a `.` is the path of its names, and any other name is an attribute. */
+const componentOf = (name: string) =>
+    name.includes('.') ? { at: name.split('.') } : name
 
 const fieldOf = (name: string, owner: Owner) =>
     name === 'owner' && owner === 'object'
@@ -94,7 +98,10 @@ const build = (): Run => {
                             : []
                         const schema = {
                             PK: ['petId'],
-                            SK: form === 'list' ? [key] : key,
+                            SK:
+                                form === 'list'
+                                    ? [componentOf(key)]
+                                    : componentOf(key),
                         }
                         const codec =
                             mode === 'none'
@@ -161,8 +168,7 @@ const build = (): Run => {
                             })),
                             // a write of `undefined` takes the value away, so a key can go
                             ...declared.map((name) => ({ [name]: undefined })),
-                            // a write at `owner.name` and a write of the object `owner` in one change: the
-                            // written name is read before the walk into the object, so the two orders of the read differ
+                            // the attribute `owner.name` and the object `owner` in one change: the key of the path reads the object
                             ...(owner === 'object' && declared.includes('owner')
                                 ? [
                                       {
@@ -224,7 +230,10 @@ const build = (): Run => {
                     const table = make(
                         {
                             PK: ['petId'],
-                            SK: form === 'list' ? [key] : key,
+                            SK:
+                                form === 'list'
+                                    ? [componentOf(key)]
+                                    : componentOf(key),
                         },
                         {
                             codec: item(
@@ -262,35 +271,11 @@ const build = (): Run => {
     return run
 }
 
-/**
- * The pet with the value of each written name written at the path of the name. A name with no `.` is
- * a path of one name, so the write is the spread. A path below a value that is no object is no write.
- */
+/** The pet with the value of each written name written at the name: a name is one attribute. */
 const written = (
     pet: Record<string, unknown>,
     part: Record<string, unknown>,
-): Record<string, unknown> | undefined => {
-    const out = structuredClone(pet)
-    // The dotted entries go last, because the written name wins over the object that holds its path.
-    const entries = Object.entries(part).sort(
-        ([a], [b]) => Number(a.includes('.')) - Number(b.includes('.')),
-    )
-    for (const [name, value] of entries) {
-        const names = name.split('.')
-        const last = names.pop() as string
-        let at: Record<string, unknown> = out
-        for (const one of names) {
-            const below = at[one]
-            if (below === undefined) at[one] = {}
-            else if (typeof below !== 'object' || below === null)
-                return undefined
-            at = at[one] as Record<string, unknown>
-        }
-        // A clone: the assignment of a shared object let the next write change the part itself, and a mutant that reads the path first then passed.
-        at[last] = structuredClone(value)
-    }
-    return out
-}
+): Record<string, unknown> => ({ ...pet, ...structuredClone(part) })
 
 describe('a change and the changed pet agree on each key of an entry', () => {
     const run = build()
@@ -310,7 +295,6 @@ describe('a change and the changed pet agree on each key of an entry', () => {
     it('gives the key of toEntry for the pet with each value written at its path, on a key that the patch writes, the absence on a key that it removes, and the key of the pet on a key that it omits', () => {
         const mismatches: string[] = []
         const count = {
-            unwritten: 0,
             refusedBefore: 0,
             refusedAfter: 0,
             set: 0,
@@ -333,10 +317,6 @@ describe('a change and the changed pet agree on each key of an entry', () => {
             for (const pet of entry.pets)
                 for (const part of entry.parts) {
                     const changed = written(pet, part)
-                    if (changed === undefined) {
-                        count.unwritten++
-                        continue
-                    }
                     const before = keyOrRefused(entry, pet)
                     const after = keyOrRefused(entry, changed)
                     if (before === 'REFUSED') count.refusedBefore++

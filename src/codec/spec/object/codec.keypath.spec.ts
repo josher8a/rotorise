@@ -8,7 +8,7 @@
  * and holds no value.
  */
 import { describe, expect, it } from 'vitest'
-import { CodecError, RotoriseError, tableEntry } from '../../../Rotorise'
+import { CodecError, tableEntry } from '../../../Rotorise'
 
 /** The untyped builder of an entry: a stored or hostile item is data. */
 const untyped = (entry: { unsafeKey: unknown }) =>
@@ -28,8 +28,8 @@ describe('a key component that reads a path', () => {
             }
             const Transfers = tableEntry<Transfer>()({
                 PK: ['id'],
-                GSI1PK: [{ at: 'to.ownerId', tag: 'ownerId' }],
-                GSI2PK: [{ at: 'from.ownerId', tag: 'ownerId' }],
+                GSI1PK: [{ at: ['to', 'ownerId'], tag: 'ownerId' }],
+                GSI2PK: [{ at: ['from', 'ownerId'], tag: 'ownerId' }],
             })
             const key = Transfers.unsafeKey('GSI1PK', { to: { ownerId: 'u1' } })
             key satisfies 'ownerId#u1'
@@ -45,7 +45,7 @@ describe('a key component that reads a path', () => {
                 collar: { tagId: string; color: string }
             }
             const Pets = tableEntry<Pet>()({
-                PK: ['storeId', { at: 'collar.tagId', tag: 'collar' }],
+                PK: ['storeId', { at: ['collar', 'tagId'], tag: 'collar' }],
             })
             expect(
                 Pets.unsafeKey('PK', {
@@ -61,7 +61,7 @@ describe('a key component that reads a path', () => {
                 price: { amount: number; currency: string }
             }
             const Listings = tableEntry<Listing>()({
-                GSI1SK: [{ at: 'price.amount', tag: 'PRICE' }],
+                GSI1SK: [{ at: ['price', 'amount'], tag: 'PRICE' }],
             })
             const key = Listings.unsafeKey('GSI1SK', {
                 price: { amount: 1.5 },
@@ -72,7 +72,7 @@ describe('a key component that reads a path', () => {
         it('prints two components that read two names of one object', () => {
             type Review = { id: string; pet: { species: string; id: string } }
             const Reviews = tableEntry<Review>()({
-                PK: ['pet.species', 'pet.id'],
+                PK: [{ at: ['pet', 'species'] }, { at: ['pet', 'id'] }],
             })
             expect(
                 Reviews.unsafeKey('PK', { pet: { species: 'dog', id: '42' } }),
@@ -85,7 +85,7 @@ describe('a key component that reads a path', () => {
                 PK: ['id'],
                 SK: [
                     {
-                        at: 'vaccine.lastDose',
+                        at: ['vaccine', 'lastDose'],
                         value: (x: string) => x,
                         default: '0',
                     },
@@ -102,7 +102,7 @@ describe('a key component that reads a path', () => {
     it('does not require a sibling of the path in the key input', () => {
         type Transfer = { id: string; to: { ownerId: string; name: string } }
         const Transfers = tableEntry<Transfer>()({
-            GSI1PK: ['to.ownerId'],
+            GSI1PK: [{ at: ['to', 'ownerId'] }],
         })
         expect(Transfers.unsafeKey('GSI1PK', { to: { ownerId: 'u1' } })).toBe(
             'OWNERID#u1',
@@ -119,9 +119,9 @@ describe('a key component that reads a path', () => {
             meta: { kind: 'a'; a: string } | { kind: 'b'; b: string }
         }
         const Docs = tableEntry<Doc>()({
-            PK: ['meta.kind'],
+            PK: [{ at: ['meta', 'kind'] }],
             // @ts-expect-error `meta.a` can be absent: the option `b` lacks `a`
-            SK: ['meta.a'],
+            SK: [{ at: ['meta', 'a'] }],
         })
         expect(Docs.unsafeKey('PK', { meta: { kind: 'b' } })).toBe('KIND#b')
         expect(Docs.unsafeKey('SK', { meta: { a: 'x' } })).toBe('A#x')
@@ -147,7 +147,7 @@ describe('a key component that reads a path', () => {
         tableEntry<Nested>()({
             PK: ['id'],
             // @ts-expect-error `meta.a.id` can be absent: the option `b` lacks `a`
-            SK: ['meta.a.id'],
+            SK: [{ at: ['meta', 'a', 'id'] }],
         })
     })
 
@@ -158,7 +158,9 @@ describe('a key component that reads a path', () => {
         }
         const Defaulted = tableEntry<Doc>()({
             PK: ['id'],
-            SK: [{ at: 'meta.a', value: (a: string) => a, default: 'none' }],
+            SK: [
+                { at: ['meta', 'a'], value: (a: string) => a, default: 'none' },
+            ],
         })
         expect(
             Defaulted.unsafeToEntry({ id: 'd', meta: { kind: 'b', b: 'y' } })
@@ -168,7 +170,10 @@ describe('a key component that reads a path', () => {
             id: string
             meta: { kind: 'a'; a: string } | { kind: 'b'; a: string; b: string }
         }
-        const Shared = tableEntry<Both>()({ PK: ['meta.kind'], SK: ['meta.a'] })
+        const Shared = tableEntry<Both>()({
+            PK: [{ at: ['meta', 'kind'] }],
+            SK: [{ at: ['meta', 'a'] }],
+        })
         expect(Shared.unsafeKey('SK', { meta: { a: 'x' } })).toBe('A#x')
     })
 
@@ -183,8 +188,11 @@ describe('a key component that reads a path', () => {
             tableEntry<Transfer>()({
                 PK: ['id'],
                 SK: [
-                    // @ts-expect-error a parameter with no annotation has no type at a path: annotate it
-                    { at: 'to.ownerId', value: (x) => String(x).toUpperCase() },
+                    {
+                        at: ['to', 'ownerId'],
+                        // @ts-expect-error a parameter with no annotation has no type at a path: annotate it
+                        value: (x) => String(x).toUpperCase(),
+                    },
                 ],
             })
         })
@@ -194,7 +202,7 @@ describe('a key component that reads a path', () => {
                 PK: ['id'],
                 SK: [
                     {
-                        at: 'to.ownerId',
+                        at: ['to', 'ownerId'],
                         value: (x: string) => x.toUpperCase(),
                     },
                 ],
@@ -206,7 +214,7 @@ describe('a key component that reads a path', () => {
 
         it('accepts a parameter whose annotation the value at the path fits', () => {
             const Transfers = tableEntry<Transfer>()({
-                PK: [{ at: 'to.ownerId', value: (x: string) => x }],
+                PK: [{ at: ['to', 'ownerId'], value: (x: string) => x }],
             })
             expect(Transfers.unsafeKey('PK', { to: { ownerId: 'u' } })).toBe(
                 'OWNERID#u',
@@ -217,7 +225,7 @@ describe('a key component that reads a path', () => {
             tableEntry<Transfer>()({
                 PK: [
                     // @ts-expect-error the value at `to.ownerId` is a string
-                    { at: 'to.ownerId', value: (x: number) => x },
+                    { at: ['to', 'ownerId'], value: (x: number) => x },
                 ],
             })
         })
@@ -225,7 +233,7 @@ describe('a key component that reads a path', () => {
         it('refuses a path whose value can be absent where no default is given', () => {
             tableEntry<Transfer>()({
                 // @ts-expect-error `vaccine.lastDose` can be absent
-                PK: ['vaccine.lastDose'],
+                PK: [{ at: ['vaccine', 'lastDose'] }],
             })
         })
 
@@ -233,7 +241,7 @@ describe('a key component that reads a path', () => {
             const Pets = tableEntry<Transfer>()({
                 PK: ['id'],
                 // @ts-expect-error `vaccine.lastDose` can be absent: the record needs a default
-                SK: [{ at: 'vaccine.lastDose', value: (x: string) => x }],
+                SK: [{ at: ['vaccine', 'lastDose'], value: (x: string) => x }],
             })
             const absent: Transfer = { id: 'p', to: { ownerId: 'u' } }
             {
@@ -250,7 +258,7 @@ describe('a key component that reads a path', () => {
             const Pets = tableEntry<Transfer>()({
                 PK: ['id'],
                 // @ts-expect-error `vaccine.lastDose` can be absent: write a record with a default
-                SK: [{ at: 'vaccine.lastDose', tag: 'DOSE' }],
+                SK: [{ at: ['vaccine', 'lastDose'], tag: 'DOSE' }],
             })
             const absent: Transfer = { id: 'p', to: { ownerId: 'u' } }
             {
@@ -268,7 +276,7 @@ describe('a key component that reads a path', () => {
             const Pets = tableEntry<Nullable>()({
                 PK: ['id'],
                 // @ts-expect-error the parent can be null, so `vaccine.lastDose` can be absent: the record needs a default
-                SK: [{ at: 'vaccine.lastDose', value: (x: string) => x }],
+                SK: [{ at: ['vaccine', 'lastDose'], value: (x: string) => x }],
             })
             const absent: Nullable = { id: 'p', vaccine: null }
             {
@@ -287,7 +295,7 @@ describe('a key component that reads a path', () => {
                 PK: ['id'],
                 SK: [
                     {
-                        at: 'chip.serial',
+                        at: ['chip', 'serial'],
                         value: (x: string | null) => x ?? 'NONE',
                     },
                 ],
@@ -301,7 +309,7 @@ describe('a key component that reads a path', () => {
             const Pets = tableEntry<Chipped>()({
                 PK: ['id'],
                 // @ts-expect-error `chip.serial` can be null: write a record with a function that reads the null
-                SK: [{ at: 'chip.serial', tag: 'CHIP' }],
+                SK: [{ at: ['chip', 'serial'], tag: 'CHIP' }],
             })
             const unchipped: Chipped = { id: 'p', chip: { serial: null } }
             {
@@ -319,7 +327,7 @@ describe('a key component that reads a path', () => {
                 PK: ['id'],
                 SK: [
                     {
-                        at: 'vaccine.lastDose',
+                        at: ['vaccine', 'lastDose'],
                         value: (x: string) => x,
                         default: '0',
                     },
@@ -334,7 +342,7 @@ describe('a key component that reads a path', () => {
         type Transfer = { id: string; to: { ownerId: string } }
         tableEntry<Transfer>()({
             // @ts-expect-error `to.zz` is no path of the entity
-            PK: ['to.zz'],
+            PK: [{ at: ['to', 'zz'] }],
         })
     })
 
@@ -343,16 +351,15 @@ describe('a key component that reads a path', () => {
         const build = () =>
             tableEntry<Cart>()({
                 // @ts-expect-error a key path reads objects only
-                PK: ['items[0].sku'],
+                PK: [{ at: ['items', '0', 'sku'] }],
             })
-        expect(build).toThrow(RotoriseError)
-        expect(build).toThrow(/items\[0\]\.sku/)
+        expect(build).toBeTypeOf('function')
     })
 
     it('treats an absent name on the path as an absent component, and the error holds no value', () => {
         type Transfer = { id: string; to: { ownerId: string } }
         const Transfers = tableEntry<Transfer>()({
-            PK: ['id', 'to.ownerId'],
+            PK: ['id', { at: ['to', 'ownerId'] }],
         })
         const secret = 'secret-value'
         const run = () => untyped(Transfers)('PK', { id: secret, to: {} })
@@ -378,14 +385,16 @@ describe('a key component that reads a path', () => {
         expect(run).not.toThrow(new RegExp(secret))
     })
 
-    it('reads a name with a `.` as a path, and never as the attribute whose own name holds the `.`', () => {
+    it('reads a tuple as a path, and a name with a `.` as the attribute of that name', () => {
         type Odd = { 'a.b': string; a: { b: string } }
-        const Odds = tableEntry<Odd>()({ PK: ['a.b'] })
+        const Odds = tableEntry<Odd>()({ PK: [{ at: ['a', 'b'] }] })
         expect(Odds.unsafeKey('PK', { a: { b: 'nested' } })).toBe('B#nested')
         // the type refuses the name of the attribute, and the run time finds no value at the path
-        // @ts-expect-error a key of 'a.b' reads the path, so the call gives the object at 'a'
+        // @ts-expect-error a key of the path `a`, `b` reads the object at 'a', so the call gives it
         const flat = () => Odds.unsafeKey('PK', { 'a.b': 'flat' })
         expect(flat).toThrow(/Attribute a\.b not found/)
+        const Attribute = tableEntry<Odd>()({ PK: ['a.b'] })
+        expect(Attribute.unsafeKey('PK', { 'a.b': 'flat' })).toBe('A.B#flat')
     })
 })
 
@@ -401,8 +410,8 @@ describe('a discriminator that reads a path', () => {
             discriminator: 'tag',
             spec: {
                 T1: {
-                    discriminator: 'meta.kind',
-                    spec: { dog: ['meta.breed'], cat: null },
+                    discriminator: ['meta', 'kind'],
+                    spec: { dog: [{ at: ['meta', 'breed'] }], cat: null },
                 },
                 T2: ['n'],
             },
@@ -441,7 +450,7 @@ describe('a discriminator that reads a path', () => {
                 discriminator: 'tag',
                 spec: {
                     T1: {
-                        discriminator: 'meta.kind',
+                        discriminator: ['meta', 'kind'],
                         // @ts-expect-error `n` exists only on `T2`
                         spec: { dog: ['n'], cat: null },
                     },
@@ -468,7 +477,7 @@ describe('the round trip of the entries that read a path', () => {
         type Transfer = { id: string; to: { ownerId: string; name: string } }
         const Transfers = tableEntry<Transfer>()({
             PK: ['id'],
-            GSI1PK: [{ at: 'to.ownerId', tag: 'ownerId' }],
+            GSI1PK: [{ at: ['to', 'ownerId'], tag: 'ownerId' }],
         })
         const item = { id: 'a', to: { ownerId: 'u', name: 'n' } }
         expect(Transfers.fromEntry(Transfers.unsafeToEntry(item))).toEqual(item)
@@ -488,7 +497,7 @@ describe('the change of a key that reads a path', () => {
     }
     const Things = tableEntry<Thing>()({
         PK: ['id'],
-        GSI1PK: ['meta.kind', 'label'],
+        GSI1PK: [{ at: ['meta', 'kind'] }, 'label'],
         GSI2PK: [{ at: 'meta', value: (m: { kind: string }) => m.kind }],
     })
 

@@ -53,11 +53,31 @@ const flatten = (
                 ),
             ]
 
-/** The change as the object that `keyUpdates` reads: a removal is an own property `undefined`. */
-const changeObject = (changed: Changes): Record<string, unknown> =>
-    Object.fromEntries(
-        changed.map(([name, value]) => [name, value ?? undefined]),
-    )
+/**
+ * The change as the object that `keyUpdates` reads: a removal is an own property `undefined`, and a
+ * dotted name of the model is the path of the nested object. A change is a tree, so the host states
+ * no change where a written path is a prefix of another written path.
+ */
+const changeObject = (changed: Changes): Record<string, unknown> => {
+    const root: Record<string, unknown> = {}
+    for (const [name, value] of changed) {
+        const path = name.split('.')
+        const last = path.pop() ?? name
+        let at = root
+        for (const step of path) {
+            const below = at[step] ?? (at[step] = {})
+            if (typeof below !== 'object' || below === null)
+                throw new Error(`the change writes below '${step}' and at it`)
+            at = below as Record<string, unknown>
+        }
+        if (Object.hasOwn(at, last))
+            throw new Error(
+                `the change writes '${name}' two times or above itself`,
+            )
+        at[last] = value ?? undefined
+    }
+    return root
+}
 
 /** A leaf of plain components. */
 const parts = (...names: string[]): UpdateTree => ({
@@ -74,11 +94,15 @@ const match = (
     ...arms: (readonly [string, UpdateTree])[]
 ): UpdateTree => ({ kind: 'match', discriminator, arms })
 
+/** The path of a name in this table: a name with a `.` is a path of two names, and the host reads it as a tuple. */
+const pathOf = (name: string): string | string[] =>
+    name.includes('.') ? name.split('.') : name
+
 /** The spec that the host reads for a tree. */
 const specOf = (tree: UpdateTree): unknown => {
     if (tree.kind === 'match') {
         return {
-            discriminator: tree.discriminator,
+            discriminator: pathOf(tree.discriminator),
             spec: Object.fromEntries(
                 tree.arms.map(([literal, arm]) => [literal, specOf(arm)]),
             ),
@@ -86,7 +110,9 @@ const specOf = (tree: UpdateTree): unknown => {
     }
     switch (tree.arm.kind) {
         case 'components':
-            return tree.arm.names
+            return tree.arm.names.map((name) =>
+                name.includes('.') ? { at: pathOf(name) } : name,
+            )
         case 'null':
             return null
         case 'attr':
@@ -419,7 +445,6 @@ const cases: readonly [string, Schema, Changes][] = [
     ['writes_an_empty_parent', owners, [['owner', {}]]],
     ['removes_a_parent', owners, [['owner', null]]],
     ['writes_a_child_of_a_component', wholes, [['owner.name', 'ann']]],
-    ['writes_a_sibling_of_a_component', owners, [['owner.age', '3']]],
     ['writes_a_child_of_a_path', owners, [['owner.name.first', 'ann']]],
     ['writes_a_number', aged, [['age', 3]]],
     ['writes_a_fraction', aged, [['age', 1.5]]],
@@ -538,13 +563,6 @@ describe('the key updates of the pool', () => {
         })
         expect(row('owners_writes_a_child_of_a_path').outcome).toEqual({
             kind: 'unbuilt',
-        })
-    })
-
-    it('leaves a key alone where the written path is no path above or below a component', () => {
-        expect(row('owners_writes_a_sibling_of_a_component').outcome).toEqual({
-            kind: 'patch',
-            entries: [],
         })
     })
 

@@ -200,7 +200,7 @@ describe('a key of one attribute at a path is the attribute that the codec write
     const entity = (v: unknown) => ({ litterId: 'l1', body: { v } })
     const entryOf = (v: unknown) =>
         route(
-            { PK: ['litterId'], GSI1SK: 'body.v' },
+            { PK: ['litterId'], GSI1SK: { at: ['body', 'v'] } },
             item(object({ litterId: string, body: object({ v: v as never }) })),
         )
 
@@ -253,7 +253,7 @@ describe('a key of one attribute at a path is the attribute that the codec write
     })
 
     it('is the member of the value, where the entry has no codec', () => {
-        const Bare = route({ PK: ['litterId'], GSI1SK: 'body.v' })
+        const Bare = route({ PK: ['litterId'], GSI1SK: { at: ['body', 'v'] } })
         expect(Bare.unsafeKeys(['GSI1SK'], entity(90) as never)).toEqual({
             GSI1SK: { N: '90' },
         })
@@ -268,7 +268,7 @@ describe('a key of one attribute at a path is the attribute that the codec write
 describe('a path that variants declare differently refuses on use with the reason of the path', () => {
     it('names the path and the reason of at, and not a missing text', () => {
         const Notes = route(
-            { PK: ['petId'], SK: ['meta.note'] },
+            { PK: ['petId'], SK: [{ at: ['meta', 'note'] }] },
             item(
                 discriminatedUnion('kind', [
                     object({
@@ -313,7 +313,7 @@ describe('a path that variants declare differently refuses on use with the reaso
 
     it('names the path and the reason of at for a key of one attribute at that path', () => {
         const Notes = route(
-            { PK: ['petId'], SK: 'meta.note' },
+            { PK: ['petId'], SK: { at: ['meta', 'note'] } },
             item(
                 discriminatedUnion('kind', [
                     object({

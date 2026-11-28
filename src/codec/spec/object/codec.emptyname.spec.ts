@@ -17,7 +17,6 @@ import {
     optional,
     string,
 } from '../../codec'
-import { parsePath } from '../../documentPath'
 import { native } from '../../native'
 import { failed } from '../../result'
 
@@ -88,19 +87,6 @@ describe('an open key has a character in its name', () => {
 })
 
 describe('a document path has a character in each name', () => {
-    it.each(['vaccines..rabies', 'vaccines.', '.vaccines'])(
-        'refuses %s, because DynamoDB refuses an empty name in a path',
-        (text) => {
-            expect(() => parsePath(text)).toThrow(CodecError)
-            expect(() => parsePath(text)).toThrow(/a name has a character/)
-        },
-    )
-
-    it('reads the empty path as the root, and a position after a name', () => {
-        expect(parsePath('')).toEqual([])
-        expect(parsePath('vaccines[0]')).toEqual(['vaccines', 0])
-    })
-
     it('refuses an empty segment of a path at an open key in the type, and at run time', () => {
         // @ts-expect-error a name has a character, so the open key does not offer the empty name
         const closing = () => at(Kennel, ['vaccines', ''])
@@ -113,16 +99,7 @@ describe('a document path has a character in each name', () => {
         expect(opening).toThrow(/a name has a character/)
     })
 
-    it('refuses a position that has no name after a dot, because DynamoDB refuses it', () => {
-        expect(() => parsePath('litter.[0]')).toThrow(/a name has a character/)
-        expect(() => parsePath('owner.litter.[0]')).toThrow(
-            /a name has a character/,
-        )
-    })
-
     it('reads a position with no name at the start of a path, where the codec is a list', () => {
-        expect(parsePath('[0]')).toEqual([0])
-        expect(parsePath('litter[0]')).toEqual(['litter', 0])
         expect(() => at(array(string), [0])).not.toThrow()
     })
 

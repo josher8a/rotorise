@@ -162,7 +162,7 @@ describe('the type of a key component under an adapter of a caller', () => {
             },
         )
         const Chipped = tableEntry<{ petId: string; chip: { code: number } }>()(
-            { PK: ['petId'], SK: ['chip.code'] },
+            { PK: ['petId'], SK: [{ at: ['chip', 'code'] }] },
             {
                 codec: item(
                     object({ petId: string, chip: object({ code: Hex }) }),

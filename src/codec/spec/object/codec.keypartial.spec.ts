@@ -168,7 +168,11 @@ describe('the type of a partial key, where a component reads a path or sits in a
         vaccine: { vet: 'ALICE' | 'BOB'; dose: number }
     }
     const Visits = tableEntry<Visit>()({
-        SK: ['species', 'vaccine.vet', 'vaccine.dose'],
+        SK: [
+            'species',
+            { at: ['vaccine', 'vet'] },
+            { at: ['vaccine', 'dose'] },
+        ],
     })
 
     it('ends at a path component that can be absent', () => {
@@ -347,9 +351,9 @@ describe('the components that a call of key must give', () => {
     const Visits = tableEntry<Visit>()({
         SK: [
             'species',
-            'vaccine.vet',
+            { at: ['vaccine', 'vet'] },
             {
-                at: 'vaccine.dose',
+                at: ['vaccine', 'dose'],
                 value: (x: number | undefined) => String(x ?? 0),
                 default: 0,
             },
@@ -521,7 +525,9 @@ describe('the type of a partial key, where a component is in the case that it ca
 
     it('ends the print before a path component of the type `S | empty`, because the empty text is absent', () => {
         type Placed = { shelter: { code: 'S' | '' }; petId: 'p' }
-        const Places = tableEntry<Placed>()({ SK: ['shelter.code', 'petId'] })
+        const Places = tableEntry<Placed>()({
+            SK: [{ at: ['shelter', 'code'] }, 'petId'],
+        })
         const empty: Placed = { shelter: { code: '' }, petId: 'p' }
         const present: Placed = { shelter: { code: 'S' }, petId: 'p' }
         const first = () => Places.unsafeKey('SK', empty, partial)
@@ -533,7 +539,7 @@ describe('the type of a partial key, where a component is in the case that it ca
     it('ends the print before a path component with a tag of the type `S | empty`, because the empty text is absent', () => {
         type Placed = { shelter: { code: 'S' | '' }; petId: 'p' }
         const Places = tableEntry<Placed>()({
-            SK: [{ at: 'shelter.code', tag: 'AT' }, 'petId'],
+            SK: [{ at: ['shelter', 'code'], tag: 'AT' }, 'petId'],
         })
         const empty: Placed = { shelter: { code: '' }, petId: 'p' }
         const present: Placed = { shelter: { code: 'S' }, petId: 'p' }
@@ -547,7 +553,7 @@ describe('the type of a partial key, where a component is in the case that it ca
         type Placed = { shelter: { code: 'S' | '' }; petId: 'p' }
         const Places = tableEntry<Placed>()({
             SK: [
-                { at: 'shelter.code', value: (value: 'S' | '') => value },
+                { at: ['shelter', 'code'], value: (value: 'S' | '') => value },
                 'petId',
             ],
         })
@@ -579,7 +585,7 @@ describe('the type of a partial key after a component that is present', () => {
             petId: 'p'
         }
         const Places = tableEntry<Placed>()({
-            SK: ['species', 'shelter.code', 'petId'],
+            SK: ['species', { at: ['shelter', 'code'] }, 'petId'],
         })
         const empty: Placed = { species, shelter: { code: '' }, petId: 'p' }
         const first = () => Places.unsafeKey('SK', empty, partial)
@@ -596,7 +602,7 @@ describe('the type of a partial key after a component that is present', () => {
             petId: 'p'
         }
         const Places = tableEntry<Placed>()({
-            SK: ['species', { at: 'shelter.code', tag: 'AT' }, 'petId'],
+            SK: ['species', { at: ['shelter', 'code'], tag: 'AT' }, 'petId'],
         })
         const empty: Placed = { species, shelter: { code: '' }, petId: 'p' }
         const first = () => Places.unsafeKey('SK', empty, partial)
@@ -615,7 +621,7 @@ describe('the type of a partial key after a component that is present', () => {
         const Places = tableEntry<Placed>()({
             SK: [
                 'species',
-                { at: 'shelter.code', value: (value: 'S' | '') => value },
+                { at: ['shelter', 'code'], value: (value: 'S' | '') => value },
                 'petId',
             ],
         })

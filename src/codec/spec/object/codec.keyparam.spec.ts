@@ -101,7 +101,7 @@ describe('a transform reads the value of its component: the type refuses a param
         tableEntry<Pet>()({
             PK: [
                 // @ts-expect-error the value at `shelter.code` is a string
-                { at: 'shelter.code', value: (x: number) => String(x) },
+                { at: ['shelter', 'code'], value: (x: number) => String(x) },
             ],
         })
     })
@@ -111,7 +111,7 @@ describe('a transform reads the value of its component: the type refuses a param
             PK: [
                 {
                     // @ts-expect-error the value at `owner.id` is a string
-                    at: 'owner.id',
+                    at: ['owner', 'id'],
                     // @ts-expect-error the value at `owner.id` is a string
                     value: (x: number) => String(x),
                     // @ts-expect-error the value at `owner.id` is a string
@@ -140,8 +140,11 @@ describe('a transform reads the value of its component: the type refuses a param
                 discriminator: 'kind',
                 spec: {
                     X: [
-                        // @ts-expect-error the value at `shelter.code` is a string
-                        { at: 'shelter.code', value: (x: number) => String(x) },
+                        {
+                            at: ['shelter', 'code'],
+                            // @ts-expect-error the value at `shelter.code` is a string
+                            value: (x: number) => String(x),
+                        },
                     ],
                     Y: ['petId'],
                 },

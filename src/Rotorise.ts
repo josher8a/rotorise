@@ -31,7 +31,6 @@ import {
     pathBuilder,
 } from './codec/codec'
 import type { KnownKeys } from './codec/derivedItem'
-import { parsePath, parsePathResult } from './codec/documentPath'
 import type { Reached, Segment } from './codec/frontier'
 import { keyValueOf } from './codec/nativeWrite'
 import { constantOf } from './codec/objects'
@@ -543,7 +542,7 @@ type HoldsPath<Spec> = [
         extractHeadOrPass<
             Spec extends readonly unknown[] ? Spec[number] : never
         >,
-        `${string}.${string}`
+        `${string}${Sep}${string}`
     >,
 ] extends [never]
     ? false
@@ -766,7 +765,7 @@ type LacksName = typeof lacksName
  * object holds no name, and the codec owns the refusal of a path below such an option.
  */
 type ReadAt<E, P extends string> = E extends unknown
-    ? P extends `${infer Head}.${infer Tail}`
+    ? P extends `${infer Head}${Sep}${infer Tail}`
         ? Head extends keyof E
             ?
                   | ReadAt<NonNullable<E[Head]>, Tail>
@@ -800,7 +799,7 @@ type PropOf<T, P extends string> = P extends keyof T
  * An option that lacks a name, and an optional name above the value, each add `undefined`. A path
  * that no option holds is `never`. A name with no `.` takes the cheap read.
  */
-type ValueAt<E, P extends string> = P extends `${string}.${string}`
+type ValueAt<E, P extends string> = P extends `${string}${Sep}${string}`
     ? ReadAt<E, P> extends infer R
         ? [R] extends [LacksName]
             ? never
@@ -822,7 +821,7 @@ type ValueOfKey<E, P> = P extends string
       ? ValueAt<E, JoinPath<P>>
       : ValueOf<E, P>
 
-type LastName<P extends string> = P extends `${string}.${infer Tail}`
+type LastName<P extends string> = P extends `${string}${Sep}${infer Tail}`
     ? LastName<Tail>
     : P
 
@@ -854,7 +853,7 @@ type ProjectPath<
     Leaf = never,
     Opt extends boolean = false,
 > = E extends unknown
-    ? P extends `${infer Head}.${infer Tail}`
+    ? P extends `${infer Head}${Sep}${infer Tail}`
         ? Head extends keyof E
             ? Opt extends true
                 ? {
@@ -891,7 +890,7 @@ type ProjectHop<
 > = V extends object ? ProjectPath<V, Tail, Leaf, Opt> : V
 
 /**
- * Any path: names joined by `.`.
+ * Any path: names joined by {@link Sep}.
  *
  * The constraint of a key spec is shallow on purpose. It admits a path and reads no path of the
  * entity, because a walk of the paths on every `tableEntry` costs far more than a spec that reads a
@@ -899,14 +898,31 @@ type ProjectHop<
  * the names that can hold an object still measured +20% to +37%. {@link ValidatePaths} reads the
  * paths that a spec holds against the entity, and only a spec that holds one.
  */
-type AnyPath = `${string}.${string}`
+type AnyPath = `${string}${Sep}${string}`
+
+/** The names of an entity that a key reads as an attribute: the complement of `AnyPath`. */
+type NonPath<Entity> = Exclude<keyof Entity, AnyPath>
 
 /**
- * The names of an entity that a key reads as an attribute: the complement of `AnyPath`. The run time
- * twin is the branch of `valueAt` on a `.`: a name with a `.` is a path, and the type never reads an
- * attribute whose own name holds a `.`.
+ * The separator of the text that the types read a path as. A tuple of names is read as its names
+ * joined by this character, once, where the spec is read. The character is absent from each name,
+ * or two paths would give one text: the paths of the names `a<Sep>b`, `c` and of `a`, `b<Sep>c`
+ * would collide in the type. The type refuses a name that holds the character. A template-literal match on this text is cheap
+ * under a generic constraint, and a match on a tuple of names costs about 1100 instantiations at
+ * each instantiation. A `.` is an ordinary character of a name.
  */
-type NonPath<Entity> = Exclude<keyof Entity, AnyPath>
+type Sep = '\u001F'
+
+/**
+ * A name with a `.`. The constraint of a key admits the name, and the validator refuses the name
+ * where the entity holds no attribute of that name, with a message that names the tuple form.
+ */
+type DottedName = `${string}.${string}`
+
+/** The text of a path for a message: the names joined by a `.`. */
+type ShownPath<T extends string> = T extends `${infer Head}${Sep}${infer Tail}`
+    ? `${Head}.${ShownPath<Tail>}`
+    : T
 
 /**
  * A path of a key in the tuple form: the names from the top level down. A path has two names or
@@ -914,14 +930,14 @@ type NonPath<Entity> = Exclude<keyof Entity, AnyPath>
  */
 type PathTuple = readonly [string, string, ...string[]]
 
-/** The names of a path joined by `.`: the text that the types below read a path as. */
+/** The names of a path joined by {@link Sep}: the text that the types below read a path as. */
 type JoinPath<T extends readonly string[]> = T extends readonly [
     infer Head extends string,
     ...infer Tail extends readonly string[],
 ]
     ? Tail extends readonly []
         ? Head
-        : `${Head}.${JoinPath<Tail>}`
+        : `${Head}${Sep}${JoinPath<Tail>}`
     : never
 
 /** The text of a name, or of a path in the tuple form. */
@@ -974,9 +990,9 @@ type JoinSpec<S> = S extends readonly unknown[]
  * parameter. {@link ValidatePaths} refuses an annotation that the value at the path does not fit.
  */
 type PathComponent =
-    | AnyPath
+    | DottedName
     | {
-          readonly at: AnyPath | PathTuple
+          readonly at: DottedName | PathTuple
           readonly tag?: string | false
           // `never` states no type for the parameter: ValidatePaths reads the value at the path, and
           // a function with no annotation reads a parameter of no type, so the checker refuses it
@@ -1025,15 +1041,19 @@ type InputSpec<E> =
 
 /**
  * What a spec holds that only the exact check reads: a path, in a component, a discriminator or an
- * attribute-name arm, and the marker `'cases'` for a match that groups literals. The marker holds no
- * `.`, so no path equals it. The walk stops at four matches, so a loose arm that names itself ends it.
+ * attribute-name arm, and the marker `'cases'` for a match that groups literals. A name with a `.` or
+ * the separator is marked, and the marker holds neither, so no name equals it. The walk stops at four matches, so a loose arm that names itself ends it.
  */
 type NeedsExactCheck<S, Depth extends unknown[] = []> = S extends string
     ? S extends `${infer Head}.${string}`
         ? string extends Head // the pattern of the constraint, which names no path
             ? never
             : S
-        : never
+        : S extends `${infer Head}${Sep}${string}`
+          ? string extends Head
+              ? never
+              : S
+          : never
     : S extends readonly unknown[]
       ? NeedsExactCheck<S[number], Depth>
       : S extends { readonly at: infer A }
@@ -1060,18 +1080,21 @@ type NeedsDiscriminator<D, Depth extends unknown[]> = D extends PathTuple
     ? 'tuple'
     : NeedsExactCheck<D, Depth>
 
-/** The reason that a key cannot read an attribute whose own name holds a `.`. One text for the type and the run time. */
-type DotIsPath = typeof dotIsPath
+/** The names of a dotted text as the elements of a tuple: `a.b` is `'a', 'b'`. */
+type TupleText<T extends string> = T extends `${infer Head}.${infer Tail}`
+    ? `'${Head}', ${TupleText<Tail>}`
+    : `'${T}'`
 
 /**
- * A name that no option holds as a name or a path. An option that declares the whole name of a path
- * gets the reason: a key reads a name with a `.` as a path.
+ * A name that no option holds as a name or a path. A name with a `.` is one attribute name, so the
+ * refusal states the tuple form of the path that the name resembles. A name that holds the
+ * separator of a path text is refused, because two paths would give one text.
  */
-type NoSuchName<E, N> = AtText<N> extends infer T extends string
-    ? T extends (E extends unknown ? keyof E : never)
-        ? ErrorMessage<`'${T}' is an attribute of the entity, and ${DotIsPath}`>
-        : ErrorMessage<`'${T}' is no name or path of the entity`>
-    : never
+type NoSuchName<_E, N> = N extends PathTuple
+    ? ErrorMessage<`'${ShownPath<JoinPath<N>>}' is no name or path of the entity`>
+    : N extends `${string}.${string}`
+      ? ErrorMessage<`'${N & string}' is no attribute of the entity. A path is a tuple: { at: [${TupleText<N & string>}] }`>
+      : ErrorMessage<`'${ShownPath<N & string>}' is no name or path of the entity`>
 
 /**
  * The refusal of a component whose value can be absent. The builder throws where the value is absent
@@ -1079,7 +1102,7 @@ type NoSuchName<E, N> = AtText<N> extends infer T extends string
  * The type is `never` where the value is always present.
  */
 type AbsentValue<N, V> = undefined extends V
-    ? ErrorMessage<`'${AtText<N> & string}' can be absent: write a record with a default`>
+    ? ErrorMessage<`'${ShownPath<AtText<N> & string>}' can be absent: write a record with a default`>
     : never
 
 /**
@@ -1096,7 +1119,7 @@ type AbsentOrNull<N, V> = [AbsentValue<N, V>] extends [never]
  * absent value only, so a tag with a default meets this refusal and no other.
  */
 type NullValue<N, V> = null extends V
-    ? ErrorMessage<`'${AtText<N> & string}' can be null: write a record with a function that reads the null`>
+    ? ErrorMessage<`'${ShownPath<AtText<N> & string>}' can be null: write a record with a function that reads the null`>
     : never
 
 /** What a name can be where the value is `V`: a value that can be absent or `null` needs a transform. */
@@ -1106,41 +1129,62 @@ type NameOfValue<E, N, V> = [V] extends [never]
       ? N
       : AbsentOrNull<N, V>
 
+/** Whether a name, or a name of a path, holds {@link Sep}. */
+type HasSep<T> = T extends PathTuple
+    ? [Extract<T[number], `${string}${Sep}${string}`>] extends [never]
+        ? false
+        : true
+    : T extends `${string}${Sep}${string}`
+      ? true
+      : false
+
+/**
+ * The refusal of a name that holds {@link Sep}. The types read a path as its names joined by the
+ * separator, so a name that holds it gives the text of another path. The separator must be absent
+ * from each name, or two paths collide in the type.
+ */
+type SepName =
+    ErrorMessage<'a name holds the character U+001F, which the types use to join the names of a path: the separator must be absent from each name, or two paths give one text'>
+
 /** One component of a spec, against the options of the entity that its arm reads. */
 type ValidateComponent<E, C> = C extends string
-    ? NameOfValue<E, C, ValueOfKey<E, C>>
+    ? HasSep<C> extends true
+        ? SepName
+        : NameOfValue<E, C, ValueOfKey<E, C>>
     : C extends { readonly at: infer P extends string | PathTuple }
-      ? [ValueOfKey<E, P>] extends [never]
-          ? NoSuchName<E, P>
-          : C extends { readonly value: unknown }
-            ? C extends { readonly default: unknown }
-                ? {
-                      readonly at: P
-                      readonly value: (
-                          key: Exclude<ValueOfKey<E, P>, undefined>,
-                      ) => joinable
-                      readonly default: C extends {
-                          readonly value: (arg: infer A) => unknown
+      ? HasSep<P> extends true
+          ? SepName
+          : [ValueOfKey<E, P>] extends [never]
+            ? NoSuchName<E, P>
+            : C extends { readonly value: unknown }
+              ? C extends { readonly default: unknown }
+                  ? {
+                        readonly at: P
+                        readonly value: (
+                            key: Exclude<ValueOfKey<E, P>, undefined>,
+                        ) => joinable
+                        readonly default: C extends {
+                            readonly value: (arg: infer A) => unknown
+                        }
+                            ? A
+                            : never
+                    }
+                  : [AbsentValue<P, ValueOfKey<E, P>>] extends [never]
+                    ? {
+                          readonly at: P
+                          readonly value: (key: ValueOfKey<E, P>) => joinable
                       }
-                          ? A
-                          : never
-                  }
-                : [AbsentValue<P, ValueOfKey<E, P>>] extends [never]
-                  ? {
-                        readonly at: P
-                        readonly value: (key: ValueOfKey<E, P>) => joinable
-                    }
-                  : AbsentValue<P, ValueOfKey<E, P>>
-            : C extends { readonly default: unknown }
-              ? [NullValue<P, ValueOfKey<E, P>>] extends [never]
-                  ? {
-                        readonly at: P
-                        readonly default: Exclude<ValueOfKey<E, P>, undefined>
-                    }
-                  : NullValue<P, ValueOfKey<E, P>>
-              : [AbsentOrNull<P, ValueOfKey<E, P>>] extends [never]
-                ? { readonly at: P }
-                : AbsentOrNull<P, ValueOfKey<E, P>>
+                    : AbsentValue<P, ValueOfKey<E, P>>
+              : C extends { readonly default: unknown }
+                ? [NullValue<P, ValueOfKey<E, P>>] extends [never]
+                    ? {
+                          readonly at: P
+                          readonly default: Exclude<ValueOfKey<E, P>, undefined>
+                      }
+                    : NullValue<P, ValueOfKey<E, P>>
+                : [AbsentOrNull<P, ValueOfKey<E, P>>] extends [never]
+                  ? { readonly at: P }
+                  : AbsentOrNull<P, ValueOfKey<E, P>>
       : C
 
 /**
@@ -1151,25 +1195,33 @@ type ValidateComponent<E, C> = C extends string
  * always gives a key, so the bare name is the only form of a sparse key on an attribute with no tag.
  */
 type ValidateSpec<E, S> = S extends string
-    ? [ValueOfKey<E, S>] extends [never]
-        ? NoSuchName<E, S>
-        : S
+    ? HasSep<S> extends true
+        ? SepName
+        : [ValueOfKey<E, S>] extends [never]
+          ? NoSuchName<E, S>
+          : S
     : S extends readonly unknown[]
       ? { [I in keyof S]: ValidateComponent<E, S[I]> }
       : S extends { readonly at: infer P extends PathTuple }
-        ? [ValueOfKey<E, P>] extends [never]
-            ? NoSuchName<E, P>
-            : S
+        ? HasSep<P> extends true
+            ? SepName
+            : [ValueOfKey<E, P>] extends [never]
+              ? NoSuchName<E, P>
+              : S
         : S extends {
                 discriminator: infer D extends string | PathTuple
                 spec: infer Arms
             }
-          ? ValidateMatchPaths<E, AtText<D>, Arms, D>
+          ? HasSep<D> extends true
+              ? { discriminator: D & SepName }
+              : ValidateMatchPaths<E, AtText<D>, Arms, D>
           : S extends {
                   discriminator: infer D extends string | PathTuple
                   cases: infer C
               }
-            ? ValidateCasesMatch<E, AtText<D>, C, D>
+            ? HasSep<D> extends true
+                ? { discriminator: D & SepName }
+                : ValidateCasesMatch<E, AtText<D>, C, D>
             : S
 
 /**
@@ -1484,7 +1536,7 @@ type RootFrontier<CodecSpec> = IsVariantSpec<CodecSpec> extends true
 type CodecAtPath<
     F,
     Path extends string,
-> = Path extends `${infer Head}.${infer Tail}`
+> = Path extends `${infer Head}${Sep}${infer Tail}`
     ? CodecAtPath<ChildAt<F, Head>, Tail>
     : CodecAt<F, Path>
 
@@ -1513,7 +1565,7 @@ type MemberOfName<E, Enc, CodecSpec, Name extends string> = [Enc] extends [
     never,
 ]
     ? NativeMember<ValueOfKey<E, Name>>
-    : Name extends `${string}.${string}`
+    : Name extends `${string}${Sep}${string}`
       ? CodecMemberAtPath<CodecSpec, Name>
       : [CodecMember<Enc, Name>] extends [never]
         ? NativeMember<ValueOfKey<E, Name>>
@@ -1581,12 +1633,12 @@ type ValidateLeaf<
             : // an entry with no codec has no frontier of the type: the value itself is none of the three
               [Enc] extends [never]
               ? ErrorMessage<NoKeyMember<KeyName, Name>>
-              : Name extends `${string}.${string}`
+              : Name extends `${string}${Sep}${string}`
                 ? ErrorMessage<NoPathMember<KeyName, Name>>
                 : ErrorMessage<NoKeyMember<KeyName, Name>>
         : [Exclude<Own, KeyMember>] extends [never]
           ? IsUnion<Own> extends true
-              ? ErrorMessage<`[tableEntry] '${KeyName}' is built from '${Name}', which is stored as more than one type. A key attribute has one type`>
+              ? ErrorMessage<`[tableEntry] '${KeyName}' is built from '${ShownPath<Name>}', which is stored as more than one type. A key attribute has one type`>
               : IsUnion<All> extends true
                 ? ErrorMessage<`[tableEntry] '${KeyName}' takes '${Name}' as ${Own & string}, and another arm of '${KeyName}' takes another type. A key attribute has one type, so the arms of a key give one member`>
                 : Name
@@ -1597,7 +1649,7 @@ type ValidateLeaf<
 type NoKeyMember<
     KeyName extends string,
     Name extends string,
-> = `[tableEntry] '${KeyName}' is built from '${Name}', which is stored as none of S, N and B. A key attribute of DynamoDB is S, N or B`
+> = `[tableEntry] '${KeyName}' is built from '${ShownPath<Name>}', which is stored as none of S, N and B. A key attribute of DynamoDB is S, N or B`
 
 /**
  * The causes that the type gives no member for a path. The codec has no field at the path, or the
@@ -1614,11 +1666,11 @@ type NoPathCauses =
 type NoPathMember<
     KeyName extends string,
     Name extends string,
-> = `[tableEntry] '${KeyName}' is built from '${Name}', and the type gives no member for that path. Address the attribute itself, or a path that the type enters. ${NoPathCauses}`
+> = `[tableEntry] '${KeyName}' is built from '${ShownPath<Name>}', and the type gives no member for that path. Address the attribute itself, or a path that the type enters. ${NoPathCauses}`
 
 /** The text of the refusal of a component at a path that the codec cannot address. */
 type NoPathComponent<Name extends string> =
-    `[tableEntry] '${Name}' is a component, and the codec cannot address that path. Address the attribute itself, or a path that the type enters. ${NoPathCauses}`
+    `[tableEntry] '${ShownPath<Name>}' is a component, and the codec cannot address that path. Address the attribute itself, or a path that the type enters. ${NoPathCauses}`
 
 /** A key spec against the members of its attributes. A list of components is `S` and joins the members of the arms. */
 type ValidateKeyCarrier<
@@ -1768,7 +1820,7 @@ type WholePath = {
 type FullKeySpecSimple<Entity> =
     | NonEmptyArray<InputSpec<MergeIntersectionObject<Entity>>>
     | (keyof Entity & string)
-    | AnyPath
+    | DottedName
     | WholePath
     | null
 
@@ -1813,7 +1865,7 @@ type DiscriminatedSchema<Entity, E, Used extends PropertyKey = never> = {
  * the arms against the options that each literal selects, and the names that each arm reads.
  */
 type PathMatch = {
-    discriminator: AnyPath
+    discriminator: DottedName
     spec: { [literal: string]: LooseArm }
     cases?: never
 }
@@ -1899,39 +1951,6 @@ const chainableNoOpProxy: unknown = new Proxy(() => chainableNoOpProxy, {
 })
 
 /**
- * The reason that a key cannot read an attribute whose own name holds a `.`. DynamoDB reads a `.` in
- * a name of an expression as a path separator, so a name with a `.` in a key is a path. The type and
- * the refusal at construction state this one text.
- */
-const dotIsPath =
-    'a `.` in a key name is a path separator, as in DynamoDB, so a key cannot read an attribute whose own name holds a `.`' as const
-
-/**
- * The segments of a key path in the dotted text: the document path of {@link parsePath}, without a
- * position, because a key does not read into a list. A path that `parsePath` refuses, a position,
- * and the empty path are refused. The text is an input of this step only: the entry reads each
- * path once, where it reads its schema, and the run time holds the segments.
- */
-const pathSegments = (path: string): string[] => {
-    const refused = () =>
-        new RotoriseError(
-            `'${path}' is no key path: a key path joins names with '.', and holds no empty name and no position`,
-        )
-    let read: readonly Segment[]
-    try {
-        read = parsePath(path)
-    } catch (cause) {
-        if (cause instanceof CodecError) throw refused()
-        throw cause
-    }
-    const names = read.filter(
-        (segment): segment is string => typeof segment === 'string',
-    )
-    if (names.length === 0 || names.length !== read.length) throw refused()
-    return names
-}
-
-/**
  * A path of a key: the names from the top level down. A name is a path of one name. The run time
  * holds a path as the list of its names, and joins the names with a `.` in a message only: a name
  * that holds a `.` joins to the text of a path of two names, so the text is no identity.
@@ -1995,30 +2014,6 @@ const walk = (attributes: object, segments: readonly string[]): unknown => {
 }
 
 const valueAt: KeyNameReader = walk
-
-/** The text of a path of the schema as a flat name, held for each list. */
-const flatTexts = new WeakMap<Path, string>()
-const flatOf = (path: Path): string => {
-    const held = flatTexts.get(path)
-    if (held !== undefined) return held
-    const text = shown(path)
-    flatTexts.set(path, text)
-    return text
-}
-
-/**
- * The value of a key name at the given item of an update. The given item is `{ ...decided, ...changed }`,
- * and a change is a map from a written path to a value: the entry of the change at the flat name
- * comes first, then the walk into a written object. A name above a written path reads no value.
- */
-const givenFrom =
-    (read: KeyNameReader): KeyNameReader =>
-    (attributes, path) => {
-        const flat = flatOf(path)
-        return Object.hasOwn(attributes, flat)
-            ? attributes[flat]
-            : read(attributes, path)
-    }
 
 /**
  * What a component of a list prints for the attributes: the model's `Option Comp`. A component with
@@ -2173,26 +2168,11 @@ const relatedToAny = (path: Path, names: Iterable<Path>): boolean => {
 /** The attribute that a component enters: the first name of its path. A decided attribute is an attribute. */
 const decidedName = (component: Path): string => component[0] ?? ''
 
-/** The paths of the names that a caller gave, held up to a bound: a name past the bound parses on each call. */
-const namedPaths = new Map<string, Path>()
-const namedPathBound = 256
-
 /**
- * The path of a name that a change or an item holds. A change names a path in the dotted text,
- * so a name with a `.` is a path of more than one name, and a name that is no key path is a path of
- * one name. The path is no entry of the table of the schema: a caller owns the text.
+ * The path of a name that a change or an item holds. A name is one attribute of the top level, so
+ * the path is the list of that one name.
  */
-const pathOfName = (name: string): Path => {
-    const held = namedPaths.get(name)
-    if (held !== undefined) return held
-    const read = parsePathResult(name)
-    const path =
-        read instanceof CodecError || read.length === 0 || !isNames(read)
-            ? [name]
-            : read
-    if (namedPaths.size < namedPathBound) namedPaths.set(name, path)
-    return path
-}
+const pathOfName = (name: string): Path => [name]
 
 /**
  * The properties of a component record. A name that is no property of the record is a typo, and the
@@ -2361,7 +2341,14 @@ const pathOfTuple = (key: string, place: string, path: unknown): Path => {
 const pathOfInput = (key: string, place: string, value: unknown): unknown => {
     if (Array.isArray(value)) return pathOfTuple(key, place, value)
     if (typeof value === 'number') return pathOf([String(value)])
-    if (typeof value === 'string') return pathOf(pathSegments(value))
+    if (typeof value === 'string') {
+        if (value === '') {
+            throw new RotoriseError(
+                `'${key}': ${place} is a name of one character or more`,
+            )
+        }
+        return pathOf([value])
+    }
     return value
 }
 
@@ -2859,7 +2846,7 @@ type ExtractVariant<Entity, K, V> = Entity extends unknown
  * The value that an option holds at a discriminator. A name with no `.` is an attribute, and the
  * read of an attribute is the cheap case: a path is parsed only where the name holds a `.`.
  */
-type ValueHeldAt<Entity, K> = K extends `${string}.${string}`
+type ValueHeldAt<Entity, K> = K extends `${string}${Sep}${string}`
     ? ValueOfKey<Entity, K>
     : K extends keyof Entity
       ? Entity[K]
@@ -2890,7 +2877,7 @@ type ProcessVariant<
 // Optimized attribute processing
 type OptimizedAttributes<Entity, Spec, Config extends SpecConfigShape> = show<
     Spec extends DiscriminatedSchemaShape
-        ? Spec['discriminator'] extends `${string}.${string}`
+        ? Spec['discriminator'] extends `${string}${Sep}${string}`
             ? {
                   [K in Spec['discriminator']]: PathCall<
                       Entity,
@@ -3253,10 +3240,10 @@ export type TableEntryDefinition<
      * cannot rebuild a touched key, and a table key that the change would rewrite give a `CodecError`
      * of the kind `decided` or `rewrite`, or of the kind `key` or `separator` that the step keeps.
      */
-    keyUpdates: <const Changed extends ChangeShape<Entity, Schema>>(
-        changed: ExactDeep<ChangeShape<Entity, Schema>, Changed> &
+    keyUpdates: <const Changed extends ChangeShape<Entity>>(
+        changed: ExactDeep<ChangeShape<Entity>, Changed> &
             ChangeRefusal<
-                ChangeShape<Entity, Schema>,
+                ChangeShape<Entity>,
                 Schema,
                 Roles,
                 Changed,
@@ -3265,10 +3252,10 @@ export type TableEntryDefinition<
     ) => Result<KeyUpdate<AbsentKeyNames<Schema>>>
 
     /** The same, throwing the error that `keyUpdates` returns. */
-    unsafeKeyUpdates: <const Changed extends ChangeShape<Entity, Schema>>(
-        changed: ExactDeep<ChangeShape<Entity, Schema>, Changed> &
+    unsafeKeyUpdates: <const Changed extends ChangeShape<Entity>>(
+        changed: ExactDeep<ChangeShape<Entity>, Changed> &
             ChangeRefusal<
-                ChangeShape<Entity, Schema>,
+                ChangeShape<Entity>,
                 Schema,
                 Roles,
                 Changed,
@@ -3641,9 +3628,9 @@ type DeepMutable<T> = T extends (...args: never[]) => unknown
  */
 type TouchedBy<Components, Names> = Components extends string
     ? Names extends string
-        ? Components extends Names | `${Names}.${string}`
+        ? Components extends Names | `${Names}${Sep}${string}`
             ? Components
-            : Names extends `${Components}.${string}`
+            : Names extends `${Components}${Sep}${string}`
               ? Components
               : never
         : never
@@ -3652,7 +3639,7 @@ type TouchedBy<Components, Names> = Components extends string
 /** The components that an item with these names holds: a name, or a name above the path. */
 type HeldBy<Components, Names> = Components extends string
     ? Names extends string
-        ? Components extends Names | `${Names}.${string}`
+        ? Components extends Names | `${Names}${Sep}${string}`
             ? Components
             : never
         : never
@@ -3717,26 +3704,18 @@ export type KeyComponents<Spec, Given = unknown> = Spec extends string
                   : Spec[I] extends {
                           readonly at: infer Named extends string | PathTuple
                       }
-                    ? AtText<Named>
+                    ? AtText<Named> & string
                     : never
           }[number]
         : Spec extends { readonly at: infer Named extends PathTuple }
-          ? AtText<Named>
+          ? AtText<Named> & string
           : Spec extends {
-                  discriminator: infer Discriminator extends string
+                  discriminator: infer Joined extends string
                   spec: infer Variants
               }
             ? // the discriminator chooses which list applies, so it is a component of the key
-              Discriminator | VariantComponents<Variants, Discriminator, Given>
+              Joined | VariantComponents<Variants, Joined, Given>
             : never
-
-/**
- * The value of a name at the given item of an update, as `givenFrom` reads it at run time: the entry of
- * the change at the written name comes first, then the walk into a written object.
- */
-type GivenAt<Given, P extends string> = P extends keyof Given
-    ? Given[P]
-    : ValueAt<Given, P>
 
 /**
  * The components of the variants that the given discriminant selects, or of every variant.
@@ -3746,10 +3725,10 @@ type GivenAt<Given, P extends string> = P extends keyof Given
  * that is not a literal of a variant selects nothing, so every variant is read.
  */
 type VariantComponents<Variants, Discriminator extends string, Given> = [
-    GivenAt<Given, Discriminator>,
+    ValueAt<Given, Discriminator>,
 ] extends [never]
     ? KeyComponents<Variants[keyof Variants], Given>
-    : GivenAt<Given, Discriminator> extends infer Picked extends keyof Variants
+    : ValueAt<Given, Discriminator> extends infer Picked extends keyof Variants
       ? KeyComponents<Variants[Picked], Given>
       : KeyComponents<Variants[keyof Variants], Given>
 
@@ -3806,25 +3785,11 @@ type FrozenBy<Schema, Roles, Given, Block> = {
 }[TableKeys<Roles> & keyof Schema]
 
 /**
- * The shape of a change: the entity, partial, where a name with a `.` is a path. The ruling is that a
- * key name with a `.` is always a path, and the run time reads each name of a change the same way.
- * So a change at a name with a `.` has the type at the path where a key reads that name, and an
- * attribute whose own name holds a `.` gives the name no type. The dotted names are the finite set
- * that the schema reads, and not each path of the entity. An entity with no dotted attribute, under
- * a schema with no such name, keeps the entity, partial.
+ * The shape of a change: the entity, partial. The names of a change are the keys of one object, so a
+ * change is a tree, and no written path is a prefix of another. A nested key component is written
+ * through its parent object.
  */
-type ChangeShape<Entity, Schema> = [
-    DottedNames<Entity> | Extract<ComponentNames<Schema>, AnyPath>,
-] extends [never]
-    ? Partial<Entity>
-    : Partial<
-          WithoutNames<
-              Entity,
-              DottedNames<Entity> | Extract<ComponentNames<Schema>, AnyPath>
-          >
-      > & {
-          [P in Extract<ComponentNames<Schema>, AnyPath>]?: ValueAt<Entity, P>
-      }
+type ChangeShape<Entity> = Partial<Entity>
 
 /** A key of a member of a union of shapes, without `undefined`. */
 type ShapeAt<Shape, K> = Shape extends unknown
@@ -3887,14 +3852,6 @@ type Chosen<Shape, Candidate> = Shape extends unknown
     ? [Shape & Candidate] extends [never]
         ? never
         : Shape
-    : never
-
-/** The attributes of the entity whose own name holds a `.`. */
-type DottedNames<E> = Extract<EntityNames<E>, AnyPath>
-
-/** Each member of the entity, without the attributes of the names. */
-type WithoutNames<E, Names> = E extends unknown
-    ? { [K in keyof E as K extends Names ? never : K]: E[K] }
     : never
 
 /**
@@ -4471,7 +4428,7 @@ type RefuseObject<
     ? unknown
     : [ValueOfKey<E, Name>] extends [PlainComponent]
       ? unknown
-      : ErrorMessage<`[tableEntry] '${Name}' holds an object, and ${Own} prints its toString. Give the attribute a codec that writes text or a number`>
+      : ErrorMessage<`[tableEntry] '${ShownPath<Name>}' holds an object, and ${Own} prints its toString. Give the attribute a codec that writes text or a number`>
 
 /**
  * The refusals of a key spec, on the component that is wrong, in a list and in each arm of a match.
@@ -4513,18 +4470,18 @@ type RefuseComponent<E, Enc, CodecSpec, Name extends string> = [Enc] extends [
     never,
 ]
     ? RefuseObject<E, Name, 'an entry with no codec'>
-    : Name extends `${string}.${string}`
-      ? // a name with a `.` is a path, so the codec writes the member at the path
+    : Name extends `${string}${Sep}${string}`
+      ? // a text that holds the separator is a path, so the codec writes the member at the path
         CodecMemberAtPath<CodecSpec, Name> extends infer M
           ? [M] extends [never]
               ? ErrorMessage<NoPathComponent<Name>>
               : [Exclude<M, 'S' | 'N'>] extends [never]
                 ? unknown
-                : ErrorMessage<`[tableEntry] '${Name}' is a component, and the codec writes it as ${Exclude<M, 'S' | 'N'> & string}. A component is text or a number: write the attribute as S or N`>
+                : ErrorMessage<`[tableEntry] '${ShownPath<Name>}' is a component, and the codec writes it as ${Exclude<M, 'S' | 'N'> & string}. A component is text or a number: write the attribute as S or N`>
           : never
       : [Exclude<CodecMember<Enc, Name>, 'S' | 'N'>] extends [never]
         ? unknown
-        : ErrorMessage<`[tableEntry] '${Name}' is a component, and the codec writes it as ${Exclude<CodecMember<Enc, Name>, 'S' | 'N'> & string}. A component is text or a number: write the attribute as S or N`>
+        : ErrorMessage<`[tableEntry] '${ShownPath<Name>}' is a component, and the codec writes it as ${Exclude<CodecMember<Enc, Name>, 'S' | 'N'> & string}. A component is text or a number: write the attribute as S or N`>
 
 /**
  * The refusal of a component that cannot print as one key segment. The refusal lands on the
@@ -4872,22 +4829,13 @@ export const tableEntry =
             namesOf(`the index '${index}'`, given)
 
         const readItem = valueAt
-        const readGiven = givenFrom(readItem)
+        const readGiven = readItem
 
         const buildKey = key()(
             expanded as never,
             sep,
             (path, value, given, alone) =>
                 storedText(path, value, given, alone),
-        )
-
-        /** The builder of an update: it reads the given item by the written name first, as `given` of the model does. */
-        const buildGiven = key()(
-            expanded as never,
-            sep,
-            (path, value, given, alone) =>
-                storedText(path, value, given, alone),
-            readGiven,
         )
 
         /**
@@ -5117,7 +5065,7 @@ export const tableEntry =
         /** The refusal of a path that the codec cannot address, with the reason of `at`. */
         const pathRefusal = (path: Path, error: CodecError): CodecError =>
             keyRefusal(
-                `'${shown(path)}' is a component of a key, and the codec cannot address that path, so the key cannot print the stored text. ${error.message}${slotsAt(shown(path)).length > 0 ? ` The codec declares an attribute of that name, but ${dotIsPath}.` : ''}`,
+                `'${shown(path)}' is a component of a key, and the codec cannot address that path, so the key cannot print the stored text. ${error.message}`,
             )
         /**
          * The codec that the entry writes at a path below the top level, or the refusal of a path
@@ -5481,24 +5429,12 @@ export const tableEntry =
 
         /**
          * Where each name of a change lands, or the refusal of a name that the entry cannot write. A
-         * name is a path, because a `.` in a name is a path separator. With a codec, the codec states
-         * the names: `reachAt` gives the refusal of the codec for a name that it does not declare, and
-         * for a path that it cannot enter. A rest declares each other name at the top level. A tagged
-         * codec refuses a name that every variant refuses, and reads only the chosen variant where the
-         * change holds the discriminator. With no codec, the entry refuses only a name that is no
-         * path, or that holds a position, because a key does not read into a list, and no name lands.
+         * name is one attribute of the top level. With a codec, the codec states the names: `reachAt`
+         * gives the refusal of the codec for a name that it does not declare. A rest declares each
+         * other name at the top level. A tagged codec refuses a name that every variant refuses, and
+         * reads only the chosen variant where the change holds the discriminator. With no codec, no
+         * name lands.
          */
-        // The segments of a name that parsed. A name is the text of a caller, so the table stops at a
-        // bound: a name past the bound parses on each call, as before. A refusal is never held.
-        const parsedNames = new Map<string, readonly Segment[]>()
-        const parsedName = (name: string): readonly Segment[] | CodecError => {
-            const held = parsedNames.get(name)
-            if (held !== undefined) return held
-            const read = parsePathResult(name)
-            if (!(read instanceof CodecError) && parsedNames.size < 256)
-                parsedNames.set(name, read)
-            return read
-        }
         const landedBy = (
             changed: Record<string, unknown>,
         ):
@@ -5514,19 +5450,8 @@ export const tableEntry =
             const landed: (readonly [string, readonly Segment[], Reached])[] =
                 []
             for (const name of Object.keys(changed)) {
-                const read = parsedName(name)
-                if (read instanceof CodecError) return read
-                if (root === undefined) {
-                    if (
-                        read.length === 0 ||
-                        read.some((s) => typeof s === 'number')
-                    ) {
-                        return keyRefusal(
-                            `'${name}' is no key path: a key path joins names with '.', and holds no empty name and no position`,
-                        )
-                    }
-                    continue
-                }
+                const read: readonly Segment[] = [name]
+                if (root === undefined) continue
                 // the erased TaggedRuntime states no `def`, and each codec that the library builds holds one, as for `at` above
                 const reached = pathReadsOf(root).reachAt(
                     root as never,
@@ -5634,7 +5559,7 @@ export const tableEntry =
                         `'${key.name}' cannot be rebuilt from this change: ${error.message}`,
                         error.kind,
                     )
-                const built = buildGiven(key.name, given)
+                const built = buildKey(key.name, given)
                 if (failed(built)) return stepRefusal(built)
                 if (built === undefined) {
                     remove.push(key.name)

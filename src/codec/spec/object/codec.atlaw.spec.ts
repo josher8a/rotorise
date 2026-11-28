@@ -19,7 +19,6 @@ import {
     preconditions,
     string,
 } from '../../codec'
-import { parsePath } from '../../documentPath'
 
 const Leg = object({ id: string, deliveredAt: optional(string) })
 const Adoption = item(
@@ -109,7 +108,7 @@ describe('at continues the path of a located codec: at(at(c, p), q) is at(c, p +
 /**
  * **A path string addresses the place that the segments address, or no string exists.** An
  * expression reads one name where the name is a letter, then letters, digits and `_`, and has no
- * escape for a name. So `parsePath` of the string equals the segments for such a name, and `path`
+ * escape for a name. So the string is the plain names joined by `.` for such a name, and `path`
  * throws a `CodecError` for each other name. The tuple form of `at` still builds the place.
  */
 describe('the string of a path addresses the place of its segments', () => {
@@ -144,7 +143,7 @@ describe('the string of a path addresses the place of its segments', () => {
         return text
     }
 
-    it('gives a string whose parse is the segments, or throws a CodecError, for each class of name', () => {
+    it('gives the plain names joined by a dot, or throws a CodecError, for each class of name', () => {
         const none = {
             plain: 0,
             dot: 0,
@@ -165,7 +164,7 @@ describe('the string of a path addresses the place of its segments', () => {
                     })
                     const k = kind as keyof typeof drawn
                     drawn[k] += 1
-                    // only `path` may refuse: a string that `parsePath` cannot read is a failure
+                    // only `path` may refuse: a string that differs from the plain names joined by a dot is a failure
                     let text: string | undefined
                     try {
                         text = textOf(codec)
@@ -174,7 +173,7 @@ describe('the string of a path addresses the place of its segments', () => {
                         refused[k] += 1
                     }
                     if (text !== undefined) {
-                        expect(parsePath(text)).toEqual(segments)
+                        expect(text).toBe(segments.join('.'))
                     }
                 }
             }

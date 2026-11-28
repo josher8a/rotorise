@@ -171,8 +171,8 @@ describe('the codec decides the member of a key of one top-level attribute', () 
         const Weighed = tableEntry<Weighed>()({
             PK: ['litterId'],
             GSI1SK: {
-                discriminator: 'body.kind',
-                spec: { DOG: 'body.grams' },
+                discriminator: ['body', 'kind'],
+                spec: { DOG: { at: ['body', 'grams'] } },
             },
         })
         expect(

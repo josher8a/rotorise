@@ -13,7 +13,10 @@ import { tableEntry } from '../../../Rotorise'
 describe('an item of the entity is a call of key', () => {
     describe('a key of one path below an optional object', () => {
         type Owned = { petId: string; owner?: { id: string } }
-        const Owners = tableEntry<Owned>()({ PK: ['petId'], SK: 'owner.id' })
+        const Owners = tableEntry<Owned>()({
+            PK: ['petId'],
+            SK: { at: ['owner', 'id'] },
+        })
 
         it('takes an item whose object is absent, because the run time gives undefined there', () => {
             const owned: Owned = { petId: 'p1', owner: { id: 'o1' } }
@@ -43,7 +46,10 @@ describe('an item of the entity is a call of key', () => {
             id: string
             meta: { kind: 'a'; a: string } | { kind: 'b'; b: string }
         }
-        const Docs = tableEntry<Doc>()({ PK: ['id'], SK: 'meta.a' })
+        const Docs = tableEntry<Doc>()({
+            PK: ['id'],
+            SK: { at: ['meta', 'a'] },
+        })
         const doc = Docs.key
         const first: Doc = { id: 'd1', meta: { kind: 'a', a: 'x' } }
         const second: Doc = { id: 'd2', meta: { kind: 'b', b: 'y' } }
@@ -63,7 +69,10 @@ describe('an item of the entity is a call of key', () => {
                     | { kind: 'a'; a: { id: string } }
                     | { kind: 'b'; b: string }
             }
-            const Nests = tableEntry<Nested>()({ PK: ['id'], SK: 'meta.a.id' })
+            const Nests = tableEntry<Nested>()({
+                PK: ['id'],
+                SK: { at: ['meta', 'a', 'id'] },
+            })
             const kept: Nested = {
                 id: 'n1',
                 meta: { kind: 'a', a: { id: 'x' } },
@@ -96,12 +105,14 @@ describe('an item of the entity is a call of key', () => {
         type Visit = { id: string; owner: { id: string; n: number } }
         const Visits = tableEntry<Visit>()({
             PK: ['id'],
-            SK: ['owner.id', 'owner.n'],
+            SK: [{ at: ['owner', 'id'] }, { at: ['owner', 'n'] }],
         })
         type Stay = { id: string; stay?: { n: number } }
         const Stays = tableEntry<Stay>()({
             PK: ['id'],
-            SK: [{ at: 'stay.n', value: (n: number) => `${n}`, default: 0 }],
+            SK: [
+                { at: ['stay', 'n'], value: (n: number) => `${n}`, default: 0 },
+            ],
         })
 
         it('takes an item of the entity, for a list of paths and for a transform at a path below an optional object', () => {
@@ -145,7 +156,7 @@ describe('an item of the entity is a call of key', () => {
         const Beds = tableEntry<Placed>()({
             PK: ['petId'],
             SK: {
-                discriminator: 'meta.status',
+                discriminator: ['meta', 'status'],
                 spec: { IN: ['kennel'], OUT: ['petId'] },
             },
         })

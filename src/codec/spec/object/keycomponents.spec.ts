@@ -143,7 +143,7 @@ describe('the type walk and the runtime walk agree', () => {
         const Pets = tableEntry<Pet>()({
             PK: ['petId'],
             GSI1PK: {
-                discriminator: 'meta.kind',
+                discriminator: ['meta', 'kind'],
                 spec: { DOG: ['collar'], CAT: ['bell'] },
             },
         })

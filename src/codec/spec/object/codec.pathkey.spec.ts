@@ -35,7 +35,10 @@ const meta = object({ note: string, grams: number })
 
 describe('a key of one attribute at a path', () => {
     it('prints the value at the path, in an entry with no codec', () => {
-        const Notes = tableEntry<Noted>()({ PK: ['id'], SK: 'meta.note' })
+        const Notes = tableEntry<Noted>()({
+            PK: ['id'],
+            SK: { at: ['meta', 'note'] },
+        })
         const key = Notes.unsafeKey('SK', { meta: { note: 'x' } })
         expect(key).toBe('x')
         expectTypeOf(key).toEqualTypeOf<'x'>()
@@ -49,7 +52,7 @@ describe('a key of one attribute at a path', () => {
 
     it('holds the number that the codec writes at the path, and writes it as an N in the row', () => {
         const Notes = tableEntry<Noted>()(
-            { PK: ['id'], SK: 'meta.grams' },
+            { PK: ['id'], SK: { at: ['meta', 'grams'] } },
             { codec: itemOf(object({ id: string, meta })) },
         )
         const key = Notes.unsafeKey('SK', { meta: { grams: 90 } })
@@ -66,7 +69,7 @@ describe('a key of one attribute at a path', () => {
     it('prints the stored text under the adapter of a caller at the path', () => {
         type Weighed = { id: string; meta: { grams: number } }
         const Notes = tableEntry<Weighed>()(
-            { PK: ['id'], SK: 'meta.grams' },
+            { PK: ['id'], SK: { at: ['meta', 'grams'] } },
             {
                 codec: itemOf(
                     object({ id: string, meta: object({ grams: Hexed }) }),
@@ -81,7 +84,7 @@ describe('a key of one attribute at a path', () => {
     it('refuses a path that the entity does not hold, in the type', () => {
         tableEntry<Noted>()(
             // @ts-expect-error the entity has no 'meta.nope'
-            { PK: ['id'], SK: 'meta.nope' },
+            { PK: ['id'], SK: { at: ['meta', 'nope'] } },
         )
     })
 
@@ -97,7 +100,7 @@ describe('a key of one attribute at a path', () => {
         expect(() =>
             tableEntry<Noted>()(
                 // @ts-expect-error a path cannot go into refine
-                { PK: ['id'], SK: 'meta.note' },
+                { PK: ['id'], SK: { at: ['meta', 'note'] } },
                 { codec: itemOf(object({ id: string, meta: Meta })) },
             ),
         ).toThrow(/cannot address/)

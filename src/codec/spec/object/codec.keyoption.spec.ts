@@ -29,7 +29,10 @@ describe('an arm of a match for an option that holds two literals', () => {
             PK: ['petId'],
             SK: {
                 discriminator: 'status',
-                spec: { IN: ['kennel', 'owner.id'], OUT: ['petId'] },
+                spec: {
+                    IN: ['kennel', { at: ['owner', 'id'] }],
+                    OUT: ['petId'],
+                },
             },
         })
         expect(Boarders.unsafeToEntry(boarder).SK).toBe('KENNEL#k1#ID#o1')
@@ -58,7 +61,7 @@ describe('an arm of a match for an option that holds two literals', () => {
         const Placeds = tableEntry<Placed>()({
             PK: ['petId'],
             SK: {
-                discriminator: 'meta.status',
+                discriminator: ['meta', 'status'],
                 spec: { IN: ['kennel'], OUT: ['petId'] },
             },
         })
@@ -89,7 +92,7 @@ describe('an arm of a match for an option that holds two literals', () => {
         const Patheds = tableEntry<Pathed>()({
             PK: ['petId'],
             SK: {
-                discriminator: 'meta.kind',
+                discriminator: ['meta', 'kind'],
                 spec: { CAT: ['kennel'], DOG: ['ownerId'] },
             },
         })
@@ -162,7 +165,7 @@ describe('an arm of a match for an option that holds two literals', () => {
                 discriminator: 'status',
                 // @ts-expect-error `status` never holds 'HELD'
                 spec: {
-                    IN: ['owner.id'],
+                    IN: [{ at: ['owner', 'id'] }],
                     OUT: ['petId'],
                     HELD: null,
                 },

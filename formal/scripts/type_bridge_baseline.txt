@@ -78,9 +78,9 @@
 # either keys refused 0 built 6
 # either toEntry refused 0 built 31
 # either toItem refused 1 built 2
-construct|accept|13c58e39|flatdot.attr
-construct|accept|99f84c23|nullableMeta.codecPath
-construct|accept|bd98ba26|nullableMeta.noCodec
+construct|accept|736943aa|nullableMeta.codecPath
+construct|accept|7f715b00|flatdot.attr
+construct|accept|a6221b0d|nullableMeta.noCodec
 declaration|accept|ce03a404b2|dissection size
 decoded|refuse|b3aa5bd4bf|Decoded of the codec = { a: "x", c: "y" }
 exclude|refuse|034696c49d|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
@@ -107,32 +107,31 @@ exclude|refuse|e2198121e1|exclude({ x: binary(new Uint8Array([1, 2])) }) member 
 exclude|refuse|ea30057fc2|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|f45cbe8e82|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|feb1120b66|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
-keyUpdates|accept|e126bcb7|T_dotted_dottedList.keyUpdates(chBoth).call
-keyUpdates|accept|e126bcb7|T_dotted_dottedList.keyUpdates(chNum).call
-keyUpdates|accept|e126bcb7|T_dotted_dottedList.keyUpdates(chGhost).call
+keyUpdates|accept|79493f2f|T_dotted_dottedList.keyUpdates(chGhost).call
+keyUpdates|accept|79493f2f|T_dotted_dottedList.keyUpdates(chStr).call
 key|accept|b869b9a6|T_plain_list2_sep.key(SK,sLit,narrow).result
 key|accept|f1510f52|T_plain_list2.key(SK,sLit,narrow).result
 meet|refuse|26fd3c2238|meet(m0_l, m0_r)
 path|accept|d255ceca7a|at(narrow(at(C.p482_w, ["r", "op"]), object({ x: string })), [])
+site|construct|refuse|0150fdd4|kind_mixed.otherpath_spec_neg
 site|construct|refuse|0dc91cde|kind_mixed.nopath_spec_neg
-site|construct|refuse|1862c02e|kind_optional.otherpath_spec_neg
-site|construct|refuse|215c7c13|kind_single.otherpath_spec_neg
-site|construct|refuse|7f24baed|kind_lacking.armpath_spec_neg
-site|construct|refuse|890a3a4d|kind_single.armpath_spec_neg
+site|construct|refuse|1710c2f7|kind_lacking.armpath_spec_neg
+site|construct|refuse|24f9d1bb|kind_optional.otherpath_spec_neg
+site|construct|refuse|30fe8b07|kind_double.otherpath_spec_neg
+site|construct|refuse|539e730d|kind_mixed.armpath_spec_neg
+site|construct|refuse|6510028b|kind_single.armpath_spec_neg
 site|construct|refuse|8ca3525d|kind_double.nopath_spec_neg
-site|construct|refuse|8f96efb1|kind_double.otherpath_spec_neg
-site|construct|refuse|9333dbb0|kind_optional.armpath_spec_neg
-site|construct|refuse|9776bc42|kind_lacking.otherpath_spec_neg
+site|construct|refuse|9013a116|kind_lacking.otherpath_spec_neg
+site|construct|refuse|a1ec6c40|kind_single.otherpath_spec_neg
+site|construct|refuse|a49622a4|kind_optional.armpath_spec_neg
+site|construct|refuse|a5bd4cd9|kind_double.armpath_spec_neg
 site|construct|refuse|b5810ff7|kind_single.nopath_spec_neg
-site|construct|refuse|bf8b09ae|kind_mixed.armpath_spec_neg
-site|construct|refuse|dbf68a63|kind_mixed.otherpath_spec_neg
 site|construct|refuse|dfb3f055|kind_lacking.nopath_spec_neg
-site|construct|refuse|e3057ef2|kind_double.armpath_spec_neg
 site|construct|refuse|fa506674|kind_optional.nopath_spec_neg
-text|construct|refuse|1862c02e|kind_optional.otherpath_spec_neg
-text|construct|refuse|7f24baed|kind_lacking.armpath_spec_neg
-text|construct|refuse|9333dbb0|kind_optional.armpath_spec_neg
-text|construct|refuse|9776bc42|kind_lacking.otherpath_spec_neg
+text|construct|refuse|1710c2f7|kind_lacking.armpath_spec_neg
+text|construct|refuse|24f9d1bb|kind_optional.otherpath_spec_neg
+text|construct|refuse|9013a116|kind_lacking.otherpath_spec_neg
+text|construct|refuse|a49622a4|kind_optional.armpath_spec_neg
 text|construct|refuse|dfb3f055|kind_lacking.nopath_spec_neg
 text|construct|refuse|fa506674|kind_optional.nopath_spec_neg
 value|accept|51086640d5|extract({ tree: object({ kind: string("branch"), kids: object({ kind: string("leaf") }) }) }) member 0 value 0

@@ -17,7 +17,7 @@ type Leaf = { petId: string; shelter: { code: string | null } }
 describe('a tag at a path takes a default', () => {
     const Pets = tableEntry<Pet>()({
         PK: ['petId'],
-        SK: [{ at: 'owner.id', tag: 'ID', default: 'none' }],
+        SK: [{ at: ['owner', 'id'], tag: 'ID', default: 'none' }],
     })
 
     it('prints the value under the tag where the object is present', () => {
@@ -62,7 +62,7 @@ describe('a tag at a path takes a default', () => {
         tableEntry<Pet>()({
             PK: ['petId'],
             // @ts-expect-error the value at `owner.id` is a string, so the default is a string
-            SK: [{ at: 'owner.id', tag: 'ID', default: 5 }],
+            SK: [{ at: ['owner', 'id'], tag: 'ID', default: 5 }],
         })
     })
 })
@@ -71,7 +71,7 @@ describe('a tag with a default meets the rules of a component with no transform'
     it('stands for the value where the object above the path is null, because the path reads nothing there', () => {
         const Houses = tableEntry<Housed>()({
             PK: ['petId'],
-            SK: [{ at: 'shelter.code', tag: 'AT', default: 'x' }],
+            SK: [{ at: ['shelter', 'code'], tag: 'AT', default: 'x' }],
         })
         expect(Houses.unsafeKey('SK', { shelter: null })).toBe('AT#x')
         expect(Houses.unsafeKey('SK', { shelter: { code: 'c1' } })).toBe(
@@ -83,7 +83,7 @@ describe('a tag with a default meets the rules of a component with no transform'
         const Leaves = tableEntry<Leaf>()({
             PK: ['petId'],
             // @ts-expect-error the value can be null, and a default does not stand for a null
-            SK: [{ at: 'shelter.code', tag: 'AT', default: 'x' }],
+            SK: [{ at: ['shelter', 'code'], tag: 'AT', default: 'x' }],
         })
         const refused = Leaves.key('SK', { shelter: { code: null } })
         expect(refused).toBeInstanceOf(CodecError)

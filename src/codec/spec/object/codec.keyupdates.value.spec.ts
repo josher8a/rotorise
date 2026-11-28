@@ -29,7 +29,7 @@ type Pet = {
     legs: { id: number }[]
 }
 const Coded = tableEntry<Pet>()(
-    { PK: ['petId'], GSI1PK: ['owner.name'] },
+    { PK: ['petId'], GSI1PK: [{ at: ['owner', 'name'] }] },
     {
         codec: item(
             object({
@@ -43,7 +43,10 @@ const Coded = tableEntry<Pet>()(
         ) as never,
     },
 )
-const Plain = tableEntry<Pet>()({ PK: ['petId'], GSI1PK: ['owner.name'] })
+const Plain = tableEntry<Pet>()({
+    PK: ['petId'],
+    GSI1PK: [{ at: ['owner', 'name'] }],
+})
 
 type Dog = { kind: 'dog'; petId: string; bark: string }
 type Cat = { kind: 'cat'; petId: string; bark: number }
@@ -131,8 +134,8 @@ describe('keyUpdates refuses an object that the codec refuses', () => {
             ).path,
         ).toEqual(['legs', 0])
         expect(
-            refusalOf(Coded.keyUpdates(through({ 'address.zip': 5 }))).path,
-        ).toEqual(['address', 'zip'])
+            refusalOf(Coded.keyUpdates(through({ address: { zip: 5 } }))).path,
+        ).toEqual(['address'])
     })
 
     it('throws the same refusal from the twin that throws', () => {
@@ -163,12 +166,6 @@ describe('keyUpdates reads a write of undefined as a removal, which is no value 
             set: {},
             remove: [],
         })
-    })
-
-    it('gives the removal at a name below an object that no key reads', () => {
-        expect(
-            Coded.unsafeKeyUpdates(through({ 'owner.alias': undefined })),
-        ).toEqual({ set: {}, remove: [] })
     })
 })
 

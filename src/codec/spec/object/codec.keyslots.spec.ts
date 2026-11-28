@@ -34,7 +34,7 @@ const Animals = tableEntry<Dog | Cat>()(
 type Pet = { petId: string; note: string; owner: { name: string } }
 const makePets = () =>
     tableEntry<Pet>()(
-        { PK: ['petId'], GSI1PK: ['owner.name'] },
+        { PK: ['petId'], GSI1PK: [{ at: ['owner', 'name'] }] },
         {
             codec: item(
                 object({
@@ -63,17 +63,17 @@ describe('the slots of a key component', () => {
 
 describe('the segments of a changed name', () => {
     it('give each name the landing that a new entry gives, in the order that the calls come', () => {
-        const owner = Pets.unsafeKeyUpdates({ 'owner.name': 'x' })
+        const owner = Pets.unsafeKeyUpdates({ owner: { name: 'x' } })
         const pet = Pets.unsafeKeyUpdates({ petId: 'q' })
         expect(owner).toEqual(
-            makePets().unsafeKeyUpdates({ 'owner.name': 'x' }),
+            makePets().unsafeKeyUpdates({ owner: { name: 'x' } }),
         )
         expect(pet).toEqual(makePets().unsafeKeyUpdates({ petId: 'q' }))
         expect(owner).not.toEqual(pet)
-        expect(Pets.unsafeKeyUpdates({ 'owner.name': 'x' })).toEqual(owner)
+        expect(Pets.unsafeKeyUpdates({ owner: { name: 'x' } })).toEqual(owner)
     })
 
-    it('refuse a name that is no path on each call, and a name after it still lands', () => {
+    it('refuse a name that no attribute declares on each call, and a name after it still lands', () => {
         const first = Pets.keyUpdates({ 'owner.': 'x' } as never)
         const second = Pets.keyUpdates({ 'owner.': 'x' } as never)
         expect(first).toBeInstanceOf(CodecError)
@@ -81,8 +81,8 @@ describe('the segments of a changed name', () => {
         expect((second as CodecError).message).toBe(
             (first as CodecError).message,
         )
-        expect(Pets.unsafeKeyUpdates({ 'owner.name': 'y' })).toEqual(
-            makePets().unsafeKeyUpdates({ 'owner.name': 'y' }),
+        expect(Pets.unsafeKeyUpdates({ owner: { name: 'y' } })).toEqual(
+            makePets().unsafeKeyUpdates({ owner: { name: 'y' } }),
         )
     })
 })

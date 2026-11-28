@@ -59,7 +59,7 @@ describe('the label of a record is its tag, as a literal in the type and as text
     it('prints the tag at a path in place of the last name, and the type states the literal', () => {
         const Pets = tableEntry<Pet>()({
             PK: ['petId'],
-            SK: [{ at: 'shelter.code', tag: 'AT' }],
+            SK: [{ at: ['shelter', 'code'], tag: 'AT' }],
         })
         expectTypeOf(Pets.unsafeKey('SK', rex)).toEqualTypeOf<`AT#${string}`>()
         expect(Pets.unsafeKey('SK', rex)).toBe('AT#c1')

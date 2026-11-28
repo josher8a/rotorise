@@ -75,7 +75,7 @@ describe('a key component with no codec', () => {
         const Notes = tableEntry<Noted>()({
             PK: ['id'],
             // @ts-expect-error a tag prints the stored value, and an object has no text of its own
-            SK: [{ at: 'meta.note', tag: 'NOTE' }],
+            SK: [{ at: ['meta', 'note'], tag: 'NOTE' }],
         })
         const noted: Noted = { id: 'n', meta: { note: { text: 't' } } }
         {
@@ -90,7 +90,7 @@ describe('a key component with no codec', () => {
         const Born_ = tableEntry<Owner>()({
             PK: ['id'],
             // @ts-expect-error a Date at a path has no text of its own
-            SK: ['owner.born'],
+            SK: [{ at: ['owner', 'born'] }],
         })
         {
             const refused = Born_.key('SK', {
@@ -100,7 +100,10 @@ describe('a key component with no codec', () => {
             if (refused instanceof CodecError)
                 expect(refused.message).toMatch(/is an object/)
         }
-        const Named = tableEntry<Owner>()({ PK: ['id'], SK: ['owner.name'] })
+        const Named = tableEntry<Owner>()({
+            PK: ['id'],
+            SK: [{ at: ['owner', 'name'] }],
+        })
         expect(Named.unsafeKey('SK', { owner: { name: 'Rex' } })).toBe(
             'NAME#Rex',
         )
@@ -150,7 +153,7 @@ describe('a key component with a codec', () => {
                 {
                     PK: ['id'],
                     // @ts-expect-error a component is text or a number, and the codec writes B at the path
-                    SK: ['tag.chip'],
+                    SK: [{ at: ['tag', 'chip'] }],
                 },
                 {
                     codec: item(
@@ -168,7 +171,7 @@ describe('a key component with a codec', () => {
                 {
                     PK: ['id'],
                     // @ts-expect-error a tag prints the stored value, so the codec must write S or N at the path
-                    SK: [{ at: 'tag.chip', tag: 'CHIP' }],
+                    SK: [{ at: ['tag', 'chip'], tag: 'CHIP' }],
                 },
                 {
                     codec: item(
@@ -186,7 +189,7 @@ describe('a key component with a codec', () => {
                 PK: ['id'],
                 SK: [
                     {
-                        at: 'tag.chip',
+                        at: ['tag', 'chip'],
                         value: (chip: Uint8Array) => String(chip.length),
                     },
                 ],
@@ -212,7 +215,7 @@ describe('a key component with a codec', () => {
 
     it('prints the stored text of a held value at a path, as it does at a name', () => {
         const Held = tableEntry<Owner>()(
-            { PK: ['id'], SK: ['owner.born'] },
+            { PK: ['id'], SK: [{ at: ['owner', 'born'] }] },
             {
                 codec: item(
                     object({
@@ -244,14 +247,14 @@ describe('a key component with a codec', () => {
         expect(() =>
             tableEntry<Noted>()(
                 // @ts-expect-error a path cannot go into refine
-                { PK: ['id'], SK: ['meta.note'] },
+                { PK: ['id'], SK: [{ at: ['meta', 'note'] }] },
                 { codec: item(object(codec)) },
             ),
         ).toThrow(refused)
         expect(() =>
             tableEntry<Noted>()(
                 // @ts-expect-error a key of one attribute at a path is a component too, and a path cannot go into refine
-                { PK: ['id'], SK: 'meta.note' },
+                { PK: ['id'], SK: { at: ['meta', 'note'] } },
                 { codec: item(object(codec)) },
             ),
         ).toThrow(refused)
@@ -281,7 +284,7 @@ describe('a key component with a codec', () => {
                         discriminator: 'kind',
                         spec: {
                             // @ts-expect-error a path cannot go into refine
-                            dog: ['meta.note'],
+                            dog: [{ at: ['meta', 'note'] }],
                             cat: ['id'],
                         },
                     },
@@ -297,7 +300,7 @@ describe('a key component with a codec', () => {
                         discriminator: 'kind',
                         cases: [
                             // @ts-expect-error a path cannot go into refine
-                            [['dog'], ['meta.note']],
+                            [['dog'], [{ at: ['meta', 'note'] }]],
                             [['cat'], ['id']],
                         ],
                     },
@@ -322,7 +325,7 @@ describe('a key component with a codec', () => {
         expect(() =>
             tableEntry<{ id: string; meta: { readonly note: string } }>()(
                 // @ts-expect-error a path cannot go into an adapter
-                { PK: ['id'], SK: ['meta.note'] },
+                { PK: ['id'], SK: [{ at: ['meta', 'note'] }] },
                 { codec: item(object({ id: string, meta: wholeNote })) },
             ),
         ).toThrow(
@@ -335,7 +338,7 @@ describe('a key component with a codec', () => {
         expect(() =>
             tableEntry<Chipped>()(
                 // @ts-expect-error the codec writes the map `site`, and a component is S or N
-                { PK: ['id'], SK: ['chip.site'] },
+                { PK: ['id'], SK: [{ at: ['chip', 'site'] }] },
                 {
                     codec: item(
                         object({
@@ -407,23 +410,23 @@ describe('a name of a key that holds a dot is a path', () => {
     it('prints the object at the path and not the attribute of the whole name, with a codec and with none', () => {
         const None = tableEntry<Kennel>()({
             PK: ['petId'],
-            GSI1SK: ['owner.name'],
+            GSI1SK: [{ at: ['owner', 'name'] }],
         })
         const Coded = tableEntry<Kennel>()(
-            { PK: ['petId'], GSI1SK: ['owner.name'] },
+            { PK: ['petId'], GSI1SK: [{ at: ['owner', 'name'] }] },
             { codec: item(object(codecOf)) },
         )
         expect(None.unsafeToEntry(kennel).GSI1SK).toBe('NAME#bob')
         expect(Coded.unsafeToItem(kennel).GSI1SK).toEqual({ S: 'NAME#bob' })
     })
 
-    it('rebuilds a key of a path for a change of the object, and for a write to the path', () => {
+    it('rebuilds a key of a path for a change of the object, with a codec and with none', () => {
         const None = tableEntry<Kennel>()({
             PK: ['petId'],
-            GSI1SK: ['owner.name'],
+            GSI1SK: [{ at: ['owner', 'name'] }],
         })
         const Coded = tableEntry<Kennel>()(
-            { PK: ['petId'], GSI1SK: ['owner.name'] },
+            { PK: ['petId'], GSI1SK: [{ at: ['owner', 'name'] }] },
             { codec: item(object(codecOf)) },
         )
         const bea = {
@@ -431,54 +434,21 @@ describe('a name of a key that holds a dot is a path', () => {
             remove: [],
         }
         expect(None.unsafeKeyUpdates({ owner: { name: 'bea' } })).toEqual(bea)
-        // a write to the path is a change of the key: the given item reads the written name first
-        // @ts-expect-error 8 is no value of owner.name, which the type reads at the path
-        expect(None.unsafeKeyUpdates({ 'owner.name': 8 })).toEqual({
-            set: { GSI1SK: { S: 'NAME#8' } },
-            remove: [],
-        })
         expect(Coded.unsafeKeyUpdates({ owner: { name: 'bea' } })).toEqual(bea)
-        // the codec writes the path as text, so a number written to the path is refused
-        {
-            // @ts-expect-error 8 is no value of owner.name, which the type reads at the path
-            const refused = Coded.keyUpdates({ 'owner.name': 8 })
-            expect(refused).toBeInstanceOf(CodecError)
-            if (refused instanceof CodecError)
-                expect(refused.message).toMatch(
-                    /codec writes no text or number/,
-                )
-        }
     })
 
-    it('types a write to the path that a key reads at the path, and not at a flat attribute of that name', () => {
+    it('reads a name with a dot as an attribute, so a write to it leaves a key of the path as it is', () => {
         const None = tableEntry<Kennel>()({
             PK: ['petId'],
-            GSI1SK: ['owner.name'],
+            GSI1SK: [{ at: ['owner', 'name'] }],
         })
-        // the entity holds the flat attribute 'owner.name' as a number, and a key cannot read it
-        expect(None.unsafeKeyUpdates({ 'owner.name': 'bea' })).toEqual({
-            set: { GSI1SK: { S: 'NAME#bea' } },
-            remove: [],
-        })
-    })
-
-    it('refuses a change of a path above the path that a key reads, because the change writes a part of what the key reads', () => {
-        type Deep = {
-            petId: string
-            'owner.name': number
-            owner: { name: { first: string } }
-        }
-        const Pets = tableEntry<Deep>()({
-            PK: ['petId'],
-            GSI1PK: ['owner.name.first'],
-        })
-        {
-            // @ts-expect-error a name with a '.' is a path, and no key reads 'owner.name' itself, so the type has no member for it
-            const refused = Pets.keyUpdates({ 'owner.name': 8 })
-            expect(refused).toBeInstanceOf(CodecError)
-            if (refused instanceof CodecError)
-                expect(refused.message).toMatch(/cannot be rebuilt/)
-        }
+        const Coded = tableEntry<Kennel>()(
+            { PK: ['petId'], GSI1SK: [{ at: ['owner', 'name'] }] },
+            { codec: item(object(codecOf)) },
+        )
+        const none = { set: {}, remove: [] }
+        expect(None.unsafeKeyUpdates({ 'owner.name': 8 })).toEqual(none)
+        expect(Coded.unsafeKeyUpdates({ 'owner.name': 8 })).toEqual(none)
     })
 
     it('gives the transform of a component the value at the path, and types its parameter as the type at the path', () => {
@@ -491,7 +461,7 @@ describe('a name of a key that holds a dot is a path', () => {
             PK: ['petId'],
             SK: [
                 {
-                    at: 'owner.name',
+                    at: ['owner', 'name'],
                     value: (name: string) => name.toUpperCase(),
                     default: '',
                 },
@@ -504,7 +474,7 @@ describe('a name of a key that holds a dot is a path', () => {
             PK: ['petId'],
             SK: [
                 {
-                    at: 'owner.name',
+                    at: ['owner', 'name'],
                     // @ts-expect-error the parameter is the string at the path, and not the number of the attribute
                     value: (name: number) => name + 1,
                     default: 0,
@@ -521,7 +491,7 @@ describe('a name of a key that holds a dot is a path', () => {
         }
         const Pets = tableEntry<Undefinable>()({
             PK: ['petId'],
-            SK: ['owner.name'],
+            SK: [{ at: ['owner', 'name'] }],
         })
         expect(
             Pets.unsafeToEntry({ petId: 'p1', owner: { name: 'bob' } }).SK,
@@ -550,7 +520,7 @@ describe('a name of a key that holds a dot is a path', () => {
                 {
                     PK: ['petId'],
                     // @ts-expect-error the path enters a refinement, and the attribute of the whole name is no reading
-                    GSI1PK: 'owner.name',
+                    GSI1PK: { at: ['owner', 'name'] },
                 },
                 {
                     codec: item(
@@ -576,7 +546,7 @@ describe('a name of a key that holds a dot is a path', () => {
 
     it('reads the path over an open codec, where the rest holds no attribute of the whole name', () => {
         const Pets = tableEntry<OpenPet, never, OpenKeys>()(
-            { PK: ['petId'], GSI1PK: 'owner.name' },
+            { PK: ['petId'], GSI1PK: { at: ['owner', 'name'] } },
             { codec: Open },
         )
         expect(
@@ -586,7 +556,7 @@ describe('a name of a key that holds a dot is a path', () => {
 
     it('prints the object at the path on each route, for a pet that holds the name of the path in the rest', () => {
         const Pets = tableEntry<OpenPet, never, OpenKeys>()(
-            { PK: ['petId'], GSI1SK: ['owner.name'] },
+            { PK: ['petId'], GSI1SK: [{ at: ['owner', 'name'] }] },
             { codec: Open },
         )
         const pet: OpenPet = {
@@ -603,62 +573,27 @@ describe('a name of a key that holds a dot is a path', () => {
             set: { GSI1SK: { S: 'NAME#bea' } },
             remove: [],
         })
-        // a write to the path is a change of the key, and the rest of the open codec holds no reading
+        // the rest of the open codec holds 'owner.name' as an attribute, and the key reads the path
         expect(Pets.unsafeKeyUpdates({ 'owner.name': 'cat' })).toEqual({
-            set: { GSI1SK: { S: 'NAME#cat' } },
+            set: {},
             remove: [],
         })
     })
 
-    it('refuses a write to a path below a key that reads the name above, because the change lacks the value that the key reads', () => {
-        type Housed = { petId: string; owner: string; 'owner.name': number }
-        const None = tableEntry<Housed>()({
-            PK: ['petId'],
-            GSI1SK: ['owner'],
-        })
-        const Coded = tableEntry<Housed>()(
-            { PK: ['petId'], GSI1SK: ['owner'] },
-            {
-                codec: item(
-                    object({
-                        petId: string,
-                        owner: string,
-                        'owner.name': number,
-                    }),
-                ),
-            },
-        )
-        {
-            // @ts-expect-error the change writes below 'owner', and the change lacks 'owner'
-            const refused = None.keyUpdates({ 'owner.name': 8 })
-            expect(refused).toBeInstanceOf(CodecError)
-            if (refused instanceof CodecError)
-                expect(refused.message).toMatch(/cannot be rebuilt/)
-        }
-        {
-            // @ts-expect-error the change writes below 'owner', and the change lacks 'owner'
-            const refused = Coded.keyUpdates({ 'owner.name': 8 })
-            expect(refused).toBeInstanceOf(CodecError)
-            // the codec declares 'owner' as text, so the path below 'owner' is no attribute of the codec
-            if (refused instanceof CodecError)
-                expect(refused.kind).toBe('vacant')
-        }
-    })
-
-    it('refuses an entity whose attribute holds the dot, in the type and at construction, and gives the reason', () => {
+    it('refuses a path that an entity with the attribute of a dotted name does not hold, in the type and at construction', () => {
         type Flat = { petId: string; 'owner.name': string }
         // an entry with no codec holds no declaration at run time, so the type is the one refusal
         tableEntry<Flat>()({
             PK: ['petId'],
-            // @ts-expect-error a `.` in a key name is a path separator, as in DynamoDB
-            GSI1SK: ['owner.name'],
+            // @ts-expect-error the entity holds the attribute 'owner.name' and no path `owner`, `name`
+            GSI1SK: [{ at: ['owner', 'name'] }],
         })
         expect(() =>
             tableEntry<Flat>()(
                 {
                     PK: ['petId'],
-                    // @ts-expect-error a `.` in a key name is a path separator, as in DynamoDB
-                    GSI1SK: ['owner.name'],
+                    // @ts-expect-error the entity holds the attribute 'owner.name' and no path `owner`, `name`
+                    GSI1SK: [{ at: ['owner', 'name'] }],
                 },
                 {
                     codec: item(
@@ -666,7 +601,15 @@ describe('a name of a key that holds a dot is a path', () => {
                     ),
                 },
             ),
-        ).toThrow(/a `\.` in a key name is a path separator, as in DynamoDB/)
+        ).toThrow(/the codec cannot address that path/)
+        // the attribute itself is a name of the key
+        const Named = tableEntry<Flat>()({
+            PK: ['petId'],
+            GSI1SK: ['owner.name'],
+        })
+        expect(Named.unsafeKey('GSI1SK', { 'owner.name': 'bea' })).toBe(
+            'OWNER.NAME#bea',
+        )
     })
 
     it('reads a component through the first name when the codec decides an attribute of a dotted name', () => {
@@ -676,7 +619,7 @@ describe('a name of a key that holds a dot is a path', () => {
             owner: { name: string }
         }
         const Pets = tableEntry<Decided>()(
-            { PK: ['petId'], GSI1SK: ['owner.name'] },
+            { PK: ['petId'], GSI1SK: [{ at: ['owner', 'name'] }] },
             {
                 codec: item(
                     object({
@@ -706,7 +649,7 @@ describe('a name of a key that holds a dot is a path', () => {
                 {
                     PK: ['petId'],
                     // @ts-expect-error the codec writes the path as BOOL
-                    SK: ['petId', 'owner.flag'],
+                    SK: ['petId', { at: ['owner', 'flag'] }],
                 },
                 {
                     codec: item(
@@ -722,8 +665,8 @@ describe('a name of a key that holds a dot is a path', () => {
     it('types the key of toEntry at the path, for a key of one attribute and for a list', () => {
         const Pets = tableEntry<Kennel>()({
             PK: ['petId'],
-            GSI1PK: 'owner.name',
-            GSI1SK: ['owner.name'],
+            GSI1PK: { at: ['owner', 'name'] },
+            GSI1SK: [{ at: ['owner', 'name'] }],
         })
         const entry = Pets.unsafeToEntry(kennel)
         expectTypeOf(entry.GSI1PK).toEqualTypeOf<string>()
@@ -734,8 +677,8 @@ describe('a name of a key that holds a dot is a path', () => {
     it('reads the object at the path in the parameter of key, and refuses the attribute of the whole name', () => {
         const Pets = tableEntry<Kennel>()({
             PK: ['petId'],
-            GSI1PK: 'owner.name',
-            GSI1SK: ['owner.name'],
+            GSI1PK: { at: ['owner', 'name'] },
+            GSI1SK: [{ at: ['owner', 'name'] }],
         })
         expect(Pets.unsafeKey('GSI1PK', { owner: { name: 'bob' } })).toBe('bob')
         expect(Pets.unsafeKey('GSI1SK', { owner: { name: 'bob' } })).toBe(
@@ -759,8 +702,8 @@ describe('a name of a key that holds a dot is a path', () => {
     it('gives the type and the text at the path to a call of key whose attributes hold both names, for a literal object and for a value of the entity type', () => {
         const Pets = tableEntry<Kennel>()({
             PK: ['petId'],
-            GSI1PK: 'owner.name',
-            GSI1SK: ['owner.name'],
+            GSI1PK: { at: ['owner', 'name'] },
+            GSI1SK: [{ at: ['owner', 'name'] }],
         })
         const both = {
             petId: 'p1',
@@ -790,8 +733,8 @@ describe('a name of a key that holds a dot is a path', () => {
         const Pets = tableEntry<Owned>()({
             PK: ['petId'],
             GSI1PK: {
-                discriminator: 'owner.kind',
-                spec: { P: 'owner.name', Q: 'petId' },
+                discriminator: ['owner', 'kind'],
+                spec: { P: { at: ['owner', 'name'] }, Q: 'petId' },
             },
         })
         const both = {

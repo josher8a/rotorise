@@ -28,10 +28,13 @@ const spec = {
     owner: object({ name: string, nick: string }),
 }
 const Coded = tableEntry<Pet>()(
-    { PK: ['petId'], GSI1PK: ['owner.name'] },
+    { PK: ['petId'], GSI1PK: [{ at: ['owner', 'name'] }] },
     { codec: item(object(spec)) },
 )
-const Plain = tableEntry<Pet>()({ PK: ['petId'], GSI1PK: ['owner.name'] })
+const Plain = tableEntry<Pet>()({
+    PK: ['petId'],
+    GSI1PK: [{ at: ['owner', 'name'] }],
+})
 const pet: Pet = { petId: 'p', note: 'n', owner: { name: 'b', nick: 'k' } }
 /** The item with a name in excess below the owner. */
 const ghosted = { ...pet, owner: { name: 'b', nick: 'k', ghost: 'g' } }

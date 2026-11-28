@@ -195,10 +195,10 @@ describe('a key attribute of DynamoDB is S, N or B, at a path as at a name', () 
     const pet = { petId: 'p1', tag: { chip } }
     const Plain = tableEntry<Chipped>()({
         PK: ['petId'],
-        GSI1PK: 'tag.chip',
+        GSI1PK: { at: ['tag', 'chip'] },
     })
     const Coded = tableEntry<Chipped>()(
-        { PK: ['petId'], GSI1PK: 'tag.chip' },
+        { PK: ['petId'], GSI1PK: { at: ['tag', 'chip'] } },
         {
             codec: item(
                 object({ petId: string, tag: object({ chip: binary }) }),
@@ -657,7 +657,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
         PathNumber: {
             entry: () =>
                 route(
-                    { PK: ['litterId'], GSI1SK: 'body.grams' },
+                    { PK: ['litterId'], GSI1SK: { at: ['body', 'grams'] } },
                     item(
                         object({
                             litterId: string,
@@ -671,7 +671,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
         PathBinary: {
             entry: () =>
                 route(
-                    { PK: ['litterId'], GSI1SK: 'body.chip' },
+                    { PK: ['litterId'], GSI1SK: { at: ['body', 'chip'] } },
                     item(
                         object({
                             litterId: string,

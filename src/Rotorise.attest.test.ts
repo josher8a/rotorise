@@ -153,7 +153,7 @@ describe('a path that the type does not see', () => {
         attest(() =>
             tableEntry<{ id: string; meta: { note: string } | null }>()(
                 // @ts-expect-error the type does not see below nullable
-                { PK: ['id'], GSI1SK: 'meta.note' },
+                { PK: ['id'], GSI1SK: { at: ['meta', 'note'] } },
                 {
                     codec: itemOf(
                         object({
@@ -164,7 +164,7 @@ describe('a path that the type does not see', () => {
                 },
             ),
         ).type.errors.snap(
-            "Type '\"meta.note\"' is not assignable to type '\"meta.note\" & ErrorMessage<\"[tableEntry] 'GSI1SK' is built from 'meta.note', and the type gives no member for that path. Address the attribute itself, or a path that the type enters. The codec has no field there, or the type does not see below nullable, a ref, a union with a leaf option, or the open rest of the item\">'.Type 'string' is not assignable to type 'ErrorMessage<\"[tableEntry] 'GSI1SK' is built from 'meta.note', and the type gives no member for that path. Address the attribute itself, or a path that the type enters. The codec has no field there, or the type does not see below nullable, a ref, a union with a leaf option, or the open rest of the item\">'.",
+            "Type '{ at: [\"meta\", \"note\"]; }' is not assignable to type '{ readonly at: readonly [\"meta\", \"note\"]; } & ErrorMessage<\"[tableEntry] 'GSI1SK' is built from 'meta.note', and the type gives no member for that path. Address the attribute itself, or a path that the type enters. The codec has no field there, or the type does not see below nullable, a ref, a union with a leaf opti...'.Property '[errorMessage]' is missing in type '{ at: [\"meta\", \"note\"]; }' but required in type 'ErrorMessage<\"[tableEntry] 'GSI1SK' is built from 'meta.note', and the type gives no member for that path. Address the attribute itself, or a path that the type enters. The codec has no field there, or the type does not see below nullable, a ref, a union with a leaf option, or the open rest of the item\">'.",
         )
     })
 
@@ -174,7 +174,7 @@ describe('a path that the type does not see', () => {
                 {
                     PK: ['id'],
                     // @ts-expect-error the type does not see below a union with a leaf option
-                    GSI1SK: ['meta.note'],
+                    GSI1SK: [{ at: ['meta', 'note'] }],
                 },
                 {
                     codec: itemOf(
@@ -186,7 +186,7 @@ describe('a path that the type does not see', () => {
                 },
             ),
         ).type.errors.snap(
-            "Type '\"meta.note\"' is not assignable to type '\"meta.note\" & ErrorMessage<\"[tableEntry] 'meta.note' is a component, and the codec cannot address that path. Address the attribute itself, or a path that the type enters. The codec has no field there, or the type does not see below nullable, a ref, a union with a leaf option, or the open rest of the item\">'.Type 'string' is not assignable to type 'ErrorMessage<\"[tableEntry] 'meta.note' is a component, and the codec cannot address that path. Address the attribute itself, or a path that the type enters. The codec has no field there, or the type does not see below nullable, a ref, a union with a leaf option, or the open rest of the item\">'.",
+            'Type \'{ at: ["meta", "note"]; }\' is not assignable to type \'{ readonly at: readonly ["meta", "note"]; } & { readonly at: readonly ["meta", "note"]; } & ErrorMessage<"[tableEntry] \'meta.note\' is a component, and the codec cannot address that path. Address the attribute itself, or a path that the type enters. The codec has no field there, or the type does not see below nullabl...\'.Property \'[errorMessage]\' is missing in type \'{ at: ["meta", "note"]; }\' but required in type \'ErrorMessage<"[tableEntry] \'meta.note\' is a component, and the codec cannot address that path. Address the attribute itself, or a path that the type enters. The codec has no field there, or the type does not see below nullable, a ref, a union with a leaf option, or the open rest of the item">\'.',
         )
     })
 
@@ -195,10 +195,10 @@ describe('a path that the type does not see', () => {
             tableEntry<{ id: string; to: { ownerId: string } }>()({
                 PK: ['id'],
                 // @ts-expect-error `to.zz` is no path of the entity
-                GSI1SK: ['to.zz'],
+                GSI1SK: [{ at: ['to', 'zz'] }],
             }),
         ).type.errors.snap(
-            "Type '\"to.zz\"' is not assignable to type '\"to.zz\" & ErrorMessage<\"'to.zz' is no name or path of the entity\">'.Type 'string' is not assignable to type 'ErrorMessage<\"'to.zz' is no name or path of the entity\">'.",
+            'Type \'{ at: ["to", "zz"]; }\' is not assignable to type \'{ readonly at: readonly ["to", "zz"]; } & ErrorMessage<"\'to.zz\' is no name or path of the entity">\'.Property \'[errorMessage]\' is missing in type \'{ at: ["to", "zz"]; }\' but required in type \'ErrorMessage<"\'to.zz\' is no name or path of the entity">\'.',
         )
     })
 
@@ -207,10 +207,10 @@ describe('a path that the type does not see', () => {
             tableEntry<{ id: string; meta: { note: { text: string } } }>()({
                 PK: ['id'],
                 // @ts-expect-error an object is none of S, N and B
-                GSI1SK: 'meta.note',
+                GSI1SK: { at: ['meta', 'note'] },
             }),
         ).type.errors.snap(
-            "Type '\"meta.note\"' is not assignable to type '\"meta.note\" & ErrorMessage<\"[tableEntry] 'GSI1SK' is built from 'meta.note', which is stored as none of S, N and B. A key attribute of DynamoDB is S, N or B\">'.Type 'string' is not assignable to type 'ErrorMessage<\"[tableEntry] 'GSI1SK' is built from 'meta.note', which is stored as none of S, N and B. A key attribute of DynamoDB is S, N or B\">'.",
+            "Type '{ at: [\"meta\", \"note\"]; }' is not assignable to type '{ readonly at: readonly [\"meta\", \"note\"]; } & ErrorMessage<\"[tableEntry] 'GSI1SK' is built from 'meta.note', which is stored as none of S, N and B. A key attribute of DynamoDB is S, N or B\">'.Property '[errorMessage]' is missing in type '{ at: [\"meta\", \"note\"]; }' but required in type 'ErrorMessage<\"[tableEntry] 'GSI1SK' is built from 'meta.note', which is stored as none of S, N and B. A key attribute of DynamoDB is S, N or B\">'.",
         )
     })
 
@@ -236,10 +236,10 @@ describe('a component whose value can be null', () => {
             tableEntry<{ id: string; chip: { serial: string | null } }>()({
                 PK: ['id'],
                 // @ts-expect-error a component with no function does not print a null
-                SK: ['chip.serial'],
+                SK: [{ at: ['chip', 'serial'] }],
             }),
         ).type.errors.snap(
-            "Type '\"chip.serial\"' is not assignable to type '\"chip.serial\" & ErrorMessage<\"'chip.serial' can be null: write a record with a function that reads the null\">'.Type 'string' is not assignable to type 'ErrorMessage<\"'chip.serial' can be null: write a record with a function that reads the null\">'.",
+            'Type \'{ at: ["chip", "serial"]; }\' is not assignable to type \'{ readonly at: readonly ["chip", "serial"]; } & ErrorMessage<"\'chip.serial\' can be null: write a record with a function that reads the null">\'.Property \'[errorMessage]\' is missing in type \'{ at: ["chip", "serial"]; }\' but required in type \'ErrorMessage<"\'chip.serial\' can be null: write a record with a function that reads the null">\'.',
         )
     })
 })
@@ -312,7 +312,7 @@ describe('a key element that two rules refuse', () => {
                 {
                     PK: ['id'],
                     // @ts-expect-error the path can be absent, and the codec cannot address the path
-                    SK: ['meta.note'],
+                    SK: [{ at: ['meta', 'note'] }],
                 },
                 {
                     codec: itemOf(
@@ -324,7 +324,7 @@ describe('a key element that two rules refuse', () => {
                 },
             ),
         ).type.errors.snap(
-            "Type '\"meta.note\"' is not assignable to type '\"meta.note\" & ErrorMessage<\"'meta.note' can be absent: write a record with a default\"> & ErrorMessage<\"[tableEntry] 'meta.note' is a component, and the codec cannot address that path. Address the attribute itself, or a path that the type enters. The codec has no field there, or the type does not see below nullable, ...'.Type 'string' is not assignable to type 'ErrorMessage<\"'meta.note' can be absent: write a record with a default\">'.",
+            'Type \'{ at: ["meta", "note"]; }\' is not assignable to type \'{ readonly at: readonly ["meta", "note"]; } & ErrorMessage<"\'meta.note\' can be absent: write a record with a default"> & ErrorMessage<"[tableEntry] \'meta.note\' is a component, and the codec cannot address that path. Address the attribute itself, or a path that the type enters. The codec has no field there, or the ty...\'.Property \'[errorMessage]\' is missing in type \'{ at: ["meta", "note"]; }\' but required in type \'ErrorMessage<"\'meta.note\' can be absent: write a record with a default">\'.',
         )
     })
 
@@ -333,10 +333,10 @@ describe('a key element that two rules refuse', () => {
             tableEntry<{ petId: string; 'owner.name': string }>()({
                 PK: ['petId'],
                 // @ts-expect-error a `.` in a key name is a path separator
-                GSI1PK: 'owner.name',
+                GSI1PK: { at: ['owner', 'name'] },
             }),
         ).type.errors.snap(
-            "Type '\"owner.name\"' is not assignable to type '\"owner.name\" & ErrorMessage<\"'owner.name' is an attribute of the entity, and a `.` in a key name is a path separator, as in DynamoDB, so a key cannot read an attribute whose own name holds a `.`\">'.Type 'string' is not assignable to type 'ErrorMessage<\"'owner.name' is an attribute of the entity, and a `.` in a key name is a path separator, as in DynamoDB, so a key cannot read an attribute whose own name holds a `.`\">'.",
+            'Type \'{ at: ["owner", "name"]; }\' is not assignable to type \'{ readonly at: readonly ["owner", "name"]; } & ErrorMessage<"\'owner.name\' is no name or path of the entity">\'.Property \'[errorMessage]\' is missing in type \'{ at: ["owner", "name"]; }\' but required in type \'ErrorMessage<"\'owner.name\' is no name or path of the entity">\'.',
         )
     })
 })

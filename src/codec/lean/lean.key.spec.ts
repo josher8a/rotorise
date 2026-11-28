@@ -90,6 +90,58 @@ const bracket = (at: string, fallback?: unknown): Component => ({
 })
 const doubled = shaped('N', (x) => Number(x) * 2)
 
+/**
+ * The key spec in the form that the library reads. The model of this file writes a path as names
+ * joined by `.`, and the library reads a path as a tuple of names, so a name with a `.` splits here.
+ */
+const pathOf = (name: string): string | string[] =>
+    name.includes('.') ? name.split('.') : name
+
+const sourceOf = (spec: unknown): unknown => {
+    if (typeof spec === 'string') {
+        return spec.includes('.') ? { at: pathOf(spec) } : spec
+    }
+    if (Array.isArray(spec)) {
+        return spec.map((component: unknown) =>
+            typeof component === 'string'
+                ? component.includes('.')
+                    ? { at: pathOf(component) }
+                    : component
+                : {
+                      ...(component as object),
+                      at: pathOf((component as { at: string }).at),
+                  },
+        )
+    }
+    if (typeof spec !== 'object' || spec === null) return spec
+    const match = spec as {
+        discriminator: string
+        spec?: Record<string, unknown>
+        cases?: readonly (readonly [unknown, unknown])[]
+    }
+    return {
+        discriminator: pathOf(match.discriminator),
+        ...(match.spec === undefined
+            ? {}
+            : {
+                  spec: Object.fromEntries(
+                      Object.entries(match.spec).map(([literal, arm]) => [
+                          literal,
+                          sourceOf(arm),
+                      ]),
+                  ),
+              }),
+        ...(match.cases === undefined
+            ? {}
+            : {
+                  cases: match.cases.map(([literals, arm]) => [
+                      literals,
+                      sourceOf(arm),
+                  ]),
+              }),
+    }
+}
+
 /** The table entry of `src/` for a schema with one key. */
 const entryOf = (spec: Spec, separator: string) => {
     const make = tableEntry<Record<string, unknown>>() as unknown as (
@@ -100,7 +152,7 @@ const entryOf = (spec: Spec, separator: string) => {
         readonly toEntry: (item: object) => Record<string, unknown> | CodecError
         readonly fromEntry: (entry: object) => unknown
     }
-    return make({ K: spec }, { separator })
+    return make({ K: sourceOf(spec) }, { separator })
 }
 
 /** The builder of `src/`, reached through the table entry. */
@@ -1417,7 +1469,9 @@ const itemRows = (): ItemRow[] => {
             }
         }
         const entry = make(
-            Object.fromEntries(one.keys.map((key) => [key.name, key.spec])),
+            Object.fromEntries(
+                one.keys.map((key) => [key.name, sourceOf(key.spec)]),
+            ),
             { codec: one.codec, separator },
         )
         for (const draw of itemDraws) {

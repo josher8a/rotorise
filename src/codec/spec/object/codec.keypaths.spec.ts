@@ -1,7 +1,7 @@
 /**
  * A schema that holds a malformed key path is refused where the schema is read.
  *
- * A key path joins names with `.`, and holds no empty name and no position. A path that fails this
+ * A key path is a tuple of two names or more, and holds no empty name. A path that fails this
  * names no attribute of an item, so the failure surfaces at the first key that reads the path, far
  * from the line that wrote the path. The check walks every position that a schema entry can hold a
  * path in, each arm of a match included, because an arm that no item has selected yet is still
@@ -20,27 +20,31 @@ const declare = (schema: object): void => {
     ;(tableEntry<Pet>() as (schema: object) => unknown)(schema)
 }
 
-const refusal = /'a\.\.b' is no key path: a key path joins names with '\.'/
+const refusal = /is a path of two names or more: the name 1 has no character/
 
 describe('a schema that holds a malformed key path', () => {
-    it('refuses the path of a plain name', () => {
-        expect(() => declare({ PK: 'a..b' })).toThrow(refusal)
+    it('refuses the path of a whole spec', () => {
+        expect(() => declare({ PK: { at: ['a', ''] } })).toThrow(refusal)
     })
 
     it('refuses the path of a list of names', () => {
-        expect(() => declare({ PK: ['petId', 'a..b'] })).toThrow(refusal)
+        expect(() => declare({ PK: ['petId', { at: ['a', ''] }] })).toThrow(
+            refusal,
+        )
     })
 
     it('refuses the path at the head of a transform tuple', () => {
         expect(() =>
-            declare({ PK: [{ at: 'a..b', value: (value: unknown) => value }] }),
+            declare({
+                PK: [{ at: ['a', ''], value: (value: unknown) => value }],
+            }),
         ).toThrow(refusal)
     })
 
     it('refuses the discriminator of a match', () => {
         expect(() =>
             declare({
-                PK: { discriminator: 'a..b', spec: { DOG: ['petId'] } },
+                PK: { discriminator: ['a', ''], spec: { DOG: ['petId'] } },
             }),
         ).toThrow(refusal)
     })
@@ -50,7 +54,7 @@ describe('a schema that holds a malformed key path', () => {
             declare({
                 PK: {
                     discriminator: 'kind',
-                    spec: { DOG: ['petId'], CAT: ['a..b'] },
+                    spec: { DOG: ['petId'], CAT: [{ at: ['a', ''] }] },
                 },
             }),
         ).toThrow(refusal)
@@ -61,22 +65,22 @@ describe('a schema that holds a malformed key path', () => {
             declare({
                 PK: {
                     discriminator: 'kind',
-                    cases: [[['DOG', 'CAT'], ['a..b']]],
+                    cases: [[['DOG', 'CAT'], [{ at: ['a', ''] }]]],
                 },
             }),
         ).toThrow(refusal)
     })
 
-    it('refuses a path that opens or ends with a dot, because a name has a character', () => {
-        expect(() => declare({ PK: '.ownerId' })).toThrow(/is no key path/)
-        expect(() => declare({ PK: 'ownerId.' })).toThrow(/is no key path/)
+    it('refuses an empty name, because a name has a character', () => {
+        expect(() => declare({ PK: '' })).toThrow(
+            /a name of one character or more/,
+        )
     })
 
-    it('refuses a position, because a key does not read into a list', () => {
-        expect(() => declare({ PK: 'litter[0]' })).toThrow(/is no key path/)
-        expect(() => declare({ PK: 'owner.litter[0]' })).toThrow(
-            /is no key path/,
-        )
+    it('reads a dot, a bracket and a position as characters of a name, because a name is a name', () => {
+        expect(() =>
+            declare({ PK: ['.ownerId', 'ownerId.', 'litter[0]', 'a..b'] }),
+        ).not.toThrow()
     })
 
     it('admits a well formed path in each position', () => {
@@ -85,7 +89,7 @@ describe('a schema that holds a malformed key path', () => {
                 PK: ['petId'],
                 SK: {
                     discriminator: 'kind',
-                    spec: { DOG: ['ownerId'], CAT: ['owner.id'] },
+                    spec: { DOG: ['ownerId'], CAT: [{ at: ['owner', 'id'] }] },
                 },
             }),
         ).not.toThrow()

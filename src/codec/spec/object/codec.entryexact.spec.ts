@@ -107,7 +107,7 @@ type Owned = {
 }
 const Owned = tableEntry<Owned>()({
     PK: ['petId'],
-    GSI1PK: ['owner.name'],
+    GSI1PK: [{ at: ['owner', 'name'] }],
 })
 
 describe('keyUpdates refuses a change with a name that the entity does not hold', () => {
@@ -122,9 +122,12 @@ describe('keyUpdates refuses a change with a name that the entity does not hold'
         expect(refused).toBeTypeOf('function')
     })
 
-    it('accepts a dotted name that a key reads as a path, beside a name that the entity holds', () => {
+    it('accepts the object that holds the path of a key, beside a name that the entity holds', () => {
         expect(
-            Owned.unsafeKeyUpdates({ note: 'n', 'owner.name': 'bob' }),
+            Owned.unsafeKeyUpdates({
+                note: 'n',
+                owner: { name: 'bob', nick: 'b' },
+            }),
         ).toEqual({ set: { GSI1PK: { S: 'NAME#bob' } }, remove: [] })
     })
 

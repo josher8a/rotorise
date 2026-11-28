@@ -470,10 +470,10 @@ describe('the type of a grouped match', () => {
         const Events = tableEntry<Event>()({
             PK: ['id'],
             SK: {
-                discriminator: 'meta.kind',
+                discriminator: ['meta', 'kind'],
                 cases: [
-                    [['A', 'B'], ['meta.kind']],
-                    [['C'], [{ at: 'meta.c', tag: 'c' }]],
+                    [['A', 'B'], [{ at: ['meta', 'kind'] }]],
+                    [['C'], [{ at: ['meta', 'c'], tag: 'c' }]],
                 ],
             },
         })
@@ -491,10 +491,10 @@ describe('the type of a grouped match', () => {
         tableEntry<Event>()({
             PK: ['id'],
             SK: {
-                discriminator: 'meta.kind',
+                discriminator: ['meta', 'kind'],
                 cases: [
                     // @ts-expect-error `meta.b` is on a `B` and not on an `A`
-                    [['A', 'B'], ['meta.b']],
+                    [['A', 'B'], [{ at: ['meta', 'b'] }]],
                     [['C'], null],
                 ],
             },
