@@ -180,82 +180,12 @@ export type Segment = string | number
 export type Refused = 'refused'
 
 /**
- * **The place of a path that the type does not know**: a path that is no tuple, or no string
+ * **The place of a path that the type does not know**: a path that is no tuple
  * literal, as a loop computes it. The type checks no segment there, and the located codec is the
  * erasure {@link AnyCodec}: `never` in, `unknown` out. A walk past such a place stays unknown.
  */
 export type Wide = 'wide'
 
-/**
- * **A document path in DynamoDB syntax, as its segments**: `'legs[1].at'` is `['legs', 1, 'at']`.
- * A name holds no `.`, `[` or `]`, and has a character. The tuple form carries a name with a `.`,
- * `[` or `]`. A part behind a `.` starts with a name. A part that is no name
- * and no position is a segment that no place offers. A position is digits that print back as the
- * same text, with no `-` and no `+`, and the text after a `]` is empty or starts with `[`. The
- * pattern `` `a[${number}]` `` reads a wide position, and the run time refuses a member that is no
- * position.
- */
-export type ParsePath<S extends string> = S extends '' ? [] : PathParts<S>
-export type PathParts<S extends string> =
-    S extends `${infer Head}.${infer Tail}`
-        ? [...PathPart<Head>, ...PathAfterDot<Tail>]
-        : PathPart<S>
-/** A part behind a `.` has a name: a position with no name before it starts the path only. */
-type PathAfterDot<S extends string> = S extends `[${string}`
-    ? [['no segment']]
-    : PathParts<S>
-export type PathPart<S extends string> =
-    S extends `${infer Name}[${infer I}]${infer Rest}`
-        ? [
-              ...(Name extends '' ? [] : PathName<Name>),
-              PathPosition<I>,
-              ...(Rest extends ''
-                  ? []
-                  : Rest extends `[${string}`
-                    ? PathPart<Rest>
-                    : [['no segment']]),
-          ]
-        : PathName<S>
-/**
- * The position that the text holds: the text that a non-negative integer prints in plain decimal.
- * A number prints a sign in front of a negative value and inside an exponent (`1e+21`, `1e-7`), and
- * each such text prints back, so the text holds no `-` and no `+` at any place. A part holds no `.`.
- */
-export type PathPosition<I extends string> =
-    I extends `${string}${'-' | '+'}${string}`
-        ? ['no segment']
-        : I extends `${infer N extends number}`
-          ? [`${N}`] extends [I]
-              ? N
-              : ['no segment']
-          : ['no segment']
-export type PathName<S extends string> = S extends
-    | ''
-    | `${string}${'[' | ']'}${string}`
-    ? [['no segment']]
-    : [S]
-
-/** The segments of a path in either form. */
-export type SegmentsOf<S> = S extends string
-    ? string extends S
-        ? Segment[]
-        : ParsePath<S>
-    : S
-/** The text up to the last `.`, and the part after it. */
-export type LastPart<
-    S extends string,
-    P extends string = '',
-> = S extends `${infer Head}.${infer Tail}`
-    ? LastPart<Tail, `${P}${Head}.`>
-    : [P, S]
-/** A name that the string form can write: no `.`, `[` or `]`. */
-export type PlainName<N> = N extends string
-    ? string extends N
-        ? never
-        : N extends `${string}${'.' | '[' | ']'}${string}`
-          ? never
-          : N
-    : never
 export type Reached = {
     readonly frontier: readonly AnyCodec[]
     readonly cycles: Cycles

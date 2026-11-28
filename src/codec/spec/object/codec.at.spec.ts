@@ -40,6 +40,7 @@ import {
     union,
 } from '../../codec'
 import { dynamoNumber } from '../../prisms'
+import type { CompleteAt, StartOf } from '../../scopePath'
 
 /** The codec that `at` answers where the path cannot continue: it refuses on use, and never throws. */
 type Refusing = { readonly encode: (value: never) => unknown }
@@ -158,13 +159,13 @@ describe('a codec at a path', () => {
         ).toThrow(/no attribute is declared at 'fulfilment.legs\[0\].nonsense'/)
     })
 
-    it.each(['id[', 'i]d', 'id[x]', 'id[1]d'])(
-        'refuses %s, because a name holds no bracket and a position is digits in brackets',
-        (malformed) => {
-            // the type of `at` refuses the string, so a cast is the way in that a caller of plain JavaScript has
-            const run = () => atOf(Delivery, malformed as 'id')
+    it.each(['id[', 'i]d', 'id[x]', 'id[1]d', 'a.b'])(
+        'reads %s as one name, because the tuple carries each name as it is',
+        (name) => {
+            // the type refuses a name that no attribute declares, so a cast is the way in that a caller of plain JavaScript has
+            const run = () => atOf(Delivery, [name] as ['id'])
             expect(run).toThrow(CodecError)
-            expect(run).toThrow(`'${malformed}' is no document path`)
+            expect(run).toThrow(`no attribute is declared at '${name}'`)
         },
     )
 
@@ -495,106 +496,89 @@ describe('the attribute that the codec at a path writes', () => {
 })
 
 /**
- * **The type of a path string reads the grammar that `parsePath` reads.** A position is digits that
- * print back as the same text, with no `-` and no `+`, and the text after a `]` is empty or starts with `[`.
- * The type refuses a literal that the run time refuses, so a caller finds the defect at the
- * argument. A type that is no literal is a wide position, and the run time refuses a member that is
- * no position. A caller of plain JavaScript reaches the run time, so each row also asserts it.
+ * **A position of a tuple path is a non-negative safe integer.** The string form refused a position
+ * that is no such integer at build, so the tuple refuses it at `at`, and `path` reads only a position
+ * that `at` accepted. The type refuses a literal that is no position. A wide `number` stays accepted,
+ * and the run time refuses the value.
  */
-describe('the type of a path string against the grammar of the run time', () => {
+describe('a position of a tuple path is a non-negative safe integer', () => {
     const Parcel = itemOf(
         object({ id: string, tags: array(string), legs: array(Leg) }),
     )
 
-    it('refuses a negative position, and the run time refuses it', () => {
-        const negative: 'tags[-1]' = 'tags[-1]'
+    it('refuses a literal that is no position in the type, because the string form refused it at build', () => {
         // @ts-expect-error a position has no sign
-        const run = () => atOf(Parcel, negative)
-        expect(run).toThrow(CodecError)
-        expect(run).toThrow("'tags[-1]' is no document path")
+        const negative = () => atOf(Parcel, ['tags', -1])
+        // @ts-expect-error a position has no fraction
+        const fraction = () => atOf(Parcel, ['tags', 1.5])
+        // @ts-expect-error a position has no exponent
+        const exponent = () => atOf(Parcel, ['tags', 1e21])
+        for (const run of [negative, fraction, exponent])
+            expect(run).toThrow(/is no position/)
     })
 
-    it('refuses a position with an exponent, and the run time refuses it', () => {
-        const exponent: 'tags[1e3]' = 'tags[1e3]'
-        // @ts-expect-error a position is digits
-        const run = () => atOf(Parcel, exponent)
-        expect(run).toThrow("'tags[1e3]' is no document path")
+    it.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 53])(
+        'refuses the position %s at run time, because a position is a non-negative safe integer',
+        (position) => {
+            // a wide number: the type accepts it, and the run time decides
+            const wide: number = position
+            const run = () => atOf(Parcel, ['tags', wide])
+            expect(run).toThrow(CodecError)
+            expect(run).toThrow(
+                /the segment 1 of the path is no position: a position is a non-negative safe integer/,
+            )
+        },
+    )
+
+    it('accepts the largest safe integer and zero', () => {
+        expect(path(atOf(Parcel, ['tags', 0]))).toBe('tags[0]')
+        expect(() =>
+            atOf(Parcel, ['tags', Number.MAX_SAFE_INTEGER]),
+        ).not.toThrow()
     })
 
-    it('refuses a position in hexadecimal, and the run time refuses it', () => {
-        const hexadecimal: 'tags[0x1F]' = 'tags[0x1F]'
-        // @ts-expect-error a position is digits
-        const run = () => atOf(Parcel, hexadecimal)
-        expect(run).toThrow("'tags[0x1F]' is no document path")
-    })
-
-    it('refuses a position with a plus sign, and the run time refuses it', () => {
-        const plus: 'tags[+1]' = 'tags[+1]'
-        // @ts-expect-error a position has no sign
-        const run = () => atOf(Parcel, plus)
-        expect(run).toThrow("'tags[+1]' is no document path")
-    })
-
-    it('refuses a position with a plus sign inside an exponent, and the run time refuses it', () => {
-        const exponent: 'tags[1e+21]' = 'tags[1e+21]'
-        // @ts-expect-error the text prints back, and a position holds no `+`
-        const run = () => atOf(Parcel, exponent)
-        expect(run).toThrow("'tags[1e+21]' is no document path")
-    })
-
-    it('refuses a position with a minus sign inside an exponent, and the run time refuses it', () => {
-        const exponent: 'tags[1e-7]' = 'tags[1e-7]'
-        // @ts-expect-error the text prints back, and a position holds no `-`
-        const run = () => atOf(Parcel, exponent)
-        expect(run).toThrow("'tags[1e-7]' is no document path")
-    })
-
-    it('refuses a position with a space, and the run time refuses it', () => {
-        const spaced: 'tags[ 1]' = 'tags[ 1]'
-        // @ts-expect-error a position is digits
-        const run = () => atOf(Parcel, spaced)
-        expect(run).toThrow("'tags[ 1]' is no document path")
-    })
-
-    it('refuses a position with a leading zero, because the text does not print back, and DynamoDB refuses it', () => {
-        const padded: 'tags[007]' = 'tags[007]'
-        // @ts-expect-error the text of a position is the text that the number prints
-        const run = () => atOf(Parcel, padded)
-        expect(run).toThrow("'tags[007]' is no document path")
-        const zeros: 'tags[00]' = 'tags[00]'
-        // @ts-expect-error the text of a position is the text that the number prints
-        const twice = () => atOf(Parcel, zeros)
-        expect(twice).toThrow("'tags[00]' is no document path")
-    })
-
-    it('refuses a position that no number prints back, because the text does not print back', () => {
-        const long: 'tags[99999999999999999999]' = 'tags[99999999999999999999]'
-        // @ts-expect-error the number prints as 100000000000000000000
-        const run = () => atOf(Parcel, long)
-        expect(run).toThrow("'tags[99999999999999999999]' is no document path")
-    })
-
-    it('refuses a name behind a position with no dot, and the run time refuses it', () => {
-        const glued: 'legs[0]legType' = 'legs[0]legType'
-        // @ts-expect-error the text after a `]` is empty or starts with `[`
-        const run = () => atOf(Parcel, glued)
-        expect(run).toThrow("'legs[0]legType' is no document path")
-    })
-
-    it('reads a position that is no literal as a wide position, and the run time refuses a member that is no position', () => {
-        const member: `tags[${number}]` = 'tags[-1]'
-        const run = () => atOf(Parcel, member)
-        expect(run).toThrow(CodecError)
-        const first: `tags[${number}]` = 'tags[0]'
-        expect(path(atOf(Parcel, first))).toBe('tags[0]')
-    })
-
-    it('prints back each string that the type accepts', () => {
-        expect(path(atOf(Parcel, 'id'))).toBe('id')
-        expect(path(atOf(Parcel, 'tags[0]'))).toBe('tags[0]')
-        expect(path(atOf(Parcel, 'legs[1].legType'))).toBe('legs[1].legType')
-        expect(path(atOf(Parcel, 'legs[0].deliveredAt.id'))).toBe(
+    it('prints back each tuple that the type accepts', () => {
+        expect(path(atOf(Parcel, ['id']))).toBe('id')
+        expect(path(atOf(Parcel, ['tags', 0]))).toBe('tags[0]')
+        expect(path(atOf(Parcel, ['legs', 1, 'legType']))).toBe(
+            'legs[1].legType',
+        )
+        expect(path(atOf(Parcel, ['legs', 0, 'deliveredAt', 'id']))).toBe(
             'legs[0].deliveredAt.id',
         )
+    })
+})
+
+/**
+ * **An editor completes an unfinished tuple.** The editor blocks the inference at the element that
+ * the user types, so that element infers as `unknown`. The member of the parameter then offers the
+ * names that the place offers after the elements before it.
+ */
+describe('the completion of an unfinished tuple path', () => {
+    const Kennel = itemOf(
+        object({
+            id: string,
+            shipment: object({
+                carrier: string,
+                legs: array(object({ n: string })),
+            }),
+        }),
+    )
+    type Completed<S> = CompleteAt<StartOf<typeof Kennel>, S>
+
+    it('offers each name of the top level for an unfinished first element', () => {
+        expectTypeOf<Completed<readonly [unknown]>>().toEqualTypeOf<
+            readonly ['id' | 'shipment']
+        >()
+    })
+
+    it('offers each name below the elements before the unfinished element', () => {
+        expectTypeOf<Completed<readonly ['shipment', unknown]>>().toEqualTypeOf<
+            readonly ['shipment', 'carrier' | 'legs']
+        >()
+    })
+
+    it('offers nothing for a finished tuple, because the check alone decides', () => {
+        expectTypeOf<Completed<readonly ['shipment', 'carrier']>>().toBeNever()
     })
 })

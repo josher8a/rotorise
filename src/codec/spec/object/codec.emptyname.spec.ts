@@ -102,17 +102,14 @@ describe('a document path has a character in each name', () => {
     })
 
     it('refuses an empty segment of a path at an open key in the type, and at run time', () => {
-        const trailing: 'vaccines.' = 'vaccines.'
         // @ts-expect-error a name has a character, so the open key does not offer the empty name
-        const closing = () => at(Kennel, trailing)
+        const closing = () => at(Kennel, ['vaccines', ''])
         expect(closing).toThrow(/a name has a character/)
-        const doubled: 'vaccines..rabies' = 'vaccines..rabies'
         // @ts-expect-error a name has a character
-        const between = () => at(Kennel, doubled)
+        const between = () => at(Kennel, ['vaccines', '', 'rabies'])
         expect(between).toThrow(/a name has a character/)
-        const leading: '.vaccines' = '.vaccines'
         // @ts-expect-error a name has a character
-        const opening = () => at(Kennel, leading)
+        const opening = () => at(Kennel, ['', 'vaccines'])
         expect(opening).toThrow(/a name has a character/)
     })
 
@@ -121,20 +118,16 @@ describe('a document path has a character in each name', () => {
         expect(() => parsePath('owner.litter.[0]')).toThrow(
             /a name has a character/,
         )
-        const dotted: 'litter.[0]' = 'litter.[0]'
-        // @ts-expect-error a part behind a dot starts with a name
-        const run = () => at(Litter, dotted)
-        expect(run).toThrow(/a name has a character/)
     })
 
     it('reads a position with no name at the start of a path, where the codec is a list', () => {
         expect(parsePath('[0]')).toEqual([0])
         expect(parsePath('litter[0]')).toEqual(['litter', 0])
-        expect(() => at(array(string), '[0]')).not.toThrow()
+        expect(() => at(array(string), [0])).not.toThrow()
     })
 
     it('admits a path at an open key with a name of one character', () => {
-        expect(() => at(Kennel, 'vaccines.r')).not.toThrow()
+        expect(() => at(Kennel, ['vaccines', 'r'])).not.toThrow()
     })
 })
 

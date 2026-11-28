@@ -4840,9 +4840,15 @@ export const tableEntry =
             if (attributes === undefined) return undefined
             if (pathSlots.has(path)) return pathSlots.get(path)
             const refused = (error: CodecError) => pathRefusal(path, error)
+            const segments = parsePathResult(path)
+            if (segments instanceof CodecError) return refused(segments)
             let found: AnyCodec
             try {
-                found = pathReadsOf(attributes).at(attributes as never, path)
+                // the checks of `at` read the type of the codec, and a codec of `never` states none, so the segments cast with the codec
+                found = pathReadsOf(attributes).at(
+                    attributes as never,
+                    segments as never,
+                )
             } catch (error) {
                 if (!(error instanceof CodecError)) throw error
                 return refused(error)

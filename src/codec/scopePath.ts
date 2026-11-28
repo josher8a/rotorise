@@ -18,23 +18,18 @@ import type { Clause, ClausePattern } from './clause'
 import { clauseOf } from './clause'
 import { codecAtLevel, termOf } from './denote'
 import type { DecodedTags, IsUnion, VariantOf } from './derivedItem'
-import { parsePath } from './documentPath'
 import type {
     ClauseTerms,
     Cycles,
     DecodeFrames,
     ElementOf,
     ItemFrontier,
-    LastPart,
     Member,
     Narrowed,
-    ParsePath,
     PathTerminal,
-    PlainName,
     Reached,
     Refused,
     Segment,
-    SegmentsOf,
     Spoken,
     Step,
     StoredText,
@@ -757,6 +752,20 @@ export type NoSegment<O> =
     }
 
 /**
+ * Whether a segment is a literal number that is no position: the text of the number holds a `-`, a
+ * `.` or an `e`. A wide `number` is no literal, and the run time decides it, as for a position of
+ * the form `${number}`. `NaN`, `Infinity` and a number past the safe integers have no literal type
+ * that the check refuses, and the run time refuses them.
+ */
+type NoPosition<N> = [N] extends [number]
+    ? number extends N
+        ? false
+        : `${N}` extends `${string}${'-' | '.' | 'e'}${string}`
+          ? true
+          : false
+    : false
+
+/**
  * **The check of a tuple path**, as an intersection with the parameter. A segment that the place
  * does not offer meets a refusal that names the segments that the place offers, so the refusal lands
  * on that segment. A path to a place that holds no one codec is a refusal of the path.
@@ -773,49 +782,43 @@ export type CheckPath<H, S, Done extends readonly unknown[] = []> = H extends
                     ErrorMessage<`[at] a name has a character, because ${typeof emptyNameReason}`>,
                 ...Tail,
             ]
-          : StepAt<H, Head> extends infer N
-            ? N extends Refused
-                ? readonly [...Done, Head & NoSegment<OfferedAt<H>>, ...Tail]
-                : N extends ['term', infer Fs, unknown, unknown, unknown]
-                  ? [KindOfFrames<Fs>] extends ['vacant' | 'refused']
-                      ? readonly [
-                            ...Done,
-                            Head &
-                                ErrorMessage<`[at] the path is ${KindOfFrames<Fs> & string} from this segment: no one codec stands at the path`>,
-                            ...Tail,
-                        ]
-                      : CheckPath<N, Tail, [...Done, Head]>
-                  : CheckPath<N, Tail, [...Done, Head]>
-            : never
+          : NoPosition<Head> extends true
+            ? readonly [
+                  ...Done,
+                  Head &
+                      ErrorMessage<'[at] a position is a non-negative safe integer, because DynamoDB reads no other position'>,
+                  ...Tail,
+              ]
+            : StepAt<H, Head> extends infer N
+              ? N extends Refused
+                  ? readonly [...Done, Head & NoSegment<OfferedAt<H>>, ...Tail]
+                  : N extends ['term', infer Fs, unknown, unknown, unknown]
+                    ? [KindOfFrames<Fs>] extends ['vacant' | 'refused']
+                        ? readonly [
+                              ...Done,
+                              Head &
+                                  ErrorMessage<`[at] the path is ${KindOfFrames<Fs> & string} from this segment: no one codec stands at the path`>,
+                              ...Tail,
+                          ]
+                        : CheckPath<N, Tail, [...Done, Head]>
+                    : CheckPath<N, Tail, [...Done, Head]>
+              : never
       : S extends readonly []
         ? ResolvesAt<H>
         : unknown
-
-/** The check of a path in DynamoDB syntax: the refusal names the path. */
-export type CheckString<H, S extends string> = string extends S
-    ? unknown
-    : WalkAt<H, ParsePath<S>> extends infer N
-      ? N extends Refused
-          ? ErrorMessage<`[at] '${S}' is no path of this codec`>
-          : ResolvesAt<N>
-      : never
 
 /**
  * **The segments that an editor completes**, as a second member of the parameter, which accepts
  * no path that the check refuses. The editor blocks the inference from the element that it
  * completes, so that element infers as `unknown`, and no path that the user writes holds `unknown`.
  * At that element the member offers the segments that the place offers after the elements before
- * it. A string path gets the text up to the last `.`, followed by each name that the place there
- * offers. The member excludes each string of the path, so the member never accepts the path that
- * the user wrote, and the check alone decides.
+ * it. The check alone decides, because the member never accepts the path that the user wrote.
  */
-export type CompleteAt<H, S> = [S] extends [string]
-    ? CompleteString<H, S, LastPart<S>>
-    : S extends readonly unknown[]
-      ? unknown extends S[number]
-          ? CompletePath<H, S>
-          : never
-      : never
+export type CompleteAt<H, S> = S extends readonly unknown[]
+    ? unknown extends S[number]
+        ? CompletePath<H, S>
+        : never
+    : never
 export type CompletePath<H, S, Done extends readonly unknown[] = []> = H extends
     | Wide
     | Refused
@@ -827,21 +830,6 @@ export type CompletePath<H, S, Done extends readonly unknown[] = []> = H extends
               : readonly [...Done, OfferedAt<H>, ...Tail]
           : CompletePath<StepAt<H, Head>, Tail, [...Done, Head]>
       : never
-export type CompleteString<H, S extends string, L> = L extends [
-    infer P extends string,
-    unknown,
-]
-    ? WalkAt<H, ParsePath<P extends `${infer Q}.` ? Q : P>> extends infer N
-        ? N extends Wide | Refused
-            ? never
-            : Exclude<`${P}${PlainName<OfferedAt<N>>}`, S>
-        : never
-    : never
-
-export type CheckAt<H, S> = S extends string
-    ? CheckString<H, S>
-    : CheckPath<H, S>
-
 /**
  * **The place at the start of a walk.** A located codec continues its own place. An item starts at
  * its root, which writes a row. Any other codec starts at its own term, an attribute at level 0.
@@ -1021,13 +1009,13 @@ export type KindOfRoot<C> = C extends Marked ? 'item' : 'relative'
  * and a function is typed only at a call. The parameter is {@link Closed}, so a codec that reads an
  * unbound name is refused at the call.
  */
-export function at<C, const S extends readonly Segment[] | string>(
+export function at<C, const S extends readonly Segment[]>(
     codec: Closed & C & { readonly def: Term },
-    path: (S & CheckAt<StartOf<C>, S>) | NoInfer<CompleteAt<StartOf<C>, S>>,
-): FocusAt<WalkAt<StartOf<C>, SegmentsOf<S>>, RootOf<C>>
+    path: (S & CheckPath<StartOf<C>, S>) | NoInfer<CompleteAt<StartOf<C>, S>>,
+): FocusAt<WalkAt<StartOf<C>, S>, RootOf<C>>
 export function at(
     codec: { readonly def: Term },
-    path: readonly Segment[] | string,
+    path: readonly Segment[],
 ): unknown {
     // a located codec continues its own path from its own root, so `at(at(c, p), q)` walks
     // `p ++ q` from the root of `c`: the segments join, and the preconditions conjoin
@@ -1036,9 +1024,8 @@ export function at(
     const prior = locatedOf(codec)
     // the walk reads the item codec as one codec among those it carries, which it is at run time
     const root = prior?.root ?? (codec as AnyCodec)
-    const segments = typeof path === 'string' ? parsePath(path) : path
-    // the tuple form carries each name as it is, so the string form's rule is read here too
-    const empty = segments.findIndex(
+    // the tuple carries each name as it is, so the rule of the empty name is read here
+    const empty = path.findIndex(
         (segment) => typeof segment === 'string' && isEmptyName(segment),
     )
     if (empty >= 0) {
@@ -1046,7 +1033,17 @@ export function at(
             `the segment ${empty} of the path is no name: a name has a character, because ${emptyNameReason}`,
         )
     }
-    return locate(root, [...(prior?.steps ?? []), ...segments], prior)
+    const position = path.findIndex(
+        (segment) =>
+            typeof segment === 'number' &&
+            !(Number.isSafeInteger(segment) && segment >= 0),
+    )
+    if (position >= 0) {
+        throw new CodecError(
+            `the segment ${position} of the path is no position: a position is a non-negative safe integer, because DynamoDB reads no other position`,
+        )
+    }
+    return locate(root, [...(prior?.steps ?? []), ...path], prior)
 }
 
 /**
@@ -1080,10 +1077,10 @@ const expressionName = /^[A-Za-z][A-Za-z0-9_]*$/
 
 /**
  * **The string of the segments of a document path, in DynamoDB expression syntax.** The string is a
- * projection of the segments, and `parsePath` is the inverse. The projection is partial: the string
+ * projection of the segments. The projection is partial: the string
  * exists where an expression reads each name as one name. An expression has no escape for a name:
  * any other name needs a placeholder of `ExpressionAttributeNames`, which a string cannot carry. So
- * the projection refuses such a name, and the tuple form of {@link at} still carries the name. The
+ * the projection refuses such a name, and the tuple of {@link at} still carries the name. The
  * message gives the position of the segment, and not the name, because a key is data.
  * A position is a non-negative integer.
  *
@@ -1170,7 +1167,7 @@ const walkSteps = (
 /**
  * **The frontier at the end of a path, as a value.** {@link at} throws the refusal of a name that no
  * codec declares, and this function gives the same refusal back, so a caller inside the boundary
- * reads it with no catch. The caller parses the path with {@link parsePathResult} one time. An open codec, and a walk that
+ * reads it with no catch. An open codec, and a walk that
  * {@link childrenOf} refuses are the other refusals, each the refusal of the codec. A frontier that
  * holds a codec that admits nothing beside one that admits a value is no refusal here: some variants
  * declare the path, and `at` marks that case on use, as `someVariants`.
@@ -1276,10 +1273,10 @@ export type Located = {
 
 /**
  * **The document path of a located codec**, in DynamoDB expression syntax: the external form of
- * the segments, so `path(at(c, 'a.b[1]'))` is `'a.b[1]'`. A codec that no `at` located stands at
+ * the segments, so `path(at(c, ['a', 'b', 1]))` is `'a.b[1]'`. A codec that no `at` located stands at
  * its own root, and its path is empty. A name has a string where the name is a letter, then
  * letters, digits and `_`, because an expression reads no other name as one name: `path` throws a
- * {@link CodecError} for another name, and {@link at} still builds from the tuple form, which
+ * {@link CodecError} for another name, and {@link at} still builds from the tuple, which
  * carries the name.
  *
  * From a root that is not an item, the path is relative to that root, and `path` gives the segments
