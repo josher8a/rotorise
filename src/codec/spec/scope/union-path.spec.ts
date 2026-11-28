@@ -1,4 +1,6 @@
 /**
+ * A path into a union reaches each option that holds it, and a clause is open at each object.
+ *
  * Paths into a union.
  *
  * Without this, reaching a member-specific attribute needs a cast — `path().priceIn as Tender<'CASH'>`
@@ -6,11 +8,17 @@
  * real: a path is a string, and the item is whatever it is. It works around a path type that only
  * offered the keys every member shares, and those are never the interesting ones — reaching a
  * member-specific attribute is the whole reason to write the path.
+ *
+ *
+ * A clause is open at each object, at the type and at run time. The path type that knows the codecs
+ * drops an option whose object lacks a key that a nested object of the clause requires.
  */
+
 import { describe, expect, it } from 'vitest'
 import {
     array,
     at,
+    type Decoded,
     discriminatedUnion,
     item,
     item as itemOf,
@@ -51,6 +59,24 @@ const Adoption = item(
         nested: object({ inner: AssetCodec }),
     }),
 )
+
+const A = object({ data: object({ n: number }), tag: string })
+
+const B = object({ data: object({ m: string }), tag: string })
+
+type Frontier =
+    | {
+          readonly spec: typeof A.spec
+          readonly rest: undefined
+          readonly t: Decoded<typeof A>
+      }
+    | {
+          readonly spec: typeof B.spec
+          readonly rest: undefined
+          readonly t: Decoded<typeof B>
+      }
+
+const p = pathBuilder<Decoded<typeof A> | Decoded<typeof B>, Frontier>()
 
 describe('a path into a union', () => {
     const p = pathBuilder<ReturnType<typeof Adoption.unsafeDecode>>()
@@ -262,5 +288,14 @@ describe('a union with nothing to switch on', () => {
         // @ts-expect-error neither member carries this
         const _neither = () => p.leg.narrow(object({ notAnAttribute: string }))
         expect(typeof _neither).toBe('function')
+    })
+})
+
+describe('a nested clause on a known frontier', () => {
+    it('separates the option whose closed object lacks the key of the clause', () => {
+        const kept = p.narrow(object({ data: object({ n: number }) }))
+        expect(kept.data.n.toString()).toBe('data.n')
+        // @ts-expect-error the option that declares `m` is separated
+        expect(kept.data.m.toString()).toBe('data.m')
     })
 })

@@ -275,7 +275,7 @@ const accepted = (value: NumeralValue): boolean =>
  * What DynamoDB **hands back**, which is a smaller set: it normalises every `N` it accepts —
  * trimming leading and trailing zeros, dropping `+`, expanding exponents, and keeping one spelling
  * of zero. Measured, not assumed: `codec.dynamodb.spec.ts` puts each form into an emulated table and
- * reads it back, the real service returned the same strings, and `dynamonumber.spec.ts` pins them.
+ * reads it back, the real service returned the same strings, and `wire/dynamonumber.spec.ts` pins them.
  * `Numeral.Stored` in `formal/Calculus/Dynamo/Lang/Adapters.lean` is the same set.
  */
 export const isStoredNumeral = (s: string): boolean =>

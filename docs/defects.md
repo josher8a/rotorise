@@ -152,7 +152,7 @@ The type of `union` states no such refusal. Measured 2026-11-01 with `npx vitest
 
 **Effect.** The call builds in the type and throws at construction.
 
-**Pin.** `src/codec/spec/slice/meet.spec.ts`: the type builds an older reading below a
+**Pin.** `src/codec/spec/slice/meet-type.spec.ts`: the type builds an older reading below a
 field, and the run time refuses the union.
 
 ---
@@ -460,7 +460,7 @@ pattern and reads the refusal at an option. If a slice, a meet or an opening put
 below a field, an element or an adapter, the term has a codec that the obligations of the model do
 not cover.
 
-**Pin.** `src/codec/spec/union/codec.judgechild.spec.ts` pins the two rows that judge a child. No
+**Pin.** `src/codec/spec/sums/dispatch.spec.ts` pins the two rows that judge a child. No
 test pins the seven terms that build.
 
 ---

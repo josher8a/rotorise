@@ -408,7 +408,7 @@ so the input of `opaque(...)` stays exact.
 `src/codec/prisms.ts`, `src/codec/products.ts`, `src/codec/objects.ts` and `src/codec/sums.ts`,
 where every concrete codec sets the input equal to the output today. The pass
 lands where the parameter deletes the widened encode in
-`src/codec/spec/object/codec.undefinable.spec.ts` and the attest snapshots show no growth.
+`src/codec/spec/key/undefinable.spec.ts` and the attest snapshots show no growth.
 
 ---
 

@@ -70,7 +70,7 @@ In DynamoDB, numbers are represented as variable length. Leading and trailing ze
 each number as a plain decimal and never in exponent form. `1e5` and `1E+5` return `100000`, `1e-130` returns `0.`
 followed by 129 zeros and `1`, `1.0` returns `1`, `0.10` returns `0.1`, and `-0` returns `0`. A write of `1e126` fails
 with a number overflow. A number set returns each element in that form, and not in the order written. LocalStack 4.12.0
-returns the same strings. `src/codec/spec/surface/dynamonumber.spec.ts` pins the strings.
+returns the same strings. `src/codec/spec/wire/dynamonumber.spec.ts` pins the strings.
 
 All numbers are sent across the network to DynamoDB as strings to maximize compatibility across languages and libraries. However, DynamoDB treats them as number type attributes for mathematical operations. 
 

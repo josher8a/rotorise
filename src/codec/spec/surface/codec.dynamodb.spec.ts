@@ -20,7 +20,7 @@
  * dependencies. Local DynamoDB and LocalStack do not verify the signature; a real endpoint would
  * need SigV4 and is not what this tier is for. The real service was measured once, with the SDK, on
  * the exponent, the trailing zero and the negative zero of the normalisation test: it returned the
- * same strings as LocalStack, and the offline pin of those strings is in `dynamonumber.spec.ts`.
+ * same strings as LocalStack, and the offline pin of those strings is in `wire/dynamonumber.spec.ts`.
  *
  * The wire format is JSON, in which `B` is base64 — a detail the SDK normally hides, and one that
  * has to be handled here or `binary` could never be tested through storage at all.

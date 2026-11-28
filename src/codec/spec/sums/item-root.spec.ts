@@ -1,8 +1,15 @@
 /**
+ * The root of an item is an item reading, and the spec of an item codec holds the codecs that the caller wrote.
+ *
  * The root of an item is an item reading, in the type and at run time: it writes a row and reads a
  * row. A clause at the root keeps the options that it does not separate, and the reading of the kept
  * options refuses a row of a dropped option, as a clause below an object does.
+ *
+ *
+ * The spec of an item codec holds the codecs that the caller wrote, because the type of the spec
+ * says so. A member of the spec offers what the codec at that member offers.
  */
+
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { AttributeMap, StoredItem } from '../../attribute'
 import {
@@ -22,6 +29,7 @@ const Pets = discriminatedUnion('kind', [
     object({ kind: string('cat'), lives: number }),
     object({ kind: string('fox'), cunning: number }),
 ])
+
 const row = (
     entity: Parameters<ReturnType<typeof item<typeof Pets>>['unsafeEncode']>[0],
 ) => item(Pets).unsafeEncode(entity)
@@ -100,5 +108,20 @@ describe('a clause at the root of an attribute codec refuses the value of an opt
             lives: 9,
         })
         expect(some.decode(stored('fox'))).toBeInstanceOf(CodecError)
+    })
+})
+
+describe('the spec of an item codec', () => {
+    it('holds the codec that the caller wrote at each member', () => {
+        const pet = object({ name: string })
+        const spec = item(pet).spec
+        expect(spec.name).toBe(string)
+        expect(spec.name('REX').def).toEqual(string('REX').def)
+    })
+
+    it('is a member of an object that spreads it', () => {
+        const pet = object({ name: string })
+        const adopted = object({ ...item(pet).spec, owner: string })
+        expect(Object.keys(adopted.spec)).toEqual(['name', 'owner'])
     })
 })
