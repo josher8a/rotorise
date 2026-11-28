@@ -80,7 +80,7 @@ does not fit the type. The pattern that names the branch entry alone reads exact
 pattern that names the leaf entry and the branch entry as a union. The type of exclude(...) admits a
 value that the run time refuses.
 
-**Pin.** `src/codec/spec/union/codec.slice.spec.ts`: an object pattern reads each option of a union
+**Pin.** `src/codec/spec/slice/extract.spec.ts`: an object pattern reads each option of a union
 entry that a `ref` names, an option that names another union entry, an option that is an entry of
 another scope, and a base entry. The baseline of the type bridge,
 formal/scripts/type_bridge_baseline.txt, holds 3 ids for the case above. The id of the group exclude
@@ -133,7 +133,7 @@ no identity. So `meet(h, h)` and `meet(h1, h2)` have one type, and a refusal of 
 
 **Effect.** The call builds in the type and throws at run time.
 
-**Pin.** `src/codec/spec/object/codec.meet.spec.ts` pins the refused pairs, the pairs that build,
+**Pin.** `src/codec/spec/slice/meet.spec.ts` pins the refused pairs, the pairs that build,
 and the pair of one type. The baseline of the type bridge, formal/scripts/type_bridge_baseline.txt,
 holds 1 id of the group meet, for the pair of two adapters of one type.
 
@@ -152,7 +152,7 @@ The type of `union` states no such refusal. Measured 2026-11-01 with `npx vitest
 
 **Effect.** The call builds in the type and throws at construction.
 
-**Pin.** `src/codec/spec/object/codec.meet.spec.ts`: the type builds an older reading below a
+**Pin.** `src/codec/spec/slice/meet.spec.ts`: the type builds an older reading below a
 field, and the run time refuses the union.
 
 ---
@@ -191,7 +191,7 @@ and the pin below:
 **Effect.** The type of exclude is wider than the value past the bound. The type of extract keeps
 the option, as the run time keeps it.
 
-**Pin.** `src/codec/spec/union/codec.slice.parts.spec.ts`: a split that passes the bound keeps the
+**Pin.** `src/codec/spec/slice/position.spec.ts`: a split that passes the bound keeps the
 option.
 
 ---
@@ -238,7 +238,7 @@ the type.
 **What is mitigated.** An option that is itself the entry is read in its scope, in the type and at
 run time.
 
-**Pin.** `src/codec/spec/union/codec.slice.empty.spec.ts`: the option that is the entry is dropped
+**Pin.** `src/codec/spec/slice/extract.spec.ts`: the option that is the entry is dropped
 in the type, and the held option inside the union of an entry is kept in the type and dropped at run
 time. The type bridge holds no id for the held option inside the union of an entry, because the pool
 print cannot hold the case: the printer prints a ref that closes no cycle as its body, so the print
@@ -293,7 +293,7 @@ type admits the same rows on each compiler, because each tuple covers the same r
 gives one order on each compiler. Each form of the sort that was tried stops at TS5114 on
 TypeScript 7 and TS2589 on TypeScript 6.
 
-**Pin.** `src/codec/spec/union/codec.slice.cover.spec.ts` asserts the options of the fold of
+**Pin.** `src/codec/spec/slice/fit.spec.ts` asserts the options of the fold of
 three patterns at run time only. `npm run check` and `npx tsc --noEmit` check the type of the
 other rows of the spec, which agree on both compilers.
 
@@ -314,7 +314,7 @@ one:
 
 **Effect.** The call builds in the type and throws at construction.
 
-**Pin.** `src/codec/spec/object/codec.meet.spec.ts` pins the refusal of the exact tuple at the type
+**Pin.** `src/codec/spec/slice/meet.spec.ts` pins the refusal of the exact tuple at the type
 and the throw for a list of unknown length.
 
 ---

@@ -1,4 +1,6 @@
 /**
+ * The slice of a union: `extract` and `exclude` over a dissection, over a plain union and over an object, and an option that holds no value fits every pattern.
+ *
  * The slice of a union: `extract` and `exclude`, over a dissection and over a plain union of
  * objects.
  *
@@ -7,10 +9,25 @@
  * over the **same keys** and fewer members, which is the ruling the model's `Slice.lean` carries:
  * no normalisation drops a constant key, because the codec writes the tag out of the member's own
  * field whatever the key set says.
+ *
+ *
+ * An object is a union of one option, so the slice of an object is the slice of that union.
+ *
+ * `extract(object(spec), pattern)` and `extract(union([object(spec)]), pattern)` must agree on the
+ * decoded type, on the option count, on the values that decode, and on the refusal. A caller who
+ * wraps an object in a union only to slice the object gets nothing from the wrapper.
+ *
+ *
+ * An option that holds no value fits every pattern, so the exclusion drops it.
+ *
+ * A `held` whose inner term holds no value holds none, and the term names the inner term by a
+ * `ref` to an entry of a scope. The fit reads the name in the scope that binds it, as the run time
+ * reads the closed copy.
  */
+
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { DynamoNumber } from '../../attribute'
-import type { Decoded } from '../../codec'
+import type { AnyCodec, Decoded } from '../../codec'
 import {
     array,
     at,
@@ -38,9 +55,12 @@ import {
 import { dynamoNumber } from '../../prisms'
 import { failed, orThrow } from '../../result'
 import type { Term } from '../../term'
+import { arbitraryOf, rngFrom } from '../../testing'
 
 const pet = object({ kind: string('pet'), size: string('small'), toy: string })
+
 const dog = object({ kind: string('pet'), size: string('large'), pen: string })
+
 const food = object({
     kind: string('food'),
     size: string('small'),
@@ -48,6 +68,53 @@ const food = object({
 })
 
 const twoKey = discriminatedUnion(['kind', 'size'], [pet, dog, food])
+
+const optionsOf = (codec: { readonly def: Term }): readonly Term[] =>
+    codec.def.kind === 'union'
+        ? codec.def.options
+        : codec.def.kind === 'never'
+          ? []
+          : [codec.def]
+
+const owner = union([
+    object({ type: string('PERSON'), name: string }),
+    object({ type: string('SHELTER'), id: string }),
+])
+
+const adoption = object({
+    kind: string('ADOPT', 'RETURN'),
+    owner,
+    note: string,
+})
+
+const wrapped = union([adoption])
+
+/** Each answer of `a` on a pool of 1000 values of the object, against the answer of `b`. */
+const samePool = (a: AnyCodec, b: AnyCodec) => {
+    let decoded = 0
+    for (let seed = 1; seed <= 1000; seed++) {
+        const row = adoption.encode(
+            arbitraryOf(adoption, rngFrom(seed), 3) as never,
+        )
+        const x = a.decode(row as never)
+        const y = b.decode(row as never)
+        expect([failed(x), seed]).toEqual([failed(y), seed])
+        if (!failed(x)) {
+            decoded++
+            expect(x).toEqual(y)
+        }
+    }
+    return decoded
+}
+
+const refusal = (slice: () => unknown): string => {
+    try {
+        slice()
+    } catch (e) {
+        return (e as Error).message
+    }
+    return ''
+}
 
 describe('the extraction keeps the members a clause describes', () => {
     /**
@@ -1156,5 +1223,136 @@ describe('an object pattern reads each option of a union entry that a ref names,
                 rest.decode({ M: { tag: { S: 'tag' }, nick: { S: 'max' } } }),
             ),
         ).toBe(false)
+    })
+})
+
+describe('the slice of an object keeps what the slice of its one-option union keeps', () => {
+    const pattern = object({ kind: string('ADOPT', 'RETURN') })
+    const byObject = extract(adoption, pattern)
+    const byUnion = extract(wrapped, pattern)
+
+    it('has the decoded type of the union slice', () => {
+        expectTypeOf<Decoded<typeof byObject>>().toEqualTypeOf<
+            Decoded<typeof byUnion>
+        >()
+    })
+    it('has the option count of the union slice', () => {
+        expect(optionsOf(byObject)).toHaveLength(1)
+        expect(optionsOf(byObject)).toEqual(optionsOf(byUnion))
+    })
+    it('decodes a pool of the object as the union slice does', () => {
+        expect(samePool(byObject, byUnion)).toBeGreaterThan(0)
+    })
+})
+
+describe('a pattern that splits a field of the object gives the options of the union slice', () => {
+    const pattern = object({ owner: object({ type: string('PERSON') }) })
+
+    for (const [name, byObject, byUnion] of [
+        ['extract', extract(adoption, pattern), extract(wrapped, pattern)],
+        ['exclude', exclude(adoption, pattern), exclude(wrapped, pattern)],
+    ] as const) {
+        it(`${name}: has the option count and the pool of the union slice`, () => {
+            expect(optionsOf(byObject)).toHaveLength(optionsOf(byUnion).length)
+            expect(samePool(byObject, byUnion)).toBeGreaterThan(0)
+        })
+    }
+    it('has the decoded type of the union slice', () => {
+        const a = exclude(adoption, pattern)
+        const b = exclude(wrapped, pattern)
+        expectTypeOf<Decoded<typeof a>>().toEqualTypeOf<Decoded<typeof b>>()
+        const c = extract(adoption, pattern)
+        const d = extract(wrapped, pattern)
+        expectTypeOf<Decoded<typeof c>>().toEqualTypeOf<Decoded<typeof d>>()
+    })
+})
+
+describe('the exclusion of a pattern that fits the whole object is never', () => {
+    const pattern = object({ kind: string('ADOPT', 'RETURN') })
+    it('keeps no option, as the union slice keeps none', () => {
+        expect(optionsOf(exclude(adoption, pattern))).toEqual([])
+        expect(optionsOf(exclude(wrapped, pattern))).toEqual([])
+    })
+})
+
+describe('a pattern that no member fits extracts never on an object, as on its one-option union', () => {
+    it('extracts never and excludes all for a key that no member declares', () => {
+        const stray = object({ missing: string('X') })
+        const kept = extract(adoption, stray)
+        const rest = exclude(adoption, stray)
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<never>()
+        expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<
+            Decoded<typeof adoption>
+        >()
+        expect(kept.def.kind).toBe('never')
+        expect(extract(wrapped, stray).def.kind).toBe('never')
+        expect(rest.def).toEqual(exclude(wrapped, stray).def)
+        samePool(rest, adoption)
+    })
+
+    it('extracts never for a fixed position of an array, which declares no position', () => {
+        const route = object({ route: array(owner) })
+        const fixed = object({
+            route: list(object({ type: string('PERSON') })),
+        })
+        const kept = extract(route, fixed)
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<never>()
+        expect(kept.def.kind).toBe('never')
+        expect(extract(union([route]), fixed).def.kind).toBe('never')
+    })
+
+    it('refuses a split of an open key entry, with the message of the union', () => {
+        const tagged = object({
+            kind: string('LISTED'),
+            tags: union([
+                object({ id: string('tag-1') }, [string, optional(string)]),
+                object({ id: string('tag-2') }, [string, optional(string)]),
+            ]),
+        })
+        const pattern = object({ tags: object({ id: string('tag-1') }) })
+        const onObject = refusal(() => extract(tagged, pattern))
+        expect(onObject).toMatch(/open key entry/)
+        expect(onObject).toBe(refusal(() => extract(union([tagged]), pattern)))
+    })
+})
+
+describe('an option that is an entry whose held term names an empty entry', () => {
+    const { Held } = scope({
+        Gone: never,
+        Held: held(ref('Gone'), string, {
+            encode: (name: string) => new CodecError(`'${name}' is gone`),
+            decode: (_gone: unknown) => '',
+        }),
+    })
+    const pets = union([Held, object({ name: string })])
+
+    it('is dropped by the exclusion of a pattern that every option fits, as the run time drops it', () => {
+        const rest = exclude(pets, object({ name: string }))
+        expect(rest.def.kind).toBe('never')
+        expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<never>()
+    })
+})
+
+/**
+ * The defect that remains: a `held` that is an option of the union of an entry. The head of the
+ * slice carries no scope, so the type cannot read the name, and the type keeps the option. The type
+ * is wider than the value, and each value that the run time gives fits the type.
+ */
+describe('an option of the union of an entry whose held term names an empty entry', () => {
+    const { Pets } = scope({
+        Gone: never,
+        Pets: union([
+            held(ref('Gone'), string, {
+                encode: (name: string) => new CodecError(`'${name}' is gone`),
+                decode: (_gone: unknown) => '',
+            }),
+            object({ name: string }),
+        ]),
+    })
+
+    it('is dropped by the exclusion at run time, and the type keeps the option', () => {
+        const rest = exclude(Pets, object({ name: string }))
+        expect(rest.def.kind).toBe('never')
+        expectTypeOf<Decoded<typeof rest>>().not.toEqualTypeOf<never>()
     })
 })

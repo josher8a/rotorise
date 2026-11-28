@@ -1,4 +1,6 @@
 /**
+ * The argument of `extract` and `exclude` is a codec, the pattern that says which options to keep: an older encoding reads as its current form, and a literal that is not one value pins nothing.
+ *
  * The argument of `extract` and `exclude` is a codec: the pattern that says which options to keep.
  *
  * An option fits a pattern where every value that it holds lies inside what the pattern holds, and
@@ -6,9 +8,30 @@
  * the result stays compact, as TypeScript's `Extract` reads it: `{ k, pet: U }` against `{ pet: P }`
  * is `{ k, pet: Extract<U, P> }`. So the extraction has no option that the original lacks. Every
  * test that compares a slice with the original does so on a pool of rows, valid and damaged.
+ *
+ *
+ * A pattern that reads an older encoding names the keys of its current form, and no other key.
+ *
+ * The opening of a pattern is open at every object, so an option with more keys fits the pattern
+ * `object({ kind: string('dog') })`. A `legacy` around that object holds each pair of the
+ * current form, so the pattern reads through it. The type and the run time read the pattern as the
+ * plain pattern, and each row states both.
+ *
+ *
+ * A literal that is not one value pins nothing that the type can decide, so the slice keeps the
+ * member in the extraction and in the exclusion.
+ *
+ * `string(kind)` where `kind: 'DOG' | 'CAT'` is one value at run time, and the type names two. The
+ * constructor keeps the argument as it is. The slice cannot say which value the pattern pins, and
+ * a result type that names one value drops a member that the run time keeps. The fit of such a
+ * pattern is undecided, so each result type is wider than the value and never narrower. A union,
+ * a template literal, a whole base and a spread that is no tuple are the four kinds. Each test
+ * assigns a value that the run time keeps to the decoded type.
  */
+
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { AttributeValue } from '../../attribute'
+import { DynamoNumber } from '../../attribute'
 import type { AnyCodec, Decoded, SetOver } from '../../codec'
 import {
     array,
@@ -20,9 +43,11 @@ import {
     exclude,
     extract,
     held,
+    legacy,
     list,
     meet,
     never,
+    nullValue,
     number,
     object,
     opaque,
@@ -34,11 +59,12 @@ import {
     termOf,
     union,
 } from '../../codec'
-import { failed } from '../../result'
+import { dynamoNumber } from '../../prisms'
+import { failed, orThrow } from '../../result'
 import { disjoint } from '../../scoped'
 import { fits } from '../../separation'
 import type { Term } from '../../term'
-import { clauseForm } from '../../term'
+import { clauseForm, sameTerm } from '../../term'
 
 type Dec = Decoded<typeof decimal>
 
@@ -51,12 +77,15 @@ const categories = union([
     object({ category: string('DOG'), breed: string }),
     object({ category: string('CAT'), coat: string }),
 ])
+
 const statuses = union([
     object({ status: string('AVAILABLE'), price: decimal }),
     object({ status: string('PENDING'), deposit: decimal }),
     object({ status: string('SOLD'), soldFor: decimal }),
 ])
+
 const pet = meet(categories, statuses)
+
 const order = union([
     object({ kind: string('ADOPT'), pet }),
     object({ kind: string('RETURN'), pet, note: string }),
@@ -76,6 +105,7 @@ const petRow = (category: string, status: string): AttributeValue => ({
         },
     },
 })
+
 const orderRow = (
     kind: string,
     category: string,
@@ -87,6 +117,7 @@ const orderRow = (
         ...(kind === 'RETURN' ? { note: { S: 'scratched' } } : {}),
     },
 })
+
 const valid = ['ADOPT', 'RETURN'].flatMap((kind) =>
     ['DOG', 'CAT'].flatMap((category) =>
         ['AVAILABLE', 'PENDING', 'SOLD'].map((status) =>
@@ -94,6 +125,7 @@ const valid = ['ADOPT', 'RETURN'].flatMap((kind) =>
         ),
     ),
 )
+
 /** Each valid row, damaged at the top and under `pet`, and each row at a foreign tag. */
 const pool: AttributeValue[] = [
     ...valid,
@@ -121,6 +153,35 @@ const decodes = (
     const out = codec.decode(row)
     return failed(out) ? undefined : out
 }
+
+const older = { decode: () => ({ kind: 'dog' as const }) }
+
+const olderKind = { decode: () => 'dog' as const }
+
+const dog = object({ kind: string('dog'), age: number })
+
+const cat = object({ kind: string('cat'), age: number })
+
+const dogKey = object({ kind: string('dog') })
+
+const catKey = object({ kind: string('cat') })
+
+/** Options with one key more than the pattern names. */
+const wider = union([dog, cat])
+
+/** Options that name the key of the pattern and no other. */
+const equal = union([dogKey, catKey])
+
+const plain = dogKey
+
+const aroundObject = legacy({ current: dogKey, older })
+
+const aroundSlot = object({
+    kind: legacy({ current: string('dog'), older: olderKind }),
+})
+
+const same = (a: AnyCodec, b: AnyCodec) =>
+    expect(sameTerm(termOf(a), termOf(b))).toBe(true)
 
 describe('a slice goes into a field that holds a union and stays compact', () => {
     const dogs = object({
@@ -853,5 +914,270 @@ describe('the slice of a union that holds a caller adapter', () => {
         expect(
             fits(termOf(object({ x: tag })), termOf(object({ x: string }))),
         ).toBe(false)
+    })
+})
+
+describe('a pattern around an older reading is read as the plain pattern', () => {
+    it('extracts the option with more keys, in the type and at run time', () => {
+        const kept = extract(wider, aroundObject)
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
+            Decoded<typeof dog>
+        >()
+        same(kept, extract(wider, plain))
+        same(kept, union([dog]))
+    })
+
+    it('excludes the option with more keys, in the type and at run time', () => {
+        const rest = exclude(wider, aroundObject)
+        expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<
+            Decoded<typeof cat>
+        >()
+        same(rest, exclude(wider, plain))
+        same(rest, union([cat]))
+    })
+
+    it('extracts and excludes the option that names the key and no other', () => {
+        const kept = extract(equal, aroundObject)
+        const rest = exclude(equal, aroundObject)
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
+            Decoded<typeof dogKey>
+        >()
+        expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<
+            Decoded<typeof catKey>
+        >()
+        same(kept, union([dogKey]))
+        same(rest, union([catKey]))
+    })
+
+    it('reads an older reading around a literal slot as it reads the plain slot', () => {
+        const kept = extract(wider, aroundSlot)
+        const rest = exclude(wider, aroundSlot)
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
+            Decoded<typeof dog>
+        >()
+        expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<
+            Decoded<typeof cat>
+        >()
+        same(kept, union([dog]))
+        same(rest, union([cat]))
+    })
+
+    it('fits an option with more keys, as the plain pattern does', () => {
+        expect(fits(termOf(dog), termOf(aroundObject))).toBe(true)
+        expect(fits(termOf(cat), termOf(aroundObject))).toBe(false)
+        expect(fits(termOf(dog), termOf(plain))).toBe(true)
+    })
+
+    it('fits an older reading of one reader at its current form', () => {
+        const wide = legacy({
+            current: dog,
+            older: { decode: () => ({ kind: 'dog' as const, age: 1 }) },
+        })
+        expect(fits(termOf(wide), termOf(wide))).toBe(true)
+    })
+
+    it('keeps an option that reads older forms through the same older reading, in the type and at run time', () => {
+        const reader = { decode: () => ({ kind: 'dog' as const, age: 1 }) }
+        const wide = legacy({ current: dog, older: reader })
+        const adopted = object({ tag: string('adopted'), pet: wide })
+        const options = union([adopted, object({ tag: string('stray') })])
+        const named = legacy({ current: dogKey, older: reader })
+        const kept = extract(options, object({ pet: named }))
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
+            Decoded<typeof adopted>
+        >()
+        same(kept, union([adopted]))
+    })
+})
+
+describe('A literal that is not one value pins nothing that the type can decide, so the slice keeps the member in the extraction and in the exclusion', () => {
+    const dog = object({ kind: string('DOG') })
+
+    const cat = object({ kind: string('CAT') })
+
+    const pets = union([dog, cat])
+
+    const either = 'DOG' as 'DOG' | 'CAT'
+
+    const startsWithD = 'DUCK' as `D${string}`
+
+    const spread = ['DOG'] as string[]
+
+    const dogStored = { M: { kind: { S: 'DOG' } } }
+
+    const catStored = { M: { kind: { S: 'CAT' } } }
+
+    describe('a literal pattern that is not one value pins nothing that the type can decide', () => {
+        it('keeps the member in the exclusion at a union of literals', () => {
+            const rest = exclude(pets, object({ kind: string(either) }))
+            expectTypeOf<Decoded<typeof cat>>().toMatchTypeOf<
+                Decoded<typeof rest>
+            >()
+            expect(rest.decode(catStored)).toEqual({ kind: 'CAT' })
+        })
+
+        it('keeps the member in the exclusion at a template literal', () => {
+            const rest = exclude(pets, object({ kind: string(startsWithD) }))
+            expectTypeOf<Decoded<typeof dog>>().toMatchTypeOf<
+                Decoded<typeof rest>
+            >()
+            expect(rest.decode(dogStored)).toEqual({ kind: 'DOG' })
+        })
+
+        it('keeps the member in the exclusion at a spread that is no tuple', () => {
+            const rest = exclude(pets, object({ kind: string(...spread) }))
+            expectTypeOf<Decoded<typeof cat>>().toMatchTypeOf<
+                Decoded<typeof rest>
+            >()
+            expect(rest.decode(catStored)).toEqual({ kind: 'CAT' })
+        })
+
+        it('keeps the member in the exclusion at a union of numbers', () => {
+            const one = object({ legs: number(4) })
+            const two = object({ legs: number(2) })
+            const legs = 4 as 4 | 2
+            const rest = exclude(
+                union([one, two]),
+                object({ legs: number(legs) }),
+            )
+            expectTypeOf<Decoded<typeof two>>().toMatchTypeOf<
+                Decoded<typeof rest>
+            >()
+            expect(rest.decode({ M: { legs: { N: '2' } } })).toEqual({
+                legs: 2,
+            })
+        })
+
+        it('keeps the member in the exclusion at a boolean', () => {
+            const yes = object({ vaccinated: boolean(true) })
+            const no = object({ vaccinated: boolean(false) })
+            const flag = true as boolean
+            const rest = exclude(
+                union([yes, no]),
+                object({ vaccinated: boolean(flag) }),
+            )
+            expectTypeOf<Decoded<typeof no>>().toMatchTypeOf<
+                Decoded<typeof rest>
+            >()
+            expect(rest.decode({ M: { vaccinated: { BOOL: false } } })).toEqual(
+                {
+                    vaccinated: false,
+                },
+            )
+        })
+
+        it('keeps the member in the extraction, as the run time keeps it', () => {
+            const kept = extract(pets, object({ kind: string(either) }))
+            expectTypeOf<Decoded<typeof dog>>().toMatchTypeOf<
+                Decoded<typeof kept>
+            >()
+            expect(kept.decode(dogStored)).toEqual({ kind: 'DOG' })
+        })
+
+        it('keeps in the extraction a member whose literal is not one value', () => {
+            const wideDog = object({ kind: string(either) })
+            const kept = extract(
+                union([wideDog, cat]),
+                object({ kind: string('DOG') }),
+            )
+            expectTypeOf<Decoded<typeof wideDog>>().toMatchTypeOf<
+                Decoded<typeof kept>
+            >()
+            expect(kept.decode(dogStored)).toEqual({ kind: 'DOG' })
+        })
+
+        it('reads a literal that is one value exactly', () => {
+            const rest = exclude(pets, object({ kind: string('DOG') }))
+            const kept = extract(pets, object({ kind: string('DOG') }))
+            expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<
+                Decoded<typeof cat>
+            >()
+            expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
+                Decoded<typeof dog>
+            >()
+        })
+
+        it('reads a boolean literal that is one value exactly', () => {
+            const yes = object({ vaccinated: boolean(true) })
+            const no = object({ vaccinated: boolean(false) })
+            const rest = exclude(
+                union([yes, no]),
+                object({ vaccinated: boolean(true) }),
+            )
+            expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<
+                Decoded<typeof no>
+            >()
+        })
+
+        it('meets a wide literal at the value that the other side pins', () => {
+            const left = meet(string(either), string('DOG'))
+            const right = meet(string('DOG'), string(either))
+            expectTypeOf<Decoded<typeof left>>().toEqualTypeOf<'DOG'>()
+            expectTypeOf<Decoded<typeof right>>().toEqualTypeOf<'DOG'>()
+            expect(left.decode({ S: 'DOG' })).toBe('DOG')
+            expect(right.decode({ S: 'DOG' })).toBe('DOG')
+        })
+
+        it('drops in the extraction a member that lies outside every value of the pattern', () => {
+            const fish = object({ kind: string('FISH') })
+            const kept = extract(
+                union([fish, dog]),
+                object({ kind: string(either) }),
+            )
+            expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
+                Decoded<typeof dog>
+            >()
+            expect(kept.decode(dogStored)).toEqual({ kind: 'DOG' })
+        })
+
+        it('meets a wide literal and a literal that is not shared as never, in both orders', () => {
+            const left = meet(string(either), string('FISH'))
+            const right = meet(string('FISH'), string(either))
+            expectTypeOf<Decoded<typeof left>>().toEqualTypeOf<never>()
+            expectTypeOf<Decoded<typeof right>>().toEqualTypeOf<never>()
+        })
+
+        it('keeps in the extraction a member at a binary literal, as the run time keeps it', () => {
+            const bytes = new Uint8Array([1])
+            const chip = object({ chip: binary(bytes) })
+            const legs = object({ chip: number(4) })
+            const kept = extract(
+                union([legs, chip]),
+                object({ chip: binary(bytes) }),
+            )
+            expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
+                Decoded<typeof chip>
+            >()
+        })
+
+        it('keeps in the extraction a member at a numeral whose text is free', () => {
+            const free = orThrow(DynamoNumber.from('1' as string))
+            const one = object({
+                legs: dynamoNumber(orThrow(DynamoNumber.from('1'))),
+            })
+            const two = object({
+                legs: dynamoNumber(orThrow(DynamoNumber.from('2'))),
+            })
+            const kept = extract(
+                union([one, two]),
+                object({ legs: dynamoNumber(free) }),
+            )
+            expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
+                Decoded<typeof one> | Decoded<typeof two>
+            >()
+        })
+
+        it('refuses a member whose slot holds a value that a binary literal pattern lacks', () => {
+            const bytes = new Uint8Array([1])
+            const chipped = object({ chip: union([binary(bytes), nullValue]) })
+            const named = object({ chip: string('none') })
+            const kept = extract(
+                union([chipped, named]),
+                object({ chip: binary(bytes) }),
+            )
+            expectTypeOf<Decoded<typeof chipped>>().not.toMatchTypeOf<
+                Decoded<typeof kept>
+            >()
+        })
     })
 })
