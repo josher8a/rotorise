@@ -1006,14 +1006,11 @@ const shrinkString = (value: string): readonly string[] => {
     return [...new Set(out)].filter((x) => x !== value)
 }
 
-/** Toward zero, keeping the sign only while it still matters. */
+/** Toward zero, and never to a value as far from zero as the number. */
 const shrinkNumber = (value: number): readonly number[] =>
-    [
-        0,
-        Math.trunc(value / 2),
-        value < 0 ? -value : Number.NaN,
-        Math.trunc(value),
-    ].filter((x) => Number.isFinite(x) && Math.abs(x) < Math.abs(value))
+    [0, Math.trunc(value / 2), Math.trunc(value)].filter(
+        (x) => Number.isFinite(x) && Math.abs(x) < Math.abs(value),
+    )
 
 const shrinkDecimal = (value: string): readonly string[] => {
     const n = Number(value)
@@ -1657,11 +1654,9 @@ export const firstDifference = (
 
     if (Array.isArray(ours) && Array.isArray(theirs)) {
         if (ours.length !== theirs.length) return { path, ours, theirs }
-        for (let i = 0; i < ours.length; i++) {
-            const deeper = firstDifference(ours[i], theirs[i], [...path, i])
-            if (deeper) return deeper
-        }
-        return { path, ours, theirs }
+        // the arrays differ and hold one length, so one element differs
+        const at = ours.findIndex((x, i) => !structuralEquals(x, theirs[i]))
+        return firstDifference(ours[at], theirs[at], [...path, at])
     }
 
     const bothPlain =
