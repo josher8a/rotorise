@@ -1,14 +1,35 @@
 /**
+ * A `toEntry` of an entry with a codec returns each refusal of an item as a value, and `unsafeToEntry` throws it.
+ *
  * Codecs declared where the schema is.
  *
  * A typical repository file carries a handful of marshaller calls, a cast per read, and a
  * hand-written `getKeys` — every one of them `tableEntry` and a codec each doing half the job.
+ *
+ *
+ * `toEntry` of an entry with a codec refuses an item that the codec refuses.
+ *
+ * `toEntry` prints the keys from the attributes of the item, and returns the item with the keys.
+ * `toItem` of the same entry refuses an item that the codec refuses, so `toEntry` asks the codec too,
+ * after the keys: a refusal of a key keeps its own kind and text. The type refuses a name in excess
+ * at each depth. An entry with no codec holds no codec to ask, so it checks no value.
+ *
+ *
+ * `toEntry` returns each refusal of an item as a value, and `unsafeToEntry` throws it.
+ *
+ * A key that cannot print, a name of a key that the entity holds, and a numeral that the marshaller
+ * cannot write are failures of the argument, so a caller that holds an item of the declared type
+ * reads a `CodecError` and never a throw. The error has the kind of a key: `key` or `separator`. The twin throws the value that `toEntry` returns, so it throws a `CodecError`. The type of
+ * the twin is the entry, and the type of `toEntry` is the entry or the error.
  */
+
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { RotoriseError, tableEntry } from '../../../Rotorise'
 import {
     decimal,
+    discriminatedUnion,
     held,
+    item,
     item as itemOf,
     number,
     object,
@@ -430,5 +451,297 @@ describe('a codec entry decodes to the entity: it declares every attribute, with
             // @ts-expect-error the held field decodes to a Date, and the entity holds a string
             { codec: itemOf(object({ petId: string, at })) },
         )
+    })
+})
+
+describe('`toEntry` of an entry with a codec refuses an item that the codec refuses', () => {
+    type Pet = {
+        petId: string
+        note: string
+        owner: { name: string; nick: string }
+    }
+
+    const spec = {
+        petId: string,
+        note: string,
+        owner: object({ name: string, nick: string }),
+    }
+
+    const Coded = tableEntry<Pet>()(
+        { PK: ['petId'], GSI1PK: [{ at: ['owner', 'name'] }] },
+        { codec: item(object(spec)) },
+    )
+
+    const Plain = tableEntry<Pet>()({
+        PK: ['petId'],
+        GSI1PK: [{ at: ['owner', 'name'] }],
+    })
+
+    const pet: Pet = { petId: 'p', note: 'n', owner: { name: 'b', nick: 'k' } }
+
+    /** The item with a name in excess below the owner. */
+    const ghosted = { ...pet, owner: { name: 'b', nick: 'k', ghost: 'g' } }
+
+    type Dog = { kind: 'dog'; petId: string; bark: string }
+
+    type Cat = { kind: 'cat'; petId: string; lives: number }
+
+    const Animals = tableEntry<Dog | Cat>()(
+        { PK: ['petId'] },
+        {
+            codec: item(
+                discriminatedUnion('kind', [
+                    object({
+                        kind: string('dog'),
+                        petId: string,
+                        bark: string,
+                    }),
+                    object({
+                        kind: string('cat'),
+                        petId: string,
+                        lives: number,
+                    }),
+                ]),
+            ),
+        },
+    )
+
+    /** An item that the type refuses, as a caller with no type check writes it. */
+    const through = (given: Record<string, unknown>) => given as never
+
+    const refusalOf = (given: unknown): CodecError => {
+        expect(given).toBeInstanceOf(CodecError)
+        return given as CodecError
+    }
+
+    describe('toEntry of an entry with a codec refuses an item that the codec refuses', () => {
+        it('refuses an object with a name that the codec does not declare', () => {
+            const refusal = refusalOf(Coded.toEntry(through(ghosted)))
+            expect(refusal.kind).toBe('refused')
+            expect(refusal.reason).toBe(
+                "'ghost' is not an attribute this codec declares",
+            )
+        })
+
+        it('refuses an object that lacks a required name', () => {
+            const refusal = refusalOf(
+                Coded.toEntry(through({ ...pet, owner: { name: 'b' } })),
+            )
+            expect(refusal.reason).toBe("'nick' is required and was not given")
+        })
+
+        it('refuses a name in excess at the top level', () => {
+            refusalOf(Coded.toEntry(through({ ...pet, ghost: 1 })))
+        })
+
+        it('refuses a value of another type at a name that no key reads', () => {
+            refusalOf(Coded.toEntry(through({ ...pet, note: 5 })))
+        })
+
+        it('keeps the kind and the text of a refusal of a key, where the codec refuses the item too', () => {
+            const refusal = refusalOf(
+                Coded.toEntry(through({ ...pet, petId: '', note: 5 })),
+            )
+            expect(refusal.kind).toBe('key')
+        })
+
+        it('throws the same refusal from the twin that throws', () => {
+            expect(() => Coded.unsafeToEntry(through(ghosted))).toThrow(
+                "'ghost' is not an attribute this codec declares",
+            )
+        })
+
+        it('builds the entry of an item that the codec admits, with the keys', () => {
+            expect(Coded.unsafeToEntry(pet)).toEqual({
+                ...pet,
+                PK: 'PETID#p',
+                GSI1PK: 'NAME#b',
+            })
+        })
+    })
+
+    describe('toEntry of an entry with a tagged codec reads the variant that the item chooses', () => {
+        it('refuses an item that the chosen variant refuses', () => {
+            refusalOf(
+                Animals.toEntry(
+                    through({ kind: 'cat', petId: 'p', bark: 'x' }),
+                ),
+            )
+        })
+
+        it('builds the entry of an item that the chosen variant admits', () => {
+            expect(
+                Animals.unsafeToEntry({ kind: 'dog', petId: 'p', bark: 'x' }),
+            ).toEqual({ kind: 'dog', petId: 'p', bark: 'x', PK: 'PETID#p' })
+        })
+    })
+
+    describe('toEntry of an entry with no codec checks no value of the item', () => {
+        it('builds the entry of an item that no codec reads, because there is no codec to ask', () => {
+            expect(Plain.unsafeToEntry(through(ghosted))).toMatchObject({
+                PK: 'PETID#p',
+                GSI1PK: 'NAME#b',
+            })
+        })
+    })
+
+    describe('the type of the item of toEntry refuses a name in excess at each depth', () => {
+        it('refuses a name in excess below an object, in a fresh literal and in a variable, and at the top level', () => {
+            const extra = {
+                petId: 'p',
+                note: 'n',
+                owner: { name: 'b', nick: 'k', ghost: 'g' },
+            }
+            const refused = () => {
+                Coded.toEntry({
+                    ...pet,
+                    // @ts-expect-error the owner holds no name ghost
+                    owner: { name: 'b', nick: 'k', ghost: 'g' },
+                })
+                // @ts-expect-error the same name, read from a variable
+                Coded.toEntry(extra)
+                // @ts-expect-error the item holds no name ghost
+                Coded.toEntry({ ...pet, ghost: 1 })
+                // @ts-expect-error the twin that throws reads the same type
+                Coded.unsafeToEntry(extra)
+            }
+            expect(refused).toBeTypeOf('function')
+        })
+    })
+})
+
+describe('`toEntry` returns each refusal of an item as a value, and `unsafeToEntry` throws it', () => {
+    type Pet = { petId: string; nick: string }
+
+    const Pets = tableEntry<Pet>()({ PK: ['petId'], SK: 'nick' })
+
+    const Coded = tableEntry<Pet>()(
+        { PK: ['petId'], SK: 'nick' },
+        { codec: itemOf(object({ petId: string, nick: string })) },
+    )
+
+    const Weights = tableEntry<{ id: string; weight: string }>()(
+        { PK: ['id'], SK: 'weight' },
+        { codec: itemOf(object({ id: string, weight: decimal })) },
+    )
+
+    const rex: Pet = { petId: 'p1', nick: 'rex' }
+
+    describe('toEntry returns the refusal of an item as a value', () => {
+        it('returns the refusal of an empty key, with and without a codec, and names the attribute', () => {
+            const check = (refused: unknown) => {
+                expect(refused).toBeInstanceOf(CodecError)
+                if (refused instanceof CodecError)
+                    expect(refused.kind).toBe('key')
+                if (refused instanceof CodecError)
+                    expect([
+                        'key',
+                        'separator',
+                        'decided',
+                        'rewrite',
+                    ]).toContain(refused.kind)
+                if (refused instanceof CodecError)
+                    expect(refused.message).toContain(
+                        "the attribute 'nick' is empty",
+                    )
+            }
+            check(Pets.toEntry({ ...rex, nick: '' }))
+            check(Coded.toEntry({ ...rex, nick: '' }))
+        })
+
+        it('returns the refusal of a separator in a key part with the kind separator', () => {
+            const refused = Pets.toEntry({ ...rex, petId: 'a#b' })
+            expect(refused).toBeInstanceOf(CodecError)
+            if (refused instanceof CodecError)
+                expect(refused.kind).toBe('separator')
+        })
+
+        it('returns the refusal of an entity that holds the name of a key', () => {
+            const refused = Pets.toEntry({ ...rex, PK: 'stale' } as never)
+            expect(refused).toBeInstanceOf(CodecError)
+            if (refused instanceof CodecError)
+                expect(refused.message).toMatch(
+                    /^'PK' is a key of the schema, and the entity holds an attribute of that name/,
+                )
+        })
+
+        it('returns the refusal of a numeral that the marshaller cannot write, and points to toItem', () => {
+            const refused = Weights.toEntry({
+                id: 'w1',
+                weight: '12345678901234567890.123',
+            })
+            expect(refused).toBeInstanceOf(CodecError)
+            if (refused instanceof CodecError)
+                expect(refused.message).toContain('Read the key from toItem')
+        })
+
+        it('never throws for an item of the declared type', () => {
+            for (const given of [
+                rex,
+                { ...rex, nick: '' },
+                { ...rex, petId: '' },
+                { ...rex, petId: '#', nick: '#' },
+            ])
+                expect(() => Pets.toEntry(given)).not.toThrow()
+        })
+
+        it('gives the entry where the item has no refusal', () => {
+            expect(Pets.toEntry(rex)).toEqual({
+                petId: 'p1',
+                nick: 'rex',
+                PK: 'PETID#p1',
+                SK: 'rex',
+            })
+        })
+    })
+
+    describe('unsafeToEntry throws what toEntry returns', () => {
+        const thrownBy = (run: () => unknown): unknown => {
+            try {
+                run()
+            } catch (thrown) {
+                return thrown
+            }
+            return undefined
+        }
+
+        it('throws a CodecError with the kind and the reason of the value', () => {
+            for (const given of [
+                { ...rex, nick: '' },
+                { ...rex, petId: 'a#b' },
+                { ...rex, PK: 'stale' } as never,
+            ]) {
+                const returned = Pets.toEntry(given)
+                const thrown = thrownBy(() => Pets.unsafeToEntry(given))
+                expect(returned).toBeInstanceOf(CodecError)
+                expect(thrown).toBeInstanceOf(CodecError)
+                if (
+                    returned instanceof CodecError &&
+                    thrown instanceof CodecError
+                ) {
+                    expect(thrown.kind).toBe(returned.kind)
+                    expect(thrown.reason).toBe(returned.reason)
+                    expect([
+                        'key',
+                        'separator',
+                        'decided',
+                        'rewrite',
+                    ]).toContain(thrown.kind)
+                }
+            }
+        })
+
+        it('gives the entry where toEntry gives the entry', () => {
+            expect(Pets.unsafeToEntry(rex)).toEqual(Pets.toEntry(rex))
+        })
+
+        it('has the type of the entry, and toEntry has the entry or the error', () => {
+            const entry = Pets.unsafeToEntry(rex)
+            expectTypeOf(entry.PK).toEqualTypeOf<`PETID#${string}`>()
+            expectTypeOf(entry.SK).toEqualTypeOf<string>()
+            expectTypeOf(Pets.toEntry(rex)).toEqualTypeOf<
+                typeof entry | CodecError
+            >()
+        })
     })
 })

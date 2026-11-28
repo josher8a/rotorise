@@ -1,20 +1,12 @@
 /**
- * The two walks over a key spec, held against each other.
+ * The type walk over a key spec, and the text of a type error for a key that reads a path as a tuple.
  *
- * `KeyComponents<Spec>` is a type and `keyComponents(spec)` is a function, and they traverse the
- * same four shapes independently: a bare attribute name, a list of them, a list carrying transform
- * tuples, and a discriminated spec whose discriminant is itself a component. Nothing made them
- * agree — they were written apart and only ever tested apart.
+ * The type walk and the runtime walk over a key spec agree: `KeyComponents` is exact in both directions.
  *
- * Divergence is quiet in the direction that matters. The type decides what `keyUpdates` asks the
- * caller for; the function decides what it needs to rebuild the key. A shape the type learns and
- * the function does not means context demanded and never used. A shape the function learns and the
- * type does not means a key rebuilt from a value nobody was asked for — which is how an index ends
- * up disagreeing with the item, the failure this whole layer exists to prevent.
  *
- * `agree` is the test: `expected` is checked against the type by the compiler and against the
- * function by the assertion, so a walk that drifts fails one or the other.
+ * The text of a type error for a key that reads a path as a tuple.
  */
+
 import { attest } from '@ark/attest'
 import { describe, expect, it } from 'vitest'
 import type { KeyComponents, MovesTheItem } from '../../../Rotorise'
@@ -42,6 +34,12 @@ const found = (spec: unknown): readonly string[] =>
     keyComponents(spec)
         .map((path) => path.join('.'))
         .sort()
+
+type Transfer = {
+    id: string
+    to: { ownerId: string; name: string }
+    meta: { kind: 'a'; a: string } | { kind: 'b'; a: string; b: string }
+}
 
 describe('the type walk and the runtime walk agree', () => {
     it('on a bare attribute name', () => {
@@ -109,67 +107,32 @@ describe('the type walk and the runtime walk agree', () => {
         attest<[KeyComponents<typeof spec>], ['kind' | 'email' | 'phone']>()
         expect(found(spec)).toEqual(['kind', 'email', 'phone'].sort())
     })
+})
 
-    /**
-     * Only the runtime walk takes `given`, because narrowing needs a value and the type has none.
-     * That is a deliberate asymmetry rather than a drift: with the discriminant known, the walk
-     * returns a subset of what the type asks for, and asking for more than is needed is the safe
-     * direction.
-     */
-    it('narrows to one variant when the discriminant is known, and never widens', () => {
-        const spec = {
-            discriminator: 'type',
-            spec: { CARD: ['vendorId'], PICKUP: ['storeId'] },
-        } as const
-
-        const wide = keyComponents(spec).map((path) => path.join('.'))
-        const narrow = keyComponents(spec, { type: 'CARD' }).map((path) =>
-            path.join('.'),
+describe('a bare name with a dot', () => {
+    it('is refused where the entity holds no attribute of that name, and the message gives the tuple form', () => {
+        attest(() =>
+            tableEntry<Transfer>()({
+                PK: ['id'],
+                // @ts-expect-error `to.ownerId` is a path, and a path is a tuple
+                SK: ['to.ownerId'],
+            }),
+        ).type.errors.snap(
+            "Type '\"to.ownerId\"' is not assignable to type '\"to.ownerId\" & ErrorMessage<\"'to.ownerId' is no attribute of the entity. A path is a tuple: { at: ['to', 'ownerId'] }\">'.Type 'string' is not assignable to type 'ErrorMessage<\"'to.ownerId' is no attribute of the entity. A path is a tuple: { at: ['to', 'ownerId'] }\">'.",
         )
-
-        expect([...narrow].sort()).toEqual(['type', 'vendorId'])
-        for (const component of narrow) expect(wide).toContain(component)
-    })
-
-    /**
-     * The discriminator of a key can name a path below the top level. The change holds the value at
-     * that path, so the type asks for the components of the variant that the value selects, as the
-     * run time builds the key from them.
-     */
-    it('asks for the components of the variant that a dotted discriminant selects', () => {
-        type Pet =
-            | { petId: string; meta: { kind: 'DOG' }; collar: string }
-            | { petId: string; meta: { kind: 'CAT' }; bell: string }
-        const Pets = tableEntry<Pet>()({
-            PK: ['petId'],
-            GSI1PK: {
-                discriminator: ['meta', 'kind'],
-                spec: { DOG: ['collar'], CAT: ['bell'] },
-            },
-        })
-        expect(
-            Pets.unsafeKeyUpdates({ meta: { kind: 'DOG' }, collar: 'red' }).set,
-        ).toEqual({ GSI1PK: { S: 'COLLAR#red' } })
     })
 })
 
-describe('the components that the runtime walk gives are paths of names', () => {
-    it('gives a name as a path of one name, and a path as its names', () => {
-        expect(keyComponents(['petId', { at: ['owner', 'name'] }])).toEqual([
-            ['petId'],
-            ['owner', 'name'],
-        ])
-    })
-
-    it('keeps a name that holds a dot apart from the path of two names, because the text joined by a dot is no identity', () => {
-        expect(
-            keyComponents([
-                { at: ['owner.name', 'x'] },
-                { at: ['owner', 'name', 'x'] },
-            ]),
-        ).toEqual([
-            ['owner.name', 'x'],
-            ['owner', 'name', 'x'],
-        ])
+describe('a name that holds the separator of the types', () => {
+    it('is refused in the type, because two paths would give one text', () => {
+        attest(() =>
+            tableEntry<Transfer>()({
+                PK: ['id'],
+                // @ts-expect-error the types join the names of a path by U+001F, so a name holds none
+                SK: [{ at: ['to', 'owner\u001FId'] }],
+            }),
+        ).type.errors.snap(
+            'Type \'{ at: ["to", "owner\\u001FId"]; }\' is not assignable to type \'{ readonly at: readonly ["to", "owner\\u001FId"]; } & SepName\'.Property \'[errorMessage]\' is missing in type \'{ at: ["to", "owner\\u001FId"]; }\' but required in type \'SepName\'.',
+        )
     })
 })

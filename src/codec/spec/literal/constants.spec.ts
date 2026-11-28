@@ -11,7 +11,7 @@
  * exactly what a literal of two values used to do, because the type asked whether a constant
  * was *declared* rather than whether one value was admissible.
  *
- * The sibling walks have this test already — see `keycomponents.spec.ts`. This is the other pair.
+ * The sibling walks have this test already — see `key/path.spec.ts`. This is the other pair.
  */
 import { attest } from '@ark/attest'
 import { describe, expect, it } from 'vitest'

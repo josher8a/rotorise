@@ -515,7 +515,7 @@ call with the whole argument builds the whole key at run time, which the type do
 **Pin.** The baseline of the type bridge, formal/scripts/type_bridge_baseline.txt, holds no id of
 this cause: the 8 ids of the group key fell, because a call that the run time refuses gives a
 value that the type states. The pool draws no call with the whole argument and an undefined slot.
-src/codec/spec/object/codec.keydepth.spec.ts pins the refusal of an optional slot, of `number`, and
+src/codec/spec/key/depth.spec.ts pins the refusal of an optional slot, of `number`, and
 of two literals at one slot.
 
 ---
@@ -741,7 +741,7 @@ loses the contextual type of a transform in an arm, and gives 11 compile errors 
 **Pin.** The baseline of the type bridge, formal/scripts/type_bridge_baseline.txt, holds 21 ids of
 the group construct: 15 with the prefix site, where the error starts at an arm name or at the whole
 match and not at the name that the draw states, and 6 with the prefix text, where the message holds
-the rule of another refusal. src/codec/spec/object/codec.keyoption.spec.ts pins each refusal, with
+the rule of another refusal. src/codec/spec/key/match.spec.ts pins each refusal, with
 no text.
 
 ---
@@ -775,7 +775,7 @@ literal to the base type, the two rows give the verdict of today.
 that the member holds as a literal. A union with no such name drops no member, so the type accepts
 the names of every member together. With a codec, the run time asks the codec, and no option admits
 a value that holds the names of two members. Measured 2026-11-19 with `npx vitest --run
-src/codec/spec/object/codec.exactunion.spec.ts` and `tsc --noEmit` on TypeScript 7:
+src/codec/spec/key/exact.spec.ts` and `tsc --noEmit` on TypeScript 7:
 
     type Plain = { petId: string; plain: { x: number } | { y: string } }
     const Plains = tableEntry<Plain>()({ PK: ['petId'] }, { codec: item(object({
@@ -790,7 +790,7 @@ src/codec/spec/object/codec.exactunion.spec.ts` and `tsc --noEmit` on TypeScript
 **Effect.** A caller that the type checker approves learns of the names of two members at run
 time, as a value of the kind 'refused'. A union that holds a literal name has no such gap.
 
-**Pin.** `src/codec/spec/object/codec.exactunion.spec.ts` pins the acceptance of the type and the
+**Pin.** `src/codec/spec/key/exact.spec.ts` pins the acceptance of the type and the
 refusal of the codec.
 
 ---
@@ -817,7 +817,7 @@ Measured 2026-11-19 with `npx vitest --run src/codec/spec/update/refusals.spec.t
 **Effect.** In code with no type check, a change at a name that the caller wrote wrong gives a patch
 that changes no key, and no error, where the entry has no codec.
 
-**Pin.** `src/codec/spec/object/codec.entryexact.spec.ts` pins the refusal of the type.
+**Pin.** `src/codec/spec/key/exact.spec.ts` pins the refusal of the type.
 `src/codec/spec/update/refusals.spec.ts` pins the empty patch of the entry with no
 codec, and the refusal of the codec.
 
@@ -884,7 +884,7 @@ where the run time gives the error value. The type has no success value for a ke
 the result is `never`, as the run time refuses that key. The type of a closed key states the tag of
 the next component and the separator, and agrees with the run time. Measured 2026-11-17 with
 `tsc --noEmit` on TypeScript 7 and `npx vitest --run`, with the entry Pets of
-`codec.keypartial.spec.ts`:
+`key/partial.spec.ts`:
 
     Pets.key('GSI1SK', { species: 'CAT', breed: undefined as Breed | undefined, age: 3 }, { allowPartial: true })
       type checker: builds, 'SPECIES#CAT' | 'SPECIES#CAT#BREED#PUG#AGE#3' | 'SPECIES#CAT#BREED#LAB#AGE#3'
@@ -899,7 +899,7 @@ raised the attest pin of 8419 by 19.3 percent and the pin of 22543 by 10.9 perce
 pins by 3.2 percent or less, against a limit of 10 percent. A form of the argument as a union of the
 leading sets raised seven pins by 5 percent or more and gave 19 compile errors in 3 spec files.
 
-**Pin.** `src/codec/spec/object/codec.keypartial.spec.ts`, `codec.keyempty.spec.ts` and
-`codec.keydepth.spec.ts` pin the type of each call and the error value of the run time in the same
+**Pin.** `src/codec/spec/key/partial.spec.ts`, `key/text.spec.ts` and
+`key/depth.spec.ts` pin the type of each call and the error value of the run time in the same
 test.
 

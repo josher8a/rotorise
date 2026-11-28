@@ -1,4 +1,6 @@
 /**
+ * A key attribute is `S`, `N` or `B`: a key of one attribute has one stored member, and the type refuses the key that has none.
+ *
  * A key attribute is `S`, `N` or `B`, and the key of one attribute takes the member of that attribute.
  *
  * A key attribute of DynamoDB is `S`, `N` or `B`. A composite key joins its parts, so it is `S`. A
@@ -9,19 +11,50 @@
  * same member: `toItem`, `keys` and `keyUpdates`. `null` gives no key, as `undefined` does, in every
  * path. A key value that the store refuses is refused, and the refusal names the key and never the
  * value.
+ *
+ *
+ * A key has one stored member, and every write of the key stores that member.
+ *
+ * The model gives one member to a key name. The host decides the member at construction from the
+ * codec, so `toItem`, `keys` and `keyUpdates` write the key under one member, and a match whose arms
+ * store the key as two members is refused where the entry is built.
+ *
+ *
+ * A key of one attribute has one member, and the type refuses the key that has none.
+ *
+ * A key attribute of DynamoDB is `S`, `N` or `B`, and this library writes `S` and `N`. A GSI
+ * attribute has one type, so the arms of one key give one member. A key of a top-level attribute of an
+ * entry with a codec takes the member that the codec writes for that field, so a decimal that the
+ * codec writes as `N` is an `N` key. The refusal lands on the attribute that is wrong, at
+ * construction, because a refusal at the first write would leave the schema accepted. A key of a
+ * path below the top level has no field of the codec and takes the member that `native` writes.
+ *
+ *
+ * The key that `toEntry` holds is the key that the AWS SDK writes.
+ *
+ * `toEntry` builds the item that a consumer hands to `marshall` of `@aws-sdk/util-dynamodb`. At an
+ * `N` key the SDK writes a `number` within the safe integer range and a `bigint` of any size, and it
+ * refuses a `number` outside the range. DynamoDB normalises a number on write, so the key is held as
+ * a `number` where the number equals the numeral that `toItem` writes, whatever the spelling: `1e-7`
+ * and `0.0000001` are one number. A numeral that is an integer outside the range is held as a
+ * `bigint`. A numeral that is no integer, and that no `number` holds, has no form that the SDK
+ * writes, so `toEntry` refuses it and points to `toItem`.
  */
+
 import { marshall, unmarshall } from '@aws-sdk/util-dynamodb'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { RotoriseError, tableEntry } from '../../../Rotorise'
-import type { Attribute, AttributeValue } from '../../attribute'
+import type { Attribute, AttributeMap, AttributeValue } from '../../attribute'
 import { DynamoNumber } from '../../attribute'
 import {
     binary,
+    boolean,
     CodecError,
     decimal,
     discriminatedUnion,
     held,
     item,
+    item as itemOf,
     nullable,
     number,
     object,
@@ -58,6 +91,46 @@ const Litters = tableEntry<Litter>()(
     { PK: ['litterId'], GSI1SK: 'born' },
     { codec: item(object({ litterId: string, born: number, name: string })) },
 )
+
+type Tag = { tagId: Uint8Array; petId: string; nick: string }
+
+const Tags = tableEntry<Tag>()(
+    { PK: 'tagId', SK: 'nick' },
+    { codec: item(object({ tagId: binary, petId: string, nick: string })) },
+)
+
+type Listing = { price: 12.5 | 9; weight: string; petId: string }
+
+const Listings = tableEntry<Listing>()(
+    { PK: 'weight', SK: ['petId'] },
+    {
+        codec: item(
+            discriminatedUnion('price', [
+                object({ price: number(12.5), weight: decimal, petId: string }),
+                object({ price: number(9), weight: decimal, petId: string }),
+            ]),
+        ),
+    },
+)
+
+const Measures = tableEntry<{ id: string; value: number }>()(
+    { PK: ['id'], SK: 'value' },
+    { codec: itemOf(object({ id: string, value: number })) },
+)
+
+const Weights = tableEntry<{ id: string; weight: string }>()(
+    { PK: ['id'], SK: 'weight' },
+    { codec: itemOf(object({ id: string, weight: decimal })) },
+)
+
+/** The attribute that the SDK writes for the key alone: the entity holds its own number, past the range. */
+const marshalled = (key: unknown): AttributeValue =>
+    marshall({ SK: key }).SK as AttributeValue
+
+const written = (row: unknown): AttributeMap => {
+    if (row instanceof Error) throw row
+    return row as AttributeMap
+}
 
 describe('a key of one number attribute is N in every path that writes a row', () => {
     it('toItem writes N, and the composite key stays S', () => {
@@ -156,13 +229,6 @@ describe('a key value that the store refuses is refused', () => {
         expect(String(refusal)).not.toContain('NaN')
     })
 })
-
-type Tag = { tagId: Uint8Array; petId: string; nick: string }
-
-const Tags = tableEntry<Tag>()(
-    { PK: 'tagId', SK: 'nick' },
-    { codec: item(object({ tagId: binary, petId: string, nick: string })) },
-)
 
 describe('a key of one Uint8Array attribute is B in every path that writes a row', () => {
     const tagId = new Uint8Array([1, 2, 3])
@@ -1170,4 +1236,306 @@ describe('a key component is the stored text of its attribute, over generated en
             expect(count).toEqual(pinned[label])
         })
     }
+})
+
+describe('a key has one stored member in every write', () => {
+    it('stores an N key in toItem, keys and keyUpdates, where the item names no variant', () => {
+        const written = Listings.toItem({
+            price: 12.5,
+            weight: '1.5',
+            petId: 'p1',
+        })
+        if (isError(written)) return expect.unreachable()
+        expect(written.PK).toEqual({ N: '1.5' })
+        expect(Listings.unsafeKeys(['PK'], { weight: '1.5' })).toEqual({
+            PK: { N: '1.5' },
+        })
+        expect(Listings.unsafeKeyUpdates({ weight: '1.5' }).set).toEqual({
+            PK: { N: '1.5' },
+        })
+    })
+})
+
+describe('a match whose arms store the key as two members is refused', () => {
+    type Pet = { kind: 'a' | 'b'; petId: string; age: number }
+    const codec = item(
+        discriminatedUnion('kind', [
+            object({ kind: string('a'), petId: string, age: number }),
+            object({ kind: string('b'), petId: string, age: number }),
+        ]),
+    )
+
+    it('refuses at construction a list arm and a number arm', () => {
+        expect(() =>
+            tableEntry<Pet>()(
+                {
+                    PK: {
+                        discriminator: 'kind',
+                        // @ts-expect-error the type refuses a key that one arm stores as S and another as N
+                        spec: { a: ['petId'], b: 'age' },
+                    },
+                },
+                { codec },
+            ),
+        ).toThrow(/arms of a key give one member/)
+    })
+
+    it('refuses in the type a list arm and a number arm, where the entry has no codec', () => {
+        tableEntry<Pet>()({
+            PK: {
+                discriminator: 'kind',
+                // @ts-expect-error DynamoDB gives a key attribute one type, with a codec or without one
+                spec: { a: ['petId'], b: 'age' },
+            },
+        })
+    })
+})
+
+describe('a key of one attribute is refused at construction where the attribute is no key', () => {
+    it('refuses a boolean attribute key, on the attribute', () => {
+        tableEntry<{ petId: string; vaccinated: boolean }>()({
+            PK: ['petId'],
+            // @ts-expect-error DynamoDB stores a key as S, N or B, and a boolean is none of them
+            GSI1PK: 'vaccinated',
+        })
+    })
+
+    it('refuses an attribute that is a string or a number', () => {
+        tableEntry<{ petId: string; tag: string | number }>()({
+            PK: ['petId'],
+            // @ts-expect-error a key attribute has one type
+            GSI1PK: 'tag',
+        })
+    })
+
+    it('refuses the arms of a match that give S in one arm and N in another', () => {
+        type Pet =
+            | { petId: string; status: 'ADOPTED'; owner: string }
+            | { petId: string; status: 'AVAILABLE'; age: number }
+        tableEntry<Pet>()({
+            PK: ['petId'],
+            GSI1PK: {
+                discriminator: 'status',
+                spec: {
+                    // @ts-expect-error this arm gives S and the other arm gives N
+                    ADOPTED: 'owner',
+                    // @ts-expect-error this arm gives N and the other arm gives S
+                    AVAILABLE: 'age',
+                },
+            },
+        })
+    })
+
+    it('accepts the arms of a match that give one member, and a null arm', () => {
+        type Pet =
+            | { petId: string; status: 'ADOPTED'; owner: string }
+            | { petId: string; status: 'AVAILABLE'; shelter: string }
+            | { petId: string; status: 'LOST' }
+        const Pets = tableEntry<Pet>()({
+            PK: ['petId'],
+            GSI1PK: {
+                discriminator: 'status',
+                spec: { ADOPTED: 'owner', AVAILABLE: 'shelter', LOST: null },
+            },
+        })
+        expect(
+            Pets.unsafeKeys(['GSI1PK'], { status: 'ADOPTED', owner: 'ann' }),
+        ).toEqual({ GSI1PK: { S: 'ann' } })
+    })
+})
+
+describe('the codec decides the member of a key of one top-level attribute', () => {
+    type Litter = { litterId: string; weight: string }
+
+    const Litters = tableEntry<Litter>()(
+        { PK: ['litterId'], GSI1SK: 'weight' },
+        { codec: item(object({ litterId: string, weight: decimal })) },
+    )
+
+    it('writes N in toItem, where the codec writes a decimal as N', () => {
+        const written = Litters.toItem({ litterId: 'l1', weight: '1.5' })
+        if (isError(written)) return expect.unreachable()
+        expect(written.GSI1SK).toEqual({ N: '1.5' })
+        expectTypeOf(written.GSI1SK).toEqualTypeOf<Attribute<'N'>>()
+    })
+
+    it('writes N in keys, and in keyUpdates, as toItem does', () => {
+        expect(Litters.unsafeKeys(['GSI1SK'], { weight: '1.5' })).toEqual({
+            GSI1SK: { N: '1.5' },
+        })
+        expect(Litters.unsafeKeyUpdates({ weight: '2.25' }).set).toEqual({
+            GSI1SK: { N: '2.25' },
+        })
+    })
+
+    describe('a tagged item codec decides the member as an item codec does', () => {
+        type Tagged =
+            | { kind: 'DOG'; litterId: string; weight: string }
+            | { kind: 'CAT'; litterId: string; weight: string }
+        const Both = tableEntry<Tagged>()(
+            { PK: ['litterId'], GSI1SK: 'weight' },
+            {
+                codec: item(
+                    discriminatedUnion('kind', [
+                        object({
+                            kind: string('DOG'),
+                            litterId: string,
+                            weight: decimal,
+                        }),
+                        object({
+                            kind: string('CAT'),
+                            litterId: string,
+                            weight: decimal,
+                        }),
+                    ]),
+                ),
+            },
+        )
+
+        it('writes N in keys, and in keyUpdates, as toItem does', () => {
+            const written = Both.toItem({
+                kind: 'DOG',
+                litterId: 'l1',
+                weight: '1.5',
+            })
+            if (isError(written)) return expect.unreachable()
+            expect(written.GSI1SK).toEqual({ N: '1.5' })
+            expect(
+                Both.unsafeKeys(['GSI1SK'], { kind: 'DOG', weight: '1.5' }),
+            ).toEqual({ GSI1SK: { N: '1.5' } })
+            expect(Both.unsafeKeyUpdates({ weight: '2.25' }).set).toEqual({
+                GSI1SK: { N: '2.25' },
+            })
+        })
+    })
+
+    it('refuses a field that the codec writes as a member that is no key', () => {
+        tableEntry<{ litterId: string; weaned: boolean }>()(
+            {
+                PK: ['litterId'],
+                // @ts-expect-error the codec writes BOOL at this field, and a boolean is no key
+                GSI1SK: 'weaned',
+            },
+            { codec: item(object({ litterId: string, weaned: boolean })) },
+        )
+    })
+
+    it('keeps the native rule for a path below the top level', () => {
+        type Weighed = {
+            litterId: string
+            body: { kind: 'DOG'; grams: number }
+        }
+        const Weighed = tableEntry<Weighed>()({
+            PK: ['litterId'],
+            GSI1SK: {
+                discriminator: ['body', 'kind'],
+                spec: { DOG: { at: ['body', 'grams'] } },
+            },
+        })
+        expect(
+            Weighed.unsafeKeys(['GSI1SK'], {
+                body: { kind: 'DOG', grams: 90 },
+            }),
+        ).toEqual({ GSI1SK: { N: '90' } })
+    })
+})
+
+describe('the type of key() at an attribute arm', () => {
+    type Pet =
+        | { petId: string; status: 'ADOPTED'; owner: string | null }
+        | { petId: string; status: 'LOST' }
+    const Pets = tableEntry<Pet>()({
+        PK: ['petId'],
+        GSI2PK: {
+            discriminator: 'status',
+            spec: { ADOPTED: 'owner', LOST: null },
+        },
+    })
+
+    it('admits undefined and not the discriminator literal at a null attribute', () => {
+        const key = Pets.unsafeKey('GSI2PK', { status: 'ADOPTED', owner: null })
+        expectTypeOf(key).toEqualTypeOf<undefined>()
+    })
+
+    it('is the value of the attribute that the spec names', () => {
+        const key = Pets.unsafeKey('GSI2PK', {
+            status: 'ADOPTED',
+            owner: 'ann',
+        })
+        expectTypeOf(key).toEqualTypeOf<'ann'>()
+    })
+})
+
+describe('toEntry holds a key of N as the SDK writes it, and the SDK reads it back', () => {
+    it('holds a number that equals the numeral as a number, whatever its spelling', () => {
+        const entry = Measures.unsafeToEntry({ id: 'm1', value: 1e-7 })
+        expect(entry.SK).toBe(1e-7)
+        expect(written(Measures.toItem({ id: 'm1', value: 1e-7 })).SK).toEqual({
+            N: '0.0000001',
+        })
+        // the SDK writes the spelling of the number, and DynamoDB reads both as one number
+        expect(marshalled(entry.SK)).toEqual({ N: '1e-7' })
+        expect(unmarshall({ SK: marshalled(entry.SK) } as never).SK).toBe(1e-7)
+    })
+
+    it('holds an integer outside the safe range as a bigint, which the SDK writes in full', () => {
+        const past = 2 ** 53 + 2
+        const entry = Measures.unsafeToEntry({ id: 'm1', value: past })
+        expect(entry.SK).toBe(9007199254740994n)
+        expect(marshalled(entry.SK)).toEqual({ N: '9007199254740994' })
+        expect(written(Measures.toItem({ id: 'm1', value: past })).SK).toEqual({
+            N: '9007199254740994',
+        })
+        expect(unmarshall({ SK: marshalled(entry.SK) } as never).SK).toBe(
+            9007199254740994n,
+        )
+        const big = Measures.unsafeToEntry({ id: 'm1', value: 1e21 })
+        expect(big.SK).toBe(10n ** 21n)
+        expect(marshalled(big.SK)).toEqual({ N: '1000000000000000000000' })
+    })
+
+    it('holds a number within the safe range as a number', () => {
+        const entry = Measures.unsafeToEntry({ id: 'm1', value: 3 })
+        expect(entry.SK).toBe(3)
+        expect(marshalled(entry.SK)).toEqual({ N: '3' })
+    })
+
+    it('refuses a numeral that the SDK cannot write, and points to toItem', () => {
+        const numeral = '12345678901234567890.123'
+        const row = written(Weights.toItem({ id: 'w1', weight: numeral }))
+        expect(row.SK).toEqual({ N: numeral })
+        {
+            const refused = Weights.toEntry({ id: 'w1', weight: numeral })
+            expect(refused).toBeInstanceOf(CodecError)
+            if (refused instanceof CodecError)
+                expect(['key', 'separator', 'decided', 'rewrite']).toContain(
+                    refused.kind,
+                )
+        }
+        {
+            const refused = Weights.toEntry({ id: 'w1', weight: numeral })
+            expect(refused).toBeInstanceOf(CodecError)
+            if (refused instanceof CodecError)
+                expect(refused.message).toMatch(/Read the key from toItem/)
+        }
+    })
+
+    /**
+     * The range test and the numeral test are two rules. A fraction inside the safe range can still
+     * round: the number that holds it prints another numeral than `toItem` writes.
+     */
+    it('refuses a fraction inside the safe range that no number holds exactly', () => {
+        const numeral = '0.12345678901234567890123'
+        expect(
+            written(Weights.toItem({ id: 'w1', weight: numeral })).SK,
+        ).toEqual({ N: numeral })
+        {
+            const refused = Weights.toEntry({ id: 'w1', weight: numeral })
+            expect(refused).toBeInstanceOf(CodecError)
+            if (refused instanceof CodecError)
+                expect(['key', 'separator', 'decided', 'rewrite']).toContain(
+                    refused.kind,
+                )
+        }
+    })
 })

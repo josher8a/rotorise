@@ -1,4 +1,6 @@
 /**
+ * A key has no empty text, and the type of a key prints the text that the run time prints.
+ *
  * A key has no empty text, whether the key is full or partial.
  *
  * DynamoDB stores no empty key, so a full key that prints the empty string addresses no item. A key
@@ -8,9 +10,50 @@
  * key is a call with `allowPartial`, or with a `depth` below the count of components, and the public
  * `key` returns it as a `begins_with` prefix. A partial key of no component has no text, so the run
  * time refuses it and the type of the call is `never`.
+ *
+ *
+ * A transform of a key component can give no value, and the key prints the empty string there.
+ *
+ * `Array.join` prints `null` and `undefined` as the empty string, and the builder joins the
+ * segments. The type of the key prints the same text, so a caller that matches on the type of a key
+ * reads the key that the run time builds.
+ *
+ *
+ * The type of a key prints the tag of a component whose name is a number, as the run time prints it.
+ *
+ * A component of a key is a name of the entity. The run time prints the name as the tag, so the
+ * name `0` gives the tag `0`. The type read a name that is a string only, and the print of a name
+ * that is a number had no label. The type of the key and of the entry now hold the label, and a
+ * text with another label is refused.
+ *
+ * A write to the attribute changes the key, as for a name that is a string. `keyUpdates` read a
+ * name that is a string only, so the patch of a write to `0` left the stored key stale.
+ *
+ *
+ * The type of a key prints the text that the run time prints.
+ *
+ * A component prints the stored text of its attribute. A field under `refine` prints through the
+ * refinement, a field under the adapter of a caller prints the stored literal, a `DynamoNumber`
+ * prints its digits, and a variant under a tag prints the stored text of the variant that the call
+ * names.
  */
+
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { CodecError, tableEntry } from '../../../Rotorise'
+import { CodecError, RotoriseError, tableEntry } from '../../../Rotorise'
+import { DynamoNumber } from '../../attribute'
+import {
+    boolean,
+    discriminatedUnion,
+    held,
+    item,
+    item as itemOf,
+    object,
+    refine,
+    string,
+} from '../../codec'
+import { dynamoNumber } from '../../prisms'
+import { orThrow } from '../../result'
+import type { StandardSchemaV1 } from '../../standard'
 
 type Pet = { petId: string; shelterId: string; nick: string }
 
@@ -34,6 +77,42 @@ const Pets = tableEntry<Pet>()(
 )
 
 const unnamed = { petId: 'p1', shelterId: 's1', nick: '' }
+
+type Rows = { 0: string; petId: string }
+
+const row: Rows = { 0: 'zero', petId: 'p1' }
+
+const bool: StandardSchemaV1<boolean> = {
+    '~standard': {
+        version: 1,
+        vendor: 'test',
+        validate: (v) =>
+            typeof v === 'boolean'
+                ? { value: v }
+                : { issues: [{ message: 'no' }] },
+    },
+}
+
+const Adopted = held(string('Y', 'N'), bool, {
+    encode: (b: boolean) => (b ? 'Y' : 'N'),
+    decode: (s: string) => s === 'Y',
+})
+
+const DogTag = held(string('D'), string('dog'), {
+    encode: (_: 'dog') => 'D' as const,
+    decode: (_: 'D') => 'dog' as const,
+})
+
+type Dog = { kind: 'dog'; petId: string; adopted: boolean }
+
+type Cat = { kind: 'cat'; petId: string; adopted: boolean }
+
+const codec = item(
+    discriminatedUnion('kind', [
+        object({ kind: DogTag, petId: string, adopted: Adopted }),
+        object({ kind: string('cat'), petId: string, adopted: Adopted }),
+    ]),
+)
 
 describe('a full key of one attribute refuses the empty string, on every route', () => {
     it('refuses in key, and names the key and the attribute', () => {
@@ -369,5 +448,248 @@ describe('the type of a full key has no success value that the run time refuses,
         expect(() => Keys.unsafeKey('FN_WIDE', { nick: '' as string })).toThrow(
             /the print of the components is empty/,
         )
+    })
+})
+
+describe('a component whose name is a number prints the number as its tag', () => {
+    it('is the tag of a list of one component, in key and in toEntry', () => {
+        const Plain = tableEntry<Rows>()({ PK: ['petId'], SK: [0] })
+        const key = Plain.unsafeKey('SK', row)
+        expectTypeOf(key).toEqualTypeOf<`0#${string}`>()
+        expect(key).toBe('0#zero')
+        // @ts-expect-error the tag is 0
+        const other: typeof key = '~0#zero'
+        expect(other).toBe('~0#zero')
+        const entry = Plain.unsafeToEntry(row).SK
+        expectTypeOf(entry).toEqualTypeOf<`0#${string}`>()
+        expect(entry).toBe('0#zero')
+    })
+
+    it('is the tag of the first component of a composite key, before the name of a string component', () => {
+        const Composite = tableEntry<Rows>()({ PK: [0, 'petId'] })
+        const key = Composite.unsafeKey('PK', row)
+        expectTypeOf(key).toEqualTypeOf<`0#${string}#PETID#${string}`>()
+        expect(key).toBe('0#zero#PETID#p1')
+        // @ts-expect-error the tag is 0
+        const other: typeof key = '~0#zero#PETID#p1'
+        expect(other).toBe('~0#zero#PETID#p1')
+    })
+
+    it('is joined with the separator of the entry', () => {
+        const Barred = tableEntry<Rows>()(
+            { PK: ['petId'], SK: [0] },
+            { separator: '|' },
+        )
+        const key = Barred.unsafeKey('SK', row)
+        expectTypeOf(key).toEqualTypeOf<`0|${string}`>()
+        expect(key).toBe('0|zero')
+        // @ts-expect-error the tag is 0
+        const other: typeof key = '~0|zero'
+        expect(other).toBe('~0|zero')
+    })
+
+    it('is the tag of a component with a transform', () => {
+        const Transformed = tableEntry<Rows>()({
+            PK: ['petId'],
+            SK: [{ at: 0, value: (value: string) => value }],
+        })
+        const key = Transformed.unsafeKey('SK', row)
+        expectTypeOf(key).toEqualTypeOf<`0#${string}`>()
+        expect(key).toBe('0#zero')
+        // @ts-expect-error the tag is 0
+        const other: typeof key = '~0#zero'
+        expect(other).toBe('~0#zero')
+    })
+
+    it('re-keys the key when an update writes the component', () => {
+        const Plain = tableEntry<Rows>()({ PK: ['petId'], SK: [0] })
+        expect(Plain.keyUpdates({ 0: 'one' })).toEqual({
+            set: { SK: { S: '0#one' } },
+            remove: [],
+        })
+        expect(Plain.keyUpdates({ 0: 'one', petId: 'p1' })).toEqual({
+            set: { PK: { S: 'PETID#p1' }, SK: { S: '0#one' } },
+            remove: [],
+        })
+    })
+})
+
+describe('a component whose name is a number obeys the codec refusal of a component', () => {
+    it('refuses at construction a number name that the codec writes as BOOL, as for a name that is a string', () => {
+        const refused = () =>
+            tableEntry<{ id: string; 0: boolean }>()(
+                // @ts-expect-error a component is text or a number, and the codec writes BOOL
+                { PK: ['id'], SK: [0] },
+                { codec: itemOf(object({ id: string, 0: boolean })) },
+            )
+        expect(refused).toThrow(RotoriseError)
+        expect(refused).toThrow(/A component is text or a number/)
+    })
+
+    it('builds a number name that the codec writes as S, and prints the number as its tag', () => {
+        const Coded = tableEntry<Rows>()(
+            { PK: ['petId'], SK: [0] },
+            { codec: itemOf(object({ petId: string, 0: string })) },
+        )
+        expect(Coded.unsafeKey('SK', row)).toBe('0#zero')
+    })
+})
+
+describe('a component whose name is a number obeys the refusal of an object', () => {
+    it('refuses a number name that holds an object, in the type and in the entry', () => {
+        const Held = tableEntry<{ id: string; 0: { a: string } }>()(
+            // @ts-expect-error an object prints as its toString
+            { PK: ['id'], SK: [0] },
+        )
+        const entry = Held.toEntry({ id: 'i', 0: { a: 'x' } })
+        expect(entry).toBeInstanceOf(CodecError)
+        expect(entry).toMatchObject({
+            reason: expect.stringMatching(/the value of 0 is an object/),
+        })
+    })
+})
+
+describe('a component under a refine prints the text of its field', () => {
+    type Pet = { petId: string; name: string }
+    const isPetId = (v: string): v is string => v.length > 0
+
+    it('prints the string, where the refinement is over a string', () => {
+        const Pets = tableEntry<Pet>()(
+            { PK: ['petId'] },
+            {
+                codec: item(
+                    object({ petId: refine(string, isPetId), name: string }),
+                ),
+            },
+        )
+        const key = Pets.unsafeKey('PK', { petId: 'p1' })
+        expect(key).toBe('PETID#p1')
+        expectTypeOf(key).toEqualTypeOf<'PETID#p1'>()
+        // `fromEntry` drops each key attribute, whatever its text
+        expect(
+            Pets.fromEntry({ petId: 'p1', name: 'a', PK: 'PETID#zz' }),
+        ).toEqual({ petId: 'p1', name: 'a' })
+    })
+
+    it('prints the stored literal, where the refinement is over the adapter of a caller', () => {
+        const Pets = tableEntry<{ petId: string; kind: 'dog' }>()(
+            { PK: ['petId'], SK: ['kind'] },
+            {
+                codec: item(
+                    object({
+                        petId: string,
+                        kind: refine(DogTag, (_: 'dog'): _ is 'dog' => true),
+                    }),
+                ),
+            },
+        )
+        expect(Pets.unsafeKey('SK', { kind: 'dog' })).toBe('KIND#D')
+        expectTypeOf(
+            Pets.unsafeKey('SK', { kind: 'dog' }),
+        ).toEqualTypeOf<'KIND#D'>()
+    })
+})
+
+describe('a variant under a tag prints the stored text of the variant that the call names', () => {
+    it('prints the literal of the cat and the stored literal of the dog, in a key of one attribute', () => {
+        const Pets = tableEntry<Dog | Cat>()(
+            { PK: ['petId'], SK: 'kind' },
+            { codec },
+        )
+        const cat = Pets.unsafeKey('SK', { kind: 'cat' })
+        expect(cat).toBe('cat')
+        expectTypeOf(cat).toEqualTypeOf<'cat'>()
+        const dog = Pets.unsafeKey('SK', { kind: 'dog' })
+        expect(dog).toBe('D')
+        expectTypeOf(dog).toEqualTypeOf<'D'>()
+    })
+
+    it('prints the stored literal of the dog in a composite key', () => {
+        const Pets = tableEntry<Dog | Cat>()(
+            { PK: ['petId'], SK: ['kind'] },
+            { codec },
+        )
+        expect(Pets.unsafeKey('SK', { kind: 'dog' })).toBe('KIND#D')
+        expectTypeOf(
+            Pets.unsafeKey('SK', { kind: 'dog' }),
+        ).toEqualTypeOf<'KIND#D'>()
+        expectTypeOf(
+            Pets.unsafeKey('SK', { kind: 'cat' }),
+        ).toEqualTypeOf<'KIND#cat'>()
+    })
+
+    it('stays the union of the variants where the call names an attribute that both variants declare', () => {
+        const Adoption = tableEntry<Dog | Cat>()(
+            { PK: ['petId'], SK: ['adopted'] },
+            { codec },
+        )
+        expectTypeOf(Adoption.unsafeKey('SK', { adopted: true })).toEqualTypeOf<
+            'ADOPTED#Y' | 'ADOPTED#N'
+        >()
+        expect(Adoption.unsafeKey('SK', { adopted: true })).toBe('ADOPTED#Y')
+    })
+})
+
+describe('a DynamoNumber component prints its digits', () => {
+    it('prints the digits that the run time prints, and the type is a text', () => {
+        const Prices = tableEntry<{ id: string; price: DynamoNumber }>()(
+            { PK: ['id'], SK: ['price'] },
+            { codec: item(object({ id: string, price: dynamoNumber })) },
+        )
+        const key = Prices.unsafeKey('SK', {
+            price: orThrow(DynamoNumber.from('1.5')),
+        })
+        expect(key).toBe('PRICE#1.5')
+        expectTypeOf(key).toEqualTypeOf<`PRICE#${string}`>()
+    })
+})
+
+describe('A transform of a key component can give no value, and the key prints the empty string there', () => {
+    type Pet = { petId: string; collar: string }
+
+    describe('a key component that a transform leaves empty', () => {
+        it('prints the empty string for a null result, at the type and at run time', () => {
+            const Pets = tableEntry<Pet>()({
+                PK: ['petId'],
+                GSI1PK: [
+                    'petId',
+                    {
+                        at: 'collar',
+                        value: (collar: string) =>
+                            collar === 'NONE' ? null : ('red' as const),
+                    },
+                ],
+            })
+            const key = Pets.unsafeKey('GSI1PK', {
+                petId: 'p1',
+                collar: 'NONE',
+            })
+            expectTypeOf(key).toEqualTypeOf<
+                'PETID#p1#COLLAR#' | 'PETID#p1#COLLAR#red'
+            >()
+            expect(key).toBe('PETID#p1#COLLAR#')
+        })
+
+        it('prints the empty string for an undefined result, at the type and at run time', () => {
+            const Pets = tableEntry<Pet>()({
+                PK: ['petId'],
+                GSI1PK: [
+                    'petId',
+                    {
+                        at: 'collar',
+                        value: (collar: string) =>
+                            collar === 'NONE' ? undefined : ('red' as const),
+                    },
+                ],
+            })
+            const key = Pets.unsafeKey('GSI1PK', {
+                petId: 'p1',
+                collar: 'NONE',
+            })
+            expectTypeOf(key).toEqualTypeOf<
+                'PETID#p1#COLLAR#' | 'PETID#p1#COLLAR#red'
+            >()
+            expect(key).toBe('PETID#p1#COLLAR#')
+        })
     })
 })
