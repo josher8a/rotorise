@@ -398,7 +398,7 @@ option.
 **Effect.** The first call builds in the type and throws at construction. The second call does not
 compile, and the run time builds the union.
 
-**Pin.** `src/codec/spec/union/codec.dunion.lookup.spec.ts` pins the stored text of a number tag
+**Pin.** `src/codec/spec/sums/tag-lookup.spec.ts` pins the stored text of a number tag
 that JS spells with an exponent, at run time, and the refusal of one text at two bases. The baseline
 of the type bridge, formal/scripts/type_bridge_baseline.txt, holds 1 id of the group declaration,
 for the second call above. The first call has no row: the pool prints built codecs only. No test

@@ -1,4 +1,6 @@
 /**
+ * A discriminated union is a lookup from a stored tag to one option, and a tag under a caller adapter is the stored literal on both sides.
+ *
  * **The lookup table a discriminated union normalizes into, and two ways it was not a lookup.**
  *
  * `discriminatedUnion(d, options)` does not keep the option list. It reads each option's own
@@ -14,16 +16,41 @@
  * lookup would need and is exactly what such a pair withholds. The library built it anyway and let
  * the earlier option be overwritten. The refusal below is where the host states what the
  * certificate declines to give.
+ *
+ *
+ * `discriminatedUnion(d, options)` and `discriminatedUnion([d], options)` are one codec.
+ *
+ * **The delegation is the first half of this and the stronger half.** `discriminatedUnion` is
+ * `discriminatedUnion` at a one-element key set and holds no code of its own, so every one-key assertion in
+ * every other spec already runs through `discriminatedUnion`'s builder: there is one implementation rather
+ * than two that agree.
+ *
+ * What that leaves is the caller's own half — that writing the other spelling changes nothing a
+ * caller can observe. That is what this file pins: the same term, the same reading on both halves,
+ * the same `spec`, `discriminator` and patch, and the same *type* in both directions.
+ *
+ *
+ * A tag is the stored literal on both sides.
+ *
+ * A caller's adapter over a tag field writes the caller's value as the stored literal. The variant
+ * lookup keys on the stored literal, in the type and at run time, so a row that carries `'D'` reads
+ * as the variant that the caller names `'dog'`, and the value that the read returns writes back to
+ * the same row.
  */
+
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { CodecError } from '../../../Rotorise'
 import type { AnyObjectCodec, SpecsOf } from '../../codec'
 import {
+    type Decoded,
     decimal,
     discriminatedUnion,
+    exclude,
+    held,
     item,
     number,
     object,
+    optional,
     ref,
     refine,
     scope,
@@ -31,12 +58,148 @@ import {
     union,
 } from '../../codec'
 import type { SharedAssignments } from '../../sums'
+import type { Itemable, Term } from '../../term'
 
 /** The constructor with its declaration-time constraint forgotten, so the runtime can be asked. */
 const declare = discriminatedUnion as unknown as (
     discriminator: string,
     options: readonly AnyObjectCodec[],
 ) => unknown
+
+/** One declaration per shape the one-key specs use: strings, a numeral, and an optional field. */
+const cases = [
+    {
+        name: 'string tags',
+        d: 'type',
+        options: [
+            object({ type: string('CHECKUP'), petId: string, vetId: string }),
+            object({ type: string('SHOT'), petId: string, vaccine: string }),
+        ],
+        values: [
+            { type: 'CHECKUP', petId: 'p1', vetId: 'v1' },
+            { type: 'SHOT', petId: 'p1', vaccine: 'rabies' },
+        ],
+    },
+    {
+        name: 'a decimal tag',
+        d: 'code',
+        options: [
+            object({ code: decimal('1'), a: string }),
+            object({ code: decimal('2'), b: string }),
+        ],
+        values: [
+            { code: '1', a: 'x' },
+            { code: '2', b: 'y' },
+        ],
+    },
+    {
+        name: 'a numeric tag',
+        d: 'code',
+        options: [
+            object({ code: number(1), a: string }),
+            object({ code: number(2), b: string }),
+        ],
+        values: [
+            { code: 1, a: 'x' },
+            { code: 2, b: 'y' },
+        ],
+    },
+    {
+        name: 'an optional field inside a variant',
+        d: 'type',
+        options: [
+            object({ type: string('A'), a: string, note: optional(string) }),
+            object({ type: string('B'), b: string }),
+        ],
+        values: [
+            { type: 'A', a: 'x' },
+            { type: 'A', a: 'x', note: 'n' },
+            { type: 'B', b: 'y' },
+        ],
+    },
+] as const
+
+/**
+ * The table's declarations differ in shape, so the loop reads both codecs through one structural
+ * type. The *precise* type identity is the claim of the last test in this file, where the two calls
+ * are written out and `tsc` checks each against the other.
+ */
+type Swappable = {
+    readonly def: Term
+    readonly encode: (value: never) => unknown
+    readonly decode: (attribute: never) => unknown
+    readonly unsafeEncode: (value: never) => never
+} & Itemable<{
+    readonly encode: (item: never) => unknown
+    readonly encodePartial: (patch: never) => unknown
+    readonly discriminator: string
+    readonly spec: Record<string, unknown>
+}>
+
+describe.each(cases)('$name', ({ d, options, values }) => {
+    const one = discriminatedUnion(
+        d as never,
+        options as never,
+    ) as unknown as Swappable
+    const many = discriminatedUnion(
+        [d] as never,
+        options as never,
+    ) as unknown as Swappable
+
+    /** The term is what every other stratum reads, so two spellings of one term is the claim. */
+    it('builds the same term', () => {
+        expect(many.def).toEqual(one.def)
+    })
+
+    it('writes and reads every value the same way, on both halves', () => {
+        for (const value of values) {
+            expect(many.encode(value as never)).toEqual(
+                one.encode(value as never),
+            )
+            const written = one.unsafeEncode(value as never)
+            expect(many.decode(written)).toEqual(one.decode(written))
+            expect(item(many).encode(value as never)).toEqual(
+                item(one).encode(value as never),
+            )
+        }
+    })
+
+    it('answers the same for a value no variant carries', () => {
+        const stray = { [d]: 'nothing at all' }
+        expect(String(item(many).encode(stray as never))).toBe(
+            String(item(one).encode(stray as never)),
+        )
+    })
+
+    it('carries the same discriminator, and the same spec of each variant at each tag', () => {
+        expect(item(many).discriminator).toBe(item(one).discriminator)
+        expect(Object.keys(item(many).spec)).toEqual(
+            Object.keys(item(one).spec),
+        )
+        expect(item(many).spec).toEqual(item(one).spec)
+    })
+
+    it('encodes a patch the same way', () => {
+        for (const value of values) {
+            const patch = { [d]: (value as Record<string, unknown>)[d] }
+            expect(item(many).encodePartial(patch as never)).toEqual(
+                item(one).encodePartial(patch as never),
+            )
+        }
+    })
+})
+
+const Dog = held(string('D'), string('dog'), {
+    encode: (_: 'dog') => 'D' as const,
+    decode: (_: 'D') => 'dog' as const,
+})
+
+const PetUnion = discriminatedUnion('kind', [
+    object({ kind: Dog, bark: string }),
+    object({ kind: string('cat'), lives: number }),
+])
+
+const Pets = item(PetUnion)
 
 describe('two options answering to the same tag', () => {
     /**
@@ -386,5 +549,127 @@ describe('a tag that is a union of literals at an adapter', () => {
                 object({ k: number(3), b: string }),
             ]),
         ).toThrow(CodecError)
+    })
+})
+
+/**
+ * **The swap is a type fact, not only a runtime one.**
+ *
+ * `discriminatedUnion` at a one-element key set resolves to the type `discriminatedUnion` returns, so each is
+ * assignable to the other. A caller replacing one call with the other rewrites no annotation, and
+ * `tsc` is what checks this: the two bindings below are the assertion.
+ */
+describe('the two spellings have one type', () => {
+    it('is assignable in both directions', () => {
+        const options = [
+            object({ type: string('CHECKUP'), petId: string }),
+            object({ type: string('SHOT'), vaccine: string }),
+        ] as const
+        const one = discriminatedUnion('type', options)
+        const many = discriminatedUnion(['type'], options)
+
+        const there: typeof one = many
+        const back: typeof many = one
+        expect(there.def).toEqual(back.def)
+    })
+})
+
+describe('a tag under a caller adapter', () => {
+    it('keys the variant by the stored literal in the type', () => {
+        void Pets.spec.D
+        // @ts-expect-error the caller's value is no key of the spec
+        void Pets.spec.dog
+        expect(Object.keys(Pets.spec).sort()).toEqual(['D', 'cat'])
+    })
+
+    it('reads the stored row as the variant, and writes the read back to the row', () => {
+        const row = { kind: { S: 'D' }, bark: { S: 'woof' } }
+        const read = Pets.unsafeDecode(row)
+        expect(read).toEqual({ kind: 'dog', bark: 'woof' })
+        expect(Pets.unsafeEncode(read)).toEqual(row)
+        expect(Pets.unsafeEncodePartial({ kind: 'dog' })).toEqual({
+            kind: { S: 'D' },
+        })
+    })
+
+    it('picks the variant of a plain tag beside it', () => {
+        const cat = { kind: 'cat', lives: 9 } as const
+        const row = Pets.unsafeEncode(cat)
+        expect(row).toEqual({ kind: { S: 'cat' }, lives: { N: '9' } })
+        expect(Pets.unsafeDecode(row)).toEqual(cat)
+    })
+
+    it('names every variant for a tag that no variant carries, because a member that does not admit the value is no refusal of an adapter', () => {
+        const refused = Pets.encode({ kind: 'bird' } as never)
+        expect(refused).toBeInstanceOf(CodecError)
+        expect((refused as CodecError).message).toMatch(/cat/)
+        expect((refused as CodecError).message).toMatch(/'D'/)
+    })
+
+    it('answers a plain key by the variants that carry it, and not by the literal of a member that holds an adapter at another key', () => {
+        const Sized = item(
+            discriminatedUnion(['kind', 'size'], [
+                object({ kind: Dog, size: string('small'), bark: string }),
+                object({
+                    kind: string('cat'),
+                    size: string('large'),
+                    lives: number,
+                }),
+            ] as never) as never,
+        ) as unknown as { encode: (value: unknown) => unknown }
+        const refused = Sized.encode({ kind: 'cat', size: 'huge', lives: 9 })
+        expect(refused).toBeInstanceOf(CodecError)
+        expect((refused as CodecError).message).toMatch(/large/)
+    })
+
+    it('keeps the path of the tag where several adapters refuse it', () => {
+        const only = (tag: string, text: 'D' | 'C') =>
+            held(string(text), string, {
+                encode: (v: string) =>
+                    v === tag ? text : new CodecError(`only ${tag}`),
+                decode: () => tag,
+            })
+        const Two = item(
+            discriminatedUnion('kind', [
+                object({ kind: only('dog', 'D'), bark: string }),
+                object({ kind: only('cat', 'C'), lives: number }),
+            ] as never),
+        ) as unknown as { encode: (value: unknown) => unknown }
+        const refused = Two.encode({ kind: 'dgo', bark: 'woof' }) as CodecError
+        expect(refused).toBeInstanceOf(CodecError)
+        expect(refused.path).toEqual(['kind'])
+        expect(refused.reason).toContain('each option that refuses it')
+    })
+})
+
+describe('a number tag under a caller adapter', () => {
+    it('is refused at construction, because a number is an adapter and a tag is read through one', () => {
+        const One = held(number(1), string('one'), {
+            encode: (_: 'one') => 1 as const,
+            decode: (_: 1) => 'one' as const,
+        })
+        expect(() =>
+            item(
+                // @ts-expect-error the tag is a number under the adapter of a caller, which names no key
+                discriminatedUnion('size', [
+                    object({ size: One, pups: string }),
+                    object({ size: number(2), pups: string, extra: number }),
+                ]),
+            ),
+        ).toThrow(/every option must name 'size' with a literal/)
+    })
+})
+
+describe('a slice of a tag under a caller adapter', () => {
+    const NotCats = exclude(PetUnion, object({ kind: string('cat') }))
+
+    it('keeps the variant that the stored literal selects, in the type and at run time', () => {
+        expectTypeOf<Decoded<typeof NotCats>>().toEqualTypeOf<{
+            readonly kind: 'dog'
+            readonly bark: string
+        }>()
+        const row = { M: { kind: { S: 'D' }, bark: { S: 'woof' } } }
+        expect(NotCats.unsafeDecode(row)).toEqual({ kind: 'dog', bark: 'woof' })
+        expect(NotCats.unsafeEncode({ kind: 'dog', bark: 'woof' })).toEqual(row)
     })
 })
