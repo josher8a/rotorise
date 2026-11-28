@@ -4976,20 +4976,15 @@ export const tableEntry =
                     return value
                 if (written === undefined || written instanceof CodecError)
                     return value
-                const member = memberOf(written)
-                if (member === 'S' && typeof written.S === 'string')
-                    return written.S
-                if (member === 'N' && typeof written.N === 'string')
-                    return written.N
-                if (member === 'B' && written.B instanceof Uint8Array)
-                    return written.B
+                // the codec wrote `written`, so it carries one member and the read needs no parse
+                if (typeof written.S === 'string') return written.S
+                if (typeof written.N === 'string') return written.N
+                if (written.B instanceof Uint8Array) return written.B
                 return value
             }
             if (written !== undefined && !(written instanceof CodecError)) {
-                if (memberOf(written) === 'S' && typeof written.S === 'string')
-                    return written.S
-                if (memberOf(written) === 'N' && typeof written.N === 'string')
-                    return written.N
+                if (typeof written.S === 'string') return written.S
+                if (typeof written.N === 'string') return written.N
             }
             return keyRefusal(
                 `'${path}' is a component of a key, and the codec writes no text or number for the value, so the key cannot print it.`,
