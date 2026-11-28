@@ -138,7 +138,7 @@ describe('the occupancy of a term', () => {
      *
      * The other half of the old reason was that reading through throws on the recursive entity
      * the thunk exists to allow. It does not: forcing at the declaration is what `object()`
-     * already does, and `codec.recursive.spec.ts` declares such an entity and still passes.
+     * already does, and `scope/recursive.spec.ts` declares such an entity and still passes.
      */
     it('a ref answers what its target answers, and the member is what it loses', () => {
         const recursive = refTo(str)

@@ -172,7 +172,7 @@ function decides that a closure admits nothing.
 **What is mitigated.** `union([])`, a union of empty options, a `held` over each of these, and each
 of these through a `ref` are refused where `never` is, in the type and at run time.
 
-**Pin.** `src/codec/spec/surface/codec.resolution.spec.ts` pins the refinement and the `held`.
+**Pin.** `src/codec/spec/scope/resolution.spec.ts` pins the refinement and the `held`.
 
 ---
 
