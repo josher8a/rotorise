@@ -19,6 +19,7 @@ import {
     string,
     union,
 } from '../../codec'
+import { isSpread } from '../../products'
 import { checkEncodePaths, checkRoundTrip } from '../../testing'
 
 const framed = list(string, spread(decimal), boolean)
@@ -227,5 +228,27 @@ describe('where a tail cannot go', () => {
         expect(
             list(string, spread(decimal)).unsafeEncode(['a', '1.5', '2']),
         ).toEqual({ L: [{ S: 'a' }, { N: '1.5' }, { N: '2' }] })
+    })
+})
+
+describe('a spread marker is an object that holds a spread and no definition', () => {
+    it('reads a primitive and null as no marker, and throws on neither', () => {
+        expect(isSpread(null)).toBe(false)
+        expect(isSpread(5)).toBe(false)
+        expect(isSpread(undefined)).toBe(false)
+    })
+
+    it('reads an object with no spread as no marker', () => {
+        expect(isSpread({})).toBe(false)
+        expect(isSpread({ def: string.def })).toBe(false)
+    })
+
+    it('reads a codec, and an object that holds a spread and a definition, as no marker', () => {
+        expect(isSpread(string)).toBe(false)
+        expect(isSpread({ spread: string, def: string.def })).toBe(false)
+    })
+
+    it('reads the result of spread as a marker', () => {
+        expect(isSpread(spread(string))).toBe(true)
     })
 })

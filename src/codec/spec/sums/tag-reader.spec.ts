@@ -553,3 +553,40 @@ describe('a discriminator is read at its own name', () => {
         expect(refused.message).toMatch(/has no such attribute/)
     })
 })
+
+describe('a member that holds an adapter of a caller at two tags', () => {
+    const Big = held(string('B'), string('big'), {
+        encode: (_: 'big') => 'B' as const,
+        decode: (_: 'B') => 'big' as const,
+    })
+    const Pets = item(
+        discriminatedUnion(['kind', 'size'], [
+            object({ kind: DogTag, size: Big, bark: string }),
+            object({
+                kind: string('cat'),
+                size: string('small'),
+                lives: number,
+            }),
+        ] as never),
+    ) as unknown as Store
+
+    it('writes the stored literal of each tag of a patch that names both', () => {
+        expect(Pets.encode({ kind: 'dog', size: 'big', bark: 'woof' })).toEqual(
+            {
+                kind: { S: 'D' },
+                size: { S: 'B' },
+                bark: { S: 'woof' },
+            },
+        )
+    })
+
+    it('reads the stored literals of both tags back to the values of the caller', () => {
+        expect(
+            Pets.decode({
+                kind: { S: 'D' },
+                size: { S: 'B' },
+                bark: { S: 'woof' },
+            }),
+        ).toEqual({ kind: 'dog', size: 'big', bark: 'woof' })
+    })
+})

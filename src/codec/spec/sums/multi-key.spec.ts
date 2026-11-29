@@ -270,6 +270,19 @@ describe('a member is selected by its assignment', () => {
         expect(item(twoKey).keys).toEqual(['kind', 'size'])
     })
 
+    /** At several keys the codec has no `discriminator`, and the spec is the list of the member specs. */
+    it('carries no discriminator at several keys, and the member specs in the order of the options', () => {
+        const reading = item(twoKey) as unknown as {
+            readonly spec: readonly Record<string, unknown>[]
+        }
+        expect('discriminator' in reading).toBe(false)
+        expect(reading.spec.map((one) => Object.keys(one))).toEqual([
+            ['kind', 'size', 'toy'],
+            ['kind', 'size', 'pen'],
+            ['kind', 'size', 'gram'],
+        ])
+    })
+
     /** A tuple of one key is the bare key: the one name stays, because one key has a single name to give. */
     it('gives a tuple of one key the discriminator of the bare key', () => {
         const options = [pet, food] as const
@@ -328,5 +341,34 @@ describe('the type refuses what a lookup could not reach', () => {
         expect(() =>
             discriminatedUnion(['kind', 'size'], [pet, dog, food]),
         ).not.toThrow()
+    })
+})
+
+describe('a whole write names each attribute of the variant, and a patch names only some', () => {
+    const reading = item(twoKey) as unknown as {
+        readonly encode: (v: unknown) => unknown
+        readonly encodePartial: (v: unknown) => unknown
+        readonly variants: () => readonly { readonly spec: object }[]
+    }
+
+    it('refuses a whole write that lacks an attribute of the variant', () => {
+        expect(String(reading.encode({ kind: 'pet', size: 'small' }))).toMatch(
+            /'toy' is required/,
+        )
+    })
+
+    it('accepts a patch that names the tags and no other attribute', () => {
+        expect(reading.encodePartial({ kind: 'pet', size: 'small' })).toEqual({
+            kind: { S: 'pet' },
+            size: { S: 'small' },
+        })
+    })
+
+    it('lists the variants in the order of the options', () => {
+        expect(reading.variants().map((one) => Object.keys(one.spec))).toEqual([
+            ['kind', 'size', 'toy'],
+            ['kind', 'size', 'pen'],
+            ['kind', 'size', 'gram'],
+        ])
     })
 })

@@ -422,6 +422,37 @@ describe('the free names of a codec', () => {
         expect(() => extract(options, object({ t: string('a') }))).toThrow(free)
     })
 
+    /**
+     * **An open term refuses each use, and the refusal comes before the read.** A write that reaches
+     * only the closed options would pass, so the refusal reads the free names of the whole term.
+     */
+    it('refuses each whole-item use of an open object, and a patch and a decode as well', () => {
+        const reading = item(object({ a: ref('X') })) as unknown as {
+            readonly encodePartial: (v: unknown) => unknown
+            readonly decode: (v: unknown) => unknown
+        }
+        const free = /this codec reads 'X' through a `ref` that no scope binds/
+        expect(String(reading.encodePartial({}))).toMatch(free)
+        expect(String(reading.decode({}))).toMatch(free)
+    })
+
+    it('refuses each use of an open dissection, though the options that a use reaches are closed', () => {
+        const reading = item(
+            discriminatedUnion('t', [
+                object({ t: string('a'), k: ref('k') }),
+                object({ t: string('b') }),
+            ] as never),
+        ) as unknown as Record<
+            'encode' | 'encodePartial' | 'decode' | 'variantOf',
+            (v: unknown) => unknown
+        >
+        const free = /this codec reads 'k' through a `ref` that no scope binds/
+        expect(String(reading.encode({ t: 'b' }))).toMatch(free)
+        expect(String(reading.encodePartial({ t: 'b' }))).toMatch(free)
+        expect(String(reading.decode({ t: { S: 'b' } }))).toMatch(free)
+        expect(String(reading.variantOf({ t: 'b' }))).toMatch(free)
+    })
+
     it('closes a fragment that a scope binds, and the entry is the codec to use', () => {
         const open = object({ k: array(ref('k')), v: string })
         const { K } = scope({ k: object({ v: string }), K: open })
@@ -564,5 +595,29 @@ describe('a wall reaches no cycle', () => {
         expect(legacy({ current: Text, older }).unsafeEncode('x')).toEqual({
             S: 'x',
         })
+    })
+})
+
+describe('an entry of a scope', () => {
+    it('is the codec that the caller declared, where the entry reaches no free name', () => {
+        const declared = object({ a: string })
+        const { A } = scope({ A: declared } as never) as { A: unknown }
+        expect(A).toBe(declared)
+    })
+
+    it('holds the spec of its own whole-item reading, where the entry is an object that reaches a name', () => {
+        const { F } = scope({
+            F: object({ c: array(ref('F')) }),
+        }) as unknown as {
+            F: { readonly spec: unknown }
+        }
+        expect(F.spec).toBe((item(F as never) as { spec: unknown }).spec)
+    })
+
+    it('is judged by the guard under its own name, whatever name it binds', () => {
+        const cycle = union([string, ref('__proto__')])
+        expect(() => scope({ ['__proto__']: cycle } as never)).toThrow(
+            /\[scope\] '__proto__' reaches a recursion with no list or object on its path/,
+        )
     })
 })
