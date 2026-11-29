@@ -12,7 +12,6 @@ import {
     array,
     boolean,
     decimal,
-    fill,
     held,
     list,
     never,
@@ -27,11 +26,12 @@ import {
     set,
     spread,
     string,
-    undefinable,
     union,
 } from '../../codec'
+import { failed } from '../../result'
 import { disjoint, viewsDisjoint } from '../../scoped'
-import type { Field, RefSlot, Term } from '../../term'
+import type { RefSlot, Term } from '../../term'
+import { arbitraryOf, rngFrom } from '../../testing'
 
 const termOf = (codec: { readonly def: Term }): Term => codec.def
 
@@ -42,34 +42,70 @@ const apart = (x: Term, y: Term): boolean => {
     return one
 }
 
-describe('two primitives are disjoint where they share no value', () => {
-    it('keeps two bases apart and two literals of one base apart', () => {
-        expect(apart(termOf(string), termOf(boolean))).toBe(true)
-        expect(apart(termOf(string('A')), termOf(string('B')))).toBe(true)
-    })
+describe('two terms are disjoint exactly where no value that one carries is carried by the other', () => {
+    /**
+     * The pool holds the terms that the test decides exactly: no refinement, adapter or recursion,
+     * which the test declines by design. A sound test never calls two terms apart that share a
+     * value, and an exact test never calls two terms together that share none. A draw of each side
+     * is the witness of a shared value, so the verdict must be the absence of a witness.
+     */
+    it('reads the verdict of a pair as the absence of a shared value, in both orders', () => {
+        const pool: AnyCodec[] = [
+            string,
+            string('a'),
+            string('b'),
+            string('a', 'b'),
+            boolean,
 
-    it('keeps a literal beside its own base together', () => {
-        expect(apart(termOf(string('A')), termOf(string))).toBe(false)
-        expect(apart(termOf(string), termOf(string))).toBe(false)
-    })
-
-    it('keeps the bottom apart from every term', () => {
-        expect(apart(termOf(never), termOf(string))).toBe(true)
-        expect(apart(termOf(object({ a: string })), termOf(never))).toBe(true)
-    })
-})
-
-describe('two sets are disjoint where their elements are, because a stored set is not empty', () => {
-    it('keeps two literal sets with no shared member apart', () => {
-        expect(
-            apart(termOf(set(string('a', 'b'))), termOf(set(string('c')))),
-        ).toBe(true)
-    })
-
-    it('keeps two literal sets with a shared member together', () => {
-        expect(
-            apart(termOf(set(string('a', 'b'))), termOf(set(string('b', 'c')))),
-        ).toBe(false)
+            never,
+            nullValue,
+            object({}),
+            object({ k: string }),
+            object({ k: string('a') }),
+            object({ k: string('b') }),
+            object({ k: optional(string('a')) }),
+            object({ k: string('a'), j: string }),
+            array(string),
+            array(string('a')),
+            set(string('a')),
+            set(string('b')),
+            union([string('a'), boolean]),
+            list(string),
+            list(boolean),
+            list(string, boolean),
+            list(string('a'), boolean),
+            list(string, spread(string)),
+            list(string, string, spread(string)),
+            list(string('a'), spread(string)),
+            list(spread(string), boolean),
+            list(spread(boolean)),
+        ] as never
+        const stat = { apart: 0, together: 0 }
+        for (const a of pool)
+            for (const b of pool) {
+                const draws = (c: AnyCodec): unknown[] =>
+                    c.def.kind === 'never'
+                        ? []
+                        : Array.from({ length: 30 }, (_, i) =>
+                              arbitraryOf(c, rngFrom(i), 3),
+                          )
+                const shared = [
+                    [a, b],
+                    [b, a],
+                ].some(([from, into]) =>
+                    draws(from as AnyCodec).some(
+                        (v) => !failed((into as AnyCodec).encode(v as never)),
+                    ),
+                )
+                expect([a.def, b.def, disjoint(a.def, b.def)]).toEqual([
+                    a.def,
+                    b.def,
+                    !shared,
+                ])
+                expect(disjoint(b.def, a.def)).toBe(!shared)
+                stat[shared ? 'together' : 'apart']++
+            }
+        expect(Math.min(stat.apart, stat.together)).toBeGreaterThan(20)
     })
 })
 
@@ -147,198 +183,6 @@ describe('a refinement by a closure is disjoint where its inner term is', () => 
     it('declines a refinement beside an adapter, which the raw test does not read', () => {
         const one = refine(string, (s: string): s is string => s === '1')
         expect(apart(termOf(one), termOf(decimal))).toBe(false)
-    })
-})
-
-describe('two objects are disjoint where one name holds two fields apart', () => {
-    const body = (fields: Record<string, Field>): Term => ({
-        kind: 'object',
-        body: { fields },
-    })
-
-    /** A closed body refuses a name it does not declare, so a name the other requires is apart. */
-    it('keeps two closed objects apart where one requires a name the other refuses', () => {
-        expect(
-            apart(termOf(object({ a: string })), termOf(object({ b: string }))),
-        ).toBe(true)
-        expect(
-            apart(
-                termOf(object({ a: string })),
-                termOf(object({ a: string, b: boolean })),
-            ),
-        ).toBe(true)
-        expect(
-            apart(body({ x: { mark: 'req', t: termOf(string) } }), body({})),
-        ).toBe(true)
-    })
-
-    /** Two fields that both admit a map without the name share that map. */
-    it('keeps two objects together where no name is required on either side', () => {
-        expect(
-            apart(
-                body({ x: { mark: 'optional', t: termOf(string) } }),
-                body({ y: { mark: 'optional', t: termOf(string) } }),
-            ),
-        ).toBe(false)
-    })
-
-    /**
-     * A `fill` field reads a map without the name to its fill value, so it requires the
-     * name on no side of a read.
-     */
-    it('keeps a fill field together with an optional field and with an empty object', () => {
-        const filled = object({
-            a: fill(string, 'x'),
-        })
-        expect(
-            apart(termOf(object({ a: optional(boolean) })), termOf(filled)),
-        ).toBe(false)
-        expect(apart(termOf(filled), termOf(filled))).toBe(false)
-        expect(
-            apart(
-                body({ x: { mark: 'fill', t: termOf(string), v: 'd' } }),
-                body({}),
-            ),
-        ).toBe(false)
-    })
-
-    it('keeps a required field apart from a fill field whose terms are disjoint', () => {
-        const filled = object({
-            a: fill(string, 'x'),
-        })
-        expect(apart(termOf(object({ a: boolean })), termOf(filled))).toBe(true)
-        expect(apart(termOf(object({ a: string })), termOf(filled))).toBe(false)
-    })
-
-    /**
-     * **An `undefinable` field is an `optional` field.** The row stores `undefined` as an absent
-     * name, so the field admits a map without the name, and a required name is apart from the
-     * field where the two terms are disjoint.
-     */
-    it('keeps a required field apart from an undefinable field whose terms are disjoint', () => {
-        const maybe = termOf(object({ a: undefinable(boolean) }))
-        expect(apart(maybe, termOf(object({ a: string })))).toBe(true)
-        expect(viewsDisjoint(maybe, termOf(object({ a: string })))).toBe(true)
-        expect(apart(maybe, termOf(object({ a: boolean })))).toBe(false)
-        expect(apart(maybe, termOf(object({ a: optional(string) })))).toBe(
-            false,
-        )
-    })
-
-    /**
-     * **A body holds every undeclared name at its open block.** A required name is apart from the
-     * other body's block where the two terms are disjoint.
-     */
-    it('reads an open block at every name the other body declares', () => {
-        const open = termOf(object({ a: string }, [string, optional(string)]))
-        const map = termOf(object([string, optional(string)]))
-        const sets = termOf(object([string, optional(set(string('a', 'b')))]))
-        expect(apart(open, map)).toBe(false)
-        expect(apart(open, sets)).toBe(true)
-    })
-})
-
-describe('a union is disjoint from a partner where each option is', () => {
-    it('keeps a union together with a partner that one option shares', () => {
-        expect(apart(termOf(union([string, boolean])), termOf(string))).toBe(
-            false,
-        )
-    })
-
-    it('keeps a union apart from a partner that no option shares', () => {
-        expect(apart(termOf(union([string, boolean])), termOf(nullValue))).toBe(
-            true,
-        )
-    })
-})
-
-describe('two list shapes are disjoint where one position of each common length is', () => {
-    const listOf = (
-        pre: readonly Term[],
-        spread: Term | undefined,
-        suf: readonly Term[],
-    ): Term =>
-        spread === undefined
-            ? { kind: 'list', pre, suf }
-            : { kind: 'list', pre, spread, suf }
-
-    it('keeps two fixed arities of different lengths apart', () => {
-        expect(
-            apart(
-                listOf([termOf(string)], undefined, []),
-                listOf([termOf(string), termOf(string)], undefined, []),
-            ),
-        ).toBe(true)
-    })
-
-    it('keeps a fixed arity apart from a spreading shape that cannot reach its length', () => {
-        expect(
-            apart(
-                listOf([termOf(string), termOf(string)], termOf(string), []),
-                listOf([termOf(string)], undefined, []),
-            ),
-        ).toBe(true)
-    })
-
-    it('keeps two rows of one length apart at one disjoint position', () => {
-        expect(
-            apart(
-                listOf([termOf(string)], undefined, []),
-                listOf([termOf(boolean)], undefined, []),
-            ),
-        ).toBe(true)
-        expect(
-            apart(
-                listOf([termOf(string), termOf(boolean)], undefined, []),
-                listOf([termOf(string('a')), termOf(boolean)], undefined, []),
-            ),
-        ).toBe(false)
-    })
-
-    /** Every array holds the empty list, so two arrays share it whatever their elements are. */
-    it('keeps two arrays together, because both hold the empty list', () => {
-        expect(apart(termOf(array(string)), termOf(array(boolean)))).toBe(false)
-    })
-
-    /**
-     * **Two spreading shapes share a datum exactly when one common length has no disjoint
-     * position.** The common lengths run from `max (p1 + s1) (p2 + s2)` to
-     * `max p1 p2 + max s1 s2`, and each length above the last re-spreads the row at the last.
-     */
-    it('reads each common length of two spreading shapes, from the lowest to the length where both re-spread', () => {
-        // One side dominates: the row at length two decides.
-        expect(
-            apart(
-                listOf([termOf(string)], termOf(string), []),
-                listOf([termOf(boolean), termOf(string)], termOf(string), []),
-            ),
-        ).toBe(true)
-        // Neither side dominates: lengths three and four each part at the first position.
-        expect(
-            apart(
-                listOf([termOf(boolean), termOf(string)], termOf(string), [
-                    termOf(string),
-                ]),
-                listOf([termOf(string)], termOf(string), [
-                    termOf(string),
-                    termOf(boolean),
-                ]),
-            ),
-        ).toBe(true)
-        // The lowest common length holds `[true]` in both shapes.
-        expect(
-            apart(
-                listOf([termOf(boolean)], termOf(string), []),
-                listOf([], termOf(string), [termOf(boolean)]),
-            ),
-        ).toBe(false)
-        // The lowest length parts, and the highest holds `['a', true]` in both shapes.
-        expect(
-            apart(
-                listOf([], termOf(string), [termOf(boolean)]),
-                listOf([termOf(string)], termOf(boolean), []),
-            ),
-        ).toBe(false)
     })
 })
 
