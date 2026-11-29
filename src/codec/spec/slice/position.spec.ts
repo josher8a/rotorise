@@ -77,46 +77,6 @@ const plan = union([
     object({ type: string('TWO'), route: list(pet, pet), note: string }),
 ])
 
-const petRow = (category: string, status: string): AttributeValue => ({
-    M: {
-        category: { S: category },
-        ...(category === 'DOG'
-            ? { breed: { S: 'beagle' } }
-            : { coat: { S: 'tabby' } }),
-        status: { S: status },
-        [{ AVAILABLE: 'price', PENDING: 'deposit', SOLD: 'soldFor' }[
-            status
-        ] as string]: { N: '5' },
-    },
-})
-
-const pets = ['DOG', 'CAT'].flatMap((c) =>
-    ['AVAILABLE', 'PENDING', 'SOLD'].map((s) => petRow(c, s)),
-)
-
-const valid: AttributeValue[] = [
-    ...pets.map((p) => ({ M: { type: { S: 'ONE' }, route: { L: [p] } } })),
-    ...pets.flatMap((a) =>
-        pets.map((b) => ({
-            M: { type: { S: 'TWO' }, route: { L: [a, b] }, note: { S: 'n' } },
-        })),
-    ),
-]
-
-const pool: AttributeValue[] = [
-    ...valid,
-    ...valid.flatMap((row) => {
-        const m = (row as { M: Record<string, AttributeValue> }).M
-        const route = (m.route as { L: AttributeValue[] }).L
-        return [
-            { M: { ...m, route: { L: [...route, route[0]] } } },
-            { M: { ...m, route: { L: route.slice(1) } } },
-            { M: { ...m, route: { L: [{ S: 'oops' }, ...route.slice(1)] } } },
-            { M: { ...m, type: { S: 'THREE' } } },
-        ] as AttributeValue[]
-    }),
-]
-
 const decodes = (
     codec: { readonly decode: (a: AttributeValue) => unknown },
     row: AttributeValue,
@@ -252,35 +212,6 @@ describe('a pattern reaches a position of a fixed list as it reaches a key', () 
                   readonly note: string
               }
         >()
-    })
-
-    it('splits every valid row between the extraction and the exclusion, as the original reads it', () => {
-        for (const row of valid) {
-            const inKept = decodes(kept, row)
-            const inRest = decodes(rest, row)
-            expect(inKept === undefined, JSON.stringify(row)).not.toBe(
-                inRest === undefined,
-            )
-            expect(inKept ?? inRest).toEqual(decodes(plan, row))
-        }
-    })
-
-    it('reads no pool value that the original does not read, and writes what it reads', () => {
-        let read = 0
-        for (const row of pool) {
-            const was = decodes(plan, row)
-            const now = decodes(kept, row) ?? decodes(rest, row)
-            expect(now, JSON.stringify(row)).toEqual(was)
-            if (now !== undefined) {
-                read++
-                expect(
-                    (decodes(kept, row) ? kept : rest).unsafeEncode(
-                        now as never,
-                    ),
-                ).toEqual(row)
-            }
-        }
-        expect(read).toBe(valid.length)
     })
 
     it('keeps an option whole where each position fits whole', () => {
@@ -530,11 +461,6 @@ describe('the extraction keeps the present part with the key required, and the e
             ),
         ).toBe(true)
     })
-    it('decodes each value of the original in exactly one slice', () => {
-        const got = complement(single, kept, rejected)
-        expect(got.inKept).toBeGreaterThan(0)
-        expect(got.inRejected).toBeGreaterThan(0)
-    })
 })
 
 describe('an option without the key, an option that requires it, and an option that may hold undefined', () => {
@@ -558,11 +484,6 @@ describe('an option without the key, an option that requires it, and an option t
             >
         >().toEqualTypeOf<true>()
     })
-    it('decodes each value of the original in exactly one slice', () => {
-        const got = complement(mixed, kept, rejected)
-        expect(got.inKept).toBeGreaterThan(0)
-        expect(got.inRejected).toBeGreaterThan(0)
-    })
     it('extracts never for a key that no option declares', () => {
         expect(extract(mixed, object({ zz: string })).def.kind).toBe('never')
         expect(extract(single, object({ zz: string })).def.kind).toBe('never')
@@ -572,7 +493,6 @@ describe('an option without the key, an option that requires it, and an option t
 describe('the present part is sliced again, and two keys that may be absent split', () => {
     const p = object({ pet: object({ kind: string('dog') }), b: string })
     const kept = extract(nest, p)
-    const rejected = exclude(nest, p)
     it('types each slice by what the run time keeps', () => {
         expectTypeOf<
             Equal<
@@ -587,11 +507,6 @@ describe('the present part is sliced again, and two keys that may be absent spli
                 }
             >
         >().toEqualTypeOf<true>()
-    })
-    it('decodes each value of the original in exactly one slice', () => {
-        const got = complement(nest, kept, rejected)
-        expect(got.inKept).toBeGreaterThan(0)
-        expect(got.inRejected).toBeGreaterThan(0)
     })
 })
 
@@ -680,11 +595,6 @@ describe('a union pattern splits an option at a field that may be absent', () =>
         expectTypeOf<
             Equal<Decoded<typeof rejected>, Absent>
         >().toEqualTypeOf<true>()
-    })
-    it('decodes each value of the original in exactly one slice', () => {
-        const got = complement(offers, kept, rejected)
-        expect(got.inKept).toBeGreaterThan(0)
-        expect(got.inRejected).toBeGreaterThan(0)
     })
 })
 

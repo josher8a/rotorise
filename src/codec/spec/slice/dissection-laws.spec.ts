@@ -310,6 +310,8 @@ const partition = (
     whole: unknown,
     kept: unknown,
     rest: unknown,
+    expected: boolean | undefined,
+    sound: boolean,
 ): string | undefined => {
     if (!ok(whole))
         return ok(kept) || ok(rest)
@@ -317,11 +319,153 @@ const partition = (
             : undefined
     if (ok(kept) === ok(rest))
         return `not a partition: kept ${answered(kept)}, rest ${answered(rest)}`
+    if (ok(kept) && !sound)
+        return 'the extraction accepts a value that the pattern does not hold'
+    if (expected !== undefined && ok(kept) !== expected)
+        return `the slice ${ok(kept) ? 'kept' : 'rest'} accepts a value that the model sends to the ${expected ? 'extraction' : 'exclusion'}`
     const answer = ok(kept) ? kept : rest
     return structuralEquals(answer, whole)
         ? undefined
         : `answer ${answered(answer)} differs from the whole ${answered(whole)}`
 }
+
+/** The option of the model that holds a value, and the option that holds a tag of an inner union. */
+const groupOf = (
+    pool: readonly string[],
+    assign: readonly number[],
+    tag: unknown,
+) => groupsOf(pool, assign).find((group) => group.includes(tag as never)) ?? []
+
+/**
+ * Whether the extraction keeps a value under one member. The model states the rule and reads no
+ * codec. An option and an option of an inner union stay whole: a literal set fits where each of its
+ * tags lies in the pattern. A pattern that names a key may be absent splits the option at presence,
+ * so the value decides. A dissection keeps a member whole, so a key that may be absent never fits.
+ */
+const memberKeeps = (
+    model: Model,
+    m: Member,
+    v: Record<string, unknown>,
+): boolean => {
+    const { tags, shape } = optionsOfModel(model).find((o) =>
+        o.tags.includes(v.k as never),
+    ) as {
+        tags: string[]
+        shape: Shape
+    }
+    const fits = (
+        group: readonly string[],
+        mask: number,
+        pool: readonly string[],
+    ) => group.every((tag) => literalsOf(mask, pool).includes(tag))
+    if (m.k !== undefined && !fits(tags, m.k, [...TAGS, 'Z'])) return false
+    if (m.b !== undefined && shape.b !== m.b) return false
+    if (m.a) {
+        if (shape.a === 'none') return false
+        if (model.dissection ? shape.a !== 'str' : typeof v.a !== 'string')
+            return false
+    }
+    if (model.dissection) return true
+    if (m.pet !== undefined) {
+        const pet = v.pet as { s: string } | undefined
+        if (shape.pet === undefined || pet === undefined) return false
+        if (
+            !fits(groupOf(INNER, shape.pet.assign, pet.s), m.pet, [
+                ...INNER,
+                'z',
+            ])
+        )
+            return false
+    }
+    if (m.route !== undefined) {
+        const route = v.route as { s: string }[] | undefined
+        if (
+            shape.route === undefined ||
+            route === undefined ||
+            shape.route.length !== m.route.length
+        )
+            return false
+        for (const [at, mask] of m.route.entries()) {
+            const inner = shape.route[at] as Inner
+            const one = route[at] as { s: string }
+            if (
+                mask !== undefined &&
+                !fits(groupOf(INNER, inner.assign, one.s), mask, [
+                    ...INNER,
+                    'z',
+                ])
+            )
+                return false
+        }
+    }
+    return true
+}
+
+/**
+ * What the model knows of the extraction. One member keeps an option whole by the rule above. A
+ * union pattern pools the literals of members that differ in one key, so the host keeps an option
+ * that no single member keeps whole: the model states nothing for a union pattern.
+ */
+const keeps = (
+    model: Model,
+    members: readonly Member[],
+    value: unknown,
+): boolean | undefined =>
+    members.length > 1
+        ? undefined
+        : typeof value === 'object' &&
+          value !== null &&
+          memberKeeps(
+              model,
+              members[0] as Member,
+              value as Record<string, unknown>,
+          )
+
+/** Whether a value lies inside a member, read by the value and not by the option. */
+const holds = (
+    model: Model,
+    m: Member,
+    v: Record<string, unknown>,
+): boolean => {
+    const lies = (tag: unknown, mask: number, pool: readonly string[]) =>
+        literalsOf(mask, pool).includes(tag as string)
+    if (m.k !== undefined && !lies(v.k, m.k, [...TAGS, 'Z'])) return false
+    if (m.b !== undefined) {
+        const b = v.b
+        if (m.b === 'bool' ? typeof b !== 'boolean' : typeof b !== 'string')
+            return false
+        if (m.b === 'dec' && !/^-?\d+(\.\d+)?$/.test(b as string)) return false
+    }
+    if (m.a && typeof v.a !== 'string') return false
+    // a dissection pattern names no field that holds a union
+    if (model.dissection) return true
+    if (m.pet !== undefined) {
+        const pet = v.pet as { s: string } | undefined
+        if (pet === undefined || !lies(pet.s, m.pet, [...INNER, 'z']))
+            return false
+    }
+    if (m.route !== undefined) {
+        const route = v.route as { s: string }[] | undefined
+        if (route === undefined || route.length !== m.route.length) return false
+        for (const [at, mask] of m.route.entries())
+            if (
+                mask !== undefined &&
+                !lies((route[at] as { s: string }).s, mask, [...INNER, 'z'])
+            )
+                return false
+    }
+    return true
+}
+
+/** Whether the pattern holds a value: the value lies inside a member. Each kept value does. */
+const matches = (
+    model: Model,
+    members: readonly Member[],
+    value: unknown,
+): boolean =>
+    typeof value === 'object' &&
+    value !== null &&
+    members.some((m) => holds(model, m, value as Record<string, unknown>))
 
 const optionsOf = (codec: Erased): readonly Term[] =>
     codec.def.kind === 'union' ? codec.def.options : []
@@ -359,6 +503,8 @@ describe('extract and exclude partition the values of a union and keep its answe
             attributes: 0,
             readByKept: 0,
             readByRest: 0,
+            oracle: 0,
+            oracleKept: 0,
         }
         fc.assert(
             fc.property(
@@ -388,7 +534,15 @@ describe('extract and exclude partition the values of a union and keep its answe
                         const value = valueOf(model, draw)
                         const written = whole.encode(value)
                         const [x, y] = [kept.encode(value), rest.encode(value)]
-                        const broke = partition(written, x, y)
+                        const broke = partition(
+                            written,
+                            x,
+                            y,
+                            ok(written)
+                                ? keeps(model, members, value)
+                                : undefined,
+                            matches(model, members, value),
+                        )
                         if (broke)
                             problems.push(
                                 `encode ${JSON.stringify(value)}: ${broke}`,
@@ -397,6 +551,10 @@ describe('extract and exclude partition the values of a union and keep its answe
                         if (!ok(written)) {
                             seen.refused++
                             continue
+                        }
+                        if (members.length === 1) {
+                            seen.oracle++
+                            if (ok(x)) seen.oracleKept++
                         }
                         if (ok(x)) seen.inKept++
                         if (ok(y)) seen.inRest++
@@ -411,7 +569,15 @@ describe('extract and exclude partition the values of a union and keep its answe
                                 kept.decode(attribute as AttributeValue),
                                 rest.decode(attribute as AttributeValue),
                             ]
-                            const off = partition(read, u, v)
+                            const off = partition(
+                                read,
+                                u,
+                                v,
+                                ok(read)
+                                    ? keeps(model, members, read)
+                                    : undefined,
+                                matches(model, members, read),
+                            )
                             if (off)
                                 problems.push(
                                     `decode ${JSON.stringify(attribute)}: ${off}`,
@@ -461,5 +627,7 @@ describe('extract and exclude partition the values of a union and keep its answe
         expect(seen.inRest).toBeGreaterThanOrEqual(450)
         expect(seen.readByKept).toBeGreaterThanOrEqual(600)
         expect(seen.readByRest).toBeGreaterThanOrEqual(900)
+        expect(seen.oracle).toBeGreaterThanOrEqual(400)
+        expect(seen.oracleKept).toBeGreaterThanOrEqual(100)
     })
 })

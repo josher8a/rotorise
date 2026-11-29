@@ -126,26 +126,6 @@ const valid = ['ADOPT', 'RETURN'].flatMap((kind) =>
     ),
 )
 
-/** Each valid row, damaged at the top and under `pet`, and each row at a foreign tag. */
-const pool: AttributeValue[] = [
-    ...valid,
-    ...valid.flatMap((row) => {
-        const m = (row as { M: Record<string, AttributeValue> }).M
-        const inner = (m.pet as { M: Record<string, AttributeValue> }).M
-        return [
-            { M: { ...m, extra: { S: 'x' } } },
-            { M: { ...m, pet: { S: 'oops' } } },
-            {
-                M: {
-                    ...m,
-                    pet: { M: { ...inner, status: { S: 'UNKNOWN' } } },
-                },
-            },
-            { M: { ...m, kind: { S: 'ARCHIVED' } } },
-        ] as AttributeValue[]
-    }),
-]
-
 const decodes = (
     codec: { readonly decode: (a: AttributeValue) => unknown },
     row: AttributeValue,
@@ -199,32 +179,6 @@ describe('a slice goes into a field that holds a union and stays compact', () =>
                 for (const other of options.slice(at + 1)) {
                     expect(disjoint(one, other)).toBe(true)
                 }
-            }
-        }
-    })
-
-    it('splits every valid row between the extraction and the exclusion, as the original reads it', () => {
-        for (const row of valid) {
-            const inKept = decodes(kept, row)
-            const inRest = decodes(rest, row)
-            expect(inKept === undefined, JSON.stringify(row)).not.toBe(
-                inRest === undefined,
-            )
-            expect(inKept ?? inRest).toEqual(decodes(order, row))
-        }
-    })
-
-    it('reads no pool value that the original does not read, and writes what it reads', () => {
-        for (const row of pool) {
-            const was = decodes(order, row)
-            const now = decodes(kept, row) ?? decodes(rest, row)
-            expect(now, JSON.stringify(row)).toEqual(was)
-            if (now !== undefined) {
-                expect(
-                    (decodes(kept, row) ? kept : rest).unsafeEncode(
-                        now as never,
-                    ),
-                ).toEqual(row)
             }
         }
     })
