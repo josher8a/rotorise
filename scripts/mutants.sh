@@ -7,6 +7,7 @@
 #   scripts/mutants.sh <tree> --table <file>    read another table
 #   scripts/mutants.sh <tree> --jobs N          run N checks at one time, each in a copy of its own
 #   scripts/mutants.sh <tree> --noop-only       run no check: name each row whose expression changes nothing
+#   scripts/mutants.sh <tree> --kills <out.json>  write the tests that fail under each row, by id
 #
 # <tree> holds the files of the repository and no `.git`: the script refuses a directory that holds
 # one, because the check of a row builds and writes in the copy, and the copy must never be a
@@ -35,6 +36,14 @@
 # A `vitest` check takes about 5 GB. Give N times 5 GB of free memory: on a smaller machine the kernel
 # kills a check, and the row reads INVALID with exit 137.
 #
+# `--kills <out.json>` writes one object: the id of each selected row, and the full names of the tests that fail
+# under the row, and the key `_tests`, which maps each spec file to the names of its tests. A row whose check starts with `npx vitest` runs with the reporters `default` and `json`, so the
+# output that holds the text of the row stays the same, and the JSON names the failing tests. A file that fails
+# to load gives the name `FILE:<path>`. A row that survives gives an empty list. A row with another check, and a row
+# that ran no check, give null: it is unmeasured. A row whose report cannot be read gives null too, and the run prints
+# `UNMEASURED` with the cause and exits 1.
+# `scripts/density.py` reads the file with the table.
+#
 # `--noop-only` applies the expression of each selected row to the file of <tree>, and runs no check
 # and no control. It prints each row that reads NOOP or INVALID (no such file, a bad expression), and
 # a last line with the counts. It takes seconds, and it needs no copy of the tree. A rule moves a
@@ -49,14 +58,16 @@ TREE=""
 FILES=""
 JOBS=1
 NOOP_ONLY=0
+KILLS=""
 
-usage() { echo "usage: mutants.sh <tree> [--files a,b] [--table <file>] [--jobs N] [--noop-only]" >&2; exit 2; }
+usage() { echo "usage: mutants.sh <tree> [--files a,b] [--table <file>] [--jobs N] [--noop-only] [--kills <out.json>]" >&2; exit 2; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --files) shift; FILES="${1:?--files needs a list}" ;;
     --table) shift; TABLE="${1:?--table needs a file}" ;;
     --noop-only) NOOP_ONLY=1 ;;
+    --kills) shift; KILLS="${1:?--kills needs a file}" ;;
     --jobs) shift; JOBS="${1:?--jobs needs a number}"
       case "$JOBS" in ''|*[!0-9]*|0) echo "mutants.sh: --jobs takes a positive number: $JOBS" >&2; usage ;; esac ;;
     -h|--help) sed -n '2,/^set -uo/p' "${BASH_SOURCE[0]}" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -71,6 +82,10 @@ TREE="$(cd "$TREE" && pwd)"
 [ ! -e "$TREE/.git" ] || {
   echo "mutants.sh: $TREE holds .git; run on a copy of the files, as \`git archive\` writes them" >&2; exit 2; }
 [ -f "$TABLE" ] || { echo "mutants.sh: no table at $TABLE" >&2; exit 2; }
+if [ -n "$KILLS" ]; then
+  [ -d "$(dirname "$KILLS")" ] || { echo "mutants.sh: no directory for $KILLS" >&2; exit 2; }
+  KILLS="$(cd "$(dirname "$KILLS")" && pwd)/$(basename "$KILLS")"
+fi
 
 # A row with a field that is absent or empty shifts the fields of the read, so the script refuses it.
 awk -F'\t' '/^#/ || NF == 0 { next }
@@ -174,7 +189,7 @@ control_one() {
 
 # row_body <worker> <index>: print the lines of one row, and write its outcome word.
 row_body() {
-  local w="$1" line="${rows[$2]}" id file expr check text target ec
+  local w="$1" line="${rows[$2]}" id file expr check text target ec cmd
   local d="$WORK/w$w" res="$WORK/res/$2"
   IFS=$'\t' read -r id file expr check text <<<"$line"
   target="$d/tree/$file"
@@ -194,10 +209,38 @@ row_body() {
       printf 'NOOP         %s\n' "$id"; echo noop > "$res.kind"; return
     fi
     cp "$d/mutant" "$target"
-    run "$w" "$check"
+    cmd="$check"
+    rm -f "$d/kill.json"
+    if [ -n "$KILLS" ]; then
+      case "$check" in "npx vitest"*) cmd="$check --reporter=default --reporter=json --outputFile.json=$d/kill.json" ;; esac
+    fi
+    run "$w" "$cmd"
     ec=$?
     cp "$d/orig" "$target"
     cmp -s "$d/orig" "$target" || fatal "mutants.sh: $file is not restored"
+    if [ -n "$KILLS" ]; then
+      case "$check" in
+        "npx vitest"*)
+          python3 -I -c '
+import json, sys
+id, report_path, out = sys.argv[1:]
+try:
+    report = json.load(open(report_path))
+    files = report["testResults"]
+except (OSError, ValueError, KeyError, TypeError) as cause:
+    print("UNMEASURED   %s: no readable vitest report: %s" % (id, cause))
+    json.dump({"unmeasured": str(cause)}, open(out, "w"))
+    sys.exit(0)
+failed, every = [], {}
+for file in files:
+    path = file["name"][file["name"].find("src/"):] if "src/" in file["name"] else file["name"]
+    every[path] = [a["fullName"] for a in file["assertionResults"]]
+    broke = [a["fullName"] for a in file["assertionResults"] if a["status"] == "failed"]
+    failed += broke or (["FILE:" + path] if file["status"] == "failed" else [])
+json.dump({"failed": failed, "every": every}, open(out, "w"))' "$id" "$d/kill.json" "$res.kill" ;;
+        *) echo null > "$res.kill" ;;
+      esac
+    fi
     sed "s/$ESC\[[0-9;]*m//g" "$d/out" > "$d/out.txt"
     if [ "$ec" -eq 0 ]; then
       printf 'SURVIVED     %s\n' "$id"; echo survived > "$res.kind"
@@ -256,6 +299,7 @@ collect() {
 }
 
 control_failed=0
+kills_failed=0
 bad_checks=$'\n'
 deal ctl ${#checks[@]} control_one
 collect ctl ${#checks[@]}
@@ -284,6 +328,29 @@ while [ "$i" -lt "$selected" ]; do
   i=$((i + 1))
 done
 
+if [ -n "$KILLS" ]; then
+  ids=()
+  for line in "${rows[@]}"; do IFS=$'\t' read -r id _ <<<"$line"; ids+=("$id"); done
+  python3 -I -c '
+import json, os, sys
+work, out, ids = sys.argv[1], sys.argv[2], sys.argv[3:]
+kills, every, broken = {}, {}, 0
+for i, id in enumerate(ids):
+    path = os.path.join(work, "res", "%d.kill" % i)
+    # a row that ran no check (NOOP, INVALID) has no file: it is unmeasured, and so is a row that is no vitest check
+    got = json.load(open(path)) if os.path.exists(path) else None
+    if isinstance(got, dict) and "unmeasured" in got:
+        broken += 1
+        got = None
+    kills[id] = None if got is None else got["failed"]
+    for file, names in (got or {"every": {}})["every"].items():
+        every[file] = sorted(set(every.get(file, [])) | set(names))
+kills["_tests"] = every
+json.dump(kills, open(out, "w"), indent=1)
+print("KILLS written=%d unmeasured=%d broken_reports=%d" % (len(ids), sum(v is None for k, v in kills.items() if k != "_tests"), broken))
+sys.exit(1 if broken else 0)' "$WORK" "$KILLS" "${ids[@]}" || kills_failed=1
+fi
+
 printf 'MUTANTS selected=%s died=%s survived=%s noop=%s wrong_death=%s invalid=%s\n' \
   "$selected" "$died" "$survived" "$noop" "$wrong" "$invalid"
-[ "$died" -eq "$selected" ] && [ "$control_failed" -eq 0 ]
+[ "$died" -eq "$selected" ] && [ "$control_failed" -eq 0 ] && [ "$kills_failed" -eq 0 ]

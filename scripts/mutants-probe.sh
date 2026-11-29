@@ -107,6 +107,57 @@ for word in 'DIED' 'SURVIVED' 'CONTROL' 'WRONG_DEATH'; do
   fi
 done
 probe '--noop-only on rows that change something gives exit 0'  0 'NOOP-ONLY selected=1 noop=0 invalid=0' "$WORK/tree" --table "$WORK/died.tsv" --noop-only
+# --kills writes, for a row whose check is `npx vitest`, the full names of the failing tests, and the names of all
+# the tests under `_tests`. A stub of `npx` stands for vitest: it reads `a.txt` and writes a JSON report.
+mkdir -p "$WORK/bin"
+cat > "$WORK/bin/npx" <<'STUB'
+#!/usr/bin/env bash
+out=""
+for arg in "$@"; do case "$arg" in --outputFile.json=*) out="${arg#--outputFile.json=}" ;; esac; done
+status=passed; ec=0
+if ! grep -q alpha a.txt; then status=failed; ec=1; echo "alpha is gone"; fi
+printf '{"testResults":[{"name":"/x/src/a.spec.ts","status":"%s","assertionResults":[{"fullName":"suite keeps alpha","status":"%s"},{"fullName":"suite keeps beta","status":"passed"}]}]}\n' "$status" "$status" > "$out"
+exit $ec
+STUB
+chmod +x "$WORK/bin/npx"
+row kills a.txt 's/alpha/gamma/' 'npx vitest --run src/a.spec.ts' 'alpha is gone' > "$WORK/kills.tsv"
+PATH="$WORK/bin:$PATH" "$RUNNER" "$WORK/tree" --table "$WORK/kills.tsv" --kills "$WORK/kills.json" > "$WORK/kills.out" 2>&1
+if grep -q 'DIED         kills' "$WORK/kills.out" && python3 -I -c '
+import json, sys
+got = json.load(open(sys.argv[1]))
+assert got["kills"] == ["suite keeps alpha"], got
+assert got["_tests"] == {"src/a.spec.ts": ["suite keeps alpha", "suite keeps beta"]}, got' "$WORK/kills.json"; then
+  printf 'PASS  --kills names the failing tests of a row and the tests of its spec\n'
+else
+  printf 'FAIL  --kills names the failing tests of a row and the tests of its spec\n'; sed 's/^/      | /' "$WORK/kills.out" | head -8; failed=1
+fi
+# A report that cannot be read is no empty list: the row prints the cause as UNMEASURED, holds null, and the run exits 1.
+mkdir -p "$WORK/bin2"
+printf '#!/usr/bin/env bash\nfor arg in "$@"; do case "$arg" in --outputFile.json=*) printf "not json" > "${arg#--outputFile.json=}" ;; esac; done\ngrep -q alpha a.txt || { echo "alpha is gone"; exit 1; }\n' > "$WORK/bin2/npx"
+chmod +x "$WORK/bin2/npx"
+row broken a.txt 's/alpha/gamma/' 'npx vitest --run src/a.spec.ts' 'alpha is gone' > "$WORK/broken.tsv"
+PATH="$WORK/bin2:$PATH" "$RUNNER" "$WORK/tree" --table "$WORK/broken.tsv" --kills "$WORK/broken.json" > "$WORK/broken.out" 2>&1
+broken_exit=$?
+if [ "$broken_exit" -eq 1 ] && grep -q 'UNMEASURED   broken: no readable vitest report' "$WORK/broken.out" \
+  && python3 -I -c '
+import json, sys
+got = json.load(open(sys.argv[1]))
+assert got["broken"] is None, got' "$WORK/broken.json"; then
+  printf 'PASS  --kills prints UNMEASURED with the cause for a report that cannot be read, holds null, and exits 1\n'
+else
+  printf 'FAIL  --kills prints UNMEASURED with the cause for a report that cannot be read, holds null, and exits 1\n'; sed 's/^/      | /' "$WORK/broken.out" | head -8; failed=1
+fi
+# A check that is no vitest check is unmeasured and holds null: it is no survivor, and the run still exits 0 where the row died.
+"$RUNNER" "$WORK/tree" --table "$WORK/died.tsv" --kills "$WORK/plain.json" > "$WORK/plain.out" 2>&1
+plain_exit=$?
+if [ "$plain_exit" -eq 0 ] && python3 -I -c '
+import json, sys
+got = json.load(open(sys.argv[1]))
+assert got["died"] is None, got' "$WORK/plain.json"; then
+  printf 'PASS  --kills holds null for a row whose check is no vitest check\n'
+else
+  printf 'FAIL  --kills holds null for a row whose check is no vitest check\n'; sed 's/^/      | /' "$WORK/plain.out" | head -8; failed=1
+fi
 mkdir "$WORK/tree/.git"
 probe 'a directory that holds .git is refused'                  2 'holds .git' "$WORK/tree" --table "$WORK/died.tsv"
 exit "$failed"
