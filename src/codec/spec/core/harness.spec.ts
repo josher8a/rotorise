@@ -95,7 +95,7 @@ import {
     shrinkOf,
     structuralEquals,
 } from '../../testing'
-import { copied } from '../../value'
+import { copied, copiedPerRead } from '../../value'
 
 const Pet = item(object({ petId: string, age: number }))
 
@@ -636,5 +636,26 @@ describe('a definition generates what the codec generated', () => {
         const kinds = new Set(codecs.map(([, c]) => c.def?.kind))
         expect(kinds.size).toBe(13)
         expect([...kinds].every(Boolean)).toBe(true)
+    })
+})
+
+describe('a copy of a value shares no object with the value', () => {
+    it('keeps null as null, and copies each member of a set and each value of a record', () => {
+        expect(copied(null)).toBe(null)
+        const member = [1]
+        const set = copied(new Set([member])) as Set<unknown>
+        expect([...set][0]).toEqual(member)
+        expect([...set][0]).not.toBe(member)
+        const inner = { n: 1 }
+        const record = copied({ inner }) as { inner: unknown }
+        expect(record.inner).toEqual(inner)
+        expect(record.inner).not.toBe(inner)
+    })
+
+    it('copies per read a value that can be cloned, and no primitive and no null', () => {
+        expect(copiedPerRead({ n: 1 })).toBe(true)
+        expect(copiedPerRead(null)).toBe(false)
+        expect(copiedPerRead(1)).toBe(false)
+        expect(copiedPerRead(() => 1)).toBe(false)
     })
 })

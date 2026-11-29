@@ -49,6 +49,7 @@ import {
     checkRoundTrip,
     rngFrom,
 } from '../../testing'
+import { namedLiteral, sameLiteral } from '../../value'
 
 // ── the model, reproduced ────────────────────────────────────────────
 declare const brand: unique symbol
@@ -733,5 +734,19 @@ describe('the read side reads through the same gate as number', () => {
             CodecError,
         )
         expect(() => number.unsafeDecode({ N: past })).toThrow(CodecError)
+    })
+})
+
+describe('a literal of bytes is compared and named by what it holds', () => {
+    it('separates bytes of two lengths where one is the prefix of the other', () => {
+        const one = new Uint8Array([1])
+        const two = new Uint8Array([1, 2])
+        expect(sameLiteral(one, two)).toBe(false)
+        expect(sameLiteral(two, one)).toBe(false)
+        expect(sameLiteral(two, new Uint8Array([1, 2]))).toBe(true)
+    })
+
+    it('names each byte as two hex digits behind 0x', () => {
+        expect(namedLiteral(new Uint8Array([1, 171]))).toBe('0x01ab')
     })
 })

@@ -545,6 +545,44 @@ describe('the held side restricts both halves', () => {
         })
         expect(failed(when.encode(new Date(0)))).toBe(true)
     })
+
+    it('refuses a value that makes the codec of the held side throw, with the reason of the throw', () => {
+        const wrapped = held(
+            string,
+            object({ a: string }) as never,
+            {
+                encode: () => 'x',
+                decode: () => ({ a: 'x' }),
+            } as never,
+        )
+        const hostile = {
+            get a(): string {
+                throw new Error('boom')
+            },
+        }
+        const written = wrapped.encode(hostile as never)
+        expect(failed(written)).toBe(true)
+        expect((written as CodecError).reason).toMatch(/boom/)
+    })
+
+    it('joins the issues of a schema in the order that it gave them', () => {
+        const two: StandardSchemaV1<string> = {
+            '~standard': {
+                version: 1,
+                vendor: 'handwritten',
+                validate: () => ({
+                    issues: [{ message: 'first' }, { message: 'second' }],
+                }),
+            },
+        }
+        const wrapped = held(string, two, {
+            encode: (v: string) => v,
+            decode: (v) => v,
+        })
+        const written = wrapped.encode('x')
+        expect(failed(written)).toBe(true)
+        expect((written as CodecError).reason).toMatch(/first; second/)
+    })
 })
 
 describe('the held side is the write occupancy of a union option', () => {

@@ -78,6 +78,14 @@ import { termOf } from '../../denote'
 import type { StandardSchemaV1 } from '../../standard'
 import type { Rng } from '../../term'
 import { arbitraryOf, checkDecodesAreWritable, rngFrom } from '../../testing'
+import {
+    describeShape,
+    expect as expectMember,
+    faultOfSet,
+    namesOf,
+    readTags,
+    rendered,
+} from '../../value'
 
 /** The refusal that a call returns, where a call that throws fails the test. */
 const refusal = (call: () => unknown): CodecError => {
@@ -349,6 +357,28 @@ describe('a stored tag or key is read through its payload check', () => {
     it('refuses a literal key whose payload is no string', () => {
         refusal(() => string('cat', 'dog').decode({ S: bare() } as never))
     })
+
+    it('refuses an item that lacks one of the tags, and names the tag', () => {
+        const stored = { kind: { S: 'a' } }
+        const read = readTags(stored, ['kind', 'size'])
+        expect(failed(read)).toBe(true)
+        expect(String(read)).toMatch(/'size' chooses the variant/)
+    })
+
+    it('keeps a tag named __proto__ as an own key of the tags that it reads', () => {
+        const stored = JSON.parse('{"__proto__": {"S": "x"}}') as AttributeMap
+        const read = readTags(stored, ['__proto__'])
+        expect(failed(read)).toBe(false)
+        expect(Object.hasOwn(read as object, '__proto__')).toBe(true)
+    })
+
+    it('refuses a stored NS and a stored BS whose payload is no array', () => {
+        for (const name of ['NS', 'BS'] as const) {
+            const read = expectMember(name, { [name]: 'x' } as never)
+            expect(failed(read)).toBe(true)
+            expect(String(read)).toMatch(/holds an array/)
+        }
+    })
 })
 
 describe('a value that is no attribute is refused, where it sits in a list or a map', () => {
@@ -428,6 +458,14 @@ describe('a stored set refuses two members that read to one value', () => {
         const read = set(number).decode({ NS: ['0.1', '0.2'] })
         expect(read).toEqual(new Set([0.1, 0.2]))
     })
+
+    it('names the position of the first member that is of another type than the family', () => {
+        expect(faultOfSet('SS', ['a', 1])).toEqual({ fault: 'mistyped', at: 1 })
+        expect(faultOfSet('BS', [new Uint8Array(1), 'a'])).toEqual({
+            fault: 'mistyped',
+            at: 1,
+        })
+    })
 })
 
 describe('a throw of a value that cannot render is a refusal, and never a TypeError', () => {
@@ -499,6 +537,11 @@ describe('a throw of a value that cannot render is a refusal, and never a TypeEr
         expect(
             refusal(() => converted.encode(new Date(0))).message,
         ).not.toMatch(primitive)
+    })
+
+    it('renders a value that String refuses as its JSON, and names the type of a value that has no shape', () => {
+        expect(rendered(bare())).toBe('{}')
+        expect(describeShape(undefined)).toBe('undefined `undefined`')
     })
 })
 
@@ -801,5 +844,11 @@ describe('an attribute named __proto__', () => {
         const written = Open.encode(value)
         expect(failed(written)).toBe(false)
         expect(Open.decode(written as never)).toEqual(value)
+    })
+})
+
+describe('the names of a held item are the attributes that hold a value', () => {
+    it('leaves out a name that holds undefined', () => {
+        expect([...namesOf({ a: 1, b: undefined })]).toEqual(['a'])
     })
 })
