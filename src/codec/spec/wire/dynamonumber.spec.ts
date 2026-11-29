@@ -9,6 +9,7 @@
  * refuses, that nothing rounds unless the caller asks for a JS number, and that the two equalities
  * are different questions with different answers.
  */
+import * as fc from 'fast-check'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { DynamoNumber, isStoredNumeral } from '../../attribute'
 import { CodecError, failed, orThrow, type Result } from '../../result'
@@ -17,13 +18,6 @@ import { CodecError, failed, orThrow, type Result } from '../../result'
 const num = (digits: string): DynamoNumber => orThrow(DynamoNumber.from(digits))
 
 describe('construction refuses what DynamoDB refuses', () => {
-    it('accepts a numeral the service accepts, in the form the service returns', () => {
-        expect(num('1.5').toString()).toBe('1.5')
-        expect(num('-0.00001').toString()).toBe('-0.00001')
-        // accepted as written and held as the store would hand it back
-        expect(num('1e5').toString()).toBe('100000')
-    })
-
     /**
      * A refusal is a value here, as it is everywhere else on this surface, and it names the text
      * that failed. Returning `undefined` would be a default standing in for an error, which is the
@@ -51,18 +45,6 @@ describe('construction refuses what DynamoDB refuses', () => {
             '-',
         ])
             expect(failed(DynamoNumber.from(text)), text).toBe(true)
-    })
-
-    it('refuses more than 38 significant digits, which the service will not store', () => {
-        expect(failed(DynamoNumber.from('1'.repeat(38)))).toBe(false)
-        expect(failed(DynamoNumber.from('1'.repeat(39)))).toBe(true)
-    })
-
-    it('refuses a magnitude outside the range the service stores', () => {
-        expect(failed(DynamoNumber.from('1e125'))).toBe(false)
-        expect(failed(DynamoNumber.from('1e126'))).toBe(true)
-        expect(failed(DynamoNumber.from('1e-130'))).toBe(false)
-        expect(failed(DynamoNumber.from('1e-131'))).toBe(true)
     })
 })
 
@@ -107,47 +89,78 @@ describe('the digits are the value, so nothing rounds on the way in', () => {
 
 describe('the store normalises, and so does the constructor', () => {
     /**
-     * DynamoDB hands back a normalised `N`, so a carrier holding any other spelling holds one the
-     * table will not give back. Normalising on the way in is what stops every comparison and round
-     * trip downstream having to know that, and it is why there is no `isStored` to ask: there is no
-     * `DynamoNumber` that is not stored.
+     * The oracle is exact integer arithmetic, no JS number: `String(Number(...))` writes exponent
+     * form at or above `1e21` and below `1e-6`, which the store returns for no numeral.
      */
-    it('holds the spelling the store would return, whatever it was given', () => {
-        expect(num('1.50').toString()).toBe('1.5')
-        expect(num('007').toString()).toBe('7')
-        expect(num('1e5').toString()).toBe('100000')
-        expect(num('-0').toString()).toBe('0')
-        expect(num('0.0').toString()).toBe('0')
-    })
-
-    /**
-     * The defect the first version shipped, kept as a test because the shape of it is easy to
-     * write again. It normalised through a JS number, and `String(Number(...))` writes exponent
-     * form at or above `1e21` and below `1e-6`. The store returns neither, and DynamoDB carries
-     * magnitudes to `1e125`, so the answer was a numeral but not the stored one across most of the
-     * range it accepts.
-     */
-    it('expands the digits rather than going through a JS number', () => {
-        expect(num('1e21').toString()).toBe('1000000000000000000000')
-        expect(num('1e-7').toString()).toBe('0.0000001')
-        expect(num('-1.5e-8').toString()).toBe('-0.000000015')
-    })
-
-    it('lands on a spelling the store returns, for everything it accepts', () => {
-        for (const digits of [
-            '1e21',
-            '1e-7',
-            '1e125',
-            '1e-130',
-            '007',
-            '1.50',
-            '-0',
-            '0.0',
-            '-1.5e-8',
-            '+1.5',
-        ]) {
-            expect(isStoredNumeral(num(digits).toString())).toBe(true)
-        }
+    it('holds the one spelling the store returns, and accepts a numeral exactly when the store does', () => {
+        const stat = { accepted: 0, refused: 0, zero: 0, stored: 0 }
+        const zeros = fc.oneof(
+            { weight: 3, arbitrary: fc.constant('') },
+            fc.nat(140).map((n) => '0'.repeat(n)),
+        )
+        // the bounds of the store are 38 digits and the exponents 125 and -130: draw at each edge
+        const length = fc.oneof(fc.constantFrom(38, 39), fc.nat(45))
+        const run = fc.oneof(
+            fc.constantFrom('', '1'),
+            fc
+                .tuple(
+                    length.chain((n) =>
+                        fc.array(fc.nat(9), { minLength: n, maxLength: n }),
+                    ),
+                    zeros,
+                )
+                .map(([d, z]) => d.join('') + z),
+        )
+        const exponent = fc.option(
+            fc.oneof(
+                fc.constantFrom(-131, -130, -129, 124, 125, 126),
+                fc.integer({ min: -200, max: 200 }),
+            ),
+            { nil: null, freq: 4 },
+        )
+        fc.assert(
+            fc.property(
+                fc.constantFrom('', '-', '+'),
+                run,
+                run,
+                exponent,
+                (sign, w, f, exp) => {
+                    const whole = w || '0'
+                    const text = `${sign}${whole}${f && `.${f}`}${exp === null ? '' : `e${exp}`}`
+                    // the value is v * 10^scale, with the trailing zeros of v moved into the scale
+                    let v = BigInt(whole + f)
+                    let scale = (exp ?? 0) - f.length
+                    while (v !== 0n && v % 10n === 0n)
+                        [v, scale] = [v / 10n, scale + 1]
+                    const sig = v === 0n ? '' : String(v)
+                    const point = sig.length + scale
+                    const ok =
+                        !sig ||
+                        (sig.length <= 38 && point > -130 && point <= 126)
+                    const digitsOut =
+                        point <= 0
+                            ? `0.${'0'.repeat(-point)}${sig}`
+                            : point >= sig.length
+                              ? sig.padEnd(point, '0')
+                              : `${sig.slice(0, point)}.${sig.slice(point)}`
+                    const stored = sig
+                        ? (sign === '-' ? '-' : '') + digitsOut
+                        : '0'
+                    const made = DynamoNumber.from(text)
+                    expect(failed(made)).toBe(!ok)
+                    expect(isStoredNumeral(text)).toBe(ok && text === stored)
+                    if (!ok) return void stat.refused++
+                    expect(orThrow(made).toString()).toBe(stored)
+                    expect(isStoredNumeral(stored)).toBe(true)
+                    stat.accepted++
+                    stat.zero += Number(!sig)
+                    stat.stored += Number(text === stored)
+                },
+            ),
+            { numRuns: 2000 },
+        )
+        // a run that decides nothing must fail, and each class of input must be reached
+        expect(Math.min(...Object.values(stat))).toBeGreaterThan(10)
     })
 
     /**
@@ -176,28 +189,6 @@ describe('the store normalises, and so does the constructor', () => {
         }
         // the real store refuses this write with a number overflow, and so does the constructor
         expect(failed(DynamoNumber.from('1e126'))).toBe(true)
-    })
-
-    it('leaves a spelling the store already returns alone', () => {
-        expect(num('1.5').toString()).toBe('1.5')
-        expect(num('-0.00001').toString()).toBe('-0.00001')
-        expect(num('0').toString()).toBe('0')
-    })
-
-    it('drops the leading and the trailing zeros of the exponent form', () => {
-        expect(num('0012e1').toString()).toBe('120')
-        expect(num('1.200e0').toString()).toBe('1.2')
-    })
-
-    it('accepts a zero at any scale, and no other numeral below the magnitude bound', () => {
-        expect(num(`0.${'0'.repeat(200)}`).toString()).toBe('0')
-        expect(failed(DynamoNumber.from(`0.${'0'.repeat(200)}1`))).toBe(true)
-    })
-
-    it('stores no -0, and no numeral that is out of range', () => {
-        expect(isStoredNumeral('-0')).toBe(false)
-        expect(isStoredNumeral('0')).toBe(true)
-        expect(isStoredNumeral(`1${'0'.repeat(200)}`)).toBe(false)
     })
 })
 

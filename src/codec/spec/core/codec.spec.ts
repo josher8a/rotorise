@@ -48,6 +48,7 @@
  *  The two answers to "does this codec decide its value", held against each other.
  */
 
+import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { tableEntry } from '../../../Rotorise'
@@ -597,13 +598,17 @@ describe('the variants of a tagged codec decide a constant that they all state',
         expect(Object.keys(patch.set)).toEqual(['PK'])
     })
 
-    it('decides a constant for a required literal, and none for an optional, an undefinable or a refined one', () => {
-        expect(constantOf(string('A'))).toBe('A')
-        expect(constantOf(optional(string('A')))).toBeUndefined()
-        expect(constantOf(undefinable(string('A')))).toBeUndefined()
-        expect(
-            constantOf(refine(string('A'), (v): v is 'A' => v === 'A')),
-        ).toBeUndefined()
+    it('decides a constant for a required literal, and none under any mark or refinement', () => {
+        fc.assert(
+            fc.property(fc.string({ minLength: 1 }), (v) => {
+                const lit = string(v)
+                expect(constantOf(lit)).toBe(v)
+                expect(constantOf(optional(lit))).toBeUndefined()
+                expect(constantOf(undefinable(lit))).toBeUndefined()
+                const refined = refine(lit, (x): x is string => x === v)
+                expect(constantOf(refined)).toBeUndefined()
+            }),
+        )
     })
 })
 
