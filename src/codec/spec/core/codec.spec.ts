@@ -78,8 +78,10 @@ import {
     refine,
     set,
     string,
+    undefinable,
     union,
 } from '../../codec'
+import { constantOf } from '../../objects'
 import { dynamoNumber } from '../../prisms'
 import type { Term } from '../../term'
 import { sameTerm } from '../../term'
@@ -593,6 +595,15 @@ describe('the variants of a tagged codec decide a constant that they all state',
         )
         const patch = Pets.unsafeKeyUpdates({ petId: 'p1' })
         expect(Object.keys(patch.set)).toEqual(['PK'])
+    })
+
+    it('decides a constant for a required literal, and none for an optional, an undefinable or a refined one', () => {
+        expect(constantOf(string('A'))).toBe('A')
+        expect(constantOf(optional(string('A')))).toBeUndefined()
+        expect(constantOf(undefinable(string('A')))).toBeUndefined()
+        expect(
+            constantOf(refine(string('A'), (v): v is 'A' => v === 'A')),
+        ).toBeUndefined()
     })
 })
 

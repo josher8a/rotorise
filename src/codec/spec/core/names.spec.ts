@@ -25,6 +25,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { tableEntry } from '../../../Rotorise'
+import { DynamoNumber } from '../../attribute'
 import {
     array,
     at,
@@ -41,9 +42,12 @@ import {
     optional,
     scope,
     string,
+    undefinable,
+    union,
 } from '../../codec'
 import { native } from '../../native'
-import { failed } from '../../result'
+import { dynamoNumber } from '../../prisms'
+import { failed, orThrow } from '../../result'
 
 const Vaccines = item(object({ petId: string }, [string, optional(string)]))
 
@@ -117,6 +121,13 @@ describe('an open key has a character in its name', () => {
                 petId: { S: 'p1' },
                 r: { S: '2024-01-01' },
             },
+        )
+    })
+
+    it('accepts an undefinable open entry, and refuses an entry that is neither optional nor undefinable', () => {
+        expect(() => object([string, undefinable(string)])).not.toThrow()
+        expect(() => object([string, string as never])).toThrow(
+            /must be optional/,
         )
     })
 })
@@ -381,6 +392,12 @@ describe('an object that declares an attribute named __proto__', () => {
         })
         expect(() => item(object(absent as never))).not.toThrow()
     })
+
+    it('keeps an entry key named __proto__ as an own field', () => {
+        const entry = object([string('__proto__'), string])
+        const fields = (entry.def as { body: { fields: object } }).body.fields
+        expect(Object.hasOwn(fields, '__proto__')).toBe(true)
+    })
 })
 
 describe('a scope that names an entry __proto__', () => {
@@ -481,5 +498,26 @@ describe('a key named __proto__', () => {
     it('is an own attribute of the keys that keys writes', () => {
         const out = Pets.unsafeKeys(['__proto__'], { petId: 'p2' })
         expect(Object.hasOwn(out, '__proto__')).toBe(true)
+    })
+})
+
+describe('an entry key of an object is a string or a set of string literals', () => {
+    const one = orThrow(DynamoNumber.from('1'))
+    // a key that the type refuses, as a caller reaches it past a cast
+    const make = object as unknown as (...entries: unknown[]) => unknown
+
+    it('refuses a key that is a literal of another base', () => {
+        expect(() => make([dynamoNumber(one), string])).toThrow(
+            /must be `string` or a string literal key set/,
+        )
+    })
+
+    it('refuses a union key that holds an option that is no string literal', () => {
+        expect(() =>
+            make([union([string('a'), dynamoNumber(one)]), string]),
+        ).toThrow(/must be `string` or a string literal key set/)
+        expect(() => make([union([string('a'), number]), string])).toThrow(
+            /must be `string` or a string literal key set/,
+        )
     })
 })

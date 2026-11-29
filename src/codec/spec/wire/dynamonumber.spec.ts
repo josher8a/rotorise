@@ -183,6 +183,22 @@ describe('the store normalises, and so does the constructor', () => {
         expect(num('-0.00001').toString()).toBe('-0.00001')
         expect(num('0').toString()).toBe('0')
     })
+
+    it('drops the leading and the trailing zeros of the exponent form', () => {
+        expect(num('0012e1').toString()).toBe('120')
+        expect(num('1.200e0').toString()).toBe('1.2')
+    })
+
+    it('accepts a zero at any scale, and no other numeral below the magnitude bound', () => {
+        expect(num(`0.${'0'.repeat(200)}`).toString()).toBe('0')
+        expect(failed(DynamoNumber.from(`0.${'0'.repeat(200)}1`))).toBe(true)
+    })
+
+    it('stores no -0, and no numeral that is out of range', () => {
+        expect(isStoredNumeral('-0')).toBe(false)
+        expect(isStoredNumeral('0')).toBe(true)
+        expect(isStoredNumeral(`1${'0'.repeat(200)}`)).toBe(false)
+    })
 })
 
 describe('there is one equality, because there is one spelling', () => {

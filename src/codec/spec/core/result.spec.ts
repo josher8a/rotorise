@@ -56,6 +56,7 @@ import {
     string,
     union,
 } from '../../codec'
+import { restated } from '../../result'
 import type { Checkable } from '../../testing'
 import { arbitraryOf, checkDecodesAreWritable, rngFrom } from '../../testing'
 
@@ -296,6 +297,19 @@ describe('a refusal is one value, whatever route reaches it', () => {
             expect(thrown).toEqual([])
         })
     }
+
+    it('restates a refusal of no path with the reason alone, and keeps its path in order', () => {
+        const bare = new CodecError('a')
+        expect(restated(bare, 'b').message).toBe('b')
+        const deep = bare.under('x').under(0)
+        expect(restated(deep, 'c').message).toBe('at [0].x: c')
+    })
+
+    it('reads the stack of a refusal that has none, and gives none', () => {
+        const bare = new CodecError('a')
+        Object.defineProperty(bare, 'stack', { value: undefined })
+        expect(bare.under(1).stack).toBeUndefined()
+    })
 })
 
 describe('a name of Object.prototype is a name like any other', () => {
