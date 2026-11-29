@@ -2041,6 +2041,21 @@ type Component = {
     readonly default?: unknown
 }
 
+/**
+ * A key spec after `readPaths` and `expandCases`, and after `checkComponents` has refused each other
+ * form: nothing, a name or a path as a record with `at`, a list of component records, or a match whose
+ * arms are specs. Each name of a list is a record by then, so no component of a list is a bare name.
+ */
+type Expanded =
+    | null
+    | undefined
+    | { readonly at: Path }
+    | readonly Component[]
+    | {
+          readonly discriminator: Path
+          readonly spec: { readonly [literal: string]: Expanded }
+      }
+
 const componentOf = (component: unknown): Component | undefined => {
     if (typeof component !== 'object' || component === null) return undefined
     // an object reads as a record of unknown values, and the checker gives `object` no index (TS2339 on `{}`)
@@ -2139,9 +2154,7 @@ const printedName = (path: Path): string => (path.at(-1) ?? '').toUpperCase()
 const isPrefix = (
     above: readonly string[],
     below: readonly string[],
-): boolean =>
-    above.length <= below.length &&
-    above.every((name, at) => name === below[at])
+): boolean => above.every((name, at) => name === below[at])
 
 /**
  * Two key paths are related when one is the other, or one is a prefix of the other at a name. A
@@ -2187,17 +2200,15 @@ const componentProperties: ReadonlySet<string> = new Set(componentPropertyNames)
  * this refusal casts around the type. An array holds no component: `Array.prototype.at` is a
  * function, so the reader would find no name and give a message that names no cause.
  */
-const checkComponents = (
+function checkComponents(
     schema: Record<string, unknown>,
     separator: string,
-): void => {
+): asserts schema is Record<string, Expanded> {
     const refuse: (key: string, reason: string) => never = (key, reason) => {
         throw new RotoriseError(`'${key}': ${reason}`)
     }
     const list = (key: string, components: readonly unknown[]): void => {
         for (const component of components) {
-            if (typeof component === 'string' || typeof component === 'number')
-                continue
             if (
                 typeof component !== 'object' ||
                 component === null ||
@@ -2244,6 +2255,11 @@ const checkComponents = (
         if (Array.isArray(spec)) list(key, spec)
         else if (isMatch(spec))
             for (const arm of Object.values(spec.spec)) walk(key, arm)
+        else if (spec !== null && spec !== undefined && !isWhole(spec))
+            refuse(
+                key,
+                'a key spec is a name, a path, a list of components, null, or a match',
+            )
     }
     for (const [key, spec] of Object.entries(schema)) walk(key, spec)
 }
@@ -2488,7 +2504,6 @@ const key =
         /** How a key name reads a value at the carrier of the call: an item, or the given item of an update. */
         reading: KeyNameReader = valueAt,
     ) => {
-        checkComponents(schema, separator)
         // the label of a path is a constant of the schema, so each key builds the text once
         const labels = new Map<Path, string>()
         const labelOf = (path: Path): string => {
@@ -4832,6 +4847,7 @@ export const tableEntry =
         const readItem = valueAt
         const readGiven = readItem
 
+        checkComponents(expanded, sep)
         const buildKey = key()(
             expanded as never,
             sep,
@@ -5280,21 +5296,17 @@ export const tableEntry =
          */
         const memberOfKey = (
             name: string,
-            spec: unknown,
+            spec: Expanded,
         ): AttributeName | undefined => {
             const found = new Map<AttributeName, string>()
-            const arm = (value: unknown): void => {
+            const arm = (value: Expanded): void => {
                 if (isMatch(value)) {
-                    for (const next of Object.values(value.spec ?? {}))
-                        arm(next)
+                    for (const next of Object.values(value.spec)) arm(next)
                 } else if (Array.isArray(value)) {
                     found.set('S', 'a list of components')
                     // a component with no transform prints the text that the codec writes, so the
                     // codec writes text or a number there
-                    for (const component of value) {
-                        const named = componentOf(component)
-                        if (named === undefined) continue
-                        const { at: field, value: transform } = named
+                    for (const { at: field, value: transform } of value) {
                         const slots = slotsAtConstruction(field)
                         if (typeof transform === 'function') continue
                         oneCodec(name, field, slots)
@@ -5380,8 +5392,7 @@ export const tableEntry =
         ): Result<Carrying<KeyMember>> => {
             const selected = select(expanded[name], item, read)
             // a list of components and a `null` arm read no attribute of the codec
-            if (attributes === undefined || selected.kind !== 'attr')
-                return asKey(name, value)
+            if (selected.kind !== 'attr') return asKey(name, value)
             const field = selected.name
             // a path of more than one name is no attribute, so the attribute that the codec wrote under the name is no reading
             const [top] = field

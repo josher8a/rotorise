@@ -116,14 +116,18 @@ describe('Rotorise Performance Baseline', () => {
             ).throws.snap('RotoriseError: Key NON_EXISTENT not found in schema')
         })
 
-        it('reports error for invalid Spec type', () => {
-            const invalidSchema = tableEntry<User>()({
-                // @ts-expect-error
-                BAD_SPEC: { invalid: 'logic' },
-            })
-            attest(
-                invalidSchema.infer.BAD_SPEC,
-            ).type.toString.snap(`  | ErrorMessage<"Invalid schema definition">
+        it('reports error for invalid Spec type, in the type and at construction', () => {
+            const build = () =>
+                tableEntry<User>()({
+                    // @ts-expect-error
+                    BAD_SPEC: { invalid: 'logic' },
+                })
+            attest(build).throws.snap(
+                "RotoriseError: 'BAD_SPEC': a key spec is a name, a path, a list of components, null, or a match",
+            )
+            const read = () => build().infer.BAD_SPEC
+            attest(read).type.toString.snap(`() =>
+  | ErrorMessage<"Invalid schema definition">
   | undefined`)
         })
     })

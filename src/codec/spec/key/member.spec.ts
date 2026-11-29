@@ -281,6 +281,19 @@ describe('DynamoDB refuses an empty key value, so the run time refuses it', () =
         }
     })
 
+    it('refuses a boxed empty string key with no codec, where the canonical write stores the empty text', () => {
+        const Boxed = tableEntry<{ id: string; nick: string }>()({
+            PK: 'id',
+            SK: 'nick',
+        })
+        // `Object('')` has the type `any`, and the canonical write of the box is the empty string
+        expect(() =>
+            Boxed.unsafeToEntry({ id: 'x', nick: Object('') }),
+        ).toThrow(
+            "'SK' is built from a value that DynamoDB cannot store as a key",
+        )
+    })
+
     it('toItem returns the refusal of an empty key, where the item has no key that DynamoDB stores', () => {
         const refused = Tags.toItem({
             tagId: new Uint8Array([1]),
@@ -1396,5 +1409,31 @@ describe('toEntry holds a key of N as the SDK writes it, and the SDK reads it ba
                     refused.kind,
                 )
         }
+    })
+})
+
+describe('a key holds the attribute that the write of the row holds', () => {
+    it('writes the key of one attribute from the attribute of the row, where the adapter of a caller writes another text at each call', () => {
+        let calls = 0
+        const dayOf: StandardSchemaV1<Date> = {
+            '~standard': {
+                version: 1,
+                vendor: 'handwritten',
+                validate: (value) =>
+                    value instanceof Date
+                        ? { value }
+                        : { issues: [{ message: 'not a Date' }] },
+            },
+        }
+        const changing = held(string, dayOf, {
+            encode: (day: Date) => `${day.toISOString()}#${calls++}`,
+            decode: (text: string) => new Date(text.slice(0, 24)),
+        })
+        const Rows = tableEntry<{ id: string; at: Date }>()(
+            { PK: ['id'], GSI1PK: 'at' },
+            { codec: item(object({ id: string, at: changing })) },
+        )
+        const row = Rows.unsafeToItem({ id: 'a', at: new Date(0) })
+        expect(row.GSI1PK).toEqual(row.at)
     })
 })

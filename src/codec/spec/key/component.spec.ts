@@ -1002,6 +1002,19 @@ describe('a component is a name or a record', () => {
         )
         expect(refused.message).toContain('is a function')
     })
+
+    it('refuses a key spec that is no name, no path, no list, no null and no match', () => {
+        const refused = refusal(() =>
+            tableEntry<Pet>()({
+                PK: ['petId'],
+                // @ts-expect-error a key spec is a name, a path, a list of components, null, or a match
+                SK: { invalid: 'logic' },
+            }),
+        )
+        expect(refused.message).toBe(
+            "'SK': a key spec is a name, a path, a list of components, null, or a match",
+        )
+    })
 })
 
 describe('A component of a key is the stored text of its attribute, in the type and at run time', () => {

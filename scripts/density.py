@@ -25,10 +25,14 @@ A folder line counts each row one time, however many specs kill the row. For eac
               No row can kill such a test, because a row changes the run time and not the type
   survived    the rows that the spec or the folder is named for, and that none of its tests kills
   unmeasured  the rows that the file holds as null
+  helper      on a folder line: the xz size of the helpers of the keystone, apart from the specs. A helper is a file
+              of the folder that is no spec, or a file that a spec of the folder imports and that sits under a
+              `spec` directory or is named `testing`, `fixtures` or `helpers`. The script lists each helper.
+              Content that moves into a helper leaves the size of the specs and enters this column
   xz          the size of the spec file under xz (lzma preset 9, extreme), a computable upper bound of its
               Kolmogorov complexity; the file is read from <tree>, which is the repository by default.
               A folder line takes the files of the folder together
-  bits        8 * xz / rows: the bits that one rule costs. Lower is denser
+  bits        8 * xz / rows: the bits that one rule costs. Lower is denser. A folder line adds the helper bytes
   casts       the count of `as never` and `as unknown` in the files: an escape hatch, as in the library
 
 `--names` prints the idle tests. A spec file that does not exist under <tree> is an error.
@@ -64,6 +68,24 @@ def type_only(source):
         if not re.search(r"\bexpect\(", body):
             titles.add(found.group(3))
     return titles
+
+
+def helpers_of(root, folder, files):
+    """The test helpers of a keystone folder: a file of the folder that is no spec, and a file outside the folder
+    that a spec of the folder imports and that is a test helper (under a `spec` directory, or named `testing`,
+    `fixtures` or `helpers`)."""
+    found = {path for path in (root / folder).glob("*.ts") if not re.search(r"\.(spec|test)\.ts$", path.name)}
+    for spec in files:
+        base = (root / spec).parent
+        for target in re.findall(r"""(?:from|import)\s+['"](\.[^'"]*)['"]""", (root / spec).read_text()):
+            for candidate in (base / (target + ".ts"), base / target / "index.ts"):
+                resolved = candidate.resolve()
+                if resolved.is_file() and (
+                    re.search(r"(^|/)(testing|fixtures?|helpers?)\.ts$", resolved.as_posix())
+                    or "/spec/" in resolved.as_posix()
+                ):
+                    found.add(resolved)
+    return sorted(found)
 
 
 def is_type(test, spec_titles):
@@ -103,6 +125,7 @@ def main(argv):
     if len(args) != 1:
         print(__doc__, file=sys.stderr)
         return 2
+    root = root.resolve()
     kills = json.loads(Path(args[0]).read_text())
     every = kills.pop("_tests", {})
     named = {}
@@ -158,7 +181,7 @@ def main(argv):
             for test in line[5]:
                 print(f"    idle: {test}")
     print()
-    print(f"{'folder':<44} {'rows':>4} {'killers':>7} {'cover':>5} {'density':>7} {'idle':>4} {'type':>4} {'survived':>8} {'unmeasured':>10} {'xz':>6} {'bits':>6} {'casts':>5}")
+    print(f"{'folder':<44} {'rows':>4} {'killers':>7} {'cover':>5} {'density':>7} {'idle':>4} {'type':>4} {'survived':>8} {'unmeasured':>10} {'xz':>6} {'helper':>6} {'bits':>6} {'casts':>5}")
     folders = sorted({str(PurePosixPath(spec).parent) for spec in specs} | set(folder_named))
     for folder in folders:
         files = sorted(spec for spec in every if str(PurePosixPath(spec).parent) == folder)
@@ -177,9 +200,12 @@ def main(argv):
         typed = [test for test in idle if is_type(test, titles)]
         idle = [test for test in idle if test not in typed]
         xz = xz_size(source)
+        helper = xz_size("".join(path.read_text() for path in helpers_of(root, folder, files)))
         casts = len(re.findall(r"\bas (?:never|unknown)\b", source))
         unmeasured = len([row for row in folder_named.get(folder, ()) if kills.get(row, 0) is None])
-        print(f"{folder + '/':<44} {len(rows):>4} {len(by_test):>7} {cover:>5} {len(killed) / cover if cover else 0:>7.2f} {len(idle):>4} {len(typed):>4} {len(survived):>8} {unmeasured:>10} {xz:>6} {8 * xz / len(rows) if rows else 0:>6.0f} {casts:>5}")
+        print(f"{folder + '/':<44} {len(rows):>4} {len(by_test):>7} {cover:>5} {len(killed) / cover if cover else 0:>7.2f} {len(idle):>4} {len(typed):>4} {len(survived):>8} {unmeasured:>10} {xz:>6} {helper:>6} {8 * (xz + helper) / len(rows) if rows else 0:>6.0f} {casts:>5}")
+        for path in helpers_of(root, folder, files):
+            print(f"    helper: {path.relative_to(root)}")
         if names:
             for test in idle:
                 print(f"    idle: {test}")
