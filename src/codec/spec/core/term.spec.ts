@@ -9,13 +9,19 @@
 
 import { describe, expect, it } from 'vitest'
 import { DynamoNumber } from '../../attribute'
+import { opened } from '../../clause'
 import type { AnyCodec } from '../../codec'
 import {
+    array,
     at,
     decimal,
+    held,
     object,
     opaque,
+    optional,
+    ref,
     refine,
+    scope,
     set,
     string,
     termOf,
@@ -26,13 +32,28 @@ import { failed, orThrow } from '../../result'
 import { flatOf } from '../../scoped'
 import type { Field, RefSlot, Term } from '../../term'
 import {
+    clauseForm,
+    closedCopy,
     componentsOf,
+    elementMember,
+    fillEquals,
     holdsNoValue,
+    isOpaqueSugar,
+    mapChildren,
     member,
+    namesOnePair,
     occV,
+    openRefusal,
+    otherShape,
     ownsNullOf,
+    readMember,
+    recursionUse,
+    sameOrigin,
     sameTerm,
+    unanimous,
     unboundRefs,
+    unionAlternatives,
+    widensRead,
 } from '../../term'
 
 const erase = (codec: unknown): AnyCodec => codec as AnyCodec
@@ -44,6 +65,28 @@ const refTo = (target: Term): Term => ({
     slot: { name: 'T', bound: { T: target } },
 })
 const bool: Term = { kind: 'boolean' }
+
+type Held = Extract<Term, { kind: 'held' }>
+type Legacy = Extract<Term, { kind: 'legacy' }>
+type Refine = Extract<Term, { kind: 'refine' }>
+
+const literal = (base: 'string' | 'boolean', v: string | boolean): Term =>
+    ({ kind: 'literal', base, v }) as Term
+const A = literal('string', 'A')
+const flag = literal('boolean', true)
+const unionOf = (...options: Term[]): Term => ({ kind: 'union', options })
+const legacyOf = (inner: Term): Legacy => ({
+    kind: 'legacy',
+    inner,
+    r: () => undefined,
+})
+const heldDef = (): Held => {
+    const codec = held(string, string, {
+        encode: (v: string) => v,
+        decode: (v: string) => v,
+    })
+    return codec.def as Held
+}
 
 describe('the member a term stores', () => {
     /**
@@ -118,6 +161,25 @@ describe('the member a term stores', () => {
         expect(member({ kind: 'set', elem: { kind: 'boolean' } })).toBe(
             undefined,
         )
+    })
+
+    it('answers no member where one option stores another member', () => {
+        expect(unanimous(['S', 'S', 'N'])).toBeUndefined()
+        expect(unanimous(['S', 'S'])).toBe('S')
+        expect(unanimous([])).toBeUndefined()
+    })
+
+    it('reads a union by the members of its options', () => {
+        expect(readMember(unionOf(string.def, A))).toBe('S')
+        expect(readMember(unionOf(string.def, flag))).toBeUndefined()
+    })
+
+    it('reads an element of a set through the ref of an option, in a union', () => {
+        const bound: Term = {
+            kind: 'ref',
+            slot: { name: 'E', bound: { E: string.def } },
+        }
+        expect(elementMember(unionOf(bound, A))).toBe('S')
     })
 })
 
@@ -404,6 +466,23 @@ describe('a reader during construction reads the term, where a scope binds a nam
         slot.bound = { T: root }
         expect(componentsOf([root]).length).toBe(1)
     })
+
+    it('widens the read where a ref names no entry, because the entry may hold a legacy', () => {
+        expect(widensRead({ kind: 'ref', slot: { name: 'X' } })).toBe(true)
+        expect(widensRead(string.def)).toBe(false)
+    })
+
+    it('reads a recursive entry as widening, and does not loop', () => {
+        const { Node } = scope({
+            Node: object({ next: array(ref('Node')) }),
+        })
+        expect(widensRead(Node.def)).toBe(true)
+    })
+
+    it('names each free name in the refusal', () => {
+        const refusal = openRefusal(object({ a: ref('X'), b: ref('Y') }).def)
+        expect(String(refusal)).toContain("'X', 'Y'")
+    })
 })
 
 describe('the flat scope of a root', () => {
@@ -437,6 +516,8 @@ describe('the flat scope of a root', () => {
 })
 
 describe('two terms of one library adapter are one term', () => {
+    const base = heldDef()
+
     /**
      * The tag of a library adapter that names one pair is its `via` name, so two calls of
      * `decimal('1')` build two pairs of functions and one adapter. The held row of `sameTerm` reads
@@ -456,5 +537,240 @@ describe('two terms of one library adapter are one term', () => {
             encode: (value: unknown) => unknown
         }
         expect(located.encode('1')).toEqual({ N: '1' })
+    })
+
+    it('reads an adapter with no origin as of no origin', () => {
+        const none = { ...base, adapt: undefined }
+        expect(sameOrigin(none, none)).toBe(false)
+        const origin = (() => undefined) as never
+        expect(
+            sameOrigin({ ...base, adapt: origin }, { ...base, adapt: origin }),
+        ).toBe(true)
+    })
+
+    it('equals a ref that nothing binds to itself only', () => {
+        const open: Term = { kind: 'ref', slot: { name: 'X' } }
+        expect(sameTerm(open, open)).toBe(true)
+        expect(sameTerm(open, { kind: 'ref', slot: { name: 'X' } })).toBe(false)
+    })
+
+    it('compares the arbitrary and the shrinker of an adapter', () => {
+        expect(sameTerm(base, { ...base, arbitrary: () => 'a' })).toBe(false)
+        expect(sameTerm(base, { ...base, shrink: () => [] })).toBe(false)
+    })
+
+    it('compares the reader of a legacy', () => {
+        const one = legacyOf(string.def)
+        expect(sameTerm(one, { ...one, r: () => 1 })).toBe(false)
+    })
+
+    it('compares the mark, the fill value and the open block of an object', () => {
+        const fields = (
+            mark: 'req' | 'optional' | 'fill',
+            v?: unknown,
+        ): Term => ({
+            kind: 'object',
+            body: { fields: { a: { mark, t: string.def, v } as never } },
+        })
+        expect(sameTerm(fields('req'), fields('optional'))).toBe(false)
+        expect(sameTerm(fields('fill', 'a'), fields('fill', 'b'))).toBe(false)
+        const open = (rest?: Term): Term => ({
+            kind: 'object',
+            body: { fields: {}, ...(rest === undefined ? {} : { rest }) },
+        })
+        expect(sameTerm(open(), open(string.def))).toBe(false)
+        expect(sameTerm(open(string.def), open(opaque.def))).toBe(false)
+    })
+
+    it('compares the predicate of a refine by its name, its arbitrary and its thin search', () => {
+        const refined = (extra: object): Refine => ({
+            kind: 'refine',
+            inner: string.def,
+            q: { is: () => true, what: 'x', ...extra } as never,
+        })
+        const same = refined({})
+        const q = same.q
+        expect(sameTerm(same, { ...same, q: { ...q, what: 'y' } })).toBe(false)
+        expect(
+            sameTerm(same, { ...same, q: { ...q, arbitrary: () => 1 } }),
+        ).toBe(false)
+        expect(
+            sameTerm(same, {
+                ...same,
+                q: { ...q, onThinSearch: () => undefined },
+            }),
+        ).toBe(false)
+        expect(refine).toBeDefined()
+    })
+
+    it('compares the spread of a list, and its absence', () => {
+        const list = (spread?: Term): Term => ({
+            kind: 'list',
+            pre: [],
+            ...(spread === undefined ? {} : { spread }),
+            suf: [],
+        })
+        expect(sameTerm(list(string.def), list())).toBe(false)
+        expect(sameTerm(list(string.def), list(opaque.def))).toBe(false)
+        expect(sameTerm(list(string.def), list(string.def))).toBe(true)
+    })
+
+    it('compares the count of the fields of an object', () => {
+        const fields = (...names: string[]): Term => ({
+            kind: 'object',
+            body: {
+                fields: Object.fromEntries(
+                    names.map((name) => [name, { mark: 'req', t: string.def }]),
+                ),
+            },
+        })
+        expect(sameTerm(fields('a'), fields('a', 'b'))).toBe(false)
+        expect(sameTerm(fields('a', 'b'), fields('a'))).toBe(false)
+        expect(sameTerm(fields('a', 'b'), fields('a', 'b'))).toBe(true)
+    })
+
+    it('compares each option of a union', () => {
+        expect(
+            sameTerm(unionOf(string.def, A), unionOf(string.def, flag)),
+        ).toBe(false)
+        expect(sameTerm(unionOf(string.def, A), unionOf(string.def, A))).toBe(
+            true,
+        )
+    })
+})
+
+describe('an adapter names one pair of functions where the library ships the pair', () => {
+    it('reads each numeric policy of opaque as a policy, and no other name', () => {
+        expect(isOpaqueSugar('opaqueLossy')).toBe(true)
+        expect(isOpaqueSugar('opaqueRefuse')).toBe(true)
+        expect(isOpaqueSugar('float')).toBe(false)
+        expect(isOpaqueSugar(undefined)).toBe(false)
+    })
+
+    it('names one pair for decimalText, float and each policy, and for no family', () => {
+        for (const via of [
+            'decimalText',
+            'float',
+            'opaqueLossy',
+            'opaqueRefuse',
+        ])
+            expect(namesOnePair(via)).toBe(true)
+        expect(namesOnePair('native')).toBe(false)
+        expect(namesOnePair(undefined)).toBe(false)
+    })
+})
+
+describe('two fill values are one value where they print as one value', () => {
+    it('compares bytes by what they hold', () => {
+        expect(fillEquals(new Uint8Array([1, 2]), new Uint8Array([1, 2]))).toBe(
+            true,
+        )
+        expect(fillEquals(new Uint8Array([1, 2]), new Uint8Array([1, 3]))).toBe(
+            false,
+        )
+    })
+
+    it('pairs each member of a set with one member of the other set', () => {
+        expect(fillEquals(new Set([[1], [1]]), new Set([[1], [2]]))).toBe(false)
+        expect(fillEquals(new Set([[1], [2]]), new Set([[2], [1]]))).toBe(true)
+    })
+})
+
+describe('a term owns null where the term stores null, and the answer is unknown where an adapter hides it', () => {
+    it('answers unknown for a refine over a term that owns null, and false over one that does not', () => {
+        const refined = (inner: Term): Refine => ({
+            kind: 'refine',
+            inner,
+            q: { is: () => true, what: 'x' },
+        })
+        expect(ownsNullOf(refined(opaque.def))).toBeUndefined()
+        expect(ownsNullOf(refined(string.def))).toBe(false)
+    })
+
+    it('answers unknown for a union with an option of unknown answer', () => {
+        expect(
+            ownsNullOf(unionOf(string.def, legacyOf(string.def))),
+        ).toBeUndefined()
+        expect(ownsNullOf(unionOf(string.def, opaque.def))).toBe(true)
+    })
+})
+
+describe('a clause reads the literals that a field pins', () => {
+    it('reads no form through an adapter over an opaque outer term', () => {
+        const over = (outer: Term): Held => ({
+            ...heldDef(),
+            inner: A,
+            outer,
+        })
+        expect(clauseForm(over({ kind: 'opaq' }))).toBeUndefined()
+        expect(clauseForm(over(string.def))?.adapter).toBeDefined()
+    })
+
+    it('reads no alternatives from options of two bases', () => {
+        expect(unionAlternatives([A, flag])).toBeUndefined()
+        expect(unionAlternatives([A, literal('string', 'B')])?.ls).toEqual([
+            'A',
+            'B',
+        ])
+    })
+})
+
+describe('the use of a recursion is the highest use among its cycles', () => {
+    it('reads use 0 for a term that names itself nowhere, and use 1 for a guarded cycle', () => {
+        expect(recursionUse(string.def)).toBe(0)
+        const { Node } = scope({ Node: object({ next: array(ref('Node')) }) })
+        expect(recursionUse(Node.def)).toBe(1)
+    })
+
+    it('reads a wall cycle as use 3 whatever the order of the cycles', () => {
+        const record: Record<string, Term> = {}
+        const [close] = closedCopy(record)
+        const wall = held(object({ x: ref('W') }), string, {
+            encode: (v: string) => v as never,
+            decode: (v: never) => v as string,
+        } as never)
+        record.W = close(wall.def)
+        record.U = close(unionOf(string.def, ref('U').def))
+        const pair = (first: string, second: string): Term =>
+            close(object({ [first]: ref(first), [second]: ref(second) }).def)
+        expect(recursionUse(pair('W', 'U'))).toBe(3)
+        expect(recursionUse(pair('U', 'W'))).toBe(3)
+    })
+})
+
+describe('a copy of a term keeps each part that it does not view', () => {
+    it('views the open block of an object, and the set of a term', () => {
+        const { A: entry } = scope({
+            E: string,
+            A: object({}, [string, optional(ref('E'))]),
+        })
+        expect(entry.unsafeDecode({ M: { k: { S: 'x' } } })).toEqual({ k: 'x' })
+    })
+
+    it('keeps the outer term of an adapter when the view reads the wire side', () => {
+        const outer = object({ a: string })
+        const adapter = held(
+            string,
+            outer as never,
+            {
+                encode: (v: unknown) => v as string,
+                decode: (v: string) => v,
+            } as never,
+        )
+        const def = adapter.def as Held
+        const copy = opened(def) as Held
+        expect(copy.outer).toBe(def.outer)
+        expect(mapChildren(def, (t) => ({ ...t }), 'wire')).toMatchObject({
+            outer: def.outer,
+        })
+    })
+})
+
+describe('a term is of another shape than the classes that a rule names', () => {
+    it('reads a container as of its own class only', () => {
+        const list: Term = { kind: 'list', pre: [], suf: [] }
+        expect(otherShape(list, ['prim', 'set'])).toBe(false)
+        expect(otherShape(list, ['list'])).toBe(true)
+        expect(otherShape(string.def, ['prim'])).toBe(true)
     })
 })
