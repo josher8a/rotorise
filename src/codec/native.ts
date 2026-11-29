@@ -74,6 +74,7 @@ import {
     opaquePair,
     opaqueTerms,
 } from './denote'
+import type { NativeOptions } from './nativeWrite'
 import { numberWriter, toCanonical } from './nativeWrite'
 import type { HeldT, Term, TermMark } from './term'
 
@@ -229,16 +230,7 @@ export namespace native {
         extends AttributeCodec<unknown>,
             TermMark<NativeTerm> {}
 
-    export type Options = {
-        /** Empty strings, sets and binary become `NULL` instead of failing or storing empty. */
-        readonly convertEmptyValues?: boolean
-        /** `undefined` inside a map, list or set is dropped instead of failing. */
-        readonly removeUndefinedValues?: boolean
-        /** A class instance is stored as `M` from its enumerable properties. */
-        readonly convertClassInstanceToMap?: boolean
-        /** A number outside the safe-integer range is stored rather than refused. */
-        readonly allowImpreciseNumbers?: boolean
-    }
+    export type Options = NativeOptions
 
     /**
      * Where a marshaller deliberately differs from the SDK's.

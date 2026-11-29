@@ -10,10 +10,21 @@ import {
     memberOf,
     tooDeeplyNested,
 } from './attribute'
-import type { native } from './native'
 import type { Result } from './result'
 import { andThen, CodecError, every, everyEntry } from './result'
 import { rendered } from './value'
+
+/** The options of the SDK's marshaller that the write reads. `native.Options` is this type. */
+export type NativeOptions = {
+    /** Empty strings, sets and binary become `NULL` instead of failing or storing empty. */
+    readonly convertEmptyValues?: boolean
+    /** `undefined` inside a map, list or set is dropped instead of failing. */
+    readonly removeUndefinedValues?: boolean
+    /** A class instance is stored as `M` from its enumerable properties. */
+    readonly convertClassInstanceToMap?: boolean
+    /** A number outside the safe-integer range is stored rather than refused. */
+    readonly allowImpreciseNumbers?: boolean
+}
 
 const BINARY = new Set([
     'ArrayBuffer',
@@ -45,7 +56,7 @@ const isBinaryValue = (value: unknown): boolean =>
 const outsideSafeRange = (
     shown: number | bigint | string,
     asNumber: number,
-    options: native.Options,
+    options: NativeOptions,
 ): CodecError | undefined => {
     if (options.allowImpreciseNumbers) return undefined
     if (asNumber > Number.MAX_SAFE_INTEGER) {
@@ -69,7 +80,7 @@ const outsideSafeRange = (
  */
 export const nativeNumber = (
     value: number | bigint,
-    options: native.Options,
+    options: NativeOptions,
     ranged = true,
 ): Result<AttributeValue> => {
     if (typeof value === 'number' && ranged) {
@@ -132,14 +143,14 @@ const bytesOf = (value: unknown): Result<Uint8Array> => {
  * Whether a member of a list, a map or a set is kept: the SDK drops a function, and drops `undefined`
  * where `removeUndefinedValues` is set. The list, the `Map` and the object read this one rule.
  */
-const keepsEntry = (held: unknown, options: native.Options): boolean =>
+const keepsEntry = (held: unknown, options: NativeOptions): boolean =>
     typeof held !== 'function' &&
     (held !== undefined || !options.removeUndefinedValues)
 
 /** The entries of a record that the SDK keeps, as {@link keepsEntry} reads them. */
 const keptEntries = (
     record: Record<string, unknown>,
-    options: native.Options,
+    options: NativeOptions,
 ): Record<string, unknown> =>
     Object.fromEntries(
         Object.entries(record).filter(([, held]) => keepsEntry(held, options)),
@@ -159,7 +170,7 @@ const setMember = (
     member: unknown,
     kind: 'numberValue' | 'number' | 'bigint' | 'string' | 'binary' | 'other',
     write: (value: number | bigint, ranged?: boolean) => Result<DynamoNumber>,
-    options: native.Options,
+    options: NativeOptions,
 ): Result<unknown> => {
     const named = member?.constructor?.name
     const primitive =
@@ -221,7 +232,7 @@ const setKind = (first: unknown) =>
  */
 export const toCanonical = (
     value: unknown,
-    options: native.Options,
+    options: NativeOptions,
     write: (value: number | bigint, ranged?: boolean) => Result<DynamoNumber>,
     /**
      * How many `L`/`M` this value already sits inside.
@@ -341,7 +352,7 @@ export const toCanonical = (
  */
 export const numberWriter =
     (
-        options: native.Options,
+        options: NativeOptions,
         writeNumber?: (value: number | bigint) => Result<AttributeValue>,
     ) =>
     (value: number | bigint, ranged = true): Result<DynamoNumber> =>
