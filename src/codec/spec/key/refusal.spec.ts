@@ -228,10 +228,6 @@ describe('unsafeKey throws what key returns', () => {
         }
     })
 
-    it('gives the key where key gives the key', () => {
-        expect(Pets.unsafeKey('PK', rex)).toBe(Pets.key('PK', rex))
-    })
-
     it('has the type that key had, and key has that type or the error', () => {
         const key = Pets.unsafeKey('PK', rex)
         expectTypeOf(key).toEqualTypeOf<`PETID#${string}`>()

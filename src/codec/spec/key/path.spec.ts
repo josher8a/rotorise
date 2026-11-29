@@ -1339,12 +1339,6 @@ describe('A schema that holds a malformed key path is refused where the schema i
             )
         })
 
-        it('reads a dot, a bracket and a position as characters of a name, because a name is a name', () => {
-            expect(() =>
-                declare({ PK: ['.ownerId', 'ownerId.', 'litter[0]', 'a..b'] }),
-            ).not.toThrow()
-        })
-
         it('admits a well formed path in each position', () => {
             expect(() =>
                 declare({

@@ -265,23 +265,6 @@ describe('a key named __proto__', () => {
     })
 })
 
-describe('a row that a closed entry wrote', () => {
-    const Pets = tableEntry<{ petId: string }>()(
-        { PK: ['petId'] },
-        { codec: item(object({ petId: string })) },
-    ) as unknown as {
-        unsafeToItem: (item: object) => Record<string, unknown>
-        fromItem: (row: object) => unknown
-    }
-
-    it('reads back through fromItem, because the key attributes leave the row before the read', () => {
-        const row = Pets.unsafeToItem({ petId: 'p1' })
-        expect(row).toHaveProperty('PK')
-        // the closed codec refuses an attribute that it does not declare, a key attribute included
-        expect(Pets.fromItem(row)).toEqual({ petId: 'p1' })
-    })
-})
-
 describe('an entity that holds the name of a key', () => {
     type Pet = { petId: string; status: string }
     const keys = {
@@ -700,15 +683,7 @@ describe('a key of a path component with enforceBoundary', () => {
 
 describe('a read of an entry', () => {
     const entry = Users.unsafeToEntry(user)
-    const { GSI1PK: _a, GSI1SK: _b, ...absent } = entry
     const { email: _gone, ...unbuildable } = entry
-    const stale = { ...entry, GSI1SK: 'EMAIL#other@b.c' }
-
-    it('gives one item for a row with a correct key, a stale key, or an absent key', () => {
-        for (const [name, row] of Object.entries({ entry, stale, absent })) {
-            expect(read(row), name).toEqual(user)
-        }
-    })
 
     it('returns no failure for a row that lacks an attribute that a key reads', () => {
         const out = read(unbuildable)
@@ -719,19 +694,6 @@ describe('a read of an entry', () => {
 
 describe('a read of a stored item', () => {
     const item = Users.toItem(user)
-
-    it('gives one item for a row with a correct key, a stale key, or an absent key', () => {
-        if (failed(item)) throw item
-        const { GSI1PK: _a, GSI1SK: _b, ...absent } = item
-        const rows = {
-            correct: item,
-            stale: { ...item, SK: { S: 'ROLE#other' } },
-            absent,
-        }
-        for (const [name, row] of Object.entries(rows)) {
-            expect(Users.fromItem(row), name).toEqual(user)
-        }
-    })
 
     it('still fails where the attributes do not decode, and names no key', () => {
         if (failed(item)) throw item

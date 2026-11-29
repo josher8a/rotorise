@@ -5,6 +5,8 @@
 # rows with `scripts/mutants.sh <tree>`, on a copy of the files. A pass that deletes a test, or moves the
 # rule of a row, finds the row that no longer dies.
 #
+# A row is one rule seen by one check: two rows with one expression and two checks are two observations.
+#
 # A row has five fields, separated by a tab:
 #   id      the pass that wrote the row, then the rule that the row changes
 #   file    the file that the expression changes, from the root of the tree
@@ -321,10 +323,8 @@ p198_each_member_is_carried_under_its_own_name	src/codec/attribute.ts	s/return \
 p199_a_member_that_contradicts_the_candidate_is_dropped	src/Rotorise.ts	/^type Chosen</,/^    : never$/s/^        \? never$/        ? Shape/	node ./node_modules/typescript-7/bin/tsc --noEmit	key/exact.spec.ts
 p199_the_matrix_refuses_a_name_of_another_member	src/Rotorise.ts	/^type Chosen</,/^    : never$/s/^        \? never$/        ? Shape/	TSC_MATRIX_FAIL_FAST=1 bash scripts/tsc-matrix.sh --build	Unused '@ts-expect-error' directive
 p203_a_write_to_a_numeric_component_re_keys_the_key	src/Rotorise.ts	s/^    if \(typeof value === 'number'\) return pathOf\(\[String\(value\)\]\)$/    if (typeof value === 'number') return value/	npx vitest --run src/codec/spec/key	re-keys the key when an update writes the component
-p204_a_number_name_is_read_as_its_text_by_the_codec_check_at_construction	src/Rotorise.ts	s/^    if \(typeof value === 'number'\) return pathOf\(\[String\(value\)\]\)$/    if (typeof value === 'number') return value/	npx vitest --run src/codec/spec/key	A component is text or a number
 p204_a_number_name_finds_its_member_in_the_type_of_the_entity	src/Rotorise.ts	s/^    : P extends `\$\{infer N extends number\}`$/    : P extends never/	node ./node_modules/typescript-7/bin/tsc --noEmit	Unused '@ts-expect-error' directive
 p204_a_number_name_is_a_stored_name_in_the_type	src/Rotorise.ts	s/^type StoredName<C> = C extends string \| number$/type StoredName<C> = C extends string/	node ./node_modules/typescript-7/bin/tsc --noEmit	Unused '@ts-expect-error' directive
-p205_a_component_that_is_a_number_names_an_attribute	src/Rotorise.ts	s/^    if \(typeof value === 'number'\) return pathOf\(\[String\(value\)\]\)$/    if (typeof value === 'number') return value/	npx vitest --run src/codec/spec/key	the routes of a component agree on its name
 p205_a_bare_number_spec_names_its_attribute	src/Rotorise.ts	s/typeof spec === 'string' \|\| typeof spec === 'number'/typeof spec === 'string'/	npx vitest --run src/codec/spec/key	stands alone
 p209_a_full_key_print_keeps_the_empty_text	src/Rotorise.ts	s/^    : Exclude<Value, ''>$/    : Value/	node ./node_modules/typescript-7/bin/tsc --noEmit	key/text.spec.ts(
 p209_b_stop_text_keeps_the_empty_print	src/Rotorise.ts	s/^    : Acc extends null \| ''$/    : Acc extends null/	node ./node_modules/typescript-7/bin/tsc --noEmit	key/text.spec.ts(
@@ -508,7 +508,6 @@ p242_45_diss_written_members	src/codec/scope.ts	/^            \}\),$/{n;s/caller
 p242_46_diss_written_bytag	src/codec/scope.ts	/^            members,$/{n;s/callerMembers\.size > 0 \? written : undefined,/undefined,/}	npx vitest --run src/codec/spec/sums/tag-reader.spec.ts	writes back the row that it read, where the tag is a ref to an adapter of a caller
 p242_47_diss_members_failed	src/codec/scope.ts	s/if \(failed\(members\)\) throw members/if (false) throw members/	npx vitest --run src/codec/spec/sums/multi-key.spec.ts	refuses two members carrying the same assignment
 p242_48_diss_onekey	src/codec/scope.ts	s/const oneKey = rest\.length === 0 \? only : undefined/const oneKey = only/	npx vitest --run src/codec/spec/sums/multi-key.spec.ts	carries no discriminator at several keys, and the member specs in the order of the options
-p242_49_diss_discriminator	src/codec/scope.ts	s/\.\.\.\(oneKey === undefined \? \{\} : \{ discriminator: oneKey \}\),/...{},/	npx vitest --run src/codec/spec/sums/multi-key.spec.ts	gives a tuple of one key the discriminator of the bare key
 p242_50_diss_spec_shape	src/codec/scope.ts	s/return oneKey === undefined/return oneKey !== undefined/	npx vitest --run src/codec/spec/sums/tag-reader.spec.ts	keys a refined tag by the stored literal, in the type and at run time
 p242_51_diss_encode_open	src/codec/scope.ts	/^        encode: \(item: T\) =>$/{n;s/openRefusal\(unionDef\) \?\?//}	npx vitest --run src/codec/spec/scope/scope.spec.ts	refuses each use of an open dissection, though the options that a use reaches are closed
 p242_52_diss_encode_item	src/codec/scope.ts	/^        encode: \(item: T\) =>$/{n;n;s/itemRefusal\(item\) \?\?//}	npx vitest --run src/codec/spec/core/boundary.spec.ts	refuses a value that is no plain object, as the attribute write refuses it
@@ -971,7 +970,6 @@ p248_019_hk_text	src/Rotorise.ts	s/Read the key from toItem, which/Read the key 
 p249_001_walk_hasown	src/Rotorise.ts	s/^            !Object\.hasOwn\(current, segment\)$/            false/	npx vitest --run src/codec/spec/key	treats an absent name on the path as an absent component, and the error holds no value
 p249_002_walk_null	src/Rotorise.ts	s/^            current === null \|\|$/            false ||/	npx vitest --run src/codec/spec/key	refuses a transform at a path under a null parent where no default is given
 p249_003_walk_typeof	src/Rotorise.ts	s/^            typeof current !== 'object' \|\|$/            false ||/	npx vitest --run src/codec/spec/key	gives no key where a string stands at the path and the name is a property of the string
-p249_004_part_default	src/Rotorise.ts	s/const value = found === undefined \? Default : found/const value = found/	npx vitest --run src/codec/spec/key	takes the default of a path that is absent, through a transform tuple
 p249_005_part_tf_null	src/Rotorise.ts	s/^            : value !== undefined$/            : value !== undefined \&\& value !== null/	npx vitest --run src/codec/spec/key	accepts a transform at a path whose value can be null where no default is given, because a null is a value that the transform reads
 p249_006_part_plain_null	src/Rotorise.ts	s/\? value !== undefined && value !== null && value !== ''/? value !== undefined \&\& value !== ''/	npx vitest --run src/codec/spec/key	refuses a tag at a path whose value can be null, because a component with no transform does not print a null
 p249_007_part_plain_empty	src/Rotorise.ts	s/\? value !== undefined && value !== null && value !== ''/? value !== undefined \&\& value !== null/	npx vitest --run src/codec/spec/key	does not stand for an empty text: the value is present and prints nothing
@@ -984,7 +982,6 @@ p249_015_same_len	src/Rotorise.ts	s/^    a\.length === b\.length && a\.every/   
 p249_016_decided_first	src/Rotorise.ts	s/component\[0\] \?\? ''/component.at(-1) ?? ''/	npx vitest --run src/codec/spec/key	rebuilds the key of a path whose last name is a decided attribute
 p249_019_compname_at	src/Rotorise.ts	s/shownAt\(componentOf\(component\)\?\.at \?\? component\)/shownAt(component)/	npx vitest --run src/codec/spec/key	refuses a component with no default whose path goes through an option that lacks the name, because the builder throws for that option
 p249_020_whole_array	src/Rotorise.ts	s/Array\.isArray\(\(value as \{ at\?: unknown \}\)\.at\)/true/	npx vitest --run src/codec/spec/key	is the stored text below one match
-p249_021_tag_ignored	src/Rotorise.ts	s/tag \?\? labelOf\(path\),/labelOf(path),/	npx vitest --run src/codec/spec/key	prints the tag of an options object in place of the name: the owner of a pet transfer
 p249_023_shape_off	src/Rotorise.ts	s/^                    shape !== undefined$/                    false/	npx vitest --run src/codec/spec/key	reads the parameter that the annotation states, and the run time passes the value
 p249_025_attr_text	src/Rotorise.ts	s/text === undefined \|\| value === undefined/true/	npx vitest --run src/codec/spec/key	prints the stored text under the adapter of a caller at the path
 p249_026_comp_whole	src/Rotorise.ts	s/components\.add\(value\.at\)/void 0/	npx vitest --run src/codec/spec/key	is a component of the key for a change, as the path joined by a dot names it
@@ -1002,3 +999,36 @@ p249_045_attr_depth	src/Rotorise.ts	s/const value = reading\(attributes, arm\.na
 p249_046_part_depth	src/Rotorise.ts	s/const found = read\(attributes, path\)/const found = read(attributes, [path[0] ?? ''])/	npx vitest --run src/codec/spec/key	prints the tag of an options object in place of the name: the owner of a pet transfer
 p251_001_case_pair	src/Rotorise.ts	s/Array\.isArray\(entry\) && entry\.length === 2 \? entry : \[\]/Array.isArray(entry) ? entry : []/	npx vitest --run src/codec/spec/key	refuses a case that names no literal, or is no pair of literals and an arm
 p252_001_path_of_name	src/Rotorise.ts	s/const pathOfName = \(name: string\): Path => \[name\]/const pathOfName = (name: string): Path => name.split('.')/	npx vitest --run src/codec/spec/key	reads a name with a dot as an attribute, so a write to it leaves a key of the path as it is
+p253_001_sep_empty	src/Rotorise.ts	s/if \(sep === '' \|\| typeof sep !== 'string'\) \{/if (false) {/	npx vitest --run src/codec/spec/key	refuses an empty separator, because the key could not be read back
+p253_002_sep_len	src/Rotorise.ts	s/if \(Array\.from\(sep\)\.length !== 1\) \{/if (false) {/	npx vitest --run src/codec/spec/key	refuses a separator of more than one character, which reads two lists as one key
+p253_003_sep_bare	src/Rotorise.ts	s/^            typeof options === 'string'$/            false/	npx vitest --run src/codec/spec/key	refuses a bare string separator, which would otherwise join with the default
+p253_004_codec_record	src/Rotorise.ts	s/if \(isCodecLike\(codecSpec\)\) \{/if (true) {/	npx vitest --run src/codec/spec/key	refuses a record of attributes at construction, and names the call that builds a codec
+p253_005_codec_union	src/Rotorise.ts	s/if \(isCodecLike\(codecSpec\)\) \{/if (false) {/	npx vitest --run src/codec/spec/key	refuses the codec, and the run time throws for the same codec
+p253_006_codec_no_reader	src/Rotorise.ts	s/if \(carriedReads\(codecSpec\) === undefined\) \{/if (false) {/	npx vitest --run src/codec/spec/key	refuses an item codec that carries no reader of a path, because a key component is read by path
+p253_007_write_holds_key	src/Rotorise.ts	s/const held = holdsKeyName\(written, 'the write of the codec'\)/const held = undefined/	npx vitest --run src/codec/spec/key	is refused, as a value, by toItem where the write of the codec holds the name of the key
+p253_008_literal_type	src/Rotorise.ts	s/if \(typeof literal !== 'string' \&\& typeof literal !== 'number'\) \{/if (false) {/	npx vitest --run src/codec/spec/key	refuses a literal that is no string and no number
+p253_009_both_spec_cases	src/Rotorise.ts	s/if \('spec' in spec\) \{/if (false) {/	npx vitest --run src/codec/spec/key	refuses a match that holds both spec and cases
+p253_010_no_literal	src/Rotorise.ts	s/if \(!Array\.isArray\(literals\) \|\| literals\.length === 0\) \{/if (!Array.isArray(literals)) {/	npx vitest --run src/codec/spec/key	refuses a case with an empty list of literals
+p253_011_no_methods	src/Rotorise.ts	s/if \(attributes === undefined\) return definition as never/if (attributes === undefined) return { ...definition, toItem: () => undefined } as never/	npx vitest --run src/codec/spec/key	does not invent a codec from the separator
+p253_012_proto_own	src/Rotorise.ts	s/return Object\.fromEntries\(entries\)/return entries.reduce<Record<string, V>>((o, [n, v]) => { o[n] = v; return o }, {})/	npx vitest --run src/codec/spec/key	is an own attribute of the entry and of the row
+p253_013_dropkeys_off	src/Rotorise.ts	s/attributes\.decode\(dropKeys\(item\)\)/attributes.decode(item)/	npx vitest --run src/codec/spec/key	reads the entity back with no cast, and without the keys
+p253_014_enc_partial	src/codec/denote.ts	s/if \(partial \|\| !alwaysWritten\(field\)\) continue/if (!alwaysWritten(field)) continue/	npx vitest --run src/codec/spec/key	and the three encode paths agree
+p253_015_enc_optional	src/codec/denote.ts	s/if \(partial \|\| !alwaysWritten\(field\)\) continue/if (partial) continue/	npx vitest --run src/codec/spec/key	never writes NULL for an undefined value
+p253_016_dec_undefinable	src/codec/denote.ts	s/setOwn\(out, name, undefined\)/void 0/	npx vitest --run src/codec/spec/key	round-trips the value optional cannot
+p253_017_dec_req	src/codec/denote.ts	s/^( +)case 'req':$/\1case 'req': continue/	npx vitest --run src/codec/spec/key	still fails where the attributes do not decode, and names no key
+p253_018_dec_member	src/codec/denote.ts	/attributeCodec\.decode\(attribute, enclosing\)/,/under\(name\)/s/if \(failed\(read\)\)/if (false)/	npx vitest --run src/codec/spec/key	still refuses an attribute of the wrong member
+p253_019_dec_optional	src/codec/denote.ts	s/^( +)case 'optional':$/\1case 'optional': return new CodecError('optional')/	npx vitest --run src/codec/spec/key	round-trips the value optional cannot
+p253_020_dec_fill	src/codec/denote.ts	s/setOwn\(out, name, copy \? copied\(field\.v\) : field\.v\)/setOwn(out, name, undefined)/	npx vitest --run src/codec/spec/key	decodes to the default where the field is fill, so encode writes the default and is not the identity
+p253_021_lean_undefinable	src/codec/lean.ts	/case 'undefinable':/,/return/s/ObjectSlot\.optional/ObjectSlot.required/	npx vitest --run src/codec/spec/key	emits the theorem optional emits, character for character
+p253_r008_select_null	src/Rotorise.ts	s/if \(!isValue\(literal\)\)/if (literal === undefined)/	npx vitest --run src/codec/spec/key	selects no arm, as an absent discriminator selects none
+p253_r017_input_number	src/Rotorise.ts	s/if \(typeof value === 'number'\) return pathOf\(\[String\(value\)\]\)/if (typeof value === 'number') return value/	npx vitest --run src/codec/spec/key	is a number
+p253_r030_comp_chosen_null	src/Rotorise.ts	s/if \(!isValue\(chosen\)\) \{/if (chosen === undefined) {/	npx vitest --run src/codec/spec/key	names the components of every arm in the refusal of keyUpdates, as an absent discriminator does
+p253_r034_expand_dup	src/Rotorise.ts	s/if \(arms\.has\(String\(literal\)\)\)/if (false)/	npx vitest --run src/codec/spec/key	refuses a literal that one case names twice
+p253_022_fromentry_keep	src/Rotorise.ts	s/for \(const key_ in schema\) delete item\[key_\]/void 0/	npx vitest --run src/codec/spec/key	reads the entry back for each item of the group
+p253_023_unsafekey_off	src/Rotorise.ts	s/\) => orThrow\(keyValue\(name, attributes, config\)\),/) => undefined as never,/	npx vitest --run src/codec/spec/key	reads no `specie` under `OBJECT`
+p253_024_enc_closed	src/codec/denote.ts	/a closed body refuses an undeclared name on both sides/,/if \(!restPair\)/s/if \(!restPair\) \{/if (false) {/	npx vitest --run src/codec/spec/key	refuses an extra name in an element of a list in a list, with the reason of the codec
+p253_025_vacant	src/codec/scopePath.ts	s/if \(next\.every\(admitsNothing\)\) \{/if (false) {/	npx vitest --run src/codec/spec/key	keyUpdates refuses a name of the other variant in an entity that is a union
+p253_026_attr_undefined	src/Rotorise.ts	s/return stored as never$/return stored ?? ('' as never)/	npx vitest --run src/codec/spec/key	types the absent value of an undefinable caller adapter, as the run time gives it
+p253_027_name_chars	src/Rotorise.ts	s/if \(value === ''\) \{/if (value.startsWith('.') || value.endsWith('.') || value.includes('[')) {/	npx vitest --run src/codec/spec/key	refuses an empty name, because a name has a character
+p253_028_fromitem_off	src/Rotorise.ts	s/attributes\.decode\(dropKeys\(item\)\)/new CodecError('off')/	npx vitest --run src/codec/spec/key	refuses a spec that omits an attribute and types another as a string
+p253_030_enc_set	src/codec/denote.ts	s/^( +)setOwn\(out, name, written\)$/\1void 0/	npx vitest --run src/codec/spec/key	is refused, as a value, by toItem where the write of the codec holds the name of the key

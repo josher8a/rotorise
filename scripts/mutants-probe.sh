@@ -125,8 +125,8 @@ PATH="$WORK/bin:$PATH" "$RUNNER" "$WORK/tree" --table "$WORK/kills.tsv" --kills 
 if grep -q 'DIED         kills' "$WORK/kills.out" && python3 -I -c '
 import json, sys
 got = json.load(open(sys.argv[1]))
-assert got["kills"] == ["suite keeps alpha"], got
-assert got["_tests"] == {"src/a.spec.ts": ["suite keeps alpha", "suite keeps beta"]}, got' "$WORK/kills.json"; then
+assert got["kills"] == ["src/a.spec.ts > suite keeps alpha"], got
+assert got["_tests"] == {"src/a.spec.ts": ["src/a.spec.ts > suite keeps alpha", "src/a.spec.ts > suite keeps beta"]}, got' "$WORK/kills.json"; then
   printf 'PASS  --kills names the failing tests of a row and the tests of its spec\n'
 else
   printf 'FAIL  --kills names the failing tests of a row and the tests of its spec\n'; sed 's/^/      | /' "$WORK/kills.out" | head -8; failed=1
@@ -158,13 +158,13 @@ assert got["died"] is None, got' "$WORK/plain.json"; then
 else
   printf 'FAIL  --kills holds null for a row whose check is no vitest check\n'; sed 's/^/      | /' "$WORK/plain.out" | head -8; failed=1
 fi
-# density.py: a row that tests of two specs kill belongs to both specs and counts one time in the folder
+# density.py: a row that tests of two specs kill belongs to both specs, even where the two tests hold one title, and counts one time in the folder
 # of the two specs, and a row that names a folder belongs to the specs that kill it.
 mkdir -p "$WORK/dens/src/k"
 printf 'a\n' > "$WORK/dens/src/k/a.spec.ts"
 printf 'b\n' > "$WORK/dens/src/k/b.spec.ts"
 row both a.txt 's/alpha/gamma/' 'npx vitest --run src/k' 'alpha is gone' > "$WORK/dens/table.tsv"
-printf '{"both": ["s alpha", "s alpha again"], "_tests": {"src/k/a.spec.ts": ["s alpha", "s other"], "src/k/b.spec.ts": ["s alpha again"]}}\n' > "$WORK/dens/kills.json"
+printf '{"both": ["src/k/a.spec.ts > s alpha", "src/k/b.spec.ts > s alpha"], "_tests": {"src/k/a.spec.ts": ["src/k/a.spec.ts > s alpha", "src/k/a.spec.ts > s other"], "src/k/b.spec.ts": ["src/k/b.spec.ts > s alpha"]}}\n' > "$WORK/dens/kills.json"
 if python3 -I "$HERE/density.py" "$WORK/dens/kills.json" --table "$WORK/dens/table.tsv" --root "$WORK/dens" > "$WORK/dens/out.txt" 2>&1 \
   && python3 -I -c '
 import re, sys

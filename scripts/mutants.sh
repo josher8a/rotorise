@@ -36,8 +36,9 @@
 # A `vitest` check takes about 5 GB. Give N times 5 GB of free memory: on a smaller machine the kernel
 # kills a check, and the row reads INVALID with exit 137.
 #
-# `--kills <out.json>` writes one object: the id of each selected row, and the full names of the tests that fail
-# under the row, and the key `_tests`, which maps each spec file to the names of its tests. A row whose check starts with `npx vitest` runs with the reporters `default` and `json`, so the
+# `--kills <out.json>` writes one object: the id of each selected row, and the tests that fail
+# under the row, and the key `_tests`, which maps each spec file to its tests. A test is the path of its spec, the text ` > `, and its full name,
+# so two specs that hold one title hold two tests. A row whose check starts with `npx vitest` runs with the reporters `default` and `json`, so the
 # output that holds the text of the row stays the same, and the JSON names the failing tests. A file that fails
 # to load gives the name `FILE:<path>`. A row that survives gives an empty list. A row with another check, and a row
 # that ran no check, give null: it is unmeasured. A row whose report cannot be read gives null too, and the run prints
@@ -234,8 +235,8 @@ except (OSError, ValueError, KeyError, TypeError) as cause:
 failed, every = [], {}
 for file in files:
     path = file["name"][file["name"].find("src/"):] if "src/" in file["name"] else file["name"]
-    every[path] = [a["fullName"] for a in file["assertionResults"]]
-    broke = [a["fullName"] for a in file["assertionResults"] if a["status"] == "failed"]
+    every[path] = [path + " > " + a["fullName"] for a in file["assertionResults"]]
+    broke = [path + " > " + a["fullName"] for a in file["assertionResults"] if a["status"] == "failed"]
     failed += broke or (["FILE:" + path] if file["status"] == "failed" else [])
 json.dump({"failed": failed, "every": every}, open(out, "w"))' "$id" "$d/kill.json" "$res.kill" ;;
         *) echo null > "$res.kill" ;;

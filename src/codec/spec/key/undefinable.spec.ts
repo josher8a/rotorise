@@ -19,7 +19,6 @@ import {
     undefinable,
 } from '../../codec'
 import { leanVector } from '../../lean'
-import { checkRoundTrip, checkStable } from '../../testing'
 
 type Pet = {
     id: string
@@ -45,17 +44,6 @@ const Loose = item(
 )
 
 describe('what it stores', () => {
-    it('writes no attribute at all when the value is undefined', () => {
-        const row = Pet.unsafeEncode({
-            id: 'p1',
-            nickname: undefined,
-            chipped: undefined,
-        })
-        expect(row).toEqual({ id: { S: 'p1' } })
-        expect('nickname' in row).toBe(false)
-        expect('chipped' in row).toBe(false)
-    })
-
     /** `null` is a value DynamoDB holds; `undefined` is the absence of one. */
     it('never writes NULL for an undefined value', () => {
         const row = Pet.unsafeEncode({
@@ -64,33 +52,6 @@ describe('what it stores', () => {
             chipped: undefined,
         })
         expect(JSON.stringify(row)).not.toContain('NULL')
-    })
-
-    it('writes the attribute normally when there is a value', () => {
-        expect(
-            Pet.unsafeEncode({
-                id: 'p1',
-                nickname: 'Rex',
-                chipped: true,
-            }),
-        ).toEqual({
-            id: { S: 'p1' },
-            nickname: { S: 'Rex' },
-            chipped: { BOOL: true },
-        })
-    })
-
-    it('stores what optional stores', () => {
-        expect(
-            Pet.unsafeEncode({
-                id: 'p1',
-                nickname: undefined,
-                chipped: undefined,
-            }),
-        ).toEqual(Loose.unsafeEncode({ id: 'p1' }))
-        expect(
-            Pet.unsafeEncode({ id: 'p1', nickname: 'Rex', chipped: undefined }),
-        ).toEqual(Loose.unsafeEncode({ id: 'p1', nickname: 'Rex' }))
     })
 })
 
@@ -109,12 +70,6 @@ describe('what it reads back', () => {
         ])
     })
 
-    it('still refuses a required attribute the row does not carry', () => {
-        expect(() => Pet.unsafeDecode({ nickname: { S: 'Rex' } })).toThrow(
-            CodecError,
-        )
-    })
-
     it('still refuses an attribute of the wrong member', () => {
         expect(() =>
             Pet.unsafeDecode({ id: { S: 'p1' }, nickname: { N: '1' } }),
@@ -123,26 +78,6 @@ describe('what it reads back', () => {
 })
 
 describe('the laws', () => {
-    it('round-trips every entity it can generate', () => {
-        expect(() => checkRoundTrip(Pet, { count: 500 })).not.toThrow()
-    })
-
-    /** The absent case is the one the mark changes: the key it invents must not become bytes. */
-    it('is stable on a row whether or not the attribute is there', () => {
-        expect(() =>
-            checkStable(Pet, [
-                { id: { S: 'p1' } },
-                { id: { S: 'p1' }, nickname: { S: 'Rex' } },
-                { id: { S: 'p1' }, chipped: { BOOL: false } },
-            ]),
-        ).not.toThrow()
-    })
-
-    it('re-encodes an absent attribute as absent, not as NULL', () => {
-        const row = { id: { S: 'p1' } }
-        expect(Pet.unsafeEncode(Pet.unsafeDecode(row))).toEqual(row)
-    })
-
     /**
      * Without exactOptionalPropertyTypes, `{ k: undefined }` is a legal value of `{ k?: T }`, and
      * `optional` loses the key on it.

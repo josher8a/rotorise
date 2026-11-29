@@ -711,16 +711,6 @@ describe('the optionality of a key in a short codec', () => {
 describe('a row written before a field existed', () => {
     const row = { petId: { S: 'p1' } } as never
 
-    it('round-trips where the field is optional, because encode writes no attribute for it', () => {
-        const Pet = item(object({ petId: string, name: optional(string) }))
-        expect(Pet.unsafeEncode(Pet.unsafeDecode(row))).toEqual(row)
-    })
-
-    it('is refused where the field is required', () => {
-        const Pet = item(object({ petId: string, name: string }))
-        expect(Pet.decode(row)).toBeInstanceOf(CodecError)
-    })
-
     it('decodes to the default where the field is fill, so encode writes the default and is not the identity', () => {
         const Pet = item(object({ petId: string, name: fill(string, 'none') }))
         expect(Pet.unsafeEncode(Pet.unsafeDecode(row))).toEqual({

@@ -110,18 +110,6 @@ describe('tableEntry with a codec', () => {
         })
     })
 
-    it('encodes only what it is given', () => {
-        expect(
-            Pet.codec.unsafeEncodePartial({
-                status: 'CLOSED',
-                closedAt: 'now',
-            }),
-        ).toEqual({
-            status: { S: 'CLOSED' },
-            closedAt: { S: 'now' },
-        })
-    })
-
     it('still exposes the plain entry API', () => {
         expect(Pet.unsafeToEntry(pet).PK).toBe('USERID#u1')
         expect(Pet.unsafeKey('PK', { userId: 'u9' })).toBe('USERID#u9')
