@@ -43,9 +43,11 @@ import {
     held,
     list,
     meet,
+    never,
     object,
     optional,
     refine,
+    spread,
     string,
     undefinable,
     union,
@@ -84,6 +86,16 @@ const decodes = (
     const out = codec.decode(row)
     return failed(out) ? undefined : out
 }
+
+/** Whether the slice reads the row, for the extraction and for the exclusion. */
+const reads = (
+    kept: { readonly decode: (a: AttributeValue) => unknown },
+    rest: { readonly decode: (a: AttributeValue) => unknown },
+    row: AttributeValue,
+): readonly [boolean, boolean] => [
+    decodes(kept, row) !== undefined,
+    decodes(rest, row) !== undefined,
+]
 
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B
     ? 1
@@ -220,6 +232,32 @@ describe('a pattern reaches a position of a fixed list as it reaches a key', () 
         expect(optionsOf(whole)[0]).toBe(optionsOf(plan)[1])
     })
 
+    it('keeps a position that fits whole and is no union of objects, and splits the position beside it', () => {
+        const held = union([object({ route: list(string, categories) })])
+        const where = object({
+            route: list(string, object({ category: string('DOG') })),
+        })
+        const kept = extract(held, where)
+        const rest = exclude(held, where)
+        const route = (category: string, field: string): AttributeValue => ({
+            M: {
+                route: {
+                    L: [
+                        { S: 'a' },
+                        {
+                            M: {
+                                category: { S: category },
+                                [field]: { S: 'x' },
+                            },
+                        },
+                    ],
+                },
+            },
+        })
+        expect(reads(kept, rest, route('DOG', 'breed'))).toEqual([true, false])
+        expect(reads(kept, rest, route('CAT', 'coat'))).toEqual([false, true])
+    })
+
     it('takes a slice of the field as the pattern at a position', () => {
         const dogs = extract(pet, object({ category: string('DOG') }))
         const one = extract(plan, object({ route: list(dogs) }))
@@ -242,6 +280,15 @@ describe('a list of free length has no positions to reach', () => {
         )
         expectTypeOf<Decoded<typeof fixed>>().toEqualTypeOf<never>()
         expect(fixed.def.kind).toBe('never')
+    })
+
+    it('reads a spread as a length that no fixed pattern holds, so the exclusion keeps the option', () => {
+        const open = union([
+            object({ k: string('A'), route: list(string, spread(string)) }),
+        ])
+        const one = object({ route: list(string) })
+        expect(extract(open, one).def.kind).toBe('never')
+        expect(optionsOf(exclude(open, one))).toEqual(optionsOf(open))
     })
 })
 
@@ -314,6 +361,26 @@ describe('a union pattern splits an option at a position as it splits one at a f
         expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<{
             readonly x: Dog | Cat
         }>()
+    })
+
+    it('keeps a summand whole that the members cover together, and rejects the summand that they leave', () => {
+        const pooled = object({ category: string('DOG', 'CAT'), name: string })
+        const bird = object({ category: string('BIRD'), name: string })
+        const held = union([object({ x: union([pooled, bird]) })])
+        const pattern = object({
+            x: union([
+                object({ category: string('DOG') }),
+                object({ category: string('CAT') }),
+            ]),
+        })
+        const kept = extract(held, pattern)
+        const rest = exclude(held, pattern)
+        const named = (category: string): AttributeValue => ({
+            M: { x: { M: { category: { S: category }, name: { S: 'n' } } } },
+        })
+        expect(reads(kept, rest, named('DOG'))).toEqual([true, false])
+        expect(reads(kept, rest, named('CAT'))).toEqual([true, false])
+        expect(reads(kept, rest, named('BIRD'))).toEqual([false, true])
     })
 
     it('keeps the option whole where the pattern members cover its position', () => {
@@ -745,6 +812,71 @@ describe('a refinement and an adapter are one part', () => {
         expect(optionsOf(kept)).toHaveLength(0)
         const probe: Decoded<typeof kept> = null as never
         expect(probe).toBeNull()
+    })
+})
+
+describe('the exclusion keeps a field that holds no value as declared', () => {
+    it('keeps the option whole, because no present value of the field is rejected', () => {
+        const empty = union([
+            object({ k: string('A'), a: optional(union([never])) }),
+        ])
+        const present = object({ a: string })
+        expect(extract(empty, present).def.kind).toBe('never')
+        expect(optionsOf(exclude(empty, present))).toEqual(optionsOf(empty))
+    })
+})
+
+describe('a field of 2048 parts is split by its pattern members, past the bound of the fit', () => {
+    const choice = union([
+        object({ s: string('p') }),
+        object({ s: string('q') }),
+    ])
+    const wide = object(
+        Object.fromEntries(
+            Array.from({ length: 11 }, (_, at) => [`g${at}`, choice]),
+        ),
+    )
+    const held = union([object({ k: string('A'), f: wide })])
+    const pattern = object({
+        f: union([
+            object({ g0: object({ s: string('p') }) }),
+            object({ g0: object({ s: string('q') }) }),
+        ]),
+    })
+    const slice = (codec: AnyCodec, by: AnyCodec) => [
+        (extract as unknown as (c: AnyCodec, p: AnyCodec) => AnyCodec)(
+            codec,
+            by,
+        ),
+        (exclude as unknown as (c: AnyCodec, p: AnyCodec) => AnyCodec)(
+            codec,
+            by,
+        ),
+    ]
+
+    it('keeps each piece that a member covers, and rejects nothing', () => {
+        const [kept, rest] = slice(held as never, pattern as never) as [
+            AnyCodec,
+            AnyCodec,
+        ]
+        expect(optionsOf(rest)).toHaveLength(0)
+        for (const first of ['p', 'q']) {
+            const g = (s: string) => ({ M: { s: { S: s } } })
+            const row: AttributeValue = {
+                M: {
+                    k: { S: 'A' },
+                    f: {
+                        M: Object.fromEntries(
+                            Array.from({ length: 11 }, (_, at) => [
+                                `g${at}`,
+                                g(at === 0 ? first : 'p'),
+                            ]),
+                        ),
+                    },
+                },
+            }
+            expect(reads(kept, rest, row)).toEqual([true, false])
+        }
     })
 })
 

@@ -706,6 +706,13 @@ describe('a pattern that the host cannot read is refused', () => {
         expect(optionsOf(exclude(adopt, stranger))).toEqual([adopt.def])
         expect(optionsOf(extract(adopt, stranger))).toEqual([])
     })
+
+    it('keeps no member whose open key entry lies outside the open key entry of the pattern', () => {
+        const strings = object({ k: string('A') }, [string, optional(string)])
+        const numbers = object({ k: string('A') }, [string, optional(number)])
+        expect(optionsOf(extract(strings, numbers))).toEqual([])
+        expect(optionsOf(exclude(strings, numbers))).toEqual([strings.def])
+    })
 })
 
 /**
