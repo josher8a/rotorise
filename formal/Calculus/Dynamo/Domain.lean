@@ -64,7 +64,7 @@ grammar is forced onto both halves by the laws, not by taste.
 
 One narrowing of `Numerals`: a bare integer
 part is required, so `".5"` and `"1."` are rejected where DynamoDB *accepts* both and
-normalises them (`src/codec/spec/surface/codec.dynamodb.spec.ts`). It stands because `Stored` (`Dynamo/Lang/Store.lean`) rejects them
+normalises them (`src/codec/spec/wire/dynamodb.spec.ts`). It stands because `Stored` (`Dynamo/Lang/Store.lean`) rejects them
 anyway. Significance is counted between the first and last
 nonzero digit, which is the trimming DynamoDB documents.
 

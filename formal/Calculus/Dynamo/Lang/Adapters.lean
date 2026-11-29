@@ -17,7 +17,7 @@ namespace Numeral
 The codec laws compose a codec's `e` and `p` directly. In use there is a **store** between them, and
 it is not the identity on attributes: DynamoDB normalises every `N` it accepts — trimming
 leading and trailing zeros, dropping `+`, expanding exponents, and keeping one spelling of
-zero. Measured rather than assumed: `src/codec/spec/surface/codec.dynamodb.spec.ts` puts each of these forms into a
+zero. Measured rather than assumed: `src/codec/spec/wire/dynamodb.spec.ts` puts each of these forms into a
 real table and reads it back, and the two theorems below are that measurement.
 
 Write `η` for the store's normalisation. A codec survives the round trip through the store

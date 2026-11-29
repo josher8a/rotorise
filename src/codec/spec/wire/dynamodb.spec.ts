@@ -13,7 +13,7 @@
  * Opt-in, because it needs a running DynamoDB:
  *
  * ```sh
- * DYNAMODB_ENDPOINT=http://localhost:4566 npx vitest run src/codec/spec/surface/codec.dynamodb.spec.ts
+ * DYNAMODB_ENDPOINT=http://localhost:4566 npx vitest run src/codec/spec/wire/dynamodb.spec.ts
  * ```
  *
  * Spoken to over plain HTTP rather than through the AWS SDK, so this package keeps its zero
