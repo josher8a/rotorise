@@ -17,8 +17,8 @@ import type { DecodeTerm, NodeOf, Norm, OpenT, Same } from './pathModel'
 import { never } from './prisms'
 import type { FixedElements, LeadingElements, ListCodec } from './products'
 import { CodecError, setOwn } from './result'
-import type { MarkLike, ObjectCodec, ObjectItem, UnionCodec } from './scope'
-import { objectNamed } from './scope'
+import type { MarkLike, ObjectCodec, UnionCodec } from './scope'
+import { objectItem, objectNamed } from './scope'
 import type {
     AbsentBelow,
     AllOf,
@@ -1177,29 +1177,32 @@ export const sliceSpec = (
     ): Omit<Entry, 'name' | 'at'> | 'leaf' => {
         const summands = summandsOf(mine)
         const members = summandsOf(wanted)
+        const objects = summands.filter(
+            (one): one is ObjectNode => one.kind === 'object',
+        )
         if (
             summands.length === 0 ||
             members.length === 0 ||
-            summands.some((one) => objectNamed(one) === undefined)
+            objects.length < summands.length
         ) {
             return 'leaf'
         }
         const keep: Piece[] = []
         const rest: Piece[] = []
         const original: Piece[] = []
-        for (const summand of summands) {
-            const one = objectNamed(summand) as ObjectItem
+        for (const summand of objects) {
+            const one = objectItem(summand)
             const here: Piece = {
                 spec: one.spec,
                 rest: one.rest,
             }
             original.push(here)
             if (below(summand, wanted, 'value')) keep.push(here)
-            else if (summand.kind === 'object') {
+            else {
                 const inner = coverOf(here, summand, members, presence)
                 keep.push(...inner.keep)
                 rest.push(...inner.rest)
-            } else rest.push(here)
+            }
         }
         return { keep, rest, original }
     }
