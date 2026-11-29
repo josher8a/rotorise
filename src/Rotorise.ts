@@ -2285,7 +2285,8 @@ const expandCases = (spec: unknown): unknown => {
     }
     const arms = new Map<string, unknown>()
     for (const entry of spec.cases) {
-        const [literals, arm] = Array.isArray(entry) ? entry : []
+        const [literals, arm] =
+            Array.isArray(entry) && entry.length === 2 ? entry : []
         if (!Array.isArray(literals) || literals.length === 0) {
             throw new RotoriseError(
                 `Match on ${name}: a case names no literal, or is no pair of literals and an arm`,

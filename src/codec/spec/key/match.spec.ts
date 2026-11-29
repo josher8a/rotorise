@@ -610,8 +610,11 @@ describe('the construction of a grouped match', () => {
         )
     })
 
-    it('refuses a case that names no literal', () => {
-        expect(() => refused([[[], ['id']]])).toThrow(RotoriseError)
+    it('refuses a case that names no literal, or is no pair of literals and an arm', () => {
+        const message =
+            'Match on type: a case names no literal, or is no pair of literals and an arm'
+        expect(() => refused([[[], ['id']]])).toThrow(message)
+        expect(() => refused([[['A'], ['id'], 'extra']])).toThrow(message)
     })
 
     it.each([
