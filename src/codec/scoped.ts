@@ -375,9 +375,8 @@ const markOf = (field: Field, mode: Mode): 'req' | 'opt' | 'fill' => {
 /** The positions of a term in place: a container names an entry at each child, and a wall closes. */
 const childrenAt = (side: Side, t: Term, closed: boolean): readonly At[] => {
     const down = t.kind === 'list' || t.kind === 'set' || t.kind === 'object'
-    const walled = closed || t.kind === 'held' || t.kind === 'legacy'
     return childrenOf(t).map((one) =>
-        down ? childAt(side, one, closed) : inPlace(side, one, walled),
+        down ? childAt(side, one, closed) : inPlace(side, one, closed),
     )
 }
 
