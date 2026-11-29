@@ -355,6 +355,15 @@ describe('DynamoDB refuses an empty key value, so the run time refuses it', () =
                     "'PK' is built from a value that DynamoDB cannot store as a key",
                 )
         }
+        {
+            const Chips = tableEntry<{ chip: Uint8Array }>()({ GSI1PK: 'chip' })
+            const refused = Chips.toEntry({ chip: new Uint8Array() })
+            expect(refused).toBeInstanceOf(CodecError)
+            if (refused instanceof CodecError)
+                expect(refused.message).toContain(
+                    "'GSI1PK' is built from a value that DynamoDB cannot store as a key",
+                )
+        }
     })
 
     it('toItem returns the refusal of an empty key, where the item has no key that DynamoDB stores', () => {
@@ -1277,7 +1286,9 @@ describe('a match whose arms store the key as two members is refused', () => {
                 },
                 { codec },
             ),
-        ).toThrow(/arms of a key give one member/)
+        ).toThrow(
+            /'PK' stores a list of components as S and 'age' as N\. A key attribute has one type, so the arms of a key give one member/,
+        )
     })
 
     it('refuses in the type a list arm and a number arm, where the entry has no codec', () => {
@@ -1324,6 +1335,44 @@ describe('a key of one attribute is refused at construction where the attribute 
                 },
             },
         })
+    })
+
+    it('refuses a key attribute that two variants write as two members, and names the variant', () => {
+        type Pet =
+            | { kind: 'a'; petId: string }
+            | { kind: 'b'; petId: string }
+            | { kind: 1; petId: string }
+        const codec = item(
+            discriminatedUnion('kind', [
+                object({ kind: string('a'), petId: string }),
+                object({ kind: string('b'), petId: string }),
+                object({ kind: number(1), petId: string }),
+            ]),
+        )
+        expect(() =>
+            tableEntry<Pet>()(
+                // @ts-expect-error a key attribute has one type, and the tags write two
+                { PK: ['petId'], GSI1PK: 'kind' },
+                { codec },
+            ),
+        ).toThrow(
+            /'GSI1PK' stores 'kind' as S and 'kind' in another variant as N/,
+        )
+    })
+
+    it('refuses a component that two variants write with two codecs', () => {
+        type Pet =
+            | { kind: 'a'; petId: string; x: string }
+            | { kind: 'b'; petId: string; x: number }
+        const codec = item(
+            discriminatedUnion('kind', [
+                object({ kind: string('a'), petId: string, x: string }),
+                object({ kind: string('b'), petId: string, x: number }),
+            ]),
+        )
+        expect(() =>
+            tableEntry<Pet>()({ PK: ['petId'], GSI1PK: ['x'] }, { codec }),
+        ).toThrow(/which two variants write with two codecs/)
     })
 
     it('accepts the arms of a match that give one member, and a null arm', () => {
