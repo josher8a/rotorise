@@ -75,6 +75,8 @@
     "@ark/attest": "^0.34.0",
     "@aws-sdk/util-dynamodb": "^3.981.0",
     "@biomejs/biome": "2.0.0",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
     "@types/node": "^18.19.34",
     "brushless": "0.4.0",
     "fast-check": "^4.11.0",
