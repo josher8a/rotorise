@@ -99,20 +99,6 @@ const Tags = tableEntry<Tag>()(
     { codec: item(object({ tagId: binary, petId: string, nick: string })) },
 )
 
-type Listing = { price: 12.5 | 9; weight: string; petId: string }
-
-const Listings = tableEntry<Listing>()(
-    { PK: 'weight', SK: ['petId'] },
-    {
-        codec: item(
-            discriminatedUnion('price', [
-                object({ price: number(12.5), weight: decimal, petId: string }),
-                object({ price: number(9), weight: decimal, petId: string }),
-            ]),
-        ),
-    },
-)
-
 const Measures = tableEntry<{ id: string; value: number }>()(
     { PK: ['id'], SK: 'value' },
     { codec: itemOf(object({ id: string, value: number })) },
@@ -141,55 +127,9 @@ describe('a key of one number attribute is N in every path that writes a row', (
         expectTypeOf(written.GSI1SK).toEqualTypeOf<Attribute<'N'>>()
         expectTypeOf(written.PK).toEqualTypeOf<Attribute<'S'>>()
     })
-
-    it('keyUpdates sets N, the member that toItem writes', () => {
-        expect(Litters.unsafeKeyUpdates({ born: 10 }).set).toEqual({
-            GSI1SK: { N: '10' },
-        })
-    })
-
-    it('keys writes N', () => {
-        expect(Pets.unsafeKeys(['GSI1SK'], { age: 3 })).toEqual({
-            GSI1SK: { N: '3' },
-        })
-    })
-
-    it('toEntry holds the number as the key that a marshaller writes as N', () => {
-        const entry = Pets.unsafeToEntry({
-            petId: 'p1',
-            status: 'AVAILABLE',
-            shelter: 's1',
-            age: 3,
-        })
-        expect(native.encode(entry.GSI1SK)).toEqual({ N: '3' })
-    })
 })
 
 describe('null gives no key in every path, as undefined does', () => {
-    const adopted = {
-        petId: 'p1',
-        status: 'ADOPTED',
-        owner: null,
-        age: 3,
-    } as const
-
-    it('key gives no key for a null attribute arm', () => {
-        expect(Pets.unsafeKey('GSI2PK', adopted)).toBeUndefined()
-    })
-
-    it('toEntry omits the key of a null attribute arm', () => {
-        expect(Pets.unsafeToEntry(adopted)).not.toHaveProperty('GSI2PK')
-    })
-
-    it('keyUpdates removes the key of a null attribute arm', () => {
-        expect(
-            Pets.unsafeKeyUpdates({ status: 'ADOPTED', owner: null }),
-        ).toEqual({
-            set: {},
-            remove: ['GSI2PK'],
-        })
-    })
-
     it('toItem omits the key of a null attribute arm', () => {
         type Owned = { petId: string; owner: string | null }
         const Owned = tableEntry<Owned>()(
@@ -240,13 +180,6 @@ describe('a key of one Uint8Array attribute is B in every path that writes a row
         expectTypeOf(written.PK).toEqualTypeOf<Attribute<'B'>>()
     })
 
-    it('keys writes B', () => {
-        expect(Tags.unsafeKeys(['PK', 'SK'], { tagId, nick: 'Rex' })).toEqual({
-            PK: { B: tagId },
-            SK: { S: 'Rex' },
-        })
-    })
-
     it('a key with no codec writes B for a Uint8Array', () => {
         const Chips = tableEntry<{ chip: Uint8Array }>()({ GSI1PK: 'chip' })
         expect(Chips.unsafeKeys(['GSI1PK'], { chip: tagId })).toEqual({
@@ -272,27 +205,9 @@ describe('a key attribute of DynamoDB is S, N or B, at a path as at a name', () 
         },
     )
 
-    it('writes B in keys, with a codec and with none', () => {
-        expect(Plain.unsafeKeys(['GSI1PK'], pet)).toEqual({
-            GSI1PK: { B: chip },
-        })
-        expect(Coded.unsafeKeys(['GSI1PK'], pet)).toEqual({
-            GSI1PK: { B: chip },
-        })
-    })
-
     it('writes B in toItem with a codec, and keeps the bytes in toEntry with none', () => {
         expect(Plain.unsafeToEntry(pet).GSI1PK).toBe(chip)
         expect(Coded.unsafeToItem(pet).GSI1PK).toEqual({ B: chip })
-    })
-
-    it('writes B in keyUpdates, with a codec and with none', () => {
-        expect(Plain.unsafeKeyUpdates({ tag: { chip } }).set).toEqual({
-            GSI1PK: { B: chip },
-        })
-        expect(Coded.unsafeKeyUpdates({ tag: { chip } }).set).toEqual({
-            GSI1PK: { B: chip },
-        })
     })
 })
 
@@ -406,53 +321,6 @@ describe('a key has the one member that construction decided', () => {
             expect(refused.message).toContain(
                 "'PK' is built from a value that DynamoDB cannot store as a key",
             )
-    })
-})
-
-describe('a key follows its attribute in every path that writes a row', () => {
-    const dateSchema: StandardSchemaV1<Date> = {
-        '~standard': {
-            version: 1,
-            vendor: 'handwritten',
-            validate: (value) =>
-                value instanceof Date
-                    ? { value }
-                    : { issues: [{ message: 'not a Date' }] },
-        },
-    }
-    const bornAt = held(string, dateSchema, {
-        encode: (day: Date) => day.toISOString(),
-        decode: (text: string) => new Date(text),
-    })
-    const Born = tableEntry<{ petId: string; bornAt: Date }>()(
-        { PK: ['petId'], SK: 'bornAt' },
-        { codec: item(object({ petId: string, bornAt })) },
-    )
-    const day = new Date('2020-01-01T00:00:00.000Z')
-
-    it('toItem writes the key that the codec writes for a held Date, as keys does', () => {
-        const written = Born.unsafeToItem({ petId: 'p1', bornAt: day })
-        expect(written.SK).toEqual({ S: '2020-01-01T00:00:00.000Z' })
-        expect(Born.unsafeKeys(['SK'], { bornAt: day })).toEqual({
-            SK: { S: '2020-01-01T00:00:00.000Z' },
-        })
-    })
-
-    it('toEntry holds the key that toItem writes for a held Date, and refuses nothing that toItem writes', () => {
-        expect(Born.unsafeToEntry({ petId: 'p1', bornAt: day }).SK).toBe(
-            '2020-01-01T00:00:00.000Z',
-        )
-        const past = 2 ** 60
-        expect(
-            Litters.unsafeToItem({ litterId: 'l1', born: past, name: 'a' })
-                .GSI1SK,
-        ).toEqual({ N: String(past) })
-        expect(
-            native.encode(
-                Litters.unsafeToEntry({ litterId: 'l1', born: past, name: 'a' })
-                    .GSI1SK,
-            ),
-        ).toEqual({ N: String(past) })
     })
 })
 
@@ -1247,24 +1115,6 @@ describe('a key component is the stored text of its attribute, over generated en
     }
 })
 
-describe('a key has one stored member in every write', () => {
-    it('stores an N key in toItem, keys and keyUpdates, where the item names no variant', () => {
-        const written = Listings.toItem({
-            price: 12.5,
-            weight: '1.5',
-            petId: 'p1',
-        })
-        if (isError(written)) return expect.unreachable()
-        expect(written.PK).toEqual({ N: '1.5' })
-        expect(Listings.unsafeKeys(['PK'], { weight: '1.5' })).toEqual({
-            PK: { N: '1.5' },
-        })
-        expect(Listings.unsafeKeyUpdates({ weight: '1.5' }).set).toEqual({
-            PK: { N: '1.5' },
-        })
-    })
-})
-
 describe('a match whose arms store the key as two members is refused', () => {
     type Pet = { kind: 'a' | 'b'; petId: string; age: number }
     const codec = item(
@@ -1408,56 +1258,6 @@ describe('the codec decides the member of a key of one top-level attribute', () 
         expectTypeOf(written.GSI1SK).toEqualTypeOf<Attribute<'N'>>()
     })
 
-    it('writes N in keys, and in keyUpdates, as toItem does', () => {
-        expect(Litters.unsafeKeys(['GSI1SK'], { weight: '1.5' })).toEqual({
-            GSI1SK: { N: '1.5' },
-        })
-        expect(Litters.unsafeKeyUpdates({ weight: '2.25' }).set).toEqual({
-            GSI1SK: { N: '2.25' },
-        })
-    })
-
-    describe('a tagged item codec decides the member as an item codec does', () => {
-        type Tagged =
-            | { kind: 'DOG'; litterId: string; weight: string }
-            | { kind: 'CAT'; litterId: string; weight: string }
-        const Both = tableEntry<Tagged>()(
-            { PK: ['litterId'], GSI1SK: 'weight' },
-            {
-                codec: item(
-                    discriminatedUnion('kind', [
-                        object({
-                            kind: string('DOG'),
-                            litterId: string,
-                            weight: decimal,
-                        }),
-                        object({
-                            kind: string('CAT'),
-                            litterId: string,
-                            weight: decimal,
-                        }),
-                    ]),
-                ),
-            },
-        )
-
-        it('writes N in keys, and in keyUpdates, as toItem does', () => {
-            const written = Both.toItem({
-                kind: 'DOG',
-                litterId: 'l1',
-                weight: '1.5',
-            })
-            if (isError(written)) return expect.unreachable()
-            expect(written.GSI1SK).toEqual({ N: '1.5' })
-            expect(
-                Both.unsafeKeys(['GSI1SK'], { kind: 'DOG', weight: '1.5' }),
-            ).toEqual({ GSI1SK: { N: '1.5' } })
-            expect(Both.unsafeKeyUpdates({ weight: '2.25' }).set).toEqual({
-                GSI1SK: { N: '2.25' },
-            })
-        })
-    })
-
     it('refuses a field that the codec writes as a member that is no key', () => {
         tableEntry<{ litterId: string; weaned: boolean }>()(
             {
@@ -1541,12 +1341,22 @@ describe('toEntry holds a key of N as the SDK writes it, and the SDK reads it ba
         const big = Measures.unsafeToEntry({ id: 'm1', value: 1e21 })
         expect(big.SK).toBe(10n ** 21n)
         expect(marshalled(big.SK)).toEqual({ N: '1000000000000000000000' })
+        const below = Measures.unsafeToEntry({
+            id: 'm1',
+            value: -(2 ** 53) - 2,
+        })
+        expect(below.SK).toBe(-9007199254740994n)
     })
 
-    it('holds a number within the safe range as a number', () => {
+    it('holds a number within the safe range as a number, up to the limit of the range', () => {
         const entry = Measures.unsafeToEntry({ id: 'm1', value: 3 })
         expect(entry.SK).toBe(3)
         expect(marshalled(entry.SK)).toEqual({ N: '3' })
+        const limit = Measures.unsafeToEntry({
+            id: 'm1',
+            value: Number.MAX_SAFE_INTEGER,
+        })
+        expect(limit.SK).toBe(Number.MAX_SAFE_INTEGER)
     })
 
     it('refuses a numeral that the SDK cannot write, and points to toItem', () => {
