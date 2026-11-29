@@ -25,6 +25,7 @@ import {
     refine,
     scope,
     set,
+    spread,
     string,
     undefinable,
     union,
@@ -469,5 +470,25 @@ describe('the verdict does not read the order of the operands', () => {
         ) as unknown as AnyCodec
         expect(() => union([booleans, adapted] as never)).not.toThrow()
         expect(() => union([adapted, booleans] as never)).not.toThrow()
+    })
+})
+
+describe('a list with a spread and a fixed list share the length of the fixed list', () => {
+    it('keeps them from being disjoint, because each holds a list of that length', () => {
+        expect(
+            apart(termOf(list(string, spread(string))), termOf(list(string))),
+        ).toBe(false)
+        expect(
+            apart(termOf(list(spread(string), string)), termOf(list(string))),
+        ).toBe(false)
+    })
+
+    it('keeps them disjoint where the fixed list is shorter than the declared positions', () => {
+        expect(
+            apart(
+                termOf(list(string, string, spread(string))),
+                termOf(list(string)),
+            ),
+        ).toBe(true)
     })
 })

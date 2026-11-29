@@ -18,17 +18,22 @@ import {
     item as itemOf,
     legacy,
     narrow,
+    nullable,
     number,
     object,
     opaque,
+    optional,
     type Precondition,
     preconditions as preconditionsOf,
     ref,
     refine,
     scope,
+    set,
     string,
     union,
 } from '../../codec'
+import { guardAt, sideOf } from '../../scoped'
+import type { Term } from '../../term'
 
 describe('the preconditions of a path are the stored admission of each clause', () => {
     it('a path with no clause has no precondition', () => {
@@ -338,5 +343,67 @@ describe('a write at a narrowed path is safe only under its preconditions', () =
         expect(holds(itemB, preconditions)).toBe(false)
         expect(holds(itemA, preconditions)).toBe(true)
         expect(M.decode(written(itemA) as never)).not.toBeInstanceOf(CodecError)
+    })
+})
+
+/**
+ * **The guard of a position states the stored admission of the clause there, and says where it
+ * is inexact.** Each kind that the clause cannot pin exactly names itself, so a refusal tells the
+ * caller what the clause stores.
+ */
+describe('the guard of a position names what the clause cannot pin exactly', () => {
+    const guard = (codec: { readonly def: Term }) => {
+        const side = sideOf(codec.def, 'raw')
+        if (side === undefined) throw new Error('the term has a flat scope')
+        return guardAt(
+            side,
+            { kind: 'entry', j: side.root },
+            [],
+            side.bodies.length + 1,
+        )
+    }
+    const why = (codec: { readonly def: Term }) => guard(codec).inexact?.what
+    const notLiterals = 'a union of terms that are not literals at one base'
+
+    it('names a list and a set, which the guard does not pin', () => {
+        expect(why(array(string))).toBe('a list')
+        expect(why(set(string))).toBe('a set')
+    })
+
+    it('names a union that holds a term that is no literal', () => {
+        expect(why(nullable(string))).toBe(notLiterals)
+        expect(guard(union([string('A'), number]))).toEqual({
+            conjuncts: [],
+            inexact: { segments: [], what: notLiterals },
+        })
+    })
+
+    it('holds the literals that each option pins at a path, in the order of the options', () => {
+        const tags = union([
+            object({ k: string('A') }),
+            object({ k: string('B') }),
+        ])
+        expect(guard(tags)).toEqual({
+            conjuncts: [{ segments: ['k'], in: [{ S: 'A' }, { S: 'B' }] }],
+            inexact: { segments: [], what: notLiterals },
+        })
+    })
+
+    it('names an object whose open block stores a value, and accepts one whose block stores anything', () => {
+        expect(why(object({}, [string, optional(string)]))).toBe(
+            'a closed object',
+        )
+        expect(why(object({}, [string, optional(opaque)]))).toBeUndefined()
+    })
+
+    it('names a key that is not required, and states no type for it', () => {
+        const open = object({ a: optional(string) }, [string, optional(opaque)])
+        expect(guard(open)).toEqual({
+            conjuncts: [{ segments: [], type: 'M' }],
+            inexact: {
+                segments: [],
+                what: "an object whose key 'a' is not required",
+            },
+        })
     })
 })

@@ -6,7 +6,16 @@
  * the position at the same index in a row of the other list.
  */
 import { describe, expect, it } from 'vitest'
-import { decimal, list, spread, string } from '../../codec'
+import {
+    decimal,
+    legacy,
+    list,
+    object,
+    optional,
+    set,
+    spread,
+    string,
+} from '../../codec'
 import { agrees } from '../../scoped'
 import type { Term } from '../../term'
 
@@ -58,5 +67,25 @@ describe('two lists agree where each aligned pair of positions agrees', () => {
                 termOf(list(decimal, string, string)),
             ),
         ).toBe(true)
+    })
+})
+
+describe('a set and a list agree with a term of another kind only where the kinds part', () => {
+    const older = legacy({ current: decimal, older: string })
+
+    it('does not read the element of a set against an older reader, and states nothing', () => {
+        expect(agree(termOf(set(string)), termOf(older))).toBe(false)
+    })
+
+    it('does not read the positions of a list against an older reader, and states nothing', () => {
+        expect(agree(termOf(list()), termOf(older))).toBe(false)
+        expect(agree(termOf(list(string)), termOf(older))).toBe(false)
+    })
+})
+
+describe('an object with an open block agrees with an object that has no block', () => {
+    it('reads the missing block as the bottom, so no name meets it', () => {
+        const open = object({}, [string, optional(decimal)])
+        expect(agree(termOf(open), termOf(object({})))).toBe(true)
     })
 })
