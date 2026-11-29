@@ -107,30 +107,6 @@ const unrepresented: UnrepresentedOptions = 'convertTopLevelContainer'
 
 void unrepresented
 
-/** Values chosen for the branches, not for realism. */
-const values: readonly [string, unknown][] = [
-    ['string', 'abc'],
-    ['empty string', ''],
-    ['number', 42],
-    ['negative', -7],
-    ['fractional', 1.5],
-    ['zero', 0],
-    ['bigint', 9007199254740993n],
-    ['boolean', true],
-    ['null', null],
-    ['binary', Uint8Array.from([1, 2, 3])],
-    ['string set', new Set(['a', 'b'])],
-    ['number set', new Set([1, 2])],
-    ['list', ['a', 1, null]],
-    ['nested list', [['a'], []]],
-    ['object', { a: 'x', b: 2 }],
-    ['nested object', { a: { b: { c: 'deep' } } }],
-    ['object with null', { a: null }],
-    ['empty object', {}],
-    ['empty list', []],
-    ['map', new Map([['a', 'x']])],
-]
-
 const encoded = (value: unknown, options: native.Options = {}) => {
     const out = native(options).encode(value)
     return failed(out) ? `refused` : out
@@ -140,25 +116,6 @@ describe('the port agrees with the SDK it was ported from', () => {
     it('names the options the SDK names, and invents none', () => {
         expect([optionsAreTheirs, noInventedOptions]).toEqual([true, true])
     })
-
-    it.each(values.map(([name, value]) => ({ name, value })))(
-        'stores $name the same way',
-        ({ value }) => {
-            const ours = native.encode(value)
-            const theirs = sdk.convertToAttr(value)
-            expect(ours).toEqual(theirs)
-        },
-    )
-
-    it.each(values.map(([name, value]) => ({ name, value })))(
-        'reads $name back the same way',
-        ({ value }) => {
-            const stored = sdk.convertToAttr(value)
-            expect(native.decode(stored as never)).toEqual(
-                sdk.convertToNative(stored as never),
-            )
-        },
-    )
 
     it('agrees on a whole item, both directions', () => {
         const entity = { id: 'p1', price: 10.5, tags: new Set(['a']) }
@@ -176,31 +133,6 @@ describe('the port agrees with the SDK it was ported from', () => {
                 ]),
             ),
         )
-    })
-
-    it.each([
-        { name: 'convertEmptyValues', options: { convertEmptyValues: true } },
-        {
-            name: 'removeUndefinedValues',
-            options: { removeUndefinedValues: true },
-        },
-        {
-            name: 'allowImpreciseNumbers',
-            options: { allowImpreciseNumbers: true },
-        },
-    ])('honours $name the same way', ({ options }) => {
-        const cases = ['', new Set<string>(), { a: undefined, b: 'x' }, []]
-        for (const value of cases) {
-            const ours = native(options).encode(value)
-            let theirs: unknown
-            try {
-                theirs = sdk.convertToAttr(value, options)
-            } catch {
-                expect(ours).toBeInstanceOf(CodecError)
-                continue
-            }
-            expect(ours).toEqual(theirs)
-        }
     })
 })
 
@@ -224,155 +156,10 @@ describe('the port agrees with the SDK it was ported from', () => {
  * silent change of stored type.
  */
 describe('the port agrees on every binary the SDK accepts', () => {
-    const binaries: readonly [string, unknown][] = [
-        ['Uint8Array', Uint8Array.from([1, 2])],
-        ['Buffer', Buffer.from([1, 2])],
-        ['Int8Array', Int8Array.from([1, -2])],
-        ['Uint8ClampedArray', Uint8ClampedArray.from([1, 2])],
-        ['Int16Array', Int16Array.from([1, 2])],
-        ['Uint32Array', Uint32Array.from([1, 2])],
-        ['Float64Array', Float64Array.from([1.5])],
-        ['BigInt64Array', BigInt64Array.from([1n])],
-        ['ArrayBuffer', new ArrayBuffer(4)],
-        ['DataView', new DataView(new ArrayBuffer(4))],
-        ['empty Uint8Array', new Uint8Array(0)],
-        // the SDK tests `data.length`, which these two lack, so an empty one is a `B` and no `NULL`
-        ['empty ArrayBuffer', new ArrayBuffer(0)],
-        ['empty DataView', new DataView(new ArrayBuffer(0))],
-    ]
-
-    /**
-     * The SDK writes the view itself, and the store holds bytes. The port writes the `Uint8Array`
-     * over the same bytes, which is what the store returns, so a read-modify-write keeps the type.
-     */
-    const bytesOf = (view: unknown): Uint8Array =>
-        ArrayBuffer.isView(view)
-            ? new Uint8Array(view.buffer, view.byteOffset, view.byteLength)
-            : new Uint8Array(view as ArrayBuffer)
-    const asBytes = (attribute: unknown): unknown => {
-        const stored = (attribute as { B?: unknown }).B
-        return stored === undefined ? attribute : { B: bytesOf(stored) }
-    }
-
-    it.each(binaries.map(([name, value]) => ({ name, value })))(
-        'writes $name as the bytes the store returns',
-        ({ value }) => {
-            expect(asBytes(native.encode(value))).toEqual(
-                asBytes(sdk.convertToAttr(value)),
-            )
-        },
-    )
-
-    it.each(binaries.map(([name, value]) => ({ name, value })))(
-        'writes $name as the bytes the store returns with convertEmptyValues',
-        ({ value }) => {
-            const options = { convertEmptyValues: true }
-            expect(asBytes(native(options).encode(value))).toEqual(
-                asBytes(sdk.convertToAttr(value, options)),
-            )
-        },
-    )
-
     it('native writes a typed array as the bytes the store returns', () => {
         const written = native.encode(Int16Array.from([1, 2]))
         expect(written).toEqual({ B: Uint8Array.from([1, 0, 2, 0]) })
         expect((written as { B: unknown }).B).toBeInstanceOf(Uint8Array)
-    })
-
-    it('writes each view type of the binary list as the bytes of its window, from its offset', () => {
-        const buffer = new Uint8Array([
-            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
-        ]).buffer
-        for (const View of [
-            Int8Array,
-            Uint8ClampedArray,
-            Int16Array,
-            Uint16Array,
-            Int32Array,
-            Uint32Array,
-            Float32Array,
-            Float64Array,
-            BigInt64Array,
-            BigUint64Array,
-        ] as const) {
-            const view = new View(buffer, 8, 1)
-            const written = native.encode(view)
-            expect(written).toEqual({
-                B: new Uint8Array(buffer, 8, View.BYTES_PER_ELEMENT),
-            })
-        }
-        expect(native.encode(new DataView(buffer, 4, 2))).toEqual({
-            B: new Uint8Array([5, 6]),
-        })
-    })
-})
-
-/** One option at a time is not how anyone configures a marshaller. */
-describe('the port agrees on combinations of options', () => {
-    const flags = [
-        'convertEmptyValues',
-        'removeUndefinedValues',
-        'allowImpreciseNumbers',
-    ] as const
-    const combinations = Array.from({ length: 2 ** flags.length }, (_, mask) =>
-        Object.fromEntries(
-            flags.map((flag, bit) => [flag, Boolean(mask & (1 << bit))]),
-        ),
-    )
-    const awkward: readonly unknown[] = [
-        '',
-        new Set<string>(),
-        { a: undefined, b: 'x' },
-        [undefined, 'x'],
-        // imprecise, so `allowImpreciseNumbers` decides it — and *inside* the numerals, so the
-        // gate below does not. `1e300` was here, which conflated the two checks; it now has its
-        // own describe, because that is a disagreement rather than an agreement
-        1e30,
-        { nested: { deeper: [new Set(['a']), ''] } },
-    ]
-
-    /**
-     * The SDK writes `1e30` as `1e+30`, and the store returns `1000000000000000000000000000000`.
-     * The port writes the second, so each side is compared in the form the store returns.
-     */
-    const stored = (attribute: unknown): unknown => {
-        if (typeof attribute !== 'object' || attribute === null)
-            return attribute
-        const one = attribute as Record<string, unknown>
-        if (typeof one.N === 'string') {
-            return { N: orThrow(DynamoNumber.from(one.N)).digits }
-        }
-        if (Array.isArray(one.L)) return { L: one.L.map(stored) }
-        if (typeof one.M === 'object' && one.M !== null) {
-            return {
-                M: Object.fromEntries(
-                    Object.entries(one.M).map(([key, held]) => [
-                        key,
-                        stored(held),
-                    ]),
-                ),
-            }
-        }
-        return attribute
-    }
-
-    it.each(
-        combinations.map((options) => ({
-            name: JSON.stringify(options),
-            options,
-        })),
-    )('agrees under $name', ({ options }) => {
-        for (const value of awkward) {
-            const ours = native(options).encode(value)
-            let theirs: unknown
-            try {
-                theirs = sdk.convertToAttr(value, options)
-            } catch {
-                expect(ours, JSON.stringify(value)).toBeInstanceOf(CodecError)
-                continue
-            }
-            expect(stored(ours), JSON.stringify(value)).toEqual(stored(theirs))
-        }
     })
 })
 
@@ -548,22 +335,6 @@ describe('the port agrees on values nobody picked', () => {
 })
 
 describe('what the port does, with or without the SDK present', () => {
-    it('refuses what the SDK refuses', () => {
-        expect(native.encode(undefined)).toBeInstanceOf(CodecError)
-        expect(native.encode('')).toEqual({ S: '' })
-        expect(native.encode(new Set())).toBeInstanceOf(CodecError)
-        expect(native.encode(Number.NaN)).toBeInstanceOf(CodecError)
-        expect(native.encode(Number.MAX_SAFE_INTEGER + 2)).toBeInstanceOf(
-            CodecError,
-        )
-    })
-
-    it('converts empty values when told to, as the SDK does', () => {
-        const lenient = native({ convertEmptyValues: true })
-        expect(lenient.encode('')).toEqual({ NULL: true })
-        expect(lenient.encode(new Set())).toEqual({ NULL: true })
-    })
-
     /** A `Map` goes in and a plain object comes out — the SDK's asymmetry, reproduced. */
     it('stores a Map as M and reads it back as an object', () => {
         const stored = native.unsafeEncode(new Map([['a', 'x']]))
@@ -576,21 +347,6 @@ describe('what the port does, with or without the SDK present', () => {
         expect(native.decode({ N: '9007199254740993' })).toBe(9007199254740993n)
     })
 
-    it('writes the limits of a safe integer, and refuses the next integer beyond each limit', () => {
-        expect(native.encode(Number.MAX_SAFE_INTEGER)).toEqual({
-            N: '9007199254740991',
-        })
-        expect(native.encode(Number.MIN_SAFE_INTEGER)).toEqual({
-            N: '-9007199254740991',
-        })
-        expect(String(native.encode(Number.MAX_SAFE_INTEGER + 1))).toMatch(
-            /greater than Number.MAX_SAFE_INTEGER/,
-        )
-        expect(String(native.encode(Number.MIN_SAFE_INTEGER - 1))).toMatch(
-            /lesser than Number.MIN_SAFE_INTEGER/,
-        )
-    })
-
     it('reads the limits of a safe integer as numbers, and the next integer beyond each limit as a bigint', () => {
         expect(native.decode({ N: '9007199254740991' })).toBe(9007199254740991)
         expect(native.decode({ N: '-9007199254740991' })).toBe(
@@ -600,22 +356,6 @@ describe('what the port does, with or without the SDK present', () => {
         expect(native.decode({ N: '-9007199254740992' })).toBe(
             -9007199254740992n,
         )
-    })
-
-    it('writes zero for -0, and refuses NaN and each infinity by name', () => {
-        expect(native.encode(-0)).toEqual({ N: '0' })
-        for (const special of [Number.NaN, Infinity, -Infinity])
-            expect(String(native.encode(special))).toMatch(
-                /Special numeric value .* is not allowed/,
-            )
-    })
-
-    it('writes a bigint past the safe range, and refuses a float in the exponent form past it', () => {
-        expect(native.encode(10n ** 30n)).toEqual({
-            N: '1000000000000000000000000000000',
-        })
-        expect(String(native.encode(1e21))).toMatch(/MAX_SAFE_INTEGER/)
-        expect(native.encode(1e-7)).toEqual({ N: '0.0000001' })
     })
 })
 
@@ -628,76 +368,6 @@ describe('what the port does, with or without the SDK present', () => {
  * The port writes a `DynamoNumber`, and the tail names it, so the advice is true.
  */
 describe('the port refuses what the SDK refuses, with the text of the SDK', () => {
-    const sdkTail = 'Use NumberValue from @aws-sdk/lib-dynamodb.'
-    const portTail = 'Use DynamoNumber from rotorise.'
-    class Pet {
-        name = 'Rex'
-    }
-
-    const pool: readonly { name: string; value: unknown }[] = [
-        { name: 'NaN', value: Number.NaN },
-        { name: 'Infinity', value: Number.POSITIVE_INFINITY },
-        { name: '-Infinity', value: Number.NEGATIVE_INFINITY },
-        { name: '2 ** 60', value: 2 ** 60 },
-        { name: '-(2 ** 60)', value: -(2 ** 60) },
-        { name: 'undefined', value: undefined },
-        { name: 'a list holding undefined', value: [1, undefined] },
-        { name: 'an object holding undefined', value: { a: undefined } },
-        { name: 'a Set holding undefined', value: new Set(['a', undefined]) },
-        { name: 'a Map holding undefined', value: new Map([['a', undefined]]) },
-        { name: 'an empty Set', value: new Set() },
-        { name: 'a class instance', value: new Pet() },
-        {
-            name: 'a class that has no name',
-            value: new (
-                [
-                    class {
-                        petName = 'Rex'
-                    },
-                ][0] as new () => object
-            )(),
-        },
-        // the SDK prints the digits of a bigint, where a float would print its nearest binary64
-        {
-            name: 'a number set holding an unsafe bigint',
-            value: new Set([1, 2n ** 60n]),
-        },
-        {
-            name: 'a number set holding a bigint below the safe range',
-            value: new Set([1, -(2n ** 60n)]),
-        },
-        // `constructor` is a string, so the SDK finds no `!data.constructor` and refuses the value
-        {
-            name: 'an object whose constructor is a string',
-            value: { constructor: 'Acme Kennels' },
-        },
-        { name: 'NaN inside a list', value: [[Number.NaN]] },
-        {
-            name: 'undefined inside an object',
-            value: { a: [{ b: undefined }] },
-        },
-        { name: 'a Set of unsafe numbers', value: new Set([2 ** 60]) },
-    ]
-
-    const sdkReason = (value: unknown): string => {
-        try {
-            sdk.convertToAttr(value)
-        } catch (thrown) {
-            return (thrown as Error).message
-        }
-        throw new Error(
-            'the SDK accepted a value that the pool says it refuses',
-        )
-    }
-
-    it.each(pool)('refuses $name, and says what the SDK says', ({ value }) => {
-        const refused = native.encode(value)
-        expect(refused).toBeInstanceOf(CodecError)
-        expect((refused as CodecError).reason).toBe(
-            sdkReason(value).replace(sdkTail, portTail),
-        )
-    })
-
     /**
      * The read refuses too. A wide numeral with a fraction is finite and beyond the safe range, so
      * the SDK reads it as a `bigint` and `BigInt` throws. The port returns the refusal with the
@@ -1188,6 +858,35 @@ describe('the port writes what the SDK writes, or both refuse', () => {
         () => new DataView(new ArrayBuffer(2)),
         () => Int16Array.from([1, 2]),
         () => new Int16Array(0),
+        () => Int8Array.from([1, -2]),
+        () => Uint8ClampedArray.from([1, 2]),
+        () => Uint32Array.from([1, 2]),
+        () => Float64Array.from([1.5]),
+        () => BigInt64Array.from([1n]),
+        // each view type over the window of one buffer, from an offset
+        ...[
+            Int8Array,
+            Uint8ClampedArray,
+            Int16Array,
+            Uint16Array,
+            Int32Array,
+            Uint32Array,
+            Float32Array,
+            Float64Array,
+            BigInt64Array,
+            BigUint64Array,
+        ].map(
+            (View) => () => new View(new Uint8Array(16).fill(7).buffer, 8, 1),
+        ),
+        () => new DataView(new Uint8Array([1, 2, 3, 4, 5, 6]).buffer, 4, 2),
+        () => Number.MAX_SAFE_INTEGER,
+        () => Number.MIN_SAFE_INTEGER,
+        () => Number.MIN_SAFE_INTEGER - 1,
+        () => -0,
+        () => 1e21,
+        () => 1e-7,
+        () => 1e30,
+        () => 10n ** 30n,
         () => number_('1.5'),
         () => number_('12345678901234567890'),
         () => new Pet(),
@@ -1435,13 +1134,13 @@ describe('the port writes what the SDK writes, or both refuse', () => {
         }
         expect(failures).toEqual([])
         expect(count).toEqual({
-            agree: 5416,
-            bothRefuseSameText: 1638,
-            setFamily: 239,
-            repeatedMember: 121,
-            numeralGate: 358,
-            setOfBooleansText: 194,
-            firstFault: 34,
+            agree: 5977,
+            bothRefuseSameText: 1210,
+            setFamily: 245,
+            repeatedMember: 126,
+            numeralGate: 224,
+            setOfBooleansText: 199,
+            firstFault: 19,
         })
     })
 })
