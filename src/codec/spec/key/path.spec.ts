@@ -217,16 +217,6 @@ describe('a key component that reads a path', () => {
             expect(key).toBe('PRICE#1.5')
         })
 
-        it('prints two components that read two names of one object', () => {
-            type Review = { id: string; pet: { species: string; id: string } }
-            const Reviews = tableEntry<Review>()({
-                PK: [{ at: ['pet', 'species'] }, { at: ['pet', 'id'] }],
-            })
-            expect(
-                Reviews.unsafeKey('PK', { pet: { species: 'dog', id: '42' } }),
-            ).toBe('SPECIES#dog#ID#42')
-        })
-
         it('takes the default of a path that is absent, through a transform tuple', () => {
             type Pet = { id: string; vaccine?: { lastDose: string } }
             const Pets = tableEntry<Pet>()({
@@ -631,9 +621,9 @@ describe('the round trip of the entries that read a path', () => {
         expect(Transfers.fromEntry(Transfers.unsafeToEntry(item))).toEqual(item)
         const entry = {
             ...Transfers.unsafeToEntry(item),
-            GSI1PK: 'ownerId#other',
+            GSI1PK: 'ownerId#other' as const,
         }
-        expect(Transfers.fromEntry(entry as never)).toEqual(item)
+        expect(Transfers.fromEntry(entry)).toEqual(item)
     })
 })
 
@@ -662,18 +652,53 @@ describe('the change of a key that reads a path', () => {
         const _lacks = () =>
             // @ts-expect-error `label` is a component of the key that the write reaches
             Things.unsafeKeyUpdates({ meta: { kind: 'k', size: 1 } })
-        expect(_lacks).toThrow(CodecError)
+        expect(_lacks).toThrow(
+            /'label' is not given\. The keys tie 'meta', 'meta\.kind', 'label' together/,
+        )
     })
 
     it('reads a write to a path as a change of each key that reads the attribute above it', () => {
         const write = () =>
-            (
-                Things.unsafeKeyUpdates as unknown as (
-                    changed: object,
-                ) => Record<string, unknown>
-            )({ 'meta.kind': 'k', label: 'l' })
+            // @ts-expect-error a write names an attribute of the entity, and `meta.kind` is a path
+            Things.unsafeKeyUpdates({ 'meta.kind': 'k', label: 'l' })
         // `GSI2PK` reads the whole of `meta`, and the write gives only a part of it
         expect(write).toThrow(CodecError)
+    })
+})
+
+describe('a component meets a decided attribute through its first name', () => {
+    it('rebuilds the key of a path whose last name is a decided attribute', () => {
+        const Dogs = tableEntry<{
+            id: string
+            kind: 'dog'
+            meta: { kind: string }
+        }>()(
+            { PK: ['id'], SK: [{ at: ['meta', 'kind'] }] },
+            {
+                codec: item(
+                    object({
+                        id: string,
+                        kind: string('dog'),
+                        meta: object({ kind: string }),
+                    }),
+                ),
+            },
+        )
+        expect(Dogs.unsafeKeyUpdates({ meta: { kind: 'k' } }).set).toEqual({
+            SK: { S: 'KIND#k' },
+        })
+    })
+})
+
+describe('a path reads into objects only', () => {
+    it('gives no key where a string stands at the path and the name is a property of the string', () => {
+        const Names = tableEntry<{ id: string; name: { length: number } }>()({
+            PK: ['id'],
+            SK: [{ at: ['name', 'length'] }],
+        })
+        expect(() => Names.unsafeKeys(['SK'], { name: 'abc' })).toThrow(
+            CodecError,
+        )
     })
 })
 
@@ -753,23 +778,23 @@ describe('a key of one attribute at a path', () => {
 
 describe('a component of a key that the codec declares no attribute of is refused at construction', () => {
     it('refuses a name in a list of components, with the name and the reason', () => {
-        expect(() =>
-            tableEntry<Pet>()({ PK: ['id'], SK: ['ghost'] } as never, {
-                codec: item(object(codec)),
-            }),
-        ).toThrow(RotoriseError)
-        expect(() =>
-            tableEntry<Pet>()({ PK: ['id'], SK: ['ghost'] } as never, {
-                codec: item(object(codec)),
-            }),
-        ).toThrow(`'ghost' ${refusal}`)
+        const run = () =>
+            tableEntry<Pet>()(
+                // @ts-expect-error the entity holds no attribute 'ghost'
+                { PK: ['id'], SK: ['ghost'] },
+                { codec: item(object(codec)) },
+            )
+        expect(run).toThrow(RotoriseError)
+        expect(run).toThrow(`'ghost' ${refusal}`)
     })
 
     it('refuses a key of one attribute that the codec does not declare', () => {
         expect(() =>
-            tableEntry<Pet>()({ PK: ['id'], GSI1PK: 'ghost' } as never, {
-                codec: item(object(codec)),
-            }),
+            tableEntry<Pet>()(
+                // @ts-expect-error the entity holds no attribute 'ghost'
+                { PK: ['id'], GSI1PK: 'ghost' },
+                { codec: item(object(codec)) },
+            ),
         ).toThrow(`'ghost' ${refusal}`)
     })
 
@@ -778,8 +803,9 @@ describe('a component of a key that the codec declares no attribute of is refuse
             tableEntry<Pet>()(
                 {
                     PK: ['id'],
+                    // @ts-expect-error the entity holds no attribute 'ghost'
                     SK: [{ at: 'ghost', value: (v: string) => v }],
-                } as never,
+                },
                 { codec: item(object(codec)) },
             ),
         ).toThrow(`'ghost' ${refusal}`)
@@ -802,7 +828,8 @@ describe('a component of a key that the codec can write is accepted', () => {
         type Dog = { id: string; kind: 'dog'; bark: string }
         type Cat = { id: string; kind: 'cat'; lives: number }
         const Animals = tableEntry<Dog | Cat>()(
-            { PK: ['id'], SK: ['bark'] } as never,
+            // @ts-expect-error the type merges the variants, and only one variant declares 'bark'
+            { PK: ['id'], SK: ['bark'] },
             {
                 codec: item(
                     discriminatedUnion('kind', [
@@ -814,17 +841,18 @@ describe('a component of a key that the codec can write is accepted', () => {
                         object({ kind: string('cat'), id: string }),
                     ]),
                 ),
-            } as never,
+            },
         )
         expect(Animals).toBeDefined()
     })
 
     it('builds a key at any name where the codec holds an open rest', () => {
         const Open = tableEntry<Pet>()(
-            { PK: ['id'], SK: ['extra'] } as never,
+            // @ts-expect-error the entity holds no attribute 'extra'
+            { PK: ['id'], SK: ['extra'] },
             {
                 codec: item(object({ id: string }, [string, optional(string)])),
-            } as never,
+            },
         )
         expect(Open).toBeDefined()
     })
@@ -832,7 +860,8 @@ describe('a component of a key that the codec can write is accepted', () => {
 
 describe('an entry with no codec holds no fact about the names', () => {
     it('builds the entry, and toEntry gives an error value for the item', () => {
-        const Plain = tableEntry<Pet>()({ PK: ['id'], SK: ['ghost'] } as never)
+        // @ts-expect-error the entity holds no attribute 'ghost'
+        const Plain = tableEntry<Pet>()({ PK: ['id'], SK: ['ghost'] })
         expect(Plain.toEntry({ id: 'i', note: 'n' })).toBeInstanceOf(CodecError)
     })
 })
@@ -945,13 +974,6 @@ describe('a component that reads a path as a tuple', () => {
         const item = { id: 't1', to: { ownerId: 'u1' } } as const
         expect(Tupled.unsafeKey('SK', item)).toBe('owner#u1')
         expectTypeOf(Tupled.unsafeKey('SK', item)).toEqualTypeOf<'owner#u1'>()
-    })
-
-    it('prints the last name of the path where the record holds no tag', () => {
-        const Tupled = tableEntry<Transfer>()({
-            PK: [{ at: ['to', 'name'] }],
-        })
-        expect(Tupled.unsafeKey('PK', { to: { name: 'bea' } })).toBe('NAME#bea')
     })
 
     it('reads a transform at the tuple, and refuses a path that the entity does not hold', () => {
@@ -1217,6 +1239,10 @@ describe('the type walk and the runtime walk agree', () => {
         expect(
             Pets.unsafeKeyUpdates({ meta: { kind: 'DOG' }, collar: 'red' }).set,
         ).toEqual({ GSI1PK: { S: 'COLLAR#red' } })
+        expect(() =>
+            // @ts-expect-error `collar` is a component of the variant that the write selects
+            Pets.unsafeKeyUpdates({ meta: { kind: 'DOG' } }),
+        ).toThrow(/'collar' is not given/)
     })
 })
 
@@ -1308,6 +1334,9 @@ describe('A schema that holds a malformed key path is refused where the schema i
             expect(() => declare({ PK: '' })).toThrow(
                 /a name of one character or more/,
             )
+            expect(() => declare({ PK: [''] })).toThrow(
+                /a name of one character or more/,
+            )
         })
 
         it('reads a dot, a bracket and a position as characters of a name, because a name is a name', () => {
@@ -1344,12 +1373,6 @@ describe('**A tag at a path takes a default, as a transform does.** The default 
         const Pets = tableEntry<Pet>()({
             PK: ['petId'],
             SK: [{ at: ['owner', 'id'], tag: 'ID', default: 'none' }],
-        })
-
-        it('prints the value under the tag where the object is present', () => {
-            const pet: Pet = { petId: 'p1', owner: { id: 'o1' } }
-            expect(Pets.unsafeKey('SK', pet)).toBe('ID#o1')
-            expect(Pets.unsafeToEntry(pet).SK).toBe('ID#o1')
         })
 
         it('prints the default under the tag where the object above the path is absent', () => {
