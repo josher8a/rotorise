@@ -49,7 +49,7 @@ import {
 import type { DiscriminatedCodec, DissectedCodec, LiteralOptions } from './sums'
 import { dissect, union } from './sums'
 import type { Field, OfParts, sliceKey, Term, TermOf, TermsOf } from './term'
-import { absentBelow, openRefusal, resolvedTerm } from './term'
+import { absentBelow, holdsNoValue, openRefusal, resolvedTerm } from './term'
 import { own } from './value'
 
 /**
@@ -1244,8 +1244,8 @@ export const sliceSpec = (
                 nested.push({
                     name,
                     at: undefined,
-                    keep: [whole],
-                    rest: [],
+                    keep: holdsNoValue(mine.t) ? [] : [whole],
+                    rest: holdsNoValue(mine.t) ? [whole] : [],
                     original: [whole],
                     presence: { inner: entryCodec(declared), mark: mine.mark },
                 })
