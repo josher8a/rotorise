@@ -49,6 +49,7 @@ import {
     string,
     union,
 } from '../../codec'
+import { keyValueOf } from '../../nativeWrite'
 
 /** The entry, without the types that a cast would otherwise ask for. */
 const loose = (schema: unknown, options?: unknown) =>
@@ -583,6 +584,11 @@ describe('a key value has one owner of its rule', () => {
             if (refused instanceof CodecError)
                 expect(refused.message).toMatch(/cannot store as a key/)
         }
+    })
+
+    it('refuses a number outside the safe range as a key, because a key is written with the default options', () => {
+        expect(keyValueOf(2 ** 60)).toBeUndefined()
+        expect(keyValueOf(5)).toBeDefined()
     })
 })
 

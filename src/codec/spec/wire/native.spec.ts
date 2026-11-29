@@ -58,6 +58,7 @@ import {
 } from '../../codec'
 import { native } from '../../native'
 import { fits } from '../../separation'
+import { isCallerPin, storedPin } from '../../term'
 import { arbitraryOf, rngFrom } from '../../testing'
 
 /**
@@ -276,6 +277,33 @@ describe('the port agrees on every binary the SDK accepts', () => {
         const written = native.encode(Int16Array.from([1, 2]))
         expect(written).toEqual({ B: Uint8Array.from([1, 0, 2, 0]) })
         expect((written as { B: unknown }).B).toBeInstanceOf(Uint8Array)
+    })
+
+    it('writes each view type of the binary list as the bytes of its window, from its offset', () => {
+        const buffer = new Uint8Array([
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+        ]).buffer
+        for (const View of [
+            Int8Array,
+            Uint8ClampedArray,
+            Int16Array,
+            Uint16Array,
+            Int32Array,
+            Uint32Array,
+            Float32Array,
+            Float64Array,
+            BigInt64Array,
+            BigUint64Array,
+        ] as const) {
+            const view = new View(buffer, 8, 1)
+            const written = native.encode(view)
+            expect(written).toEqual({
+                B: new Uint8Array(buffer, 8, View.BYTES_PER_ELEMENT),
+            })
+        }
+        expect(native.encode(new DataView(buffer, 4, 2))).toEqual({
+            B: new Uint8Array([5, 6]),
+        })
     })
 })
 
@@ -547,6 +575,48 @@ describe('what the port does, with or without the SDK present', () => {
     it('reads a wide number back as a bigint', () => {
         expect(native.decode({ N: '9007199254740993' })).toBe(9007199254740993n)
     })
+
+    it('writes the limits of a safe integer, and refuses the next integer beyond each limit', () => {
+        expect(native.encode(Number.MAX_SAFE_INTEGER)).toEqual({
+            N: '9007199254740991',
+        })
+        expect(native.encode(Number.MIN_SAFE_INTEGER)).toEqual({
+            N: '-9007199254740991',
+        })
+        expect(String(native.encode(Number.MAX_SAFE_INTEGER + 1))).toMatch(
+            /greater than Number.MAX_SAFE_INTEGER/,
+        )
+        expect(String(native.encode(Number.MIN_SAFE_INTEGER - 1))).toMatch(
+            /lesser than Number.MIN_SAFE_INTEGER/,
+        )
+    })
+
+    it('reads the limits of a safe integer as numbers, and the next integer beyond each limit as a bigint', () => {
+        expect(native.decode({ N: '9007199254740991' })).toBe(9007199254740991)
+        expect(native.decode({ N: '-9007199254740991' })).toBe(
+            -9007199254740991,
+        )
+        expect(native.decode({ N: '9007199254740992' })).toBe(9007199254740992n)
+        expect(native.decode({ N: '-9007199254740992' })).toBe(
+            -9007199254740992n,
+        )
+    })
+
+    it('writes zero for -0, and refuses NaN and each infinity by name', () => {
+        expect(native.encode(-0)).toEqual({ N: '0' })
+        for (const special of [Number.NaN, Infinity, -Infinity])
+            expect(String(native.encode(special))).toMatch(
+                /Special numeric value .* is not allowed/,
+            )
+    })
+
+    it('writes a bigint past the safe range, and refuses a float in the exponent form past it', () => {
+        expect(native.encode(10n ** 30n)).toEqual({
+            N: '1000000000000000000000000000000',
+        })
+        expect(String(native.encode(1e21))).toMatch(/MAX_SAFE_INTEGER/)
+        expect(native.encode(1e-7)).toEqual({ N: '0.0000001' })
+    })
 })
 
 /**
@@ -764,6 +834,11 @@ describe('a writeNumber deviation sees each number that the codec writes', () =>
             /^NaN is not a number DynamoDB stores/,
         )
     })
+
+    it('refuses a writer that answers an attribute that is no N', () => {
+        const wrong = native({}, { writeNumber: () => ({ S: '1' }) })
+        expect(String(wrong.encode(1))).toMatch(/no N/)
+    })
 })
 
 describe('native in a container', () => {
@@ -786,6 +861,10 @@ describe('native in a container', () => {
         expect(
             fits(termOf(native), termOf(native({ convertEmptyValues: true }))),
         ).toBe(false)
+    })
+
+    it('is no adapter of a caller, so a tag that it writes is no caller pin', () => {
+        expect(isCallerPin(storedPin(termOf(native)))).toBe(false)
     })
 })
 
@@ -1023,6 +1102,22 @@ describe('a set takes the writer of its first member, as the SDK does', () => {
             )
         },
     )
+
+    it('writes a set of views as BS from the bytes of each view', () => {
+        expect(native.encode(new Set([new Uint16Array([1])]))).toEqual({
+            BS: [new Uint8Array([1, 0])],
+        })
+    })
+
+    it('refuses a set of one kind that holds a member of another kind, with the text of the set', () => {
+        const mixed = /each holds one kind/
+        expect(
+            String(native.encode(new Set([new Uint8Array(1), 'x']))),
+        ).toMatch(mixed)
+        expect(String(native.encode(new Set(['a', new Number(1)])))).toMatch(
+            mixed,
+        )
+    })
 })
 
 /**
@@ -1381,6 +1476,12 @@ describe('convertToMapAttrFromIterable keeps the entries that convertToMapAttrFr
         )
         expect(native.encode(entries)).toBeInstanceOf(CodecError)
     })
+
+    it('writes the inherited enumerable keys of a plain object, as for-in reads them', () => {
+        expect(native.encode(Object.create({ a: 'x' }))).toEqual({
+            M: { a: { S: 'x' } },
+        })
+    })
 })
 
 describe('convertToAttr reads a boxed primitive by constructor.name', () => {
@@ -1397,6 +1498,13 @@ describe('convertToAttr reads a boxed primitive by constructor.name', () => {
             ),
         ).toEqual({ S: 'PET' })
     })
+
+    it('range checks a boxed Number as the primitive that it holds', () => {
+        expect(String(native.encode(new Number(2 ** 60)))).toMatch(
+            /MAX_SAFE_INTEGER/,
+        )
+        expect(native.encode(new Number(5))).toEqual({ N: '5' })
+    })
 })
 
 describe('convertToAttr tries convertClassInstanceToMap last', () => {
@@ -1406,6 +1514,12 @@ describe('convertToAttr tries convertClassInstanceToMap last', () => {
                 new Uint8Array([1, 2]),
             ),
         ).toEqual({ B: new Uint8Array([1, 2]) })
+    })
+
+    it('refuses a function as an unsupported type, whatever convertClassInstanceToMap says', () => {
+        expect(
+            String(native({ convertClassInstanceToMap: true }).encode(() => 1)),
+        ).toMatch(/Unsupported type passed/)
     })
 })
 
