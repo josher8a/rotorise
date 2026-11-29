@@ -241,7 +241,6 @@ HOST = {
     "nullable": "`src/codec/sums.ts`'s builder, and the model has no such term. It reads whether "
                 "its subterm already holds the null point and joins the null term with a union, "
                 "which is what §3's sugar paragraph says it always was",
-    "EveryOptionTagged": "`src/codec/sums.ts`'s type-level check, cited by the arity-one row",
     "decimal": "`src/codec/prisms.ts`'s adapter: `number` under the text adapter, which the model "
                "states as `held` over `Term.number`. The model has no decimal base, so the name "
                "is the host's alone. `decimalCodec` is the model's codec for the stored numerals",

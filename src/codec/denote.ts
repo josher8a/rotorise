@@ -798,15 +798,6 @@ const storedKeyAt = (
 }
 
 /**
- * The rule `(union)`'s resolution: which option an input is for, and the pair that follows.
- *
- * The model's `altCodec` over `select`, and `lawful_altCodec` is the lemma. It takes the
- * options already read as {@link Option} records because two views need the same answer —
- * the attribute pair `denote` returns, and the *item* pair an all-object union also offers —
- * and a sum resolved twice by two copies of one rule is the drift this phase exists to end.
- * So the resolution is the return value and the pair is one of its uses.
- */
-/**
  * What was being matched, named by the names it had.
  *
  * The names are the actionable half of both messages — "no option admits this item" says nothing
@@ -823,6 +814,15 @@ const naming = (label: string, names: ReadonlySet<string> | undefined) =>
 const unmatchedAmong = (what: string, listed: string) =>
     new CodecError(`no option admits ${what}; options are ${listed}`)
 
+/**
+ * The rule `(union)`'s resolution: which option an input is for, and the pair that follows.
+ *
+ * The model's `altCodec` over `select`, and `lawful_altCodec` is the lemma. It takes the
+ * options already read as {@link Option} records because two views need the same answer —
+ * the attribute pair `denote` returns, and the *item* pair an all-object union also offers —
+ * and a sum resolved twice by two copies of one rule is the drift this phase exists to end.
+ * So the resolution is the return value and the pair is one of its uses.
+ */
 export const altSem = (
     all: readonly Option[],
     dispatch = true,
@@ -1312,27 +1312,6 @@ export const seedItemPair = (def: ItemTerm, pair: ItemPair): void => {
 }
 
 /**
- * **What a term means**, as one function on the definition.
- *
- * Every constructor's pair comes from here, so there is one description of what a term denotes
- * rather than one per constructor beside a definition that says the same thing. The model's
- * `denote` is this function and the rows below answer to its combinators one for one.
- *
- * **A definition's children are terms, and no row here reaches into a child codec's pair.** Where a
- * row needs one it calls `pairOf`, which memoises on the frozen term and answers what was already
- * built, so recovering a child costs a lookup rather than a construction. A row that needs the
- * codec of a child judges the child with `judged`, and then calls `codecAtLevel` at the level `0`,
- * which reads that memoised pair. A term that no former built has no other judgment of its child. A
- * container writes a child through `pairOf`, because the pair takes the level of the child. The
- * checker holds this rather than a reader: every child position of a `Term` is a `Term`, so
- * `def.elem.encode` is a type error and not a habit to avoid.
- *
- * **There is no `default`, and that is the guard.** Every `Term` kind has a row, so the switch
- * is exhaustive and the type checker knows it — a new kind with no row makes `def` something other
- * than `never` at the end of the switch and stops the build. A thrown default would replace that
- * with a runtime message, which is the weaker of the two and the one a test has to go looking for.
- */
-/**
  * The pair of a ground term, and the one description of it: `denote` reads it for the three terms,
  * and the constructor of each reads it with no switch over the other kinds.
  */
@@ -1612,6 +1591,27 @@ export const objectPair = (body: ItemPair): Pair =>
             body.decode(carried, enclosing),
     )
 
+/**
+ * **What a term means**, as one function on the definition.
+ *
+ * Every constructor's pair comes from here, so there is one description of what a term denotes
+ * rather than one per constructor beside a definition that says the same thing. The model's
+ * `denote` is this function and the rows below answer to its combinators one for one.
+ *
+ * **A definition's children are terms, and no row here reaches into a child codec's pair.** Where a
+ * row needs one it calls `pairOf`, which memoises on the frozen term and answers what was already
+ * built, so recovering a child costs a lookup rather than a construction. A row that needs the
+ * codec of a child judges the child with `judged`, and then calls `codecAtLevel` at the level `0`,
+ * which reads that memoised pair. A term that no former built has no other judgment of its child. A
+ * container writes a child through `pairOf`, because the pair takes the level of the child. The
+ * checker holds this rather than a reader: every child position of a `Term` is a `Term`, so
+ * `def.elem.encode` is a type error and not a habit to avoid.
+ *
+ * **There is no `default`, and that is the guard.** Every `Term` kind has a row, so the switch
+ * is exhaustive and the type checker knows it — a new kind with no row makes `def` something other
+ * than `never` at the end of the switch and stops the build. A thrown default would replace that
+ * with a runtime message, which is the weaker of the two and the one a test has to go looking for.
+ */
 export const denote = (def: Term): Pair => {
     switch (def.kind) {
         case 'string':
@@ -1865,16 +1865,6 @@ const guardReason = (subject: string, use: 2 | 3): string =>
         : `${subject} reaches a recursion with no list or object on its path. The model's guard refuses a recursion that reads the input of its own entry. Put the recursion below a list or an object`
 
 /**
- * **The judgment of one node**: the refusal of the first host rule that the node breaks, or
- * nothing. Each rule reads the node that a child names (`resolvedTerm`), so a `ref` and its
- * target get one verdict. A rule that reads a `ref` that no scope binds passes, and the scope
- * judges the closed copy. `declaring` is false where a scope judges a copy.
- *
- * Each former builds its codec through `codecOfTerm` of `capabilities.ts`, so the judgment runs at each
- * declaration. A scope runs the guard on each entry, then the judgment of each copy. Each case
- * states its reason.
- */
-/**
  * **A declared position that nothing fills makes the whole list unconstructible.** The model types
  * such a list and gives it an empty held set, which is correct as a model. The host refuses the
  * list, because the declaration is a second spelling of `never`, and the trap is that the
@@ -2063,6 +2053,16 @@ export const judgedBy = (t: Term, own: CodecError | undefined): void => {
     if (refusal) throw refusal
 }
 
+/**
+ * **The judgment of one node**: the refusal of the first host rule that the node breaks, or
+ * nothing. Each rule reads the node that a child names (`resolvedTerm`), so a `ref` and its
+ * target get one verdict. A rule that reads a `ref` that no scope binds passes, and the scope
+ * judges the closed copy. `declaring` is false where a scope judges a copy.
+ *
+ * Each former builds its codec through `codecOfTerm` of `capabilities.ts`, so the judgment runs at each
+ * declaration. A scope runs the guard on each entry, then the judgment of each copy. Each case
+ * states its reason.
+ */
 const judge = (t: Term, declaring: boolean): CodecError | undefined => {
     switch (t.kind) {
         // **A declared position that nothing fills makes the whole list unconstructible.** The

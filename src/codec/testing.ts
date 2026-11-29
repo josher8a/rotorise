@@ -1807,7 +1807,6 @@ const where = (difference: Difference): string =>
 
 // ── laws between codecs ─────────────────────────────────────────────
 
-/** Rendered for a message. `Set`s and typed arrays do not survive `JSON.stringify` on their own. */
 /**
  * The text of a thrown value: an `Error` gives its message, and any other value gives its own text.
  * This is the one place that prints a value that a caller threw. The printer `show` throws on a
