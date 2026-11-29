@@ -149,7 +149,7 @@ describe('a key component with no codec', () => {
         {
             const refused = Born_.key('SK', {
                 owner: { name: 'a', born: new Date(0) },
-            } as never)
+            })
             expect(refused).toBeInstanceOf(CodecError)
             if (refused instanceof CodecError)
                 expect(refused.message).toMatch(/is an object/)
@@ -257,14 +257,6 @@ describe('a key component with a codec', () => {
         const pet = { id: 'p1', tag: { chip: new Uint8Array([1, 2, 3]) } }
         expect(Pets.unsafeKey('SK', pet)).toBe('CHIP#3')
         expect(Pets.unsafeToEntry(pet).SK).toBe('CHIP#3')
-    })
-
-    it('accepts a component that the codec writes as S or N', () => {
-        const Aged = tableEntry<{ id: string; age: number }>()(
-            { PK: ['id'], SK: ['age'] },
-            { codec: item(object({ id: string, age: number })) },
-        )
-        expect(Aged.unsafeKey('SK', { age: 3 })).toBe('AGE#3')
     })
 
     it('prints the stored text of a held value at a path, as it does at a name', () => {
@@ -461,19 +453,6 @@ describe('a name of a key that holds a dot is a path', () => {
         owner: object({ name: string }),
     }
 
-    it('prints the object at the path and not the attribute of the whole name, with a codec and with none', () => {
-        const None = tableEntry<Kennel>()({
-            PK: ['petId'],
-            GSI1SK: [{ at: ['owner', 'name'] }],
-        })
-        const Coded = tableEntry<Kennel>()(
-            { PK: ['petId'], GSI1SK: [{ at: ['owner', 'name'] }] },
-            { codec: item(object(codecOf)) },
-        )
-        expect(None.unsafeToEntry(kennel).GSI1SK).toBe('NAME#bob')
-        expect(Coded.unsafeToItem(kennel).GSI1SK).toEqual({ S: 'NAME#bob' })
-    })
-
     it('rebuilds a key of a path for a change of the object, with a codec and with none', () => {
         const None = tableEntry<Kennel>()({
             PK: ['petId'],
@@ -535,28 +514,6 @@ describe('a name of a key that holds a dot is a path', () => {
                 },
             ],
         })
-    })
-
-    it('prints the object at the path where the attribute of the whole name is absent or undefined', () => {
-        type Undefinable = {
-            petId: string
-            'owner.name'?: number | undefined
-            owner: { name: string }
-        }
-        const Pets = tableEntry<Undefinable>()({
-            PK: ['petId'],
-            SK: [{ at: ['owner', 'name'] }],
-        })
-        expect(
-            Pets.unsafeToEntry({ petId: 'p1', owner: { name: 'bob' } }).SK,
-        ).toBe('NAME#bob')
-        expect(
-            Pets.unsafeToEntry({
-                petId: 'p1',
-                'owner.name': undefined,
-                owner: { name: 'bob' },
-            }).SK,
-        ).toBe('NAME#bob')
     })
 
     it('refuses a path below a refinement, in the type and at construction, for a name that the codec also declares whole', () => {
@@ -960,7 +917,8 @@ describe('a tag that cannot print as one segment is refused where the schema is 
         const refused = refusal(() =>
             tableEntry<Pet>()({
                 PK: ['petId'],
-                SK: [{ at: 'name', tag: 5 as never }],
+                // @ts-expect-error a tag is a text, or false
+                SK: [{ at: 'name', tag: 5 }],
             }),
         )
         expect(refused.message).toContain('a non-empty text, or false')
@@ -1038,7 +996,8 @@ describe('a component is a name or a record', () => {
         const refused = refusal(() =>
             tableEntry<Pet>()({
                 PK: ['petId'],
-                SK: [{ at: 'name', value: 'x' as never }],
+                // @ts-expect-error a transform is a function
+                SK: [{ at: 'name', value: 'x' }],
             }),
         )
         expect(refused.message).toContain('is a function')

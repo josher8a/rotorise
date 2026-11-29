@@ -158,6 +158,23 @@ assert got["died"] is None, got' "$WORK/plain.json"; then
 else
   printf 'FAIL  --kills holds null for a row whose check is no vitest check\n'; sed 's/^/      | /' "$WORK/plain.out" | head -8; failed=1
 fi
+# density.py: a row that tests of two specs kill belongs to both specs and counts one time in the folder
+# of the two specs, and a row that names a folder belongs to the specs that kill it.
+mkdir -p "$WORK/dens/src/k"
+printf 'a\n' > "$WORK/dens/src/k/a.spec.ts"
+printf 'b\n' > "$WORK/dens/src/k/b.spec.ts"
+row both a.txt 's/alpha/gamma/' 'npx vitest --run src/k' 'alpha is gone' > "$WORK/dens/table.tsv"
+printf '{"both": ["s alpha", "s alpha again"], "_tests": {"src/k/a.spec.ts": ["s alpha", "s other"], "src/k/b.spec.ts": ["s alpha again"]}}\n' > "$WORK/dens/kills.json"
+if python3 -I "$HERE/density.py" "$WORK/dens/kills.json" --table "$WORK/dens/table.tsv" --root "$WORK/dens" > "$WORK/dens/out.txt" 2>&1 \
+  && python3 -I -c '
+import re, sys
+lines = open(sys.argv[1]).read().splitlines()
+rows = {line.split()[0]: int(line.split()[1]) for line in lines if re.match(r"src/k", line)}
+assert rows == {"src/k/a.spec.ts": 1, "src/k/b.spec.ts": 1, "src/k/": 1}, (rows, lines)' "$WORK/dens/out.txt"; then
+  printf 'PASS  density.py counts a row in each spec that kills it, and one time in the folder\n'
+else
+  printf 'FAIL  density.py counts a row in each spec that kills it, and one time in the folder\n'; sed 's/^/      | /' "$WORK/dens/out.txt" | head -8; failed=1
+fi
 mkdir "$WORK/tree/.git"
 probe 'a directory that holds .git is refused'                  2 'holds .git' "$WORK/tree" --table "$WORK/died.tsv"
 exit "$failed"

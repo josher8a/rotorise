@@ -1,24 +1,31 @@
 #!/usr/bin/env python3
-"""The density of the tests of a spec: how many rules (rows of the table) each test states.
+"""The density of the tests of a spec and of a keystone folder: how many rules (rows of the table) each test states.
 
     scripts/density.py <kills.json> [--table scripts/mutants.tsv] [--root <tree>] [--names]
 
-<kills.json> is the file that `scripts/mutants.sh --kills` writes. A row belongs to the spec that its
-check names. A row that the file holds as null is unmeasured: its check is no vitest check, or it ran
-no check. An unmeasured row is outside rows, cover and bits. For each spec the script prints:
+<kills.json> is the file that `scripts/mutants.sh --kills` writes. A rule belongs to the keystone, and a test
+of any spec of the keystone may state the rule. So a row belongs to each spec that holds a test in the kill set of
+the row, and to the spec that its check names. A check that names a folder, as `npx vitest --run src/codec/spec/key`,
+names no spec: the row belongs to the specs whose tests kill it. A row that the file holds as null is unmeasured:
+its check is no vitest check, or it ran no check. An unmeasured row is outside rows, cover and bits.
+A test name that two specs hold counts for both specs. The script prints the count of such names under the table.
 
-  rows        the measured rows of the spec
+The first table has one line for each spec, and the second table has one line for each folder of the specs.
+A folder line counts each row one time, however many specs kill the row. For each line the script prints:
+
+  rows        the measured rows of the spec or of the folder
   killers     the tests that fail under at least one row
   cover       the fewest tests that fail under every killed row, by the greedy choice: the test that
               kills most of the rows that are still open, and so on
   density     killed rows / cover: the rules that one test states, on the best set of tests
-  idle        the tests of the spec that fail under no row
-  survived    the measured rows that no test kills
+  idle        the tests that fail under no row
+  survived    the rows that the spec or the folder is named for, and that none of its tests kills
   unmeasured  the rows that the file holds as null
   xz          the size of the spec file under xz (lzma preset 9, extreme), a computable upper bound of its
-              Kolmogorov complexity; the file is read from <tree>, which is the repository by default
+              Kolmogorov complexity; the file is read from <tree>, which is the repository by default.
+              A folder line takes the files of the folder together
   bits        8 * xz / rows: the bits that one rule costs. Lower is denser
-  casts       the count of `as never` and `as unknown` in the file: an escape hatch, as in the library
+  casts       the count of `as never` and `as unknown` in the files: an escape hatch, as in the library
 
 `--names` prints the idle tests. A spec file that does not exist under <tree> is an error.
 """
@@ -26,7 +33,30 @@ import json
 import lzma
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+
+
+def xz_size(source):
+    return len(lzma.compress(source.encode(), format=lzma.FORMAT_XZ, preset=9 | lzma.PRESET_EXTREME))
+
+
+def stats(rows, kills, tests_of, named_here):
+    """rows: the measured ids. tests_of: the tests of the line. Returns the measures of one line."""
+    by_test = {}
+    for row in rows:
+        for test in kills[row]:
+            if test in tests_of:
+                by_test.setdefault(test, set()).add(row)
+    killed = {row for row in rows if any(test in tests_of for test in kills[row])}
+    left = set(killed)
+    cover = 0
+    while left:
+        best = max(by_test, key=lambda test: len(by_test[test] & left))
+        left -= by_test[best]
+        cover += 1
+    idle = [test for test in sorted(tests_of) if test not in by_test]
+    survived = [row for row in rows if row in named_here and row not in killed]
+    return by_test, killed, cover, idle, survived
 
 
 def main(argv):
@@ -45,42 +75,84 @@ def main(argv):
         return 2
     kills = json.loads(Path(args[0]).read_text())
     every = kills.pop("_tests", {})
-    specs = {}
+    holders = {}
+    for spec, tests in every.items():
+        for test in tests:
+            holders.setdefault(test, set()).add(spec)
+    named = {}
+    folder_named = {}
+    unmeasured = {}
     for line in table.read_text().splitlines():
         field = line.split("\t")
         if len(field) != 5 or field[0] not in kills:
             continue
         found = re.search(r"\S+\.spec\.ts", field[3])
         if found:
-            specs.setdefault(found.group(0), []).append(field[0])
+            named.setdefault(found.group(0), set()).add(field[0])
+            folder = str(PurePosixPath(found.group(0)).parent)
+        else:
+            found = re.search(r"npx vitest --run (\S+)", field[3])
+            if not found:
+                continue
+            folder = found.group(1).rstrip("/")
+        folder_named.setdefault(folder, set()).add(field[0])
+    rows_of = {row for row in kills}
+    measured = {row for row in rows_of if kills[row] is not None}
+    killer_specs = {}
+    for row in measured:
+        for test in kills[row]:
+            if test.startswith("FILE:"):
+                killer_specs.setdefault(row, set()).add(test[5:])
+            else:
+                killer_specs.setdefault(row, set()).update(holders.get(test, ()))
+    ambiguous = {test for row in measured for test in kills[row] if len(holders.get(test, ())) > 1}
+    specs = set(named) | {spec for specs in killer_specs.values() for spec in specs}
+    in_table = set().union(*folder_named.values()) if folder_named else set()
+    specs = {spec for spec in specs if any(row in in_table for row in measured)}
     print(f"{'spec':<44} {'rows':>4} {'killers':>7} {'cover':>5} {'density':>7} {'idle':>4} {'survived':>8} {'unmeasured':>10} {'xz':>6} {'bits':>6} {'casts':>5}")
-    for spec, rows in sorted(specs.items(), key=lambda item: -len(item[1])):
+    lines = []
+    for spec in sorted(specs):
         path = root / spec
         if not path.is_file():
             print(f"density.py: no spec file {path}", file=sys.stderr)
             return 2
-        measured = [row for row in rows if kills[row] is not None]
-        by_test = {}
-        for row in measured:
-            for test in kills[row]:
-                by_test.setdefault(test, set()).add(row)
-        killed = {row for row in measured if kills[row]}
-        left = set(killed)
-        cover = 0
-        while left:
-            best = max(by_test, key=lambda test: len(by_test[test] & left))
-            left -= by_test[best]
-            cover += 1
-        idle = [test for test in every.get(spec, []) if test not in by_test]
-        density = len(killed) / cover if cover else 0
+        mine = {row for row in measured if row in in_table and (spec in killer_specs.get(row, ()) or row in named.get(spec, ()))}
+        tests_of = set(every.get(spec, []))
+        rows = sorted(mine)
+        by_test, killed, cover, idle, survived = stats(rows, kills, tests_of, named.get(spec, set()))
         source = path.read_text()
-        xz = len(lzma.compress(source.encode(), format=lzma.FORMAT_XZ, preset=9 | lzma.PRESET_EXTREME))
+        xz = xz_size(source)
         casts = len(re.findall(r"\bas (?:never|unknown)\b", source))
-        bits = 8 * xz / len(measured) if measured else 0
-        print(f"{spec:<44} {len(measured):>4} {len(by_test):>7} {cover:>5} {density:>7.2f} {len(idle):>4} {len(measured) - len(killed):>8} {len(rows) - len(measured):>10} {xz:>6} {bits:>6.0f} {casts:>5}")
+        lines.append((spec, len(rows), len(by_test), cover, len(killed) / cover if cover else 0, idle, len(survived), 0, xz, 8 * xz / len(rows) if rows else 0, casts))
+    for line in sorted(lines, key=lambda item: -item[1]):
+        print(f"{line[0]:<44} {line[1]:>4} {line[2]:>7} {line[3]:>5} {line[4]:>7.2f} {len(line[5]):>4} {line[6]:>8} {line[7]:>10} {line[8]:>6} {line[9]:>6.0f} {line[10]:>5}")
+        if names:
+            for test in line[5]:
+                print(f"    idle: {test}")
+    print()
+    print(f"{'folder':<44} {'rows':>4} {'killers':>7} {'cover':>5} {'density':>7} {'idle':>4} {'survived':>8} {'unmeasured':>10} {'xz':>6} {'bits':>6} {'casts':>5}")
+    folders = sorted({str(PurePosixPath(spec).parent) for spec in specs} | set(folder_named))
+    for folder in folders:
+        files = sorted(spec for spec in every if str(PurePosixPath(spec).parent) == folder)
+        rows = sorted(row for row in measured if row in in_table and (row in folder_named.get(folder, ()) or any(spec in files for spec in killer_specs.get(row, ()))))
+        tests_of = {test for spec in files for test in every[spec]}
+        by_test, killed, cover, idle, survived = stats(rows, kills, tests_of, folder_named.get(folder, set()))
+        source = ""
+        for spec in files:
+            path = root / spec
+            if not path.is_file():
+                print(f"density.py: no spec file {path}", file=sys.stderr)
+                return 2
+            source += path.read_text()
+        xz = xz_size(source)
+        casts = len(re.findall(r"\bas (?:never|unknown)\b", source))
+        unmeasured = len([row for row in folder_named.get(folder, ()) if kills.get(row, 0) is None])
+        print(f"{folder + '/':<44} {len(rows):>4} {len(by_test):>7} {cover:>5} {len(killed) / cover if cover else 0:>7.2f} {len(idle):>4} {len(survived):>8} {unmeasured:>10} {xz:>6} {8 * xz / len(rows) if rows else 0:>6.0f} {casts:>5}")
         if names:
             for test in idle:
                 print(f"    idle: {test}")
+    if ambiguous:
+        print(f"\n{len(ambiguous)} test names appear in more than one spec: each counts for each spec")
     return 0
 
 
