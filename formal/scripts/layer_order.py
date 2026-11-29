@@ -25,12 +25,16 @@ the order here before the folder holds a module.
 
 THE RULE FOR THE HOST SIDE
 
-`HOST_ORDER` lists the files of `src/` from the lowest to the highest. A file imports no file
-that is higher in the list. An `import type` counts, because a type that a lower file takes from
-a higher file is a coupling that the erased import hides. The list also names the layer of the
-model that each file projects, so a reader sees which fact each file owns. The order is the
-order of the run-time imports, which have no cycle. A file of `src/` that the list does not
-name fails. Give a new file its place in the list before the file holds code. A line names each
+`HOST_ORDER` lists the rows of `src/` from the lowest to the highest. A row is one file, or a
+group of files. A file imports no file of a higher row. An `import type` counts, because a type
+that a lower file takes from a higher file is a coupling that the erased import hides. The list
+also names the layer of the model that each row projects, so a reader sees which fact each row
+owns. The order is an order on the condensation of the import graph: the imports between rows
+have no cycle, and a cycle of imports lies inside one group only. A group is a tuple of files
+that import each other, and the second column of its row gives the reason that the files are one
+knot. The imports inside a group are free. A group whose files are not strongly connected by the
+imports that this check reads fails, and the message names each file that no cycle reaches, so a
+group cannot hide an order that exists. A file of `src/` that the list does not name fails. Give a new file its place in the list before the file holds code. A line names each
 module of the model by its path under `Calculus/`. A path that is no file fails, so a line holds
 no pattern, and a line that names a renamed module fails.
 
@@ -82,12 +86,12 @@ HOST_ORDER = [
     ("codec/derivedItem.ts", "Lang/Universe.lean and Dynamo/Lang/ScopeHeldSet.lean: `HObject` and `HUnion`, the held set of an object and of a union, as a decoded type"),
     ("codec/products.ts", "Dynamo/Alg/Products.lean and Dynamo/Lang/Scope.lean: the rules (set), (array) and (list) of the product codecs, with the spread, as the terms `Term.list`, `Term.array` and `Term.tuple`"),
     ("codec/prisms.ts", "Dynamo/Alg/Prisms.lean and Dynamo/Lang/Term.lean: the prism and the ground codec (`literalCodec`) of each scalar term, with `refine` and `fill` over them, as the primitives `Ground` and the predicate `Pred`"),
-    ("codec/scope.ts", "Lang/Scope.lean and Dynamo/Lang/Scope.lean: a closed codec as one scope, with `ref`, the entries of a scope, and the object and union terms"),
+    (
+        ("codec/scope.ts", "codec/scopePath.ts", "codec/sums.ts", "codec/allKinds.ts"),
+        "Lang/Scope.lean, Dynamo/Lang/Scope.lean, Alg/Combinators.lean, Dynamo/Alg/Sums.lean, Lang/ScopePath.lean and Dynamo/Analysis/ScopePath.lean: a closed codec as one scope, with `ref`, the entries of a scope, and the object and union terms (`scope.ts`); `altCodec`, the first option that acts, for `union` and `discriminatedUnion`, as the term `Term.union` (`sums.ts`); `Rooted.at`, the frames at a path into a closed codec, and `narrowC`, the narrowing by a clause (`scopePath.ts`); and the codec of a bare term that no constructor built, which no constructor imports (`allKinds.ts`, no layer of the model). One knot: the item reading of an object or a union carries the path readers in the slot `readSlot`, the walk of a path rebuilds an item through `item`, and `scope` closes a bare term through `allKinds`. The files split one recursive interpreter, so that a bundle takes only the part that it calls",
+    ),
     ("codec/opaque.ts", "Dynamo/Alg/Opaque.lean and Dynamo/Lang/Term.lean: `opaque` as the identity codec of the carrier, as an operation of `dynSig`"),
-    ("codec/sums.ts", "Alg/Combinators.lean, Dynamo/Alg/Sums.lean and Dynamo/Lang/Scope.lean: `altCodec`, the first option that acts, for `union` and `discriminatedUnion`, as the term `Term.union`"),
-    ("codec/allKinds.ts", "none: the codec of a bare term that no constructor built, with the slots that a constructor fills. No constructor imports it"),
     ("codec/objects.ts", "Dynamo/Alg/Objects.lean and Dynamo/Lang/Scope.lean: `objectCodec` over a field table, with the open block of the rule (record), as the terms `Term.object` and `Term.record`"),
-    ("codec/scopePath.ts", "Lang/ScopePath.lean and Dynamo/Analysis/ScopePath.lean: `Rooted.at`, the frames at a path into a closed codec, and `narrowC`, the narrowing by a clause"),
     ("codec/separation.ts", "Alg/Relations.lean and Dynamo/Lang/Clause.lean: `Sub`, the graph inclusion, and `VSub`, the value order, as `below` decides them on terms, with `altsSub` for the literals. The model has no decision of the order on terms"),
     ("codec/scopeSlice.ts", "Dynamo/Analysis/ScopeSlice.lean: `AltClause.extractC`, the options that a clause describes, and `AltClause.excludeC`, the complement, which partition the options"),
     ("codec/meet.ts", "Alg/Relations.lean: `Codec.meet`, the meet of two codecs, as the codec of the term that the host `meet` builds. The model has no meet of terms"),
@@ -184,10 +188,52 @@ def host_imports(path):
 MODEL_PATH = re.compile(r"[\w/*]+\.lean")
 
 
+def row_files(names):
+    """The files of a row of `HOST_ORDER`: one file, or the files of a group."""
+    return (names,) if isinstance(names, str) else tuple(names)
+
+
+def host_edges(src, rel):
+    """The files of `src/` that one file imports, as paths relative to `src/`, in the order of the statements."""
+    found = []
+    for spec, _ in host_imports(os.path.join(src, rel)):
+        base = os.path.normpath(os.path.join(os.path.dirname(rel), spec)).replace(os.sep, "/")
+        found.append(base + (".d.ts" if os.path.exists(os.path.join(src, base + ".d.ts")) else ".ts"))
+    return found
+
+
+def unreached(files, edges):
+    """The files of a group that no cycle of imports inside the group reaches.
+
+    The files that share the largest strongly connected set of the group are the knot. The result
+    names each other file."""
+    inside = set(files)
+    out = {f: {t for t in edges(f) if t in inside and t != f} for f in files}
+
+    def reach(start):
+        seen, todo = {start}, [start]
+        while todo:
+            for t in out[todo.pop()]:
+                if t not in seen:
+                    seen.add(t)
+                    todo.append(t)
+        return seen
+
+    forward = {f: reach(f) for f in files}
+    knots = {f: frozenset(g for g in files if g in forward[f] and f in forward[g]) for f in files}
+    knot = max(knots.values(), key=len)
+    return [f for f in files if f not in knot or len(knot) == 1]
+
+
 def host_failures(src, root):
-    """The imports of `src/` that go against `HOST_ORDER`, the files that the order omits, and the paths of the order that name no file."""
-    rank = {name: i for i, (name, _) in enumerate(HOST_ORDER)}
+    """The imports of `src/` that go against `HOST_ORDER`, the files that the order omits, the groups that are no knot, and the paths of the order that name no file."""
+    rank = {name: i for i, (names, _) in enumerate(HOST_ORDER) for name in row_files(names)}
     failures = []
+    for names, _ in HOST_ORDER:
+        group = row_files(names)
+        if len(group) > 1:
+            for rel in unreached(group, lambda f: host_edges(src, f) if os.path.exists(os.path.join(src, f)) else []):
+                failures.append(f"src/{rel}: the group of {', '.join(group)} is one knot, and no cycle of imports inside the group reaches this file")
     for rel in sorted(host_files(src)):
         if rel not in rank:
             failures.append(f"src/{rel}: the file has no place in the host order")
@@ -200,12 +246,13 @@ def host_failures(src, root):
             elif rank[target] > rank[rel]:
                 kind = "import type" if is_type else "import"
                 failures.append(f"src/{rel}: {kind} {spec}: src/{target} is higher in the host order")
-    for name, projects in HOST_ORDER:
-        if not os.path.exists(os.path.join(src, name)):
-            failures.append(f"src/{name}: the host order names a file that does not exist")
-        for path in MODEL_PATH.findall(projects):
-            if not os.path.isfile(os.path.join(root, path)):
-                failures.append(f"src/{name}: the host order names Calculus/{path}, which is no file")
+    for names, projects in HOST_ORDER:
+        for name in row_files(names):
+            if not os.path.exists(os.path.join(src, name)):
+                failures.append(f"src/{name}: the host order names a file that does not exist")
+            for path in MODEL_PATH.findall(projects):
+                if not os.path.isfile(os.path.join(root, path)):
+                    failures.append(f"src/{name}: the host order names Calculus/{path}, which is no file")
     return failures
 
 
