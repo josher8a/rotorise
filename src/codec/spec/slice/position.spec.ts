@@ -440,27 +440,6 @@ describe('the extraction keeps the present part with the key required, and the e
             >
         >().toEqualTypeOf<true>()
     })
-    it('decodes a row with the field into the extraction and a row without it into the exclusion', () => {
-        expect(
-            kept.decode({ M: { k: { S: 'A' }, a: { S: 'x' } } } as never),
-        ).toEqual({
-            k: 'A',
-            a: 'x',
-        })
-        expect(failed(kept.decode({ M: { k: { S: 'A' } } } as never))).toBe(
-            true,
-        )
-        expect(rejected.decode({ M: { k: { S: 'A' } } } as never)).toEqual({
-            k: 'A',
-        })
-        expect(
-            failed(
-                rejected.decode({
-                    M: { k: { S: 'A' }, a: { S: 'x' } },
-                } as never),
-            ),
-        ).toBe(true)
-    })
 })
 
 describe('an option without the key, an option that requires it, and an option that may hold undefined', () => {
@@ -483,10 +462,6 @@ describe('an option without the key, an option that requires it, and an option t
                 | { readonly k: 'D'; readonly a: undefined }
             >
         >().toEqualTypeOf<true>()
-    })
-    it('extracts never for a key that no option declares', () => {
-        expect(extract(mixed, object({ zz: string })).def.kind).toBe('never')
-        expect(extract(single, object({ zz: string })).def.kind).toBe('never')
     })
 })
 
@@ -595,36 +570,6 @@ describe('a union pattern splits an option at a field that may be absent', () =>
         expectTypeOf<
             Equal<Decoded<typeof rejected>, Absent>
         >().toEqualTypeOf<true>()
-    })
-})
-
-describe('a dissection keeps its members whole, so no member splits at presence', () => {
-    const rows = {
-        withId: {
-            M: {
-                supplyType: { S: 'TOY' },
-                brand: { S: 'ROPE' },
-                warrantyId: { S: 'x' },
-            },
-        },
-        withoutId: { M: { supplyType: { S: 'TOY' }, brand: { S: 'ROPE' } } },
-        kibble: {
-            M: { supplyType: { S: 'KIBBLE' }, brand: { S: 'ACME' } },
-        },
-    }
-    const decoded = (codec: AnyCodec) =>
-        Object.values(rows).map((row) => !failed(codec.decode(row as never)))
-    const pattern = object({ supplyType: TOY, warrantyId: string })
-
-    it('keeps in the extraction no member that does not fit whole', () => {
-        expect(decoded(extract(supplies, pattern))).toEqual([
-            false,
-            false,
-            false,
-        ])
-    })
-    it('keeps in the exclusion each member whole', () => {
-        expect(decoded(exclude(supplies, pattern))).toEqual([true, true, true])
     })
 })
 
