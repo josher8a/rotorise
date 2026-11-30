@@ -18,7 +18,7 @@ import { never } from './prisms'
 import type { FixedElements, LeadingElements, ListCodec } from './products'
 import { CodecError, setOwn } from './result'
 import type { MarkLike, ObjectCodec, UnionCodec } from './scope'
-import { objectItem, objectNamed } from './scope'
+import { objectItem } from './scope'
 import type {
     AbsentBelow,
     AllOf,
@@ -1311,7 +1311,6 @@ export const sliceSpec = (
         nested.push({ name, at: undefined, ...one })
     }
     if (!leafFits) return { keep: [], rest: [piece] }
-    if (nested.length === 0) return { keep: [piece], rest: [] }
     const rebuild = (replaced: ReadonlyMap<Entry, readonly Piece[]>): Piece => {
         const spec: Record<string, ObjectSlot> = { ...piece.spec }
         const positions = new Map<string, Map<number, Term>>()
@@ -1323,12 +1322,13 @@ export const sliceSpec = (
             const { name, presence } = entry
             if (same && presence === undefined) continue
             changed = true
-            if (presence !== undefined && (same || list.length === 0)) {
-                const held = same ? presence.inner : never
+            if (presence !== undefined && same) {
                 setOwn(
                     spec,
                     name,
-                    list === entry.keep ? held : underMark(presence.mark, held),
+                    list === entry.keep
+                        ? presence.inner
+                        : underMark(presence.mark, presence.inner),
                 )
                 continue
             }
@@ -1416,10 +1416,10 @@ export const picked = <O>(
         const term = termOf(option as AnyCodec)
         // an option that fits whole has parts that all fit, so it stays whole and no part remains
         if (below(term, wanted, 'value')) return keep ? [option] : []
-        const item = objectNamed(term)
         const node = nodeOf(term)
         // an option that is no object holds no part that an object member fits
-        if (!item || node.kind !== 'object') return keep ? [] : [option]
+        if (node.kind !== 'object') return keep ? [] : [option]
+        const item = objectItem(node)
         const sliced = coverOf(
             {
                 spec: item.spec,
@@ -1460,7 +1460,7 @@ export const slicedUnion = (
     keep: boolean,
 ): unknown => {
     const kept = picked(options, pattern, keep, true)
-    return kept.length === 0 ? never : union(kept)
+    return union(kept)
 }
 
 /**
