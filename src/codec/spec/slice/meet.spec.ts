@@ -105,25 +105,25 @@ describe('the meet of two closed objects', () => {
     })
 })
 
-describe('a meet is taken of two or more factors', () => {
+describe('a meet is taken of one factor or more', () => {
     /**
-     * **A meet of fewer than two factors is no meet.** The fold needs a head and a rest, so the
-     * constructor refuses. The type refuses the exact tuple, and a list whose length the type does
-     * not know reaches the same throw at run time.
+     * **The meet of one factor is the factor.** The fold takes no step. A meet of no factor has no
+     * head, so the constructor refuses. The type refuses the empty tuple, and a list whose length
+     * the type does not know reaches the same throw at run time.
      */
-    it('is refused at the type for no factor and for one factor, and takes two', () => {
-        // @ts-expect-error a meet is taken of two or more factors
-        expect(() => meet()).toThrow(/two or more factors/)
-        // @ts-expect-error a meet is taken of two or more factors
-        expect(() => meet(Pet)).toThrow(/two or more factors/)
-        expect(() => meet(Pet, Price)).not.toThrow()
+    it('gives the factor back for one factor', () => {
+        const alone = meet(Pet)
+        expectTypeOf(alone).toEqualTypeOf<typeof Pet>()
+        expect(alone).toBe(Pet)
+        const one: readonly AnyCodec[] = [Pet]
+        expect(meet(...one)).toBe(Pet)
     })
 
-    it('still throws for a list whose length the type does not know', () => {
+    it('is refused at the type for no factor, and throws for a list of unknown length that holds none', () => {
+        // @ts-expect-error a meet is taken of one factor or more
+        expect(() => meet()).toThrow(/one factor or more/)
         const none: readonly AnyCodec[] = []
-        const one: readonly AnyCodec[] = [Pet]
-        expect(() => meet(...none)).toThrow(/two or more factors/)
-        expect(() => meet(...one)).toThrow(/two or more factors/)
+        expect(() => meet(...none)).toThrow(/one factor or more/)
     })
 })
 

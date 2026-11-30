@@ -299,22 +299,20 @@ other rows of the spec, which agree on both compilers.
 
 ---
 
-## Known: the type of meet builds a list of unknown length that holds fewer than two factors
+## Known: the type of meet builds a list of unknown length that holds no factor
 
-**Observation.** The run time refuses a meet of fewer than two factors at construction. The type
-of `meet` refuses the exact tuple of no factor and of one factor. A list whose length the type does
-not know states no lower bound. Measured 2026-11-13 with `tsc --noEmit` on TypeScript 7 and
-`npx vitest --run`, where `none` is a `readonly AnyCodec[]` that holds no factor and `one` holds
-one:
+**Observation.** The run time refuses a meet of no factor at construction. The type of `meet`
+refuses the exact empty tuple. A list whose length the type does not know states no lower bound.
+Measured 2026-11-30 with `tsc --noEmit` on TypeScript 7 and `npx vitest --run`, where `none` is a
+`readonly AnyCodec[]` that holds no factor:
 
     meet(...none)
-    meet(...one)
       type checker: builds
-      runtime:      throws, a meet is taken of two or more factors, and fewer were given
+      runtime:      throws, a meet is taken of one factor or more, and none was given
 
 **Effect.** The call builds in the type and throws at construction.
 
-**Pin.** `src/codec/spec/slice/meet.spec.ts` pins the refusal of the exact tuple at the type
+**Pin.** `src/codec/spec/slice/meet.spec.ts` pins the refusal of the empty tuple at the type
 and the throw for a list of unknown length.
 
 ---

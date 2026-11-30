@@ -380,10 +380,8 @@ export type FoldMeet<Fs extends readonly unknown[]> = Fs extends readonly [
  * through a codec of its own. The run time meets the open block, and the type of a meet reads no
  * open block, so the type refuses the factor at the call.
  */
-export type ValidateMeet<Fs extends readonly unknown[]> = Fs extends
-    | readonly []
-    | readonly [unknown]
-    ? ErrorMessage<'[meet] a meet is taken of two or more factors, and fewer were given'>
+export type ValidateMeet<Fs extends readonly unknown[]> = Fs extends readonly []
+    ? ErrorMessage<'[meet] a meet is taken of one factor or more, and none was given'>
     : [AnyOpen<Fs[number]>] extends [never]
       ? HeldRefusal<Fs> extends true
           ? ErrorMessage<'[meet] a factor holds a `held` or an older part that fits neither side, and the two parts are apart in neither view. An opaque function decides which common rows relate one value, and the host cannot read the function. Meet only a part that one side fits'>
@@ -983,7 +981,7 @@ export const meetOrdered = (option: AnyCodec, pattern: AnyCodec): AnyCodec =>
  * meets position by position. A union distributes, outer over the first factor's options and inner
  * over the second: the `flatMap` order. `never` absorbs.
  *
- * **More than two factors fold left.** `meet(a, b, c)` is `meet(meet(a, b), c)`.
+ * **More than two factors fold left.** `meet(a, b, c)` is `meet(meet(a, b), c)`, and `meet(a)` is `a`.
  *
  * @example
  * ```ts
@@ -995,9 +993,9 @@ export const meet = <const Fs extends readonly AnyCodec[]>(
     ...factors: Fs & ValidateMeet<Fs>
 ): FoldMeet<Fs> => {
     const [head, ...rest] = factors
-    if (head === undefined || rest.length === 0) {
+    if (head === undefined) {
         throw new CodecError(
-            'a meet is taken of two or more factors, and fewer were given',
+            'a meet is taken of one factor or more, and none was given',
         )
     }
     // one cast, where the run-time fold meets a type computed from the tuple of factors: the fold
