@@ -1405,6 +1405,7 @@ describe('DynamoDB Utils', () => {
                     at: 'data',
                     tag: 'DATA',
                     value: (d: Pick<Inner, 'id'>) => d.id,
+                    // @ts-expect-error the default lacks id, which the transform reads
                     default: {},
                 },
                 'key',
@@ -1536,6 +1537,7 @@ describe('DynamoDB Utils', () => {
                 {
                     at: 'data',
                     value: (d: { name: string }) => d.name,
+                    // @ts-expect-error the default lacks name, which the transform reads
                     default: {},
                 },
             ],

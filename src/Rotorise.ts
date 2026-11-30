@@ -1043,6 +1043,8 @@ type InputSpec<E> =
  * What a spec holds that only the exact check reads: a path, in a component, a discriminator or an
  * attribute-name arm, and the marker `'cases'` for a match that groups literals. A name with a `.` or
  * the separator is marked, and the marker holds neither, so no name equals it. The walk stops at four matches, so a loose arm that names itself ends it.
+ * A record with a transform and a default is marked too: the constraint types the default as a part of
+ * the value, and only the exact check reads the default as the parameter of the transform.
  */
 type NeedsExactCheck<S, Depth extends unknown[] = []> = S extends string
     ? S extends `${infer Head}.${string}`
@@ -1059,7 +1061,9 @@ type NeedsExactCheck<S, Depth extends unknown[] = []> = S extends string
       : S extends { readonly at: infer A }
         ? A extends PathTuple
             ? 'tuple'
-            : NeedsExactCheck<A, Depth>
+            : S extends { readonly value: unknown; readonly default: unknown }
+              ? 'default'
+              : NeedsExactCheck<A, Depth>
         : S extends { discriminator: infer D; spec: infer Arms }
           ? Depth['length'] extends 4
               ? never
