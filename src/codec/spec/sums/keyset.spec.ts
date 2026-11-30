@@ -138,11 +138,24 @@ const unionOfObjects = (codec: AnyCodec): boolean => {
     )
 }
 
+type Variant = { readonly spec: Readonly<Record<string, AnyCodec>> }
+
 type Reading = {
+    readonly keys?: readonly string[]
     readonly encodePartial?: unknown
-    readonly variantOf?: unknown
-    readonly variants?: unknown
+    readonly variantOf?: (tags: Readonly<Record<string, unknown>>) => unknown
+    readonly variants?: () => readonly Variant[]
 }
+
+/** The tags that a variant states: the stored literal of each key of the dissection. */
+const tagsOf = (variant: Variant, keys: readonly string[]) =>
+    Object.fromEntries(
+        keys.map((key) => {
+            const codec = variant.spec[key]
+            const node = codec && resolvedTerm(codec.def)
+            return [key, node?.kind === 'literal' ? node.v : undefined]
+        }),
+    )
 
 describe('a function of a dissection keeps the dissection', () => {
     let applied = 0
@@ -154,8 +167,15 @@ describe('a function of a dissection keeps the dissection', () => {
                 applied += 1
                 const reading = item(result as never) as Reading
                 expect(typeof reading.encodePartial).toBe('function')
-                expect(typeof reading.variantOf).toBe('function')
-                expect(typeof reading.variants).toBe('function')
+                const { keys, variantOf, variants } = reading
+                if (!keys || !variantOf || !variants)
+                    throw new Error(
+                        'the result lost the key set of the dissection',
+                    )
+                const each = variants()
+                expect(each.length).toBeGreaterThanOrEqual(2)
+                for (const variant of each)
+                    expect(variantOf(tagsOf(variant, keys))).toBe(variant)
             })
         }
     }

@@ -686,10 +686,14 @@ describe('Composing codecs without naming every piece', () => {
 
         it('still accepts the explicit form, which is the same codec', () => {
             const Leg = object({ n: number })
-            const A = itemOf(object({ leg: Leg }))
-            const B = itemOf(object({ leg: Leg }))
-            expect(A.unsafeEncode({ leg: { n: 1 } })).toEqual(
-                B.unsafeEncode({ leg: { n: 1 } }),
+            const short = itemOf(object({ leg: object({ n: number }) }))
+            const explicit = itemOf(object({ leg: Leg }))
+            expect(short.def).toEqual(explicit.def)
+            expect(short.unsafeEncode({ leg: { n: 1 } })).toEqual({
+                leg: { M: { n: { N: '1' } } },
+            })
+            expect(explicit.unsafeEncode({ leg: { n: 1 } })).toEqual(
+                short.unsafeEncode({ leg: { n: 1 } }),
             )
         })
 

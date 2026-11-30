@@ -68,7 +68,7 @@ describe('the meet of two closed objects', () => {
 
     it('merges strict object bodies', () => {
         const leftThenRight = meet(object({ a: string }), object({ b: string }))
-        const rightThenLeft = meet(object({ a: string }), object({ b: string }))
+        const rightThenLeft = meet(object({ b: string }), object({ a: string }))
         expect(leftThenRight.def).toEqual(object({ a: string, b: string }).def)
         expect(rightThenLeft.def).toEqual(object({ a: string, b: string }).def)
     })

@@ -643,20 +643,12 @@ describe('**A located codec is a codec again, and `at` continues the path of the
         })
 
         it('conjoins the preconditions of a narrow in the prefix with the path below it', () => {
-            const composed = at(
-                narrow(
-                    at(Adoption, ['pay']),
-                    object({ tender: string('CARD') }),
-                ),
-                ['card', 'last4'],
+            const narrowed = narrow(
+                at(Adoption, ['pay']),
+                object({ tender: string('CARD') }),
             )
-            const direct = at(
-                narrow(
-                    at(Adoption, ['pay']),
-                    object({ tender: string('CARD') }),
-                ),
-                ['card', 'last4'],
-            )
+            const composed = at(at(narrowed, ['card']), ['last4'])
+            const direct = at(narrowed, ['card', 'last4'])
             expect(path(composed)).toBe('pay.card.last4')
             expect(path(composed)).toBe(path(direct))
             expect(factsOf(composed)).toEqual(factsOf(direct))
