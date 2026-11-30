@@ -169,7 +169,7 @@ describe('the pin refuses a codec that writes something else', () => {
         const _wrong = () =>
             // @ts-expect-error `string` writes S where the shape pins N
             object(drifted) satisfies Writes<PetItem>
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 
     /** A list and a set are the distinction a marshaller that guesses cannot make. */
@@ -178,7 +178,7 @@ describe('the pin refuses a codec that writes something else', () => {
         const _wrong = () =>
             // @ts-expect-error `array(string)` writes L where the shape pins SS
             object(drifted) satisfies Writes<PetItem>
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 
     it('when a nested map writes a different member', () => {
@@ -189,7 +189,7 @@ describe('the pin refuses a codec that writes something else', () => {
         const _wrong = () =>
             // @ts-expect-error `coat` writes N inside the map where the shape pins S
             object(drifted) satisfies Writes<PetItem>
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 
     it('when a required attribute becomes optional', () => {
@@ -197,7 +197,7 @@ describe('the pin refuses a codec that writes something else', () => {
         const _wrong = () =>
             // @ts-expect-error the shape pins `id` as present, not optional
             object(drifted) satisfies Writes<PetItem>
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 
     /**
@@ -211,12 +211,12 @@ describe('the pin refuses a codec that writes something else', () => {
         const _wrong = () =>
             // @ts-expect-error the row admits S here and the codec never writes it
             object(spec) satisfies Writes<Wider>
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 
     it('is off unless a shape is given, so nothing existing has to change', () => {
-        const unpinned = item(object(spec))
-        expect(typeof unpinned.encode).toBe('function')
+        const unpinned = item(object({ ...spec, price: string }))
+        expect(unpinned.unsafeEncode(pet).price).toEqual({ S: '10.5' })
     })
 })
 
@@ -400,7 +400,7 @@ describe('an open object and a tuple keep their shape', () => {
         const _wrong = () =>
             // @ts-expect-error `prices` holds strings, and the shape pins N
             object(drifted) satisfies Writes<CrateItem>
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 
     it('is refused when a tuple position changes', () => {
@@ -411,7 +411,7 @@ describe('an open object and a tuple keep their shape', () => {
         const _wrong = () =>
             // @ts-expect-error `span` is readonly [S, N], and this writes [N, N]
             object(drifted) satisfies Writes<CrateItem>
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 })
 
@@ -463,7 +463,7 @@ describe('a union pins the shape it writes', () => {
         const _wrong = () =>
             // @ts-expect-error `dose` writes S in the SHOT variant, where the shape pins N
             discriminatedUnion('kind', drifted) satisfies Writes<VisitItem>
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 
     it('pins an untagged union by position', () => {
@@ -486,7 +486,7 @@ describe('a union pins the shape it writes', () => {
         const _wrong = () =>
             // @ts-expect-error `price` writes S here, where the shape pins N
             union(drifted) satisfies Writes<LineItem>
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 })
 
@@ -527,7 +527,7 @@ describe('an entry pins the row it writes', () => {
                     key: { partition: 'PK' },
                 },
             )
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 
     /** The case a shape of only the attributes cannot see. */
@@ -538,6 +538,6 @@ describe('an entry pins the row it writes', () => {
                 // @ts-expect-error the row pins `GSI1PK`, and this schema does not compute it
                 { codec: rowSpec, key: { partition: 'PK' } },
             )
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 })

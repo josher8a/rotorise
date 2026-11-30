@@ -546,7 +546,7 @@ describe('`keyUpdates` refuses a change at a value that the codec refuses', () =
                 // @ts-expect-error the same name, read from a variable
                 Coded.keyUpdates({ owner })
             }
-            expect(refused).toBeTypeOf('function')
+            void refused
         })
 
         it('accepts a name that the object holds, a list of objects and a record', () => {
@@ -554,7 +554,7 @@ describe('`keyUpdates` refuses a change at a value that the codec refuses', () =
                 Coded.keyUpdates({ owner: deep })
                 Coded.keyUpdates({ legs: [{ id: 1 }] })
             }
-            expect(accepted).toBeTypeOf('function')
+            void accepted
         })
     })
 })

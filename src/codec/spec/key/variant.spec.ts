@@ -460,7 +460,7 @@ describe('an untagged union codec is refused at the codec, where the key reads a
                 },
             )
         // the run time reads the key at the write, so the type is the refusal at the call
-        expect(typeof build).toBe('function')
+        void build
     })
 
     it('accepts a tagged union that holds an attribute stored as S at the key', () => {

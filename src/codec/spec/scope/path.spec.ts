@@ -203,7 +203,7 @@ describe('a map whose keys are not known ahead of time', () => {
         // a plain object has named keys, and `.userId` is how you reach one
         // @ts-expect-error there is no `at` on an object with known keys
         const _noAt = () => AdopterEntry.path().at('userId')
-        expect(typeof _noAt).toBe('function')
+        void _noAt
     })
 })
 
@@ -369,14 +369,14 @@ describe('a hop in digits on a place that is no list', () => {
         const _byKey = () => Clinics.path().visits[year]
         // @ts-expect-error a literal in digits is a position too
         const _byLiteral = () => Clinics.path().visits[2024]
-        expect(typeof _byKey).toBe('function')
-        expect(typeof _byLiteral).toBe('function')
+        void _byKey
+        void _byLiteral
     })
 
     it('offers no bracket hop on an optional map', () => {
         // @ts-expect-error a map offers `at(key)` and no bracket hop
         const _byKey = () => Clinics.path().optionalVisits[year]
-        expect(typeof _byKey).toBe('function')
+        void _byKey
     })
 
     it('offers no hop on a map that a number indexes, because the stored key of the map is text', () => {
@@ -384,8 +384,8 @@ describe('a hop in digits on a place that is no list', () => {
         const _byPosition = () => Clinics.path().weights[position]
         // @ts-expect-error a number index signature offers no `at`
         const _byAt = () => Clinics.path().weights.at(year)
-        expect(typeof _byPosition).toBe('function')
-        expect(typeof _byAt).toBe('function')
+        void _byPosition
+        void _byAt
     })
 
     it('offers no hop for a declared name in digits, because no expression prints the name', () => {
@@ -393,14 +393,14 @@ describe('a hop in digits on a place that is no list', () => {
         const _byNumber = () => Clinics.path().doses[2024]
         // @ts-expect-error the same name as text
         const _byText = () => Clinics.path().namedDoses['2024']
-        expect(typeof _byNumber).toBe('function')
-        expect(typeof _byText).toBe('function')
+        void _byNumber
+        void _byText
     })
 
     it('keeps the declared name of an open map as a hop, and carries any other key through `at`', () => {
         // @ts-expect-error the index signature of an open map offers no bracket hop
         const _byKey = () => Clinics.path().tags[year]
-        expect(typeof _byKey).toBe('function')
+        void _byKey
         expect(Clinics.path().tags.kind.toString()).toBe('tags.kind')
         expect(Clinics.path().tags.at('colour').toString()).toBe('tags.colour')
     })
@@ -408,7 +408,7 @@ describe('a hop in digits on a place that is no list', () => {
     it('offers no bracket hop on a map inside a list, and keeps the position of the list', () => {
         // @ts-expect-error the map inside the list offers no bracket hop
         const _byKey = () => Clinics.path().history.at(0)[year]
-        expect(typeof _byKey).toBe('function')
+        void _byKey
         expect(Clinics.path().history.at(0).at('rabies').vet.toString()).toBe(
             'history[0].rabies.vet',
         )
@@ -419,8 +419,8 @@ describe('a hop in digits on a place that is no list', () => {
         const _byPosition = () => Clinics.path().records[position]
         // @ts-expect-error a place that may be a map offers no bracket hop for a key
         const _byKey = () => Clinics.path().records[year]
-        expect(typeof _byPosition).toBe('function')
-        expect(typeof _byKey).toBe('function')
+        void _byPosition
+        void _byKey
     })
 
     it('keeps the position hop on a list and on a tuple', () => {
@@ -434,8 +434,8 @@ describe('a hop in digits on a place that is no list', () => {
         const _bigint = () => Clinics.path().byBigint[bigintYear]
         // @ts-expect-error the key admits a text in digits
         const _text = () => Clinics.path().byNumberThenText[numberThenText]
-        expect(typeof _bigint).toBe('function')
-        expect(typeof _text).toBe('function')
+        void _bigint
+        void _text
     })
 
     it('offers no bracket hop on a map whose key is another pattern, and carries a key of the pattern through `at`', () => {
@@ -443,8 +443,8 @@ describe('a hop in digits on a place that is no list', () => {
         const _byKey = () => Clinics.path().byPrefixed[prefixed]
         // @ts-expect-error `rabies` is no key of the pattern
         const _outside = () => Clinics.path().byPrefixed.at('rabies')
-        expect(typeof _byKey).toBe('function')
-        expect(typeof _outside).toBe('function')
+        void _byKey
+        void _outside
         expect(Clinics.path().byPrefixed.at(prefixed).vet.toString()).toBe(
             'byPrefixed.y2024.vet',
         )
@@ -465,7 +465,7 @@ describe('a hop in digits on a place that is no list', () => {
     it('offers no `at` on a map that a number indexes', () => {
         // @ts-expect-error a number key has no expression string
         const _at = () => Clinics.path().weights.at('2024')
-        expect(typeof _at).toBe('function')
+        void _at
     })
 
     it('refuses the string of the key 2024 through `at`, so the path never prints the position 2024', () => {
@@ -498,8 +498,8 @@ describe('a hop in digits on a union of entities', () => {
         const _byPosition = () => Pets.path().checks[position]
         // @ts-expect-error the place may be a map
         const _byKey = () => Pets.path().checks[year]
-        expect(typeof _byPosition).toBe('function')
-        expect(typeof _byKey).toBe('function')
+        void _byPosition
+        void _byKey
     })
 
     it('keeps the position of a list that one option holds, and refuses the bracket hop of a map that one option holds', () => {
@@ -507,7 +507,7 @@ describe('a hop in digits on a union of entities', () => {
         expect(Pets.path().tags.at('colour').toString()).toBe('tags.colour')
         // @ts-expect-error a map offers no bracket hop
         const _byKey = () => Pets.path().tags[year]
-        expect(typeof _byKey).toBe('function')
+        void _byKey
     })
 })
 
@@ -526,8 +526,8 @@ describe('a place that may be a list holds no name of a list', () => {
         const _push = () => Clinics.path().records.push
         // @ts-expect-error `length` is a property of a list, and no hop
         const _length = () => Clinics.path().records.length
-        expect(typeof _push).toBe('function')
-        expect(typeof _length).toBe('function')
+        void _push
+        void _length
     })
 
     it('offers no method of a list as a hop on a place that is a list or an object', () => {
@@ -535,20 +535,20 @@ describe('a place that may be a list holds no name of a list', () => {
         const _push = () => Clinics.path().owned.push
         // @ts-expect-error `length` is a property of a list, and no hop
         const _length = () => Clinics.path().owned.length
-        expect(typeof _push).toBe('function')
-        expect(typeof _length).toBe('function')
+        void _push
+        void _length
     })
 
     it('offers no method of a list as a hop on a place below a list', () => {
         // @ts-expect-error `push` is a method of a list, and no hop
         const _push = () => Clinics.path().rows.at(0).cells.push
-        expect(typeof _push).toBe('function')
+        void _push
     })
 
     it('offers no `at` on a place that is a list or an object, because the position is not certain', () => {
         // @ts-expect-error `at` of a list is a position, and an object has none
         const _at = () => Clinics.path().owned.at
-        expect(typeof _at).toBe('function')
+        void _at
     })
 
     it('keeps the key of a map and the name of an object that the place may hold', () => {

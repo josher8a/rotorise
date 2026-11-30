@@ -396,7 +396,7 @@ describe('the change of a key that a nested match builds', () => {
                 specie: 'DOG',
                 name: 'rex',
             })
-        expect(typeof _needsBreed).toBe('function')
+        void _needsBreed
     })
 
     it('reads every inner variant where the change carries the outer discriminator only', () => {
@@ -490,7 +490,7 @@ describe('a grouped match', () => {
         const _lacks = () =>
             // @ts-expect-error a transfer reads `from` in `GSI2PK`
             Grouped.unsafeKeyUpdates({ type: 'ADOPTION', to: alice })
-        expect(typeof _lacks).toBe('function')
+        void _lacks
     })
 
     it('names an item that no case selects, and the name holds no value', () => {

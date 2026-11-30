@@ -504,7 +504,7 @@ describe('optional', () => {
             // @ts-expect-error in either order
             fill(optional(string), 'x'),
         ]
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 
     it('leaves what is stored alone', () => {
@@ -814,7 +814,7 @@ describe('the laws that do NOT hold', () => {
             // @ts-expect-error and a fill says the same thing about absence
             array(fill(string, 'x')),
         ]
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 
     it('but nullable is, because NULL is a value a member carries', () => {

@@ -98,7 +98,7 @@ describe('a path into a union', () => {
     it('still refuses a key no member has', () => {
         // @ts-expect-error neither variant states this
         const _nonsense = () => p.priceIn.notAnAttribute
-        expect(typeof _nonsense).toBe('function')
+        void _nonsense
     })
 })
 
@@ -158,7 +158,7 @@ describe('a codec at a path into a union', () => {
         // @ts-expect-error a variant does not declare `cardId`, so the path refuses at the type as on use
         const cardId = at(Adoption, ['priceIn', 'cardId'])
         const _wrong = () => cardId.unsafeEncode(1)
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 })
 
@@ -180,7 +180,7 @@ describe('members that disagree about kind', () => {
         // merging `string | { nested }` reaches neither
         // @ts-expect-error the merged node is a terminal
         const _unreachable = () => p.mixed.data.nested
-        expect(typeof _unreachable).toBe('function')
+        void _unreachable
     })
 
     it('reaches it once a member is picked', () => {
@@ -227,21 +227,21 @@ describe('members that disagree about kind', () => {
         const _noSuchTag = () =>
             // @ts-expect-error there is no such variant
             p.mixed.narrow(object({ tag: string('MIDDLE') }))
-        expect(typeof _noSuchTag).toBe('function')
+        void _noSuchTag
     })
 
     it('holds the narrowing while walking further', () => {
         const _stillFlat = () =>
             // @ts-expect-error FLAT's `data` is a string
             p.mixed.narrow(object({ tag: string('FLAT') })).data.nested
-        expect(typeof _stillFlat).toBe('function')
+        void _stillFlat
     })
 
     it('is absent where there is nothing to pick', () => {
         const flat = object({ tag: string('FLAT') })
         // @ts-expect-error a single-member attribute has no `narrow`
         const _notAUnion = () => p.mixed.narrow(flat).data.narrow(flat)
-        expect(typeof _notAUnion).toBe('function')
+        void _notAUnion
     })
 })
 
@@ -287,7 +287,7 @@ describe('a union with nothing to switch on', () => {
     it('refuses a key neither member declares, at the call', () => {
         // @ts-expect-error neither member carries this
         const _neither = () => p.leg.narrow(object({ notAnAttribute: string }))
-        expect(typeof _neither).toBe('function')
+        void _neither
     })
 })
 

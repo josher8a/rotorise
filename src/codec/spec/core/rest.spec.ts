@@ -469,7 +469,7 @@ describe('a built codec passed to tableEntry', () => {
                 { PK: ['nonsense'] },
                 { codec: Attributes },
             )
-        expect(typeof _typo).toBe('function')
+        void _typo
     })
     const meta = { TAG: 'META', id: 'b', extra: 'kept', n: 3 } as Meta
 

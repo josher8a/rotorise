@@ -594,7 +594,7 @@ describe('mixed kinds', () => {
     it('has no whole-item reading, because an item is always a map', () => {
         // @ts-expect-error the union can hold an `S`, so there is no item to read
         const _no = () => item(Note).unsafeEncode({ at: 'a', text: 't' })
-        expect(typeof _no).toBe('function')
+        void _no
     })
 
     it('and an all-object union still has one', () => {

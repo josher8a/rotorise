@@ -166,14 +166,14 @@ describe('toEntry refuses an item whose value or name is wrong', () => {
         const refused = () =>
             // @ts-expect-error the type of the value is wrong
             Pets.unsafeToEntry({ petId: 'p', age: '3' })
-        expect(refused).toBeTypeOf('function')
+        void refused
     })
 
     it('refuses an item that lacks a name of the entity', () => {
         const refused = () =>
             // @ts-expect-error the name age is missing
             Pets.unsafeToEntry({ petId: 'p' })
-        expect(refused).toBeTypeOf('function')
+        void refused
     })
 
     it('refuses a wrong value below an object', () => {
@@ -183,7 +183,7 @@ describe('toEntry refuses an item whose value or name is wrong', () => {
                 // @ts-expect-error the type of the value below the object is wrong
                 owner: { name: 'a', age: '1' },
             })
-        expect(refused).toBeTypeOf('function')
+        void refused
     })
 
     it('refuses a missing name below an object', () => {
@@ -193,28 +193,28 @@ describe('toEntry refuses an item whose value or name is wrong', () => {
                 // @ts-expect-error the name age is missing below the object
                 owner: { name: 'a' },
             })
-        expect(refused).toBeTypeOf('function')
+        void refused
     })
 
     it('refuses a wrong value at an entry with a codec', () => {
         const refused = () =>
             // @ts-expect-error the type of the value is wrong
             Coded.unsafeToEntry({ petId: 'p', age: '3' })
-        expect(refused).toBeTypeOf('function')
+        void refused
     })
 
     it('refuses a missing name at an entry with a codec', () => {
         const refused = () =>
             // @ts-expect-error the name age is missing
             Coded.unsafeToEntry({ petId: 'p' })
-        expect(refused).toBeTypeOf('function')
+        void refused
     })
 
     it('refuses a member of a union entity that lacks a name of that member', () => {
         const refused = () =>
             // @ts-expect-error the name bark is missing from the dog
             Animals.unsafeToEntry({ kind: 'dog', petId: 'p' })
-        expect(refused).toBeTypeOf('function')
+        void refused
     })
 })
 
@@ -227,7 +227,7 @@ describe('keyUpdates refuses a change with a name that the entity does not hold'
         const refused = () =>
             // @ts-expect-error the entity holds owner, and owner.nick is no attribute
             Owned.unsafeKeyUpdates({ 'owner.nick': 'bob' })
-        expect(refused).toBeTypeOf('function')
+        void refused
     })
 
     it('accepts the object that holds the path of a key, beside a name that the entity holds', () => {
@@ -243,7 +243,7 @@ describe('keyUpdates refuses a change with a name that the entity does not hold'
         const refused = () =>
             // @ts-expect-error no member of the union holds the name legs
             Animals.unsafeKeyUpdates({ kind: 'dog', legs: 4 })
-        expect(refused).toBeTypeOf('function')
+        void refused
     })
 })
 
@@ -379,7 +379,7 @@ describe('The type of an item and of a change compares the names of an element o
                     ro: [{ id: 1, ghost: 1 }],
                 })
             }
-            expect(refused).toBeTypeOf('function')
+            void refused
         })
 
         it('refuses the name in an element of a tuple', () => {
@@ -392,7 +392,7 @@ describe('The type of an item and of a change compares the names of an element o
                     ],
                 })
             }
-            expect(refused).toBeTypeOf('function')
+            void refused
         })
 
         it('accepts a valid list, an empty list, a tuple, a list of a primitive and a list in a variable typed as the entity', () => {
@@ -404,7 +404,7 @@ describe('The type of an item and of a change compares the names of an element o
                 Coded.keyUpdates({ legs: [{ id: 1 }], tags: ['a'] })
                 Shaped.keyUpdates({ pair: [{ id: 1 }, { name: 'n' }] })
             }
-            expect(accepted).toBeTypeOf('function')
+            void accepted
         })
     })
 })

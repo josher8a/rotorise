@@ -219,7 +219,7 @@ describe('two options answering to the same tag', () => {
                 object({ type: string('A'), x: string }),
                 object({ type: string('A'), y: string }),
             ])
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 
     it('and the runtime refuses it too, where the declaration is', () => {
@@ -239,14 +239,14 @@ describe('two options answering to the same tag', () => {
                 object({ type: number(1), x: string }),
                 object({ type: decimal('1'), y: string }),
             ])
-        expect(typeof _wrong).toBe('function')
+        void _wrong
         const _alsoWrong = () =>
             // @ts-expect-error both options answer to '1'
             discriminatedUnion('type', [
                 object({ type: string('1'), x: string }),
                 object({ type: number(1), y: string }),
             ])
-        expect(typeof _alsoWrong).toBe('function')
+        void _alsoWrong
         expect(() =>
             declare('type', [
                 object({ type: number(1), x: string }),
@@ -281,7 +281,7 @@ describe('two options answering to the same tag', () => {
                 object({ carrierId: string('ACME', 'GLOBEX'), at: string }),
                 object({ carrierId: string('LOCAL'), depot: string }),
             ])
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 
     it('and the runtime refuses it too, where the declaration is', () => {

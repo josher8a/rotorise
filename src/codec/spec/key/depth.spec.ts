@@ -88,7 +88,7 @@ describe('a depth is a non-negative integer', () => {
                 { depth: 1.5 },
             )
         }
-        expect(typeof refused).toBe('function')
+        void refused
     })
 })
 

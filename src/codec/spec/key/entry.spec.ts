@@ -593,7 +593,7 @@ describe('`toEntry` of an entry with a codec refuses an item that the codec refu
                 // @ts-expect-error the twin that throws reads the same type
                 Coded.unsafeToEntry(extra)
             }
-            expect(refused).toBeTypeOf('function')
+            void refused
         })
     })
 })

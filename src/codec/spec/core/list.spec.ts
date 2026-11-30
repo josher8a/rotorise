@@ -200,7 +200,7 @@ describe('where a tail cannot go', () => {
             // @ts-expect-error a list has at most one spread
             list(spread(string), spread(number)),
         ]
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 
     it('is refused where there are no positions at all', () => {
@@ -212,7 +212,7 @@ describe('where a tail cannot go', () => {
             // @ts-expect-error nor is a union option a position
             union([spread(string), number]),
         ]
-        expect(typeof _wrong).toBe('function')
+        void _wrong
     })
 
     /**

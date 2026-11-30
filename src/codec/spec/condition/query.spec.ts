@@ -112,7 +112,7 @@ describe('a query on an index reads the keys that the index names', () => {
         const _unknown = () =>
             // @ts-expect-error the indexes option declares no such index
             Pets.unsafeKeyCondition('GSI9', { shelterId: 's1' })
-        expect(typeof _unknown).toBe('function')
+        void _unknown
     })
 })
 
