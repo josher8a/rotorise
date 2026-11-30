@@ -61,7 +61,6 @@ import {
     absentBelow,
     clauseForm,
     holdsNoValue,
-    member as memberOf,
     resolvedTerm,
     sameAdapter,
     sameOrigin,
@@ -488,11 +487,22 @@ export type HeldTag<N> = N extends [
     ? [G]
     : never
 
+/** The node of a term. A chain of `ref`s with no node is a cycle of refs alone, which `scope` refuses. */
+const nodeOf = (t: Term): Term => {
+    const node = resolvedTerm(t)
+    if (node === undefined) {
+        throw new CodecError(
+            'a factor of a meet names a cycle of refs with no node',
+        )
+    }
+    return node
+}
+
 /** The first `ref` that no scope binds yet, in a term or at any depth of the unions that it holds. */
 const freeRef = (term: Term): Extract<Term, { kind: 'ref' }> | undefined => {
-    const node = resolvedTerm(term)
-    if (node?.kind === 'ref') return node
-    if (node?.kind !== 'union') return undefined
+    const node = nodeOf(term)
+    if (node.kind === 'ref') return node
+    if (node.kind !== 'union') return undefined
     for (const option of node.options) {
         const found = freeRef(option)
         if (found !== undefined) return found
@@ -511,8 +521,8 @@ export const meetOptions = (factor: AnyCodec): readonly AnyCodec[] => {
             `a factor of a meet names ref('${free.slot.name}'), which no scope binds yet — a meet reads the declared names at its declaration, so take the meet where the scope binds the name`,
         )
     }
-    const node = resolvedTerm(termOf(factor))
-    if (node?.kind !== 'union') return [factor]
+    const node = nodeOf(termOf(factor))
+    if (node.kind !== 'union') return [factor]
     return node.options.map((option) =>
         codecOfTerm<never, AttributeValue>(option),
     )
@@ -531,9 +541,9 @@ export const commonHeldLiterals = (
     a: Term,
     b: Term,
 ): readonly Term[] | undefined => {
-    const A = resolvedTerm(a)
-    const B = resolvedTerm(b)
-    if (A?.kind !== 'held' || B?.kind !== 'held') return undefined
+    const A = nodeOf(a)
+    const B = nodeOf(b)
+    if (A.kind !== 'held' || B.kind !== 'held') return undefined
     const identical = sameAdapter(A, B)
     // The rebuilt held side reads the meet of the two outer parts. A foreign schema has the outer
     // term `opaque`: the meet cannot read which values both schemas admit, so the call refuses.
@@ -581,8 +591,8 @@ export const commonLiterals = (
         return commonHeldLiterals(a, b)
     }
     if (left.alts.base !== right.alts.base) return []
-    const node = resolvedTerm(a)
-    const options = node?.kind === 'union' ? node.options : node ? [node] : []
+    const node = nodeOf(a)
+    const options = node.kind === 'union' ? node.options : [node]
     return options.filter((one) => {
         const value = clauseForm(one)?.alts.ls[0]
         return (
@@ -625,15 +635,8 @@ export const meetParts = (
     b: AnyCodec,
     walk: MeetWalk,
 ): AnyCodec => {
-    const A = resolvedTerm(termOf(a))
-    const B = resolvedTerm(termOf(b))
-    // a term resolves to nothing only for a cycle of refs alone, and `scope` refuses that cycle
-    // (RecursionRefused) before a meet reads the term
-    if (A === undefined || B === undefined) {
-        throw new CodecError(
-            'a factor of a meet names a cycle of refs with no node',
-        )
-    }
+    const A = nodeOf(termOf(a))
+    const B = nodeOf(termOf(b))
     const readA = readAs(A, walk.readings[0])
     const readB = readAs(B, walk.readings[1])
     const aBelow = below(readA, readB, walk.order)
@@ -651,8 +654,8 @@ export const meetParts = (
     if (A.kind === 'list' && B.kind === 'list') return meetLists(A, B, walk)
     if (A.kind === 'set' && B.kind === 'set') {
         const elem = meetOfTwo(codecOfTerm(A.elem), codecOfTerm(B.elem), walk)
-        const node = resolvedTerm(termOf(elem))
-        return node?.kind === 'never'
+        const node = nodeOf(termOf(elem))
+        return node.kind === 'never'
             ? never
             : codecOfTerm({ kind: 'set', elem: termOf(elem) })
     }
@@ -673,12 +676,6 @@ export const meetParts = (
             )
         }
     }
-    const left = memberOf(A)
-    const right = memberOf(B)
-    if (left !== undefined && right !== undefined && left !== right) {
-        return never
-    }
-    if (A.kind !== B.kind) return never
     throw new CodecError(
         `[meet] no rule of the meet covers a \`${A.kind}\` against a \`${B.kind}\``,
     )
@@ -729,17 +726,17 @@ export const meetLists = (
         return met.some((one) => holdsNoValue(one)) ? undefined : met
     }
     const rows = alignedRows(A.pre, A.spread, A.suf, B.pre, B.spread, B.suf)
-    const hi =
-        A.spread === undefined || B.spread === undefined
-            ? Number.POSITIVE_INFINITY
-            : Math.max(A.pre.length, B.pre.length) +
-              Math.max(A.suf.length, B.suf.length)
+    const spread = A.spread !== undefined && B.spread !== undefined
+    const hi = spread
+        ? Math.max(A.pre.length, B.pre.length) +
+          Math.max(A.suf.length, B.suf.length)
+        : Number.POSITIVE_INFINITY
     const terms: Term[] = rows.flatMap(([ls, rs]): Term[] => {
         if (ls.length >= hi) return []
         const pre = positions(ls, rs)
         return pre === undefined ? [] : [{ kind: 'list', pre, suf: [] }]
     })
-    if (A.spread !== undefined && B.spread !== undefined) {
+    if (spread) {
         const at = rows.find(([ls]) => ls.length === hi)
         const ends = at && positions(at[0], at[1])
         const split = Math.max(A.pre.length, B.pre.length)
@@ -876,13 +873,10 @@ export const meetOfTwo = (
     if (holdsNoValue(termOf(first)) || holdsNoValue(termOf(second))) {
         return never
     }
-    const A = resolvedTerm(termOf(first))
-    const B = resolvedTerm(termOf(second))
-    if (B?.kind === 'opaq') return first
-    if (A?.kind === 'opaq') return second
-    if (A === undefined || B === undefined) {
-        return meetFactors(first, second, walk)
-    }
+    const A = nodeOf(termOf(first))
+    const B = nodeOf(termOf(second))
+    if (B.kind === 'opaq') return first
+    if (A.kind === 'opaq') return second
     // **A pair on the path of the walk is a `ref` to its own meet.** The meet of two recursive terms
     // is recursive, so the walk meets the pair again. The `ref` binds the meet of the pair when the
     // walk of the pair returns, and closes the cycle there
@@ -902,8 +896,8 @@ export const meetOfTwo = (
 
 /** The key set of a factor that is a dissection, read through its `ref`s. */
 const keysOf = (factor: AnyCodec): readonly string[] | undefined => {
-    const node = resolvedTerm(termOf(factor))
-    return node?.kind === 'union' ? node.keys : undefined
+    const node = nodeOf(termOf(factor))
+    return node.kind === 'union' ? node.keys : undefined
 }
 
 /**
@@ -926,8 +920,8 @@ export const meetFactors = (
         if (
             left !== undefined &&
             right !== undefined &&
-            resolvedTerm(termOf(left))?.kind !== 'union' &&
-            resolvedTerm(termOf(right))?.kind !== 'union'
+            nodeOf(termOf(left)).kind !== 'union' &&
+            nodeOf(termOf(right)).kind !== 'union'
         ) {
             return meetParts(left, right, walk)
         }
@@ -941,7 +935,7 @@ export const meetFactors = (
     const grid = lefts.map((left) =>
         rights.map((right) => {
             const one = meetOfTwo(left, right, walk)
-            return resolvedTerm(termOf(one))?.kind === 'never' ? undefined : one
+            return nodeOf(termOf(one)).kind === 'never' ? undefined : one
         }),
     )
     const meets = grid.flat().filter((one) => one !== undefined)

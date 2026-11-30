@@ -924,6 +924,31 @@ describe('two calls of held over one adapter object meet on the pairs that both 
         expect(termOf(none)).toEqual({ kind: 'never' })
     })
 
+    it('refuses two calls over one adapter object where the stored parts are two calls of held over two adapter objects, because the meet of the inner parts is then refused', () => {
+        const f1 = {
+            encode: (v: 'b') => v,
+            decode: (_: string) => 'b' as const,
+        }
+        const f2 = {
+            encode: (v: 'b') => v,
+            decode: (_: string) => 'b' as const,
+        }
+        expect(() =>
+            meet(
+                held(
+                    held(string('a', 'b'), string('b'), f1),
+                    string('b'),
+                    same,
+                ),
+                held(
+                    held(string('b', 'c'), string('b'), f2),
+                    string('b'),
+                    same,
+                ),
+            ),
+        ).toThrow(/fits neither side/)
+    })
+
     it('refuses two adapter objects of one type, because the run time tells them apart by their functions', () => {
         const one = {
             encode: (v: 'b') => v,
