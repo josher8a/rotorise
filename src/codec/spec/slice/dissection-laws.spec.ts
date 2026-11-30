@@ -21,6 +21,7 @@ import {
     discriminatedUnion,
     exclude,
     extract,
+    fill,
     list,
     object,
     optional,
@@ -48,7 +49,7 @@ type Inner = {
 }
 
 type Shape = {
-    readonly a: 'none' | 'str' | 'opt' | 'undef'
+    readonly a: 'none' | 'str' | 'opt' | 'undef' | 'lit' | 'fill'
     readonly b: 'none' | 'dec' | 'bool'
     readonly pet: Inner | undefined
     readonly route: readonly Inner[] | undefined
@@ -65,7 +66,13 @@ type Member = {
     readonly k: number | undefined
     readonly b: 'dec' | 'bool' | 'str' | undefined
     readonly a: boolean
+    /** A mask over the literals of the key `a`: the key is required, and holds a literal of the mask. */
+    readonly al: number | undefined
     readonly pet: number | undefined
+    /** The pattern holds `pet` as a key that may be absent. */
+    readonly po: boolean
+    /** The pattern holds the key of a list as an object, or the key of a union of objects as a list. */
+    readonly x: 'route' | 'pet' | undefined
     readonly route: readonly (number | undefined)[] | undefined
 }
 
@@ -87,7 +94,23 @@ const innerArb: fc.Arbitrary<Inner> = fc.record({
 })
 
 const shapeArb: fc.Arbitrary<Shape> = fc.record({
-    a: fc.constantFrom('none', 'str', 'opt', 'undef'),
+    a: fc.constantFrom(
+        'none',
+        'str',
+        'opt',
+        'opt',
+        'opt',
+        'undef',
+        'undef',
+        'undef',
+        'lit',
+        'lit',
+        'lit',
+        'lit',
+        'lit',
+        'fill',
+        'fill',
+    ),
     b: fc.constantFrom('none', 'dec', 'bool'),
     pet: fc.option(innerArb, { nil: undefined, freq: 4 }),
     route: fc.option(fc.array(innerArb, { minLength: 1, maxLength: 2 }), {
@@ -111,6 +134,10 @@ const maskArb = fc.oneof(
 /** A mask over four literals: the three of an inner union and one that no option holds. */
 const innerMaskArb = fc.integer({ min: 1, max: 15 })
 
+/** The literals of the key `a` that a `lit` option holds, and the pool of a pattern: those two and one more. */
+const LITS = ['x', 'y'] as const
+const LIT_POOL = ['x', 'y', 'z'] as const
+
 /** A member that names only tags and the base of a key. */
 const flatArb: fc.Arbitrary<Member> = fc.record({
     k: fc.option(maskArb, { nil: undefined, freq: 5 }),
@@ -119,7 +146,10 @@ const flatArb: fc.Arbitrary<Member> = fc.record({
         freq: 3,
     }),
     a: fc.constant(false),
+    al: fc.constant(undefined),
     pet: fc.constant(undefined),
+    po: fc.constant(false),
+    x: fc.constant(undefined),
     route: fc.constant(undefined),
 })
 
@@ -128,7 +158,10 @@ const nestedArb: fc.Arbitrary<Member> = fc.record({
     k: fc.option(maskArb, { nil: undefined, freq: 3 }),
     b: fc.constant(undefined),
     a: fc.boolean(),
-    pet: fc.option(innerMaskArb, { nil: undefined, freq: 2 }),
+    al: fc.option(fc.integer({ min: 1, max: 7 }), { nil: undefined, freq: 3 }),
+    pet: fc.option(innerMaskArb, { nil: undefined, freq: 4 }),
+    po: fc.constant(false),
+    x: fc.option(fc.constantFrom('route', 'pet'), { nil: undefined, freq: 6 }),
     route: fc.option(
         fc.array(fc.option(innerMaskArb, { nil: undefined, freq: 3 }), {
             minLength: 1,
@@ -138,9 +171,26 @@ const nestedArb: fc.Arbitrary<Member> = fc.record({
     ),
 })
 
+/**
+ * A member that names a key that may be absent with a literal set, or a key `pet` that may be
+ * absent. The option holds a key at the same place, so the pattern meets a slot that may be absent
+ * and holds a literal set, or a union at a key that may be absent.
+ */
+const leafArb: fc.Arbitrary<Member> = fc.record({
+    k: fc.option(maskArb, { nil: undefined, freq: 4 }),
+    b: fc.constant(undefined),
+    a: fc.constant(false),
+    al: fc.option(fc.integer({ min: 1, max: 7 }), { nil: undefined, freq: 4 }),
+    pet: fc.option(innerMaskArb, { nil: undefined, freq: 4 }),
+    po: fc.constant(true),
+    x: fc.constant(undefined),
+    route: fc.constant(undefined),
+})
+
 const memberArb = fc.oneof(
     { weight: 2, arbitrary: flatArb },
-    { weight: 3, arbitrary: nestedArb },
+    { weight: 5, arbitrary: nestedArb },
+    { weight: 3, arbitrary: leafArb },
 )
 
 const drawArb: fc.Arbitrary<Draw> = fc.record({
@@ -186,6 +236,8 @@ const specOf = (tags: readonly string[], shape: Shape): Spec => {
     if (shape.a === 'str') spec.a = string
     if (shape.a === 'opt') spec.a = optional(string)
     if (shape.a === 'undef') spec.a = undefinable(string)
+    if (shape.a === 'lit') spec.a = optional(string(...LITS))
+    if (shape.a === 'fill') spec.a = fill(string, 'F')
     if (shape.b === 'dec') spec.b = decimal
     if (shape.b === 'bool') spec.b = boolean
     if (shape.pet)
@@ -232,11 +284,15 @@ const patternOf = (
         if (m.b !== undefined)
             spec.b = { dec: decimal, bool: boolean, str: string }[m.b]
         if (m.a) spec.a = string
+        else if (m.al !== undefined)
+            spec.a = string(...literalsOf(m.al, LIT_POOL))
         // a dissection holds its members whole: the pattern names no field that holds a union
-        if (!model.dissection && m.pet !== undefined)
-            spec.pet = objectOf({
+        if (!model.dissection && m.pet !== undefined) {
+            const inside = objectOf({
                 s: string(...literalsOf(m.pet, [...INNER, 'z'])),
             })
+            spec.pet = m.po ? optional(inside) : inside
+        }
         if (!model.dissection && m.route !== undefined)
             spec.route = listOf(
                 ...m.route.map((at) =>
@@ -247,6 +303,8 @@ const patternOf = (
                     ),
                 ),
             )
+        if (!model.dissection && m.x === 'route') spec.route = objectOf({})
+        if (!model.dissection && m.x === 'pet') spec.pet = listOf(objectOf({}))
         return objectOf(spec) as unknown as Erased
     }
     try {
@@ -262,6 +320,10 @@ const patternOf = (
 const pick = <T>(items: readonly T[], at: number): T =>
     items[at % items.length] as T
 
+/** A key to damage: a key that a pattern can name, where the value holds one, and the tag otherwise. */
+const damagedKey = (keys: readonly string[], at: number): string =>
+    pick(keys.filter((key) => key !== 'k').concat(keys), at)
+
 const innerValue = (inner: Inner, n: number, s: string) => {
     const group = pick(groupsOf(INNER, inner.assign), n)
     return { s: pick(group, n >> 2), n: s }
@@ -274,6 +336,8 @@ const valueOf = (model: Model, draw: Draw): unknown => {
     if (shape.a === 'str') value.a = draw.s
     if (shape.a === 'opt' && draw.d % 2 === 0) value.a = draw.s
     if (shape.a === 'undef') value.a = draw.d % 2 === 0 ? draw.s : undefined
+    if (shape.a === 'lit' && draw.d % 2 === 0) value.a = pick(LITS, draw.d >> 1)
+    if (shape.a === 'fill') value.a = draw.s
     if (shape.b === 'dec') value.b = draw.d >> 2 === 0 ? '1' : '2.5'
     if (shape.b === 'bool') value.b = (draw.d >> 3) % 2 === 1
     if (shape.pet && !(shape.pet.optional && (draw.d >> 1) % 2 === 1))
@@ -294,7 +358,10 @@ const valueOf = (model: Model, draw: Draw): unknown => {
             return rest
         }
         case 3:
-            return { ...value, [pick(keys, draw.dk)]: 1 }
+            return {
+                ...value,
+                [damagedKey(keys, draw.dk)]: draw.dk % 2 === 0 ? 1 : {},
+            }
         default:
             return 'not an object'
     }
@@ -362,11 +429,44 @@ const memberKeeps = (
     if (m.b !== undefined && shape.b !== m.b) return false
     if (m.a) {
         if (shape.a === 'none') return false
-        if (model.dissection ? shape.a !== 'str' : typeof v.a !== 'string')
+        if (
+            model.dissection
+                ? shape.a !== 'str' && shape.a !== 'fill'
+                : typeof v.a !== 'string'
+        )
             return false
+    } else if (m.al !== undefined) {
+        // a literal set that lies outside the pattern is no union of objects, so no part of the key
+        // fits: the option fits whole or not. The key may be absent where the set lies inside
+        const lits = literalsOf(m.al, LIT_POOL)
+        if (shape.a !== 'lit' || !LITS.every((one) => lits.includes(one)))
+            return false
+        if (model.dissection || typeof v.a !== 'string') return false
     }
     if (model.dissection) return true
-    if (m.pet !== undefined) {
+    // a key held as an object where the option holds a list, or as a list where it holds a union: no option fits
+    if (m.x !== undefined) return false
+    if (m.pet !== undefined && m.po) {
+        // a key that may be absent against a key that may be absent: a slot that is a field marker
+        // splits nowhere, so the option fits whole where each group lies inside the pattern
+        if (shape.pet !== undefined) {
+            const whole = groupsOf(INNER, shape.pet.assign).every((group) =>
+                fits(group, m.pet as number, [...INNER, 'z']),
+            )
+            if (shape.pet.optional) {
+                if (!whole) return false
+            } else {
+                const pet = v.pet as { s: string }
+                if (
+                    !fits(groupOf(INNER, shape.pet.assign, pet.s), m.pet, [
+                        ...INNER,
+                        'z',
+                    ])
+                )
+                    return false
+            }
+        }
+    } else if (m.pet !== undefined) {
         const pet = v.pet as { s: string } | undefined
         if (shape.pet === undefined || pet === undefined) return false
         if (
@@ -436,12 +536,15 @@ const holds = (
             return false
         if (m.b === 'dec' && !/^-?\d+(\.\d+)?$/.test(b as string)) return false
     }
-    if (m.a && typeof v.a !== 'string') return false
+    if (m.a) {
+        if (typeof v.a !== 'string') return false
+    } else if (m.al !== undefined && !lies(v.a, m.al, LIT_POOL)) return false
     // a dissection pattern names no field that holds a union
     if (model.dissection) return true
+    if (m.x !== undefined) return false
     if (m.pet !== undefined) {
         const pet = v.pet as { s: string } | undefined
-        if (pet === undefined || !lies(pet.s, m.pet, [...INNER, 'z']))
+        if (pet === undefined ? !m.po : !lies(pet.s, m.pet, [...INNER, 'z']))
             return false
     }
     if (m.route !== undefined) {
@@ -483,7 +586,13 @@ const damaged = (row: unknown, draw: Draw): unknown => {
             return { M: rest }
         }
         default:
-            return { M: { ...map, [pick(keys, draw.dk)]: { BOOL: true } } }
+            return {
+                M: {
+                    ...map,
+                    [damagedKey(keys, draw.dk)]:
+                        draw.dk % 2 === 0 ? { BOOL: true } : { M: {} },
+                },
+            }
     }
 }
 
@@ -505,6 +614,11 @@ describe('extract and exclude partition the values of a union and keep its answe
             readByRest: 0,
             oracle: 0,
             oracleKept: 0,
+            presenceLeaf: 0,
+            markerLeaf: 0,
+            cross: 0,
+            presenceSplit: 0,
+            filled: 0,
         }
         fc.assert(
             fc.property(
@@ -519,6 +633,57 @@ describe('extract and exclude partition the values of a union and keep its answe
                         return
                     }
                     seen.draws++
+                    const only = members.length === 1 ? members[0] : undefined
+                    if (only !== undefined && !model.dissection) {
+                        const options = optionsOfModel(model)
+                        const lits = literalsOf(only.al ?? 0, LIT_POOL)
+                        // an option whose literal set lies outside the pattern: the leaf of a slot
+                        // that may be absent and holds no union of objects
+                        if (
+                            !only.a &&
+                            only.al !== undefined &&
+                            options.some(
+                                (o) =>
+                                    o.shape.a === 'lit' &&
+                                    !LITS.every((one) => lits.includes(one)),
+                            )
+                        )
+                            seen.presenceLeaf++
+                        // a key that may be absent in the option, against a pattern that requires the key
+                        if (
+                            only.pet !== undefined &&
+                            !only.po &&
+                            options.some((o) => o.shape.pet?.optional)
+                        )
+                            seen.presenceSplit++
+                        // a key held as another form than the option holds it
+                        if (only.x !== undefined) seen.cross++
+                        // a `fill` key against a pattern that names the key
+                        if (
+                            (only.a || only.al !== undefined) &&
+                            options.some((o) => o.shape.a === 'fill')
+                        )
+                            seen.filled++
+                        // an option whose union at a key that may be absent has a group outside the pattern
+                        if (
+                            only.pet !== undefined &&
+                            only.po &&
+                            options.some(
+                                (o) =>
+                                    o.shape.pet?.optional &&
+                                    !groupsOf(INNER, o.shape.pet.assign).every(
+                                        (group) =>
+                                            group.every((tag) =>
+                                                literalsOf(only.pet as number, [
+                                                    ...INNER,
+                                                    'z',
+                                                ]).includes(tag),
+                                            ),
+                                    ),
+                            )
+                        )
+                            seen.markerLeaf++
+                    }
                     const kept = extract(
                         whole as never,
                         pattern as never,
@@ -601,6 +766,8 @@ describe('extract and exclude partition the values of a union and keep its answe
                     const flat = members.every(
                         (m) =>
                             !m.a &&
+                            m.al === undefined &&
+                            m.x === undefined &&
                             m.pet === undefined &&
                             m.route === undefined,
                     )
@@ -615,19 +782,24 @@ describe('extract and exclude partition the values of a union and keep its answe
                     expect(problems).toEqual([])
                 },
             ),
-            { seed: 20261129, numRuns: 400 },
+            { seed: 20261129, numRuns: 1200 },
         )
         // each floor is about 60% of the count that the seed gives
-        expect(seen.draws).toBeGreaterThanOrEqual(300)
-        expect(seen.bothNonEmpty).toBeGreaterThanOrEqual(100)
-        expect(seen.split).toBeGreaterThanOrEqual(35)
-        expect(seen.flat).toBeGreaterThanOrEqual(80)
-        expect(seen.refused).toBeGreaterThanOrEqual(200)
-        expect(seen.inKept).toBeGreaterThanOrEqual(300)
-        expect(seen.inRest).toBeGreaterThanOrEqual(450)
-        expect(seen.readByKept).toBeGreaterThanOrEqual(600)
-        expect(seen.readByRest).toBeGreaterThanOrEqual(900)
-        expect(seen.oracle).toBeGreaterThanOrEqual(400)
-        expect(seen.oracleKept).toBeGreaterThanOrEqual(100)
+        expect(seen.draws).toBeGreaterThanOrEqual(720)
+        expect(seen.bothNonEmpty).toBeGreaterThanOrEqual(140)
+        expect(seen.split).toBeGreaterThanOrEqual(63)
+        expect(seen.flat).toBeGreaterThanOrEqual(89)
+        expect(seen.refused).toBeGreaterThanOrEqual(700)
+        expect(seen.inKept).toBeGreaterThanOrEqual(450)
+        expect(seen.inRest).toBeGreaterThanOrEqual(1940)
+        expect(seen.readByKept).toBeGreaterThanOrEqual(890)
+        expect(seen.readByRest).toBeGreaterThanOrEqual(3800)
+        expect(seen.oracle).toBeGreaterThanOrEqual(1200)
+        expect(seen.oracleKept).toBeGreaterThanOrEqual(155)
+        expect(seen.presenceLeaf).toBeGreaterThanOrEqual(27)
+        expect(seen.markerLeaf).toBeGreaterThanOrEqual(22)
+        expect(seen.cross).toBeGreaterThanOrEqual(74)
+        expect(seen.filled).toBeGreaterThanOrEqual(34)
+        expect(seen.presenceSplit).toBeGreaterThanOrEqual(52)
     })
 })

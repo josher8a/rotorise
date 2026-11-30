@@ -26,6 +26,7 @@
  */
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
+import type { AttributeValue } from '../../attribute'
 import { DynamoNumber } from '../../attribute'
 import type { AnyCodec, Decoded } from '../../codec'
 import {
@@ -435,6 +436,20 @@ describe('a clause is a literal at a base', () => {
 })
 
 describe('the exclusion is the complement of the same clause', () => {
+    it('rejects only the absent row of a key that may be absent, where the present values fit the pattern', () => {
+        const optionalKey = union([
+            object({ k: string('A'), a: optional(string) }),
+        ])
+        const rest = exclude(optionalKey, object({ a: string }))
+        expect(rest.decode({ M: { k: { S: 'A' } } })).toEqual({ k: 'A' })
+        expect(
+            failed(rest.decode({ M: { k: { S: 'A' }, a: { S: 'x' } } })),
+        ).toBe(true)
+        expect(
+            failed(rest.decode({ M: { k: { S: 'A' }, a: { M: {} } } })),
+        ).toBe(true)
+    })
+
     it('keeps exactly the members the extraction drops, over the same keys', () => {
         const kept = exclude(twoKey, object({ kind: string('pet') }))
         expect(item(kept).keys).toEqual(['kind', 'size'])
@@ -1354,5 +1369,132 @@ describe('an option of the union of an entry whose held term names an empty entr
         const rest = exclude(Pets, object({ name: string }))
         expect(rest.def.kind).toBe('never')
         expectTypeOf<Decoded<typeof rest>>().not.toEqualTypeOf<never>()
+    })
+})
+
+/**
+ * **The slice reads a `fill` slot as a required slot, at each place where it compares.** A `fill`
+ * field always gives a value, so at the `value` order the slot is required (`absentBelow`). Each
+ * test below puts the `fill` slot where one comparison alone reads it, and a union at a second
+ * field makes the slice go into the option, so a wrong order at that comparison loses the option.
+ */
+describe('the slice reads a fill slot as a required slot, at each place where it compares', () => {
+    const pets = union([object({ t: string('a') }), object({ t: string('z') })])
+    const inside = object({ t: string('a') })
+    const aPet: AttributeValue = { M: { t: { S: 'a' } } }
+
+    it('reads a declared fill slot as required where the pattern requires the key', () => {
+        const kept = extract(
+            union([object({ f: fill(string('a'), 'a'), pet: pets })]),
+            object({ f: string('a'), pet: inside }),
+        )
+        expect(failed(kept.decode({ M: { pet: aPet } }))).toBe(false)
+    })
+
+    it('keeps an option whose list of objects holds a fill slot where the pattern requires the key', () => {
+        const kept = extract(
+            union([
+                object({
+                    items: array(object({ t: fill(string, 'a') })),
+                    pet: pets,
+                }),
+            ]),
+            object({ items: array(object({ t: string })), pet: inside }),
+        )
+        expect(
+            failed(
+                kept.decode({ M: { items: { L: [{ M: {} }] }, pet: aPet } }),
+            ),
+        ).toBe(false)
+    })
+
+    it('keeps the present part of a key that may be absent where the part holds a list of objects with a fill slot', () => {
+        const kept = extract(
+            union([
+                object({
+                    w: optional(array(object({ t: fill(string, 'a') }))),
+                    pet: pets,
+                }),
+            ]),
+            object({ w: array(object({ t: string })), pet: inside }),
+        )
+        expect(
+            failed(kept.decode({ M: { w: { L: [{ M: {} }] }, pet: aPet } })),
+        ).toBe(false)
+    })
+
+    it('keeps an option whose position holds a list of objects with a fill slot', () => {
+        const kept = extract(
+            union([
+                object({
+                    route: list(array(object({ t: fill(string, 'a') })), pets),
+                }),
+            ]),
+            object({ route: list(array(object({ t: string })), inside) }),
+        )
+        expect(
+            failed(
+                kept.decode({
+                    M: { route: { L: [{ L: [{ M: {} }] }, aPet] } },
+                }),
+            ),
+        ).toBe(false)
+    })
+
+    it('keeps an object whose fill slot lies inside the join of the members of a union pattern', () => {
+        const kept = extract(
+            union([
+                object({
+                    pet: union([
+                        object({ t: fill(string('a', 'b'), 'a') }),
+                        object({ t: string('z') }),
+                    ]),
+                }),
+            ]),
+            object({
+                pet: union([
+                    object({ t: string('a') }),
+                    object({ t: string('b') }),
+                ]),
+            }),
+        )
+        expect(failed(kept.decode({ M: { pet: { M: {} } } }))).toBe(false)
+    })
+
+    it('reads a fill slot that the pattern holds at its open key entry as required', () => {
+        const kept = extract(
+            union([object({ t: fill(string, 'a'), pet: pets })]),
+            object({ pet: inside }, [string, optional(string)]),
+        )
+        expect(failed(kept.decode({ M: { pet: aPet } }))).toBe(false)
+    })
+
+    it('reads an object with a fill slot that the pattern holds at its open key entry as inside', () => {
+        const kept = extract(
+            union([object({ t: object({ u: fill(string, 'a') }), pet: pets })]),
+            object({ pet: inside }, [string, optional(object({ u: string }))]),
+        )
+        expect(failed(kept.decode({ M: { t: { M: {} }, pet: aPet } }))).toBe(
+            false,
+        )
+    })
+
+    it('reads the open key entry of an option and of the pattern at the value order', () => {
+        const run = () =>
+            extract(
+                union([
+                    object({ pet: pets }, [
+                        string,
+                        optional(object({ t: fill(string, 'a') })),
+                    ]),
+                ]),
+                object({ pet: inside }, [
+                    string,
+                    optional(object({ t: string })),
+                ]),
+            )
+        expect(run).toThrow(
+            'a member has an open key entry, and a pattern splits declared names only',
+        )
     })
 })

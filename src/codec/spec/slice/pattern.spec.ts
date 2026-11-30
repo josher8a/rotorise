@@ -514,6 +514,13 @@ describe('a pattern that the host cannot read is refused', () => {
             expect(byLength).toThrow(/holds a refinement/)
         })
 
+        it('refuses a later position of a list that has no spread', () => {
+            const byLength = () =>
+                // @ts-expect-error a position that holds a refinement is refused
+                extract(fixed, object({ tags: list(string, short) }))
+            expect(byLength).toThrow(/holds a refinement/)
+        })
+
         it('refuses a pattern that holds the refinement in one option of a union', () => {
             const byLength = () =>
                 extract(
@@ -610,6 +617,26 @@ describe('a pattern that the host cannot read is refused', () => {
         expect(split).toThrow(/open key entry/)
     })
 
+    /**
+     * **A name that the pattern holds at its open key entry splits nowhere.** The option declares
+     * `pet`, and the pattern declares no `pet`: the pattern reads the field at its open entry, so the
+     * field fits whole or not. A union at the field is not sliced by the entry, so the extraction
+     * keeps nothing and the exclusion keeps the option.
+     */
+    it('keeps a field whole that the pattern reads at its open key entry, and splits no part of the field', () => {
+        const pets = union([
+            object({ s: string('p') }),
+            object({ s: string('q') }),
+        ])
+        const whole = union([object({ kind: string('A'), pet: pets })])
+        const pattern = object({ kind: string('A') }, [
+            string,
+            optional(object({ s: string('p') })),
+        ])
+        expect(extract(whole, pattern).def.kind).toBe('never')
+        expect(optionsOf(exclude(whole, pattern))).toEqual(optionsOf(whole))
+    })
+
     it('refuses a split of a dissection, whose table is keyed by literals', () => {
         const byKind = discriminatedUnion('kind', [
             object({ kind: string('ADOPT'), pet }),
@@ -677,6 +704,22 @@ describe('a pattern that the host cannot read is refused', () => {
             )
         },
     )
+
+    it('refuses the exclusion of a field where one rejected option has an open key entry and the others have none', () => {
+        const wrapper = object({
+            kind: string('X'),
+            tags: union([
+                object({ id: string('tag-1') }),
+                object({ id: string('tag-2') }),
+                open({ id: string('tag-3') }),
+            ]),
+        })
+        const run = () =>
+            exclude(wrapper, object({ tags: object({ id: string('tag-1') }) }))
+        expect(run).toThrow(
+            "'tags' holds an object with an open key entry, and a pattern splits declared names only",
+        )
+    })
 
     it.each(slices)(
         'refuses %s of a field that holds an object with an open key entry by a union pattern, and names the field',
