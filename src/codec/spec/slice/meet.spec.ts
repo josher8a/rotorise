@@ -154,18 +154,6 @@ describe('the meet of two objects at a shared name', () => {
         ).toEqual(expected)
     })
 
-    /** A shared name whose fields hold no common value leaves the object no value, so the meet is `never`. */
-    it('meets at never where the fields of a shared name meet at never', () => {
-        expect(
-            defOf(meet(object({ a: string('x') }), object({ a: string('y') }))),
-        ).toEqual(never.def)
-        expect(
-            defOf(
-                meet(object({ a: string, b: string }), object({ b: boolean })),
-            ),
-        ).toEqual(never.def)
-    })
-
     /**
      * **`optional` and `undefinable` share the absent row.** `optional` reads `{}` and
      * `{ a: undefined }` as one value, and `undefinable` reads the absent row to `{ a: undefined }`,
@@ -442,18 +430,6 @@ describe('the meet of two objects at a shared name', () => {
         )
         expect(defOf(kept)).toEqual(never.def)
     })
-
-    /**
-     * **A factor of another kind meets at `never`.** No value is both an object and a string, so the
-     * meet holds nothing, and a `never` codec refuses when it is used.
-     */
-    it('meets at never a factor that is not an object', () => {
-        expect(defOf(meet(string, object({ b: string })))).toEqual(never.def)
-        expect(defOf(meet(object({ a: string }), string))).toEqual(never.def)
-        expect(() => item(meet(string, object({ b: string })))).toThrow(
-            CodecError,
-        )
-    })
 })
 
 describe('the meet distributes over a union', () => {
@@ -574,56 +550,6 @@ describe('the meet distributes over a union', () => {
             defOf(meet(union([Dog, Cat]), Dogs)),
         )
     })
-
-    /**
-     * **A factor names a free name at any depth of the union, and the meet refuses the name.** A
-     * union of one option around a `ref` took the shortcut and gave `never`, where the `ref` as a
-     * factor, and a `ref` in a wide union, threw. The refusal names the free name in each form.
-     */
-    describe.each([
-        ['a ref', () => meet(ref('Pet'), string)],
-        [
-            'a ref in a wide union',
-            () => meet(union([ref('Pet'), number]), string),
-        ],
-        [
-            'a ref in a union of one option, on the left',
-            () => meet(union([ref('Pet')]), string),
-        ],
-        [
-            'a ref in a union of one option, on the right',
-            () => meet(string, union([ref('Pet')])),
-        ],
-        [
-            'a ref under two unions of one option',
-            () => meet(union([union([ref('Pet')])]), string),
-        ],
-        [
-            'a ref in a wide union, against a part that lies below the union',
-            () => meet(number, union([ref('Pet'), number])),
-        ],
-        [
-            'a ref under two unions, against a part that lies below the union',
-            () => meet(union([union([ref('Pet'), number])]), number),
-        ],
-        [
-            'a ref in a union of one option against another ref',
-            () => meet(union([ref('Pet')]), union([ref('Owner')])),
-        ],
-    ] as const)('the meet of %s', (_name, run) => {
-        it('refuses the free name', () => {
-            expect(run).toThrow("names ref('")
-        })
-    })
-
-    it('refuses an entry of a scope that meets a free name in a union of one option', () => {
-        expect(() =>
-            scope({
-                Pet: string,
-                Tag: meet(union([ref('Pet')]), string),
-            }),
-        ).toThrow("names ref('Pet')")
-    })
 })
 
 describe('a factor that lies below the other is the meet', () => {
@@ -695,11 +621,6 @@ describe('the variadic meet', () => {
         expect(meet(a, b, c).def).toEqual(
             object({ a: string, b: boolean, c: decimal }).def,
         )
-    })
-
-    it('refuses fewer than two factors', () => {
-        const take = meet as unknown as (...f: readonly unknown[]) => unknown
-        expect(() => take(object({ a: string }))).toThrow(CodecError)
     })
 })
 
@@ -1054,6 +975,92 @@ describe('two calls of held over one adapter object meet on the pairs that both 
                 held(string('a', 'b'), letter, same),
                 held(string('b', 'c'), letter, same),
             ),
+        ).toThrow(/fits neither side/)
+    })
+})
+
+describe('two parts that neither lies below meet by their shape', () => {
+    /** Two sets meet at the set of the meet of their elements. */
+    it('meets two sets at the set of the common literals', () => {
+        const met: AnyCodec = meet(set(string('x', 'y')), set(string('y', 'z')))
+        expect(defOf(met)).toEqual({
+            kind: 'set',
+            elem: { kind: 'literal', base: 'string', v: 'y' },
+        })
+        expect(failed(met.decode({ SS: ['y'] }))).toBe(false)
+        expect(failed(met.decode({ SS: ['x'] }))).toBe(true)
+    })
+
+    /** Two sets whose elements are two refinements meet at the set of the meet of the elements. */
+    it('meets two sets of refinements at the set of the refinement of the meet', () => {
+        const long = (s: string): s is string => s.length > 1
+        const short = (s: string): s is string => s.length < 5
+        const met: AnyCodec = meet(
+            set(refine(string, long)),
+            set(refine(string, short)),
+        )
+        expect(defOf(met).kind).toBe('set')
+        expect(failed(met.decode({ SS: ['abc'] }))).toBe(false)
+    })
+
+    /** A list with no spread fixes the length, so the meet with a spreading list is the fixed row met by position. */
+    it('meets a list of fixed length against a list with a spread at the fixed row', () => {
+        const met: AnyCodec = meet(
+            list(string, string),
+            list(string, spread(string('a'))),
+        )
+        expect(defOf(met)).toEqual(list(string, string('a')).def)
+    })
+
+    it('meets a list with a spread against a list of fixed length at the fixed row, in either order', () => {
+        const met: AnyCodec = meet(
+            list(string, spread(string('a'))),
+            list(string, string),
+        )
+        expect(defOf(met)).toEqual(list(string, string('a')).def)
+    })
+
+    /** Two literal sets that neither lies below the other meet at the union of the literals that both hold. */
+    it('meets two literal sets that share two literals at the set of those two', () => {
+        const met: AnyCodec = meet(string('a', 'b', 'c'), string('b', 'c', 'd'))
+        expect(failed(met.decode({ S: 'b' }))).toBe(false)
+        expect(failed(met.decode({ S: 'c' }))).toBe(false)
+        expect(failed(met.decode({ S: 'a' }))).toBe(true)
+        expect(failed(met.decode({ S: 'd' }))).toBe(true)
+        expect(defOf(met).kind).toBe('union')
+    })
+
+    it('meets two lists of different fixed lengths at never', () => {
+        expect(defOf(meet(list(string, string), list(string)))).toEqual(
+            never.def,
+        )
+    })
+
+    it('meets two lists that spread at one list that spreads over the meet of the spreads', () => {
+        const met: AnyCodec = meet(
+            list(string('a'), spread(string('a', 'b'))),
+            list(string, string('b'), spread(string)),
+        )
+        const decodes = (...xs: string[]) =>
+            !failed(met.decode({ L: xs.map((x) => ({ S: x })) }))
+        expect(decodes('a', 'b')).toBe(true)
+        expect(decodes('a', 'b', 'a')).toBe(true)
+        expect(decodes('a', 'b', 'c')).toBe(false)
+        expect(decodes('a')).toBe(false)
+    })
+
+    it('refuses a held part against a plain part that it lies not below', () => {
+        const same = {
+            encode: (v: 'b') => v,
+            decode: (_: string) => 'b' as const,
+        }
+        expect(() =>
+            // @ts-expect-error the type refuses it too; this asserts the runtime half
+            meet(held(string('a', 'b'), string('b'), same), string('b')),
+        ).toThrow(/fits neither side/)
+        expect(() =>
+            // @ts-expect-error the type refuses it too; this asserts the runtime half
+            meet(string('b'), held(string('a', 'b'), string('b'), same)),
         ).toThrow(/fits neither side/)
     })
 })

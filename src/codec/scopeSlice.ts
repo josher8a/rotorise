@@ -1147,7 +1147,7 @@ export const sliceSpec = (
     piece: Piece,
     node: ObjectNode,
     wantedObject: ObjectNode,
-    presence = true,
+    presence: boolean,
 ): SpecSlice => {
     let leafFits = true
     type Entry = {

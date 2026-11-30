@@ -40,13 +40,13 @@ import { sameTerm } from '../../term'
  * type; a pool holds codecs of one erased type, so the law reads the run time that a cast or a
  * JavaScript caller reaches.
  */
-const meetOf = meet as unknown as (a: AnyCodec, b: AnyCodec) => AnyCodec
-const extractOf = extract as unknown as (t: AnyCodec, p: AnyCodec) => AnyCodec
+const meetOf: (a: AnyCodec, b: AnyCodec) => AnyCodec = meet
+const extractOf: (t: AnyCodec, p: AnyCodec) => AnyCodec = extract
 /** `exclude` takes an erased codec and an erased pattern, and gives an erased codec. */
 const excludeOf = (t: AnyCodec, p: AnyCodec): AnyCodec => exclude(t, p)
-const atOf = at as unknown as (c: AnyCodec, path: readonly string[]) => AnyCodec
+const atOf: (c: AnyCodec, path: readonly string[]) => AnyCodec = at
 /** `union` of an erased list of options, where a pool member is one option. */
-const unionOf = union as unknown as (options: readonly AnyCodec[]) => AnyCodec
+const unionOf: (options: readonly AnyCodec[]) => AnyCodec = union
 
 type Outcome = { readonly kind: 'codec'; readonly codec: AnyCodec } | 'refused'
 
@@ -371,13 +371,10 @@ describe('the meet orders the options by fit', () => {
 
 describe('the meet commutes with the covariant formers', () => {
     const forms: readonly (readonly [string, (c: AnyCodec) => AnyCodec])[] = [
-        ['an object field', (c) => object({ k: c }) as unknown as AnyCodec],
-        [
-            'an optional field',
-            (c) => object({ k: optional(c) }) as unknown as AnyCodec,
-        ],
-        ['an array', (c) => array(c) as unknown as AnyCodec],
-        ['a list of one position', (c) => list(c) as unknown as AnyCodec],
+        ['an object field', (c) => object({ k: c })],
+        ['an optional field', (c) => object({ k: optional(c) })],
+        ['an array', (c) => array(c)],
+        ['a list of one position', (c) => list(c)],
     ]
 
     for (const [name, wrap] of forms) {
@@ -431,8 +428,8 @@ describe('the meet commutes with a path', () => {
     it('reads at a name the meet of the two slots', () => {
         let compared = 0
         for (const [x, y] of pairs(LEAVES)) {
-            const a = object({ k: x }) as unknown as AnyCodec
-            const b = object({ k: y }) as unknown as AnyCodec
+            const a = object({ k: x })
+            const b = object({ k: y })
             const through = then(
                 run(() => meetOf(a, b)),
                 (m) => atOf(m, ['k']),
@@ -458,7 +455,7 @@ describe('a meet refuses a free name at each position and each depth of the unio
      * below one or two unions. The unit and the absorbing element of the meet decide before the factor
      * is read, and the pool holds neither.
      */
-    const free = ref('Pet') as unknown as AnyCodec
+    const free = ref('Pet')
     const placements: readonly (readonly [string, AnyCodec])[] = [
         ['the factor itself', free],
         ['alone in a union', unionOf([free])],
