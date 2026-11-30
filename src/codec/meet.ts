@@ -61,7 +61,7 @@ import {
     absentBelow,
     clauseForm,
     holdsNoValue,
-    resolvedTerm,
+    nodeOf,
     sameAdapter,
     sameOrigin,
     unboundRefs,
@@ -486,17 +486,6 @@ export type HeldTag<N> = N extends [
 ]
     ? [G]
     : never
-
-/** The node of a term. A chain of `ref`s with no node is a cycle of refs alone, which `scope` refuses. */
-const nodeOf = (t: Term): Term => {
-    const node = resolvedTerm(t)
-    if (node === undefined) {
-        throw new CodecError(
-            'a factor of a meet names a cycle of refs with no node',
-        )
-    }
-    return node
-}
 
 /** The first `ref` that no scope binds yet, in a term or at any depth of the unions that it holds. */
 const freeRef = (term: Term): Extract<Term, { kind: 'ref' }> | undefined => {

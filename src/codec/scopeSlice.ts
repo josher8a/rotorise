@@ -49,7 +49,7 @@ import {
 import type { DiscriminatedCodec, DissectedCodec, LiteralOptions } from './sums'
 import { dissect, union } from './sums'
 import type { Field, OfParts, sliceKey, Term, TermOf, TermsOf } from './term'
-import { absentBelow, holdsNoValue, openRefusal, resolvedTerm } from './term'
+import { absentBelow, holdsNoValue, nodeOf, openRefusal } from './term'
 import { own } from './value'
 
 /**
@@ -1060,11 +1060,9 @@ export const patternRefusal = (
 ): string | undefined => {
     // **A node that the walk entered has no refusal that the walk did not return**, so a walk
     // through a recursive `ref` ends where it meets the node again
-    const node = resolvedTerm(pattern)
-    if (node !== undefined) {
-        if (seen.has(node)) return undefined
-        seen.add(node)
-    }
+    const node = nodeOf(pattern)
+    if (seen.has(node)) return undefined
+    seen.add(node)
     for (const wanted of objectMembersOf(pattern)) {
         for (const [name, field] of Object.entries(wanted.body.fields)) {
             const why = slotRefusal(name, field.t, seen)
@@ -1080,11 +1078,11 @@ export const slotRefusal = (
     there: Term,
     seen: Set<Term>,
 ): string | undefined => {
-    const node = resolvedTerm(there)
-    if (node?.kind === 'refine') {
+    const node = nodeOf(there)
+    if (node.kind === 'refine') {
         return `the pattern at '${name}' holds a refinement, and the host cannot decide whether a member lies inside a predicate. Pin the key to a literal, or slice the field first`
     }
-    if (node?.kind !== 'list') return patternRefusal(there, seen)
+    if (node.kind !== 'list') return patternRefusal(there, seen)
     for (const position of node.pre) {
         const why = slotRefusal(name, position, seen)
         if (why) return why
@@ -1279,9 +1277,9 @@ export const sliceSpec = (
          * the kept part and the cover below read it as they read a key. A list with a spread has no
          * fixed positions: its length is free, so no finite product of slots states it.
          */
-        const mineList = resolvedTerm(mine.t)
-        const wantedList = resolvedTerm(wanted.t)
-        if (mineList?.kind === 'list' && wantedList?.kind === 'list') {
+        const mineList = nodeOf(mine.t)
+        const wantedList = nodeOf(wanted.t)
+        if (mineList.kind === 'list' && wantedList.kind === 'list') {
             if (
                 mineList.spread !== undefined ||
                 wantedList.spread !== undefined ||
@@ -1358,8 +1356,8 @@ export const sliceSpec = (
             positions.set(name, at)
         }
         for (const [name, at] of positions) {
-            const declared = resolvedTerm(termOf(piece.spec[name] as AnyCodec))
-            if (declared?.kind !== 'list') {
+            const declared = nodeOf(termOf(piece.spec[name] as AnyCodec))
+            if (declared.kind !== 'list') {
                 throw new Error(
                     `'${name}' was split by position and holds no list`,
                 )
@@ -1419,9 +1417,9 @@ export const picked = <O>(
         // an option that fits whole has parts that all fit, so it stays whole and no part remains
         if (below(term, wanted, 'value')) return keep ? [option] : []
         const item = objectNamed(term)
-        const node = resolvedTerm(term)
+        const node = nodeOf(term)
         // an option that is no object holds no part that an object member fits
-        if (!item || node?.kind !== 'object') return keep ? [] : [option]
+        if (!item || node.kind !== 'object') return keep ? [] : [option]
         const sliced = coverOf(
             {
                 spec: item.spec,

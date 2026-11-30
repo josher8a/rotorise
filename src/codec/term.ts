@@ -855,6 +855,15 @@ export const resolvedTerm = (t: Term): Term | undefined => {
     return at
 }
 
+/** The node of a term. A chain of `ref`s with no node is a cycle of refs alone, which `scope` refuses. */
+export const nodeOf = (t: Term): Term => {
+    const node = resolvedTerm(t)
+    if (node === undefined) {
+        throw new CodecError('a term names a cycle of refs with no node')
+    }
+    return node
+}
+
 /**
  * **Whether a term holds no value**: the model's empty held set, at each form whose emptiness the
  * term decides. The model gives `never` the held set `HNever`, and a union the union of the held
