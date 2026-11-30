@@ -1067,3 +1067,7 @@ p256_h05	src/codec/meet.ts	650s/bBelow/true/	npx vitest --run src/codec/spec/sli
 p256_h06	src/codec/meet.ts	745s/Math\.max\(A\.pre\.length, B\.pre\.length\)/Math.min(A.pre.length, B.pre.length)/	npx vitest --run src/codec/spec/slice	spread at one list that spreads over the meet
 p256_h07	src/codec/meet.ts	580s/left\.adapter !== undefined \|\| right\.adapter !== undefined/left.adapter !== undefined \&\& right.adapter !== undefined/	npx vitest --run src/codec/spec/slice	refuses a held part against a plain part that it lies not below
 p256_h08	src/codec/meet.ts	975s/\[\]/["Stryker was here"]/	npx vitest --run src/codec/spec/slice	share two literals at the set of those two
+p257_01_held_meet_keeps_the_common_literal_without_a_union_of_one	src/codec/meet.ts	600s/terms\.length === 1/false/	npx vitest --run src/codec/spec/slice	meets two calls of held over one adapter at a held part over the common literal
+p257_02_list_against_set_is_the_term_never	src/codec/meet.ts	651s/A\.kind === 'list' \&\& B\.kind === 'list'/A.kind === 'list' || B.kind === 'list'/	npx vitest --run src/codec/spec/slice	meets a list and a set at the term never
+p257_03_set_branch_reads_both_kinds	src/codec/meet.ts	652s/A\.kind === 'set'/true/	npx vitest --run src/codec/spec/slice	meets a list and a set at the term never
+p257_04_fixed_lists_parting_at_a_position_meet_at_never	src/codec/meet.ts	740s/pre === undefined/false/	npx vitest --run src/codec/spec/slice	meets two fixed lists that part at one position at the term never

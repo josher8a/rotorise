@@ -1049,6 +1049,40 @@ describe('two parts that neither lies below meet by their shape', () => {
         expect(decodes('a')).toBe(false)
     })
 
+    /** The meet of two calls of `held` over one adapter keeps the common literal at each side, and no union of one option. */
+    it('meets two calls of held over one adapter at a held part over the common literal', () => {
+        const same = {
+            encode: (v: 'b') => v,
+            decode: (_: string) => 'b' as const,
+        }
+        const met: AnyCodec = meet(
+            held(string('a', 'b'), string('b'), same),
+            held(string('b', 'c'), string('b'), same),
+        )
+        expect(defOf(met)).toMatchObject({
+            kind: 'held',
+            inner: { kind: 'literal', v: 'b' },
+            outer: { kind: 'literal', v: 'b' },
+        })
+    })
+
+    /** A list and a set share no value, so the meet is the term `never`, whichever side is the list. */
+    it('meets a list and a set at the term never, in either order', () => {
+        expect(defOf(meet(list(string, string), set(string)))).toEqual(
+            never.def,
+        )
+        expect(defOf(meet(set(string), list(string, string)))).toEqual(
+            never.def,
+        )
+    })
+
+    /** A fixed row with a position at `never` holds no value, so two fixed lists that part at one position meet at `never`. */
+    it('meets two fixed lists that part at one position at the term never', () => {
+        expect(
+            defOf(meet(list(string('a'), string), list(string('b'), string))),
+        ).toEqual(never.def)
+    })
+
     it('refuses a held part against a plain part that it lies not below', () => {
         const same = {
             encode: (v: 'b') => v,

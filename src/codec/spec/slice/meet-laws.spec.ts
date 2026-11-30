@@ -13,27 +13,40 @@
  * skips a pair.
  */
 import { describe, expect, it } from 'vitest'
+import type { AttributeValue } from '../../attribute'
 import { codecOfTerm } from '../../capabilities'
 import type { AnyCodec } from '../../codec'
 import {
     array,
     at,
     boolean,
+    decimal,
+    encodeAny,
     exclude,
     extract,
+    fill,
+    held,
     list,
     meet,
     never,
+    nullable,
+    number,
     object,
     optional,
     ref,
+    refine,
+    set,
+    spread,
     string,
+    undefinable,
     union,
 } from '../../codec'
+import { failed } from '../../result'
 import { disjoint } from '../../scoped'
 import { fits } from '../../separation'
 import type { Term } from '../../term'
 import { sameTerm } from '../../term'
+import { arbitraryOf, rngFrom, structuralEquals } from '../../testing'
 
 /**
  * The erased forms of the operators. The constructors return precise codecs and refuse a pair at the
@@ -485,5 +498,319 @@ describe('a meet refuses a free name at each position and each depth of the unio
                 refused += 2
             }
         expect(refused).toBeGreaterThan(0)
+    })
+})
+
+describe('the meet is the greatest lower bound, read through decode', () => {
+    /**
+     * **A stored value decodes under `meet(a, b)` exactly where it decodes under `a` and under `b`, to
+     * one value.** `decode` lies outside `meet.ts`, so the law is an oracle and not a restatement of the
+     * meet. The meet reads each factor open, and its object holds the names of both factors and no
+     * other, so each side reads the value at the names that the side declares, and the meet reads the
+     * value at the names that either side declares. The values come from the draws of each side,
+     * encoded, from the literals of the pool, and from the values that break a carrier: the empty
+     * string and set, the bounds of a number, and a value of another kind. A pair that the meet
+     * refuses proves nothing here, and the law counts it.
+     */
+    const long = (s: string): s is string => s.length > 1
+    const adapter = {
+        encode: (v: 'b') => v,
+        decode: (_: string) => 'b' as const,
+    }
+    const heldAB = held(string('a', 'b'), string('b'), adapter)
+    const heldBC = held(string('b', 'c'), string('b'), adapter)
+    const WIDE: readonly AnyCodec[] = [
+        ...LEAVES,
+        ...PATTERNS,
+        ...TAGGED,
+        number,
+        decimal,
+        nullable(string),
+        nullable(string('a', 'b')),
+        list(string, string),
+        list(string('a'), spread(string)),
+        list(spread(string('a', 'b'))),
+        list(string, string('b'), spread(string)),
+        array(string),
+        array(string('a', 'b')),
+        set(string('x', 'y')),
+        set(string('y', 'z')),
+        set(number),
+        refine(string, long),
+        object({ k: optional(string) }),
+        object({ k: optional(string('a', 'b')) }),
+        object({ k: string('a', 'b') }),
+        object({ k: undefinable(string) }),
+        object({ k: fill(string('a', 'b'), 'a') }),
+        object({ k: list(string), j: set(string('x', 'y')) }),
+        object({ k: object({ n: string }) }),
+        object({ k: object({ n: optional(string), m: boolean }) }),
+        object({ k: string('a'), n: string }),
+        object({ k: string, n: boolean }),
+        heldAB,
+        heldBC,
+        unionOf([string('a'), number]),
+        unionOf([string, number]),
+        unionOf([list(string), set(string('x'))]),
+        never,
+        set(string('x', 'y', 'z')),
+        list(string('a', 'b'), string('a', 'b')),
+        list(spread(string)),
+        array(string('a')),
+        nullable(object({ k: string })),
+        object({ k: list(object({ n: string })) }),
+        object({ k: array(string('a')) }),
+        object({ a: optional(string), b: optional(boolean) }),
+        object({ a: string('x'), b: boolean }),
+        object({ a: undefinable(string), b: optional(boolean) }),
+        object({ k: fill(string, 'a') }),
+        object({ k: optional(object({ n: string })) }),
+        unionOf([
+            object({ k: string('a'), n: string }),
+            object({ k: string('b'), m: boolean }),
+        ]),
+        unionOf([object({ k: string('a') }), object({ k: string('b') })]),
+        unionOf([list(string('a')), list(string('b'), spread(string))]),
+    ]
+
+    /** The stored values that break a carrier, whatever the pool holds. */
+    const BREAKERS: readonly AttributeValue[] = [
+        { S: '' },
+        { S: 'a' },
+        { S: 'b' },
+        { S: 'c' },
+        { S: 'x' },
+        { S: 'y' },
+        { S: 'z' },
+        { S: 'ab' },
+        { N: '0' },
+        { N: '-0' },
+        { N: '1' },
+        { N: '7' },
+        { N: '9007199254740991' },
+        { N: '-9007199254740991' },
+        { N: '1e308' },
+        { NULL: true },
+        { BOOL: true },
+        { BOOL: false },
+        { L: [] },
+        { L: [{ S: 'a' }] },
+        { L: [{ S: 'a' }, { S: 'b' }] },
+        { L: [{ S: 'x' }, { S: 'b' }, { S: 'z' }] },
+        { M: {} },
+        { M: { k: { S: 'a' } } },
+        { M: { k: { S: 'x' } } },
+        { M: { k: { NULL: true } } },
+        { M: { k: { M: { n: { S: 'p' } } } } },
+        { SS: ['x'] },
+        { SS: ['y'] },
+        { SS: ['x', 'y'] },
+        { SS: ['y', 'z'] },
+        { NS: ['1'] },
+        { L: [{ S: 'a' }, { S: 'a' }] },
+        { L: [{ S: 'b' }, { S: 'b' }] },
+        { L: [{ S: 'a' }, { S: 'x' }] },
+        { M: { k: { L: [] } } },
+        { M: { k: { L: [{ M: { n: { S: 'p' } } }] } } },
+        { M: { kind: { S: 'c' } } },
+        { M: { kind: { S: 'a' }, x: { S: 'q' }, n: { S: 'p' } } },
+        { M: { a: { S: 'x' }, b: { BOOL: true } } },
+        { M: { a: { S: 'x' } } },
+        { M: { b: { BOOL: false } } },
+        { M: { k: { S: 'a' }, n: { S: 'p' } } },
+        { M: { k: { S: 'b' }, m: { BOOL: true } } },
+        { M: { k: { S: 'b' }, n: { BOOL: true } } },
+    ]
+
+    /** The names that a term declares at its top: an object its keys, a union the names of its options. */
+    const topNames = (t: Term): ReadonlySet<string> =>
+        t.kind === 'object'
+            ? new Set(Object.keys(t.body.fields))
+            : t.kind === 'union'
+              ? new Set(t.options.flatMap((one) => [...topNames(one)]))
+              : new Set()
+
+    /**
+     * The stored value as the open reading of a term sees it: an object keeps the names that it
+     * declares, at each depth, and any other name holds whatever it holds.
+     */
+    const projectTo = (t: Term, stored: AttributeValue): AttributeValue => {
+        if (t.kind === 'object' && 'M' in stored)
+            return {
+                M: Object.fromEntries(
+                    Object.entries(stored.M).flatMap(([name, v]) => {
+                        const field = Object.hasOwn(t.body.fields, name)
+                            ? t.body.fields[name]
+                            : undefined
+                        return field === undefined
+                            ? []
+                            : [[name, projectTo(field.t, v)]]
+                    }),
+                ),
+            }
+        if (t.kind === 'list' && 'L' in stored) {
+            const length = stored.L.length
+            return {
+                L: stored.L.map((v, at) => {
+                    const place =
+                        at < t.pre.length
+                            ? t.pre[at]
+                            : at >= length - t.suf.length
+                              ? t.suf[at - (length - t.suf.length)]
+                              : t.spread
+                    return place === undefined ? v : projectTo(place, v)
+                }),
+            }
+        }
+        if (t.kind === 'refine') return projectTo(t.inner, stored)
+        return stored
+    }
+
+    /**
+     * Two decoded values agree where each name that both hold carries one value, at each depth. A name
+     * that holds `undefined` is absent.
+     */
+    const agrees = (x: unknown, y: unknown): boolean => {
+        if (Array.isArray(x) && Array.isArray(y))
+            return x.length === y.length && x.every((v, at) => agrees(v, y[at]))
+        if (!plain(x) || !plain(y)) return structuralEquals(x, y)
+        return Object.keys(x)
+            .filter((name) => x[name] !== undefined && y[name] !== undefined)
+            .every((name) => agrees(x[name], y[name]))
+    }
+    /** The value `big` holds each name of the value `small`, to the value of `small`. */
+    const holdsAll = (big: unknown, small: unknown): boolean => {
+        if (Array.isArray(big) && Array.isArray(small))
+            return (
+                big.length === small.length &&
+                small.every((v, at) => holdsAll(big[at], v))
+            )
+        if (!plain(big) || !plain(small)) return structuralEquals(big, small)
+        return Object.keys(small)
+            .filter((name) => small[name] !== undefined)
+            .every((name) => holdsAll(big[name], small[name]))
+    }
+    const plain = (x: unknown): x is Record<string, unknown> =>
+        typeof x === 'object' &&
+        x !== null &&
+        Object.getPrototypeOf(x) === Object.prototype
+
+    /** A name that both sides declare is present on both sides or absent on both, so a fill and an optional name differ. */
+    const sameAbsence = (
+        mine: ReadonlySet<string>,
+        theirs: ReadonlySet<string>,
+        x: unknown,
+        y: unknown,
+    ): boolean =>
+        !plain(x) ||
+        !plain(y) ||
+        [...mine]
+            .filter((name) => theirs.has(name))
+            .every(
+                (name) => (x[name] === undefined) === (y[name] === undefined),
+            )
+
+    /**
+     * The open reading of a side holds a name that the side does not declare as it finds the name in
+     * the stored value. Where the stored value lacks the name, the side that declares it must read it
+     * as absent, so a fill, which writes a value for an absent row, is no pair of the meet.
+     */
+    const absentRead = (
+        declared: ReadonlySet<string>,
+        other: ReadonlySet<string>,
+        stored: AttributeValue,
+        value: unknown,
+    ): boolean => {
+        if (!('M' in stored) || !plain(value)) return true
+        const row = stored.M
+        return [...declared]
+            .filter((name) => !other.has(name) && !(name in row))
+            .every(
+                (name) =>
+                    (value as Record<string, unknown>)[name] === undefined,
+            )
+    }
+
+    const rng = rngFrom(20260612)
+    /** The stored form of a few draws of a codec, and nothing for a draw that the codec cannot write. */
+    const storedOf = (c: AnyCodec): readonly AttributeValue[] =>
+        Array.from({ length: 12 }, () => {
+            try {
+                const written = encodeAny(c, arbitraryOf(c, rng, 4))
+                return failed(written) ? [] : [written]
+            } catch {
+                return []
+            }
+        }).flat()
+    const drawn = new Map(WIDE.map((c) => [c, storedOf(c)] as const))
+    const decoded = (c: AnyCodec, stored: AttributeValue) => {
+        const one = c.decode(stored)
+        return failed(one) ? undefined : { value: one }
+    }
+    /** The decode of a codec at the open reading: each option of a union reads the value as it is open. */
+    const openDecode = (
+        c: AnyCodec,
+        stored: AttributeValue,
+    ): { readonly value: unknown } | undefined => {
+        const t = c.def as Term
+        if (t.kind !== 'union') return decoded(c, projectTo(t, stored))
+        for (const option of t.options) {
+            const one = openDecode(codecOfTerm<never, never>(option), stored)
+            if (one !== undefined) return one
+        }
+        return undefined
+    }
+
+    it('decodes a stored value under the meet exactly where both sides decode it, to one value', () => {
+        let metAtACodec = 0
+        let underBoth = 0
+        const bad: string[] = []
+        for (const [a, b] of pairs(WIDE)) {
+            const met = run(() => meetOf(a, b))
+            if (met === 'refused') continue
+            if (!isNever(met)) metAtACodec++
+            const mine = topNames(a.def as Term)
+            const theirs = topNames(b.def as Term)
+            for (const raw of [
+                ...(drawn.get(a) ?? []),
+                ...(drawn.get(b) ?? []),
+                ...BREAKERS,
+            ]) {
+                const stored = raw
+                const left = openDecode(a, stored)
+                const right = openDecode(b, stored)
+                const both = openDecode(met.codec, stored)
+                const agree =
+                    left !== undefined &&
+                    right !== undefined &&
+                    absentRead(mine, theirs, stored, left.value) &&
+                    absentRead(theirs, mine, stored, right.value) &&
+                    sameAbsence(mine, theirs, left.value, right.value) &&
+                    agrees(left.value, right.value)
+                if ((both !== undefined) !== agree) {
+                    bad.push(
+                        `DEC ${WIDE.indexOf(a)} ${WIDE.indexOf(b)} ${JSON.stringify(stored)} a=${left !== undefined} b=${right !== undefined} agree=${agree} m=${both !== undefined}`,
+                    )
+                    continue
+                }
+                if (
+                    both === undefined ||
+                    left === undefined ||
+                    right === undefined
+                )
+                    continue
+                underBoth++
+                if (
+                    !holdsAll(both.value, left.value) ||
+                    !holdsAll(both.value, right.value)
+                )
+                    bad.push(
+                        `VAL ${WIDE.indexOf(a)} ${WIDE.indexOf(b)} ${JSON.stringify(stored)}`,
+                    )
+            }
+        }
+        expect(bad).toEqual([])
+        expect(metAtACodec).toBeGreaterThanOrEqual(20)
+        expect(underBoth).toBeGreaterThanOrEqual(20)
     })
 })
