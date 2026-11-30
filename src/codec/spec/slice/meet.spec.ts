@@ -11,6 +11,7 @@ import {
     boolean,
     CodecError,
     decimal,
+    discriminatedUnion,
     fill,
     held,
     item,
@@ -1096,5 +1097,89 @@ describe('two parts that neither lies below meet by their shape', () => {
             // @ts-expect-error the type refuses it too; this asserts the runtime half
             meet(string('b'), held(string('a', 'b'), string('b'), same)),
         ).toThrow(/fits neither side/)
+    })
+})
+
+describe('the meet reads the unit and the bottom before it reads a factor, and a union by its key set', () => {
+    /** The bottom absorbs the meet before the other factor is read, so a free name beside it is no refusal. */
+    it('meets the bottom and a free name at the bottom', () => {
+        expect(defOf(meet(never, ref('Pet')))).toEqual(never.def)
+        expect(defOf(meet(ref('Pet'), never))).toEqual(never.def)
+    })
+
+    /** The unit `opaque` gives the other factor back unread, so a free name beside it is no refusal. */
+    it('meets the unit and a free name at the free name', () => {
+        expect(defOf(meet(opaque, ref('Pet'))).kind).toBe('ref')
+        expect(defOf(meet(ref('Pet'), opaque)).kind).toBe('ref')
+    })
+
+    /** Two dissections that give one result for each pair of options meet at a dissection on the key set that they share. */
+    it('keeps the key set where each option of a dissection meets at most one option of the other', () => {
+        const left = discriminatedUnion('kind', [
+            object({ kind: string('a'), x: string }),
+            object({ kind: string('b'), y: boolean }),
+        ])
+        const right = discriminatedUnion('kind', [
+            object({ kind: string('a') }),
+            object({ kind: string('b'), z: optional(string) }),
+        ])
+        expect(termOf(meet(left, right))).toMatchObject({
+            kind: 'union',
+            keys: ['kind'],
+        })
+    })
+
+    /** A pair of options that meets twice at one position is no pair of one result, so a pair met in two positions is met twice. */
+    it('meets one pair of codecs at each position that holds the pair, and shares no result between positions', () => {
+        const x = string('x', 'y')
+        const y = string('y', 'z')
+        expect(
+            defOf(meet(object({ a: x, b: x }), object({ a: y, b: y }))),
+        ).toEqual(object({ a: string('y'), b: string('y') }).def)
+    })
+})
+
+describe('an optional name that meets at never', () => {
+    /** A name that meets at never under `optional` holds only the absent row, so the meet drops a name that one side alone declares, where no open block of the meet remains. */
+    it('drops a name that one side declares, where the open blocks meet at never', () => {
+        const left = object({ k: optional(string('a')) }, [
+            string,
+            optional(string('x')),
+        ])
+        const right = object({}, [string, optional(string('y'))])
+        // @ts-expect-error the type refuses an open factor
+        expect(defOf(meet(left, right))).toEqual(object({}).def)
+    })
+
+    /** A name that both sides declare stays, as an optional name at never. */
+    it('keeps a name that both sides declare, at never under optional', () => {
+        const met = defOf(
+            meet(
+                object({ k: optional(string('a')) }),
+                object({ k: optional(string('b')) }),
+            ),
+        )
+        expect(met).toMatchObject({
+            kind: 'object',
+            body: { fields: { k: { mark: 'optional', t: { kind: 'never' } } } },
+        })
+    })
+
+    /** Where an open block of the meet remains, the name stays. */
+    it('keeps a name that one side declares, where an open block of the meet remains', () => {
+        const met = defOf(
+            meet(
+                // @ts-expect-error the type refuses an open factor
+                object({ k: optional(string('a')) }),
+                object({}, [string, optional(string('y'))]),
+            ),
+        )
+        expect(met).toMatchObject({
+            kind: 'object',
+            body: {
+                fields: { k: { mark: 'optional', t: { kind: 'never' } } },
+                rest: { kind: 'literal', v: 'y' },
+            },
+        })
     })
 })

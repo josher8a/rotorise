@@ -21,11 +21,13 @@ import {
     at,
     boolean,
     decimal,
+    discriminatedUnion,
     encodeAny,
     exclude,
     extract,
     fill,
     held,
+    legacy,
     list,
     meet,
     never,
@@ -141,6 +143,67 @@ const LEAVES: readonly AnyCodec[] = [
     string('a'),
     string('b'),
     string('b', 'c'),
+]
+
+/** The kinds that the older pool lacks: dissections, an open block of key entries, an adapter, and unions in unions. */
+const adapterOne = {
+    encode: (v: 'b') => v,
+    decode: (_: string) => 'b' as const,
+}
+const adapterTwo = {
+    encode: (v: 'b') => v,
+    decode: (_: string) => 'b' as const,
+}
+const isB = (value: string): value is string => value === 'b'
+const notZ = (value: string): value is string => value !== 'z'
+const heldAB1 = held(string('a', 'b'), string('b'), adapterOne)
+const heldBC1 = held(string('b', 'c'), string('b'), adapterOne)
+const heldAB2 = held(string('a', 'b'), string('b'), adapterTwo)
+const heldRefinedZ = held(string('a', 'b'), refine(string, notZ), {
+    encode: (_: string) => 'b' as const,
+    decode: (v: 'a' | 'b'): string => v,
+})
+const heldRefinedB = held(string('b', 'c'), refine(string, isB), {
+    encode: (_: string) => 'b' as const,
+    decode: (v: 'b' | 'c'): string => v,
+})
+const EXTRA: readonly AnyCodec[] = [
+    discriminatedUnion('kind', [
+        object({ kind: string('a'), x: string }),
+        object({ kind: string('b'), y: boolean }),
+    ]),
+    discriminatedUnion('kind', [
+        object({ kind: string('a'), n: string('p', 'q') }),
+        object({ kind: string('b'), n: string('q') }),
+        object({ kind: string('c') }),
+    ]),
+    discriminatedUnion('kind', [
+        object({ kind: string('a') }),
+        object({ kind: string('b'), x: optional(string) }),
+    ]),
+    discriminatedUnion(
+        ['kind', 'sub'],
+        [
+            object({ kind: string('a'), sub: string('x'), v: string }),
+            object({ kind: string('a'), sub: string('y'), v: boolean }),
+            object({ kind: string('b'), sub: string('x') }),
+        ],
+    ),
+    object({ k: string }, [string, optional(string)]),
+    object({ k: string }, [string, optional(object({ s: string('p') }))]),
+    object({ k: string('a') }, [string, optional(number)]),
+    object({ k: optional(string) }, [string, optional(string)]),
+    object({ k: string, n: optional(string) }, [string, optional(boolean)]),
+    heldAB1,
+    heldBC1,
+    heldAB2,
+    heldRefinedZ,
+    heldRefinedB,
+    legacy({ current: string, older: decimal }),
+    object({ k: heldAB1 }),
+    unionOf([heldAB1, number]),
+    unionOf([object({ k: string('a') }), object({ k: string('b') })]),
+    unionOf([unionOf([string('a'), string('b')]), number]),
 ]
 
 const pairs = <X>(xs: readonly X[]): readonly (readonly [X, X])[] =>
@@ -571,6 +634,7 @@ describe('the meet is the greatest lower bound, read through decode', () => {
         ]),
         unionOf([object({ k: string('a') }), object({ k: string('b') })]),
         unionOf([list(string('a')), list(string('b'), spread(string))]),
+        ...EXTRA,
     ]
 
     /** The stored values that break a carrier, whatever the pool holds. */
@@ -622,6 +686,10 @@ describe('the meet is the greatest lower bound, read through decode', () => {
         { M: { k: { S: 'b' }, n: { BOOL: true } } },
     ]
 
+    /** Whether a codec is an object with an open block of key entries. */
+    const hasRest = (c: AnyCodec): boolean =>
+        c.def.kind === 'object' && c.def.body.rest !== undefined
+
     /** The names that a term declares at its top: an object its keys, a union the names of its options. */
     const topNames = (t: Term): ReadonlySet<string> =>
         t.kind === 'object'
@@ -634,7 +702,11 @@ describe('the meet is the greatest lower bound, read through decode', () => {
      * The stored value as the open reading of a term sees it: an object keeps the names that it
      * declares, at each depth, and any other name holds whatever it holds.
      */
-    const projectTo = (t: Term, stored: AttributeValue): AttributeValue => {
+    const projectTo = (
+        t: Term,
+        stored: AttributeValue,
+        keepAll = false,
+    ): AttributeValue => {
         if (t.kind === 'object' && 'M' in stored)
             return {
                 M: Object.fromEntries(
@@ -643,7 +715,9 @@ describe('the meet is the greatest lower bound, read through decode', () => {
                             ? t.body.fields[name]
                             : undefined
                         return field === undefined
-                            ? []
+                            ? t.body.rest === undefined && !keepAll
+                                ? []
+                                : [[name, v]]
                             : [[name, projectTo(field.t, v)]]
                     }),
                 ),
@@ -745,17 +819,22 @@ describe('the meet is the greatest lower bound, read through decode', () => {
     const drawn = new Map(WIDE.map((c) => [c, storedOf(c)] as const))
     const decoded = (c: AnyCodec, stored: AttributeValue) => {
         const one = c.decode(stored)
-        return failed(one) ? undefined : { value: one }
+        return failed(one) ? undefined : { value: one, term: c.def as Term }
     }
     /** The decode of a codec at the open reading: each option of a union reads the value as it is open. */
     const openDecode = (
         c: AnyCodec,
         stored: AttributeValue,
-    ): { readonly value: unknown } | undefined => {
+        keepAll = false,
+    ): { readonly value: unknown; readonly term: Term } | undefined => {
         const t = c.def as Term
-        if (t.kind !== 'union') return decoded(c, projectTo(t, stored))
+        if (t.kind !== 'union') return decoded(c, projectTo(t, stored, keepAll))
         for (const option of t.options) {
-            const one = openDecode(codecOfTerm<never, never>(option), stored)
+            const one = openDecode(
+                codecOfTerm<never, never>(option),
+                stored,
+                keepAll,
+            )
             if (one !== undefined) return one
         }
         return undefined
@@ -769,8 +848,6 @@ describe('the meet is the greatest lower bound, read through decode', () => {
             const met = run(() => meetOf(a, b))
             if (met === 'refused') continue
             if (!isNever(met)) metAtACodec++
-            const mine = topNames(a.def as Term)
-            const theirs = topNames(b.def as Term)
             for (const raw of [
                 ...(drawn.get(a) ?? []),
                 ...(drawn.get(b) ?? []),
@@ -779,7 +856,13 @@ describe('the meet is the greatest lower bound, read through decode', () => {
                 const stored = raw
                 const left = openDecode(a, stored)
                 const right = openDecode(b, stored)
-                const both = openDecode(met.codec, stored)
+                const both = openDecode(
+                    met.codec,
+                    stored,
+                    hasRest(a) || hasRest(b),
+                )
+                const mine = topNames(left?.term ?? (a.def as Term))
+                const theirs = topNames(right?.term ?? (b.def as Term))
                 const agree =
                     left !== undefined &&
                     right !== undefined &&
