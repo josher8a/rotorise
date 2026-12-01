@@ -530,26 +530,41 @@ describe('the meet distributes over a union', () => {
     })
 
     /**
-     * **A union that wraps a union on the right only meets as the flat union does.** The shortcut of
-     * `meetFactors` tests each side. A side that is a union takes the distribution, whatever the
-     * other side is.
+     * **A union that wraps a union on a cycle meets as that union does.** A union that closes no
+     * cycle is spliced where it is built, so only a union on a cycle stays an option that is a union.
+     * The shortcut of `meetFactors` tests each side. A side whose one option is a union takes the
+     * distribution, whatever the other side is.
      */
     it('meets an object against a union that wraps a union as the flat union meets', () => {
-        const Dog = object({ kind: string('DOG'), name: string })
-        const Cat = object({ kind: string('CAT'), lives: number })
-        const Dogs = object({ kind: string('DOG') })
-        expect(defOf(meet(Dogs, union([union([Dog, Cat])])))).toEqual(
-            defOf(meet(Dogs, union([Dog, Cat]))),
-        )
+        const { Tree } = scope({
+            Tree: union([set(string), object({ m: optional(ref('Tree')) })]),
+        })
+        const Tagged = object({ k: string('p') })
+        const wrapped: AnyCodec = meet(Tagged, union([Tree]))
+        const bare: AnyCodec = meet(Tagged, Tree)
+        for (const item of [
+            { M: { k: { S: 'p' } } },
+            { M: { k: { S: 'q' } } },
+        ]) {
+            expect(failed(wrapped.decode(item))).toBe(failed(bare.decode(item)))
+        }
+        expect(failed(wrapped.decode({ M: { k: { S: 'p' } } }))).toBe(false)
     })
 
     it('meets a union that wraps a union against an object as the flat union meets', () => {
-        const Dog = object({ kind: string('DOG'), name: string })
-        const Cat = object({ kind: string('CAT'), lives: number })
-        const Dogs = object({ kind: string('DOG') })
-        expect(defOf(meet(union([union([Dog, Cat])]), Dogs))).toEqual(
-            defOf(meet(union([Dog, Cat]), Dogs)),
-        )
+        const { Tree } = scope({
+            Tree: union([set(string), object({ m: optional(ref('Tree')) })]),
+        })
+        const Tagged = object({ k: string('p') })
+        const wrapped: AnyCodec = meet(union([Tree]), Tagged)
+        const bare: AnyCodec = meet(Tree, Tagged)
+        for (const item of [
+            { M: { k: { S: 'p' } } },
+            { M: { k: { S: 'q' } } },
+        ]) {
+            expect(failed(wrapped.decode(item))).toBe(failed(bare.decode(item)))
+        }
+        expect(failed(wrapped.decode({ M: { k: { S: 'p' } } }))).toBe(false)
     })
 })
 
