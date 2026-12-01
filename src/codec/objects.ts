@@ -13,7 +13,6 @@ import { codecOfPair } from './capabilities'
 import type { Pair } from './denote'
 import {
     bodySem,
-    defOf,
     judgedBy,
     judgeObject,
     objectPair,
@@ -81,14 +80,10 @@ import { markField, nodeOf, pairSlot, pinnedValue, storedPin } from './term'
  * A reader of the term alone does not answer this. A term is what a codec has, a field is not a
  * codec, and the body is what holds a field — so this reads the mark first and the term second.
  */
-export const constantOf = (declared: ObjectSlot): unknown => {
-    const def = defOf(declared)
-    if (
-        def.kind === 'field' &&
-        (def.mark === 'optional' || def.mark === 'undefinable')
-    )
+export const constantOf = (declared: Field): unknown => {
+    if (declared.mark === 'optional' || declared.mark === 'undefinable')
         return undefined
-    const t = def.kind === 'field' ? def.def : def
+    const t = declared.def
     // **A single-valued literal decides; two admissible values narrow without deciding.** The term
     // answers the row, deliberately *not* through the wrappers `member` descends: a constant is a claim about
     // the value, and `refine` can reject it, `legacy` can decode an older encoding into something

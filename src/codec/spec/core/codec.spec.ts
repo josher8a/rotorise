@@ -82,6 +82,7 @@ import {
     undefinable,
     union,
 } from '../../codec'
+import { fieldOf } from '../../derivedItem'
 import { constantOf } from '../../objects'
 import { dynamoNumber } from '../../prisms'
 import type { Term } from '../../term'
@@ -602,11 +603,11 @@ describe('the variants of a tagged codec decide a constant that they all state',
         fc.assert(
             fc.property(fc.string({ minLength: 1 }), (v) => {
                 const lit = string(v)
-                expect(constantOf(lit)).toBe(v)
-                expect(constantOf(optional(lit))).toBeUndefined()
-                expect(constantOf(undefinable(lit))).toBeUndefined()
+                expect(constantOf(fieldOf(lit))).toBe(v)
+                expect(constantOf(fieldOf(optional(lit)))).toBeUndefined()
+                expect(constantOf(fieldOf(undefinable(lit)))).toBeUndefined()
                 const refined = refine(lit, (x): x is string => x === v)
-                expect(constantOf(refined)).toBeUndefined()
+                expect(constantOf(fieldOf(refined))).toBeUndefined()
             }),
         )
     })

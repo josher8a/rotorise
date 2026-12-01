@@ -30,7 +30,7 @@ import {
     orThrow,
     pathBuilder,
 } from './codec/codec'
-import { entryCodec, type KnownKeys } from './codec/derivedItem'
+import { entryCodec, fieldOf, type KnownKeys } from './codec/derivedItem'
 import type { Reached, Segment } from './codec/frontier'
 import { keyValueOf } from './codec/nativeWrite'
 import { constantOf } from './codec/objects'
@@ -2499,12 +2499,20 @@ const key =
         // A call that names a separator fixes `Separator` by that argument.
         separator: Separator = '#' as Separator,
         /** The text that the codec of a component writes, where the entry has a codec. */
-        text?: (
-            path: Path,
-            value: unknown,
-            attributes: Record<string, unknown>,
-            alone?: boolean,
-        ) => Result<unknown>,
+        text?: {
+            /** The text of a component of a list, or the refusal of a value that has no text. */
+            readonly component: (
+                path: Path,
+                value: unknown,
+                attributes: Record<string, unknown>,
+            ) => Result<unknown>
+            /** The value that a key of one attribute holds. */
+            readonly alone: (
+                path: Path,
+                value: unknown,
+                attributes: Record<string, unknown>,
+            ) => unknown
+        },
         /** How a key name reads a value at the carrier of the call: an item, or the given item of an update. */
         reading: KeyNameReader = valueAt,
     ) => {
@@ -2564,8 +2572,7 @@ const key =
                 const stored =
                     text === undefined || value === undefined
                         ? value
-                        : text(arm.name, value, attributes, true)
-                if (failed(stored)) return stored
+                        : text.alone(arm.name, value, attributes)
                 const empty = nonEmpty(
                     stored,
                     true,
@@ -2651,7 +2658,7 @@ const key =
                         ? shape(value as never)
                         : text === undefined
                           ? value
-                          : text(path, value, attributes)
+                          : text.component(path, value, attributes)
                 if (failed(stored)) return stored
                 // `push` refuses an object only. A symbol or a function passes this cast: a symbol throws a TypeError at the print,
                 // and a function prints its source. A typed entry refuses such a key attribute at `tableEntry`.
@@ -4128,15 +4135,12 @@ const notAKey = (name: string): CodecError =>
         `'${name}' is built from a value that DynamoDB cannot store as a key. A key is a non-empty string, a number, or a non-empty Uint8Array.`,
     )
 
-/** The term of a slot: a codec, or a field that marks a codec. */
-const termOfSlot = (slot: ObjectSlot): Term => slot.def
-
 /**
  * The attribute that the first slot which writes the value gives, or the refusal of the last slot,
- * or `undefined` where no slot holds the field. A slot is a codec, or a field that marks a codec.
+ * or `undefined` where no slot holds the field. A slot is the field that writes the attribute.
  */
 const keyAttribute = (
-    slots: readonly ObjectSlot[],
+    slots: readonly Field[],
     value: unknown,
 ): AttributeValue | CodecError | undefined => {
     let refused: CodecError | undefined
@@ -4284,7 +4288,7 @@ const sameConstant = (written: unknown, constant: unknown): boolean =>
  * the caller, and the entry refuses at construction with the component and the original error as
  * the cause. A refusal that the adapter returns decides nothing.
  */
-const decidedBy = (component: string, slot: ObjectSlot): unknown => {
+const decidedBy = (component: string, slot: Field): unknown => {
     try {
         return constantOf(slot)
     } catch (cause) {
@@ -4307,7 +4311,7 @@ const agreedConstant = (codec: TaggedRuntime, component: string): unknown => {
     let agreed: unknown
     for (const name of Object.keys(codec.spec)) {
         const found = own(codec.spec, name)?.[component]
-        const value = found && decidedBy(component, found)
+        const value = found && decidedBy(component, fieldOf(found))
         if (value === undefined) return undefined
         if (agreed === undefined) agreed = value
         else if (!sameConstant(agreed, value)) return undefined
@@ -4847,8 +4851,12 @@ export const tableEntry =
         const buildKey = key()(
             expanded as never,
             sep,
-            (path, value, given, alone) =>
-                storedText(path, value, given, alone),
+            // each reader is declared below, and runs at the first key, after construction
+            {
+                component: (path, value, given) =>
+                    storedText(path, value, given),
+                alone: (path, value, given) => storedValue(path, value, given),
+            },
         )
 
         /**
@@ -4899,7 +4907,9 @@ export const tableEntry =
                             attributes.spec,
                             decidedName(component),
                         )
-                        return found && decidedBy(shown(component), found)
+                        return (
+                            found && decidedBy(shown(component), fieldOf(found))
+                        )
                     }
 
         /**
@@ -5042,7 +5052,7 @@ export const tableEntry =
          * that stores two other members stores the field as more than one type, which the key
          * refuses.
          */
-        const storedAt = (slot: ObjectSlot): Set<AttributeName> => {
+        const storedAt = (slot: Field): Set<AttributeName> => {
             const walk = (t: Term): Set<AttributeName> => {
                 if (t.kind === 'union')
                     return new Set(t.options.flatMap((o) => [...walk(o)]))
@@ -5055,7 +5065,7 @@ export const tableEntry =
                 const stored = member(t)
                 return new Set(stored === undefined ? [] : [stored])
             }
-            const found = walk(termOfSlot(slot))
+            const found = walk(slot.def)
             found.delete('NULL')
             return found
         }
@@ -5063,18 +5073,19 @@ export const tableEntry =
         /**
          * The slots that the codec declares at a top-level field: one for each variant that has it.
          */
-        const slotsAt = (field: string): ObjectSlot[] => {
+        const slotsAt = (field: string): Field[] => {
             if (attributes === undefined) return []
             if (!isTagged(attributes)) {
                 const slot = own(attributes.spec, field)
-                return slot === undefined ? [] : [slot]
+                return slot === undefined ? [] : [fieldOf(slot)]
             }
             return Object.values(attributes.spec)
                 .map((variant) => own(variant, field))
                 .filter((slot) => slot !== undefined)
+                .map(fieldOf)
         }
 
-        const pathSlots = new Map<Path, ObjectSlot | undefined>()
+        const pathSlots = new Map<Path, Field>()
         /** The refusal of a path that the codec cannot address, with the reason of `at`. */
         const pathRefusal = (path: Path, error: CodecError): CodecError =>
             keyRefusal(
@@ -5085,7 +5096,7 @@ export const tableEntry =
          * that the codec cannot address, with the reason of `at`. The located codec of `at` is that
          * codec.
          */
-        const pathAt = (path: Path): ObjectSlot | CodecError | undefined => {
+        const pathAt = (path: Path): Field | CodecError | undefined => {
             // an entry without a codec states no slot
             if (attributes === undefined) return undefined
             if (pathSlots.has(path)) return pathSlots.get(path)
@@ -5103,17 +5114,16 @@ export const tableEntry =
                 return refused(error)
             }
             // a path that the codec cannot address is a codec of the term `never`, and the one
-            // refusal sits in its closures, so `encode` gives it back for any value. The kinds that
-            // `narrow` answers (a path that variants declare differently, or only some of them) stay
-            // refusals on use
+            // refusal sits in its closures, so `encode` gives it back for any value. The key refuses
+            // such a path on every item, so the refusal moves to the schema, and a slot is a field
             const address =
-                termOfSlot(found).kind === 'never'
+                found.def.kind === 'never'
                     ? encodeAny(found, undefined)
                     : undefined
-            if (address instanceof CodecError && address.kind === 'refused')
-                return refused(address)
-            pathSlots.set(path, found)
-            return found
+            if (address instanceof CodecError) return refused(address)
+            const slot = fieldOf(found)
+            pathSlots.set(path, slot)
+            return slot
         }
 
         /**
@@ -5124,7 +5134,7 @@ export const tableEntry =
         const fieldSlots = (
             field: string,
             item?: Record<string, unknown>,
-        ): ObjectSlot[] => {
+        ): Field[] => {
             if (attributes === undefined) return []
             if (isTagged(attributes)) {
                 // each variant writes the field with its own slot, or with its rest where it
@@ -5141,15 +5151,17 @@ export const tableEntry =
                     named === undefined ? attributes.variants() : [named]
                 return variants.flatMap((variant) => {
                     const declared = own(variant.spec, field)
-                    if (declared !== undefined) return [declared]
-                    return variant.rest === undefined ? [] : [variant.rest]
+                    if (declared !== undefined) return [fieldOf(declared)]
+                    return variant.rest === undefined
+                        ? []
+                        : [fieldOf(variant.rest)]
                 })
             }
             const declared = slotsAt(field)
             if (declared.length > 0) return declared
             // the erased item codec types its rest as `undefined`, and the run time holds a codec there
             const rest = attributes.rest
-            return rest === undefined ? [] : [rest]
+            return rest === undefined ? [] : [fieldOf(rest)]
         }
 
         /**
@@ -5160,10 +5172,9 @@ export const tableEntry =
         const componentSlots = (
             name: Path,
             item?: Record<string, unknown>,
-        ): Result<readonly ObjectSlot[]> => {
+        ): readonly Field[] => {
             // the slots of a name are a fact of the schema. Only a tagged codec reads the tags of the
-            // item, so only that call is no fact of the schema. A refusal is not held: each call
-            // builds its own error, as before
+            // item, so only that call is no fact of the schema
             const ofSchema =
                 item === undefined ||
                 attributes === undefined ||
@@ -5171,21 +5182,26 @@ export const tableEntry =
             const held = ofSchema ? slotMemo.get(name) : undefined
             if (held !== undefined) return held
             const slots = slotsOf(name, item)
-            if (ofSchema && !failed(slots)) slotMemo.set(name, slots)
+            if (ofSchema) slotMemo.set(name, slots)
             return slots
         }
-        const slotMemo = new Map<Path, readonly ObjectSlot[]>()
+        const slotMemo = new Map<Path, readonly Field[]>()
         const slotsOf = (
             name: Path,
             item?: Record<string, unknown>,
-        ): Result<readonly ObjectSlot[]> => {
+        ): readonly Field[] => {
             const [field, ...below] = name
             if (field !== undefined && below.length === 0)
                 return fieldSlots(field, item)
-            // a key cannot print the stored text at a path that is refused
-            const slot = pathAt(name)
-            if (failed(slot)) return slot
-            return slot === undefined ? [] : [slot]
+            if (attributes === undefined) return []
+            // construction refuses each path that the codec cannot address, and holds the slot of each
+            // other path, so a path at use has its slot
+            const slot = pathSlots.get(name)
+            if (slot === undefined)
+                throw new Error(
+                    `the key layer holds no slot for the path '${shown(name)}': construction missed the path`,
+                )
+            return [slot]
         }
 
         /**
@@ -5193,14 +5209,42 @@ export const tableEntry =
          * and so is a name that the codec declares no field of, and holds no rest for. The run time
          * gives an error value for each item of such a key, so the refusal moves to the schema.
          */
-        const slotsAtConstruction = (name: Path): readonly ObjectSlot[] => {
+        const slotsAtConstruction = (name: Path): readonly Field[] => {
+            const [field, ...below] = name
+            if (field === undefined || below.length > 0) {
+                const slot = pathAt(name)
+                if (failed(slot)) throw new RotoriseError(slot.message)
+            }
             const slots = componentSlots(name)
-            if (failed(slots)) throw new RotoriseError(slots.message)
             if (attributes !== undefined && slots.length === 0)
                 throw new RotoriseError(
                     `'${shown(name)}' is a component of a key, and the codec declares no attribute of that name, so the key cannot print the stored text`,
                 )
             return slots
+        }
+
+        /**
+         * The value that a key of one attribute holds: the stored payload under the adapter of a
+         * caller, and the value otherwise, which the type says.
+         */
+        const storedValue = (
+            path: Path,
+            value: unknown,
+            item: Record<string, unknown>,
+        ): unknown => {
+            if (attributes === undefined) return value
+            const slots = componentSlots(path, item)
+            if (slots.length === 0) return value
+            const written = keyAttribute(slots, value)
+            if (!slots.some((slot) => isCallerPin(storedPin(slot.def))))
+                return value
+            if (written === undefined || written instanceof CodecError)
+                return value
+            // the codec wrote `written`, so it carries one member and the read needs no parse
+            if (typeof written.S === 'string') return written.S
+            if (typeof written.N === 'string') return written.N
+            if (written.B instanceof Uint8Array) return written.B
+            return value
         }
 
         /**
@@ -5212,33 +5256,11 @@ export const tableEntry =
             path: Path,
             value: unknown,
             item: Record<string, unknown>,
-            alone = false,
         ): Result<unknown> => {
             if (attributes === undefined) return value
             const slots = componentSlots(path, item)
-            if (failed(slots)) return slots
             if (slots.length === 0) return value
             const written = keyAttribute(slots, value)
-            // a path that variants declare differently, or only some of them, refuses on use with the
-            // reason of `at`
-            if (written instanceof CodecError && written.kind !== 'refused')
-                return pathRefusal(path, written)
-            if (alone) {
-                // a key of one attribute under no adapter of a caller holds the value, which the type says
-                if (
-                    !slots.some((slot) =>
-                        isCallerPin(storedPin(termOfSlot(slot))),
-                    )
-                )
-                    return value
-                if (written === undefined || written instanceof CodecError)
-                    return value
-                // the codec wrote `written`, so it carries one member and the read needs no parse
-                if (typeof written.S === 'string') return written.S
-                if (typeof written.N === 'string') return written.N
-                if (written.B instanceof Uint8Array) return written.B
-                return value
-            }
             if (written !== undefined && !(written instanceof CodecError)) {
                 if (typeof written.S === 'string') return written.S
                 if (typeof written.N === 'string') return written.N
@@ -5257,7 +5279,7 @@ export const tableEntry =
         const oneCodec = (
             name: string,
             field: Path,
-            slots: readonly ObjectSlot[],
+            slots: readonly Field[],
         ): void => {
             const [top, ...below] = field
             if (
@@ -5269,10 +5291,7 @@ export const tableEntry =
             const [firstSlot, ...otherSlots] = slots
             if (
                 firstSlot !== undefined &&
-                otherSlots.some(
-                    (other) =>
-                        !sameTerm(termOfSlot(firstSlot), termOfSlot(other)),
-                )
+                otherSlots.some((other) => !sameTerm(firstSlot.def, other.def))
             ) {
                 throw new RotoriseError(
                     `'${name}' is built from '${shown(field)}', which two variants write with two codecs. A key attribute has one codec, so every variant writes the key one way.`,
@@ -5398,7 +5417,6 @@ export const tableEntry =
                     : written?.[top]
             if (encoded === undefined) {
                 const slots = componentSlots(field, item)
-                if (failed(slots)) return slots
                 encoded = keyAttribute(slots, read(item, field))
             }
             if (encoded === undefined) return asKey(name, value)

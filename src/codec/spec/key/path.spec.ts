@@ -703,6 +703,28 @@ describe('a path reads into objects only', () => {
 })
 
 describe('a key of one attribute at a path', () => {
+    it('refuses a value at the path that the codec refuses, and holds no raw value in the key', () => {
+        const isNote = (text: string): text is string => text.startsWith('n')
+        const Notes = tableEntry<Noted>()(
+            { PK: ['id'], SK: { at: ['meta', 'note'] } },
+            {
+                codec: itemOf(
+                    object({
+                        id: string,
+                        meta: object({
+                            note: refine(string, isNote),
+                            grams: number,
+                        }),
+                    }),
+                ),
+            },
+        )
+        const refused = Notes.keys(['SK'], { meta: { note: 'x', grams: 1 } })
+        expect(refused).toBeInstanceOf(CodecError)
+        if (refused instanceof CodecError)
+            expect(refused.message).toMatch(/^'SK' is built from a value/)
+    })
+
     it('prints the value at the path, in an entry with no codec', () => {
         const Notes = tableEntry<Noted>()({
             PK: ['id'],

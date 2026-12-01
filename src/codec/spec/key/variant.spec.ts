@@ -31,7 +31,7 @@
  */
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { CodecError, RotoriseError, tableEntry } from '../../../Rotorise'
+import { RotoriseError, tableEntry } from '../../../Rotorise'
 import {
     array,
     binary,
@@ -333,80 +333,55 @@ describe('a key of one attribute at a path is the attribute that the codec write
     })
 })
 
-describe('a path that variants declare differently refuses on use with the reason of the path', () => {
-    it('names the path and the reason of at, and not a missing text', () => {
-        const Notes = route(
-            { PK: ['petId'], SK: [{ at: ['meta', 'note'] }] },
-            item(
-                discriminatedUnion('kind', [
-                    object({
-                        kind: string('DOG'),
-                        petId: string,
-                        meta: object({ note: string }),
-                    }),
-                    object({
-                        kind: string('CAT'),
-                        petId: string,
-                        meta: object({ note: isoAt }),
-                    }),
-                ]),
-            ),
+describe('a path that variants declare differently is refused at construction with the reason of the path', () => {
+    it('names the path and the reason of at for a composite key, before any item', () => {
+        const build = () =>
+            route(
+                { PK: ['petId'], SK: [{ at: ['meta', 'note'] }] },
+                item(
+                    discriminatedUnion('kind', [
+                        object({
+                            kind: string('DOG'),
+                            petId: string,
+                            meta: object({ note: string }),
+                        }),
+                        object({
+                            kind: string('CAT'),
+                            petId: string,
+                            meta: object({ note: isoAt }),
+                        }),
+                    ]),
+                ),
+            )
+        expect(build).toThrow(RotoriseError)
+        expect(build).toThrow(
+            /^'meta\.note' is a component of a key, and the codec cannot address that path.*declared differently in different variants/,
         )
-        const dogNote = { kind: 'DOG', meta: { note: 'a' } } as never
-        {
-            const refused = Notes.keys(['SK'], dogNote)
-            expect(refused).toBeInstanceOf(CodecError)
-            if (refused instanceof CodecError)
-                expect(['key', 'separator', 'decided', 'rewrite']).toContain(
-                    refused.kind,
-                )
-        }
-        {
-            const refused = Notes.keys(['SK'], dogNote)
-            expect(refused).toBeInstanceOf(CodecError)
-            if (refused instanceof CodecError)
-                expect(refused.message).toMatch(
-                    /declared differently in different variants/,
-                )
-        }
-        {
-            const refused = Notes.keys(['SK'], dogNote)
-            expect(refused).toBeInstanceOf(CodecError)
-            if (refused instanceof CodecError)
-                expect(refused.message).toMatch(
-                    /^'meta\.note' is a component of a key, and the codec cannot address that path/,
-                )
-        }
     })
 
-    it('names the path and the reason of at for a key of one attribute at that path', () => {
-        const Notes = route(
-            { PK: ['petId'], SK: { at: ['meta', 'note'] } },
-            item(
-                discriminatedUnion('kind', [
-                    object({
-                        kind: string('DOG'),
-                        petId: string,
-                        meta: object({ note: string }),
-                    }),
-                    object({
-                        kind: string('CAT'),
-                        petId: string,
-                        meta: object({ note: isoAt }),
-                    }),
-                ]),
-            ),
-        )
-        const refused = Notes.key('SK', {
-            kind: 'DOG',
-            petId: 'p1',
-            meta: { note: 'a' },
-        } as never)
-        expect(refused).toBeInstanceOf(CodecError)
-        if (refused instanceof CodecError)
-            expect(refused.message).toMatch(
-                /declared differently in different variants/,
+    it('names the path and the reason of at for a key of one attribute at that path, before any item', () => {
+        const build = () =>
+            route(
+                { PK: ['petId'], SK: { at: ['meta', 'note'] } },
+                item(
+                    discriminatedUnion('kind', [
+                        object({
+                            kind: string('DOG'),
+                            petId: string,
+                            meta: object({ note: string }),
+                        }),
+                        object({
+                            kind: string('CAT'),
+                            petId: string,
+                            meta: object({ note: isoAt }),
+                        }),
+                    ]),
+                ),
             )
+        expect(build).toThrow(RotoriseError)
+        expect(build).toThrow(
+            /^'meta\.note' is a component of a key, and the codec cannot address that path.*declared differently in different variants/,
+        )
     })
 })
 

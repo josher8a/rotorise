@@ -30,6 +30,7 @@ import {
     termOf,
     union,
 } from '../../codec'
+import { fieldOf } from '../../derivedItem'
 import { native } from '../../native'
 import { constantOf } from '../../objects'
 import { dynamoNumber } from '../../prisms'
@@ -108,8 +109,8 @@ describe('a constant is decided at the type where it is decided at run time', ()
         expectTypeOf<ConstantAttributes<typeof spec>>().toEqualTypeOf<
             'n' | 'b'
         >()
-        expect(constantOf(spec.n)).toEqual(five)
-        expect(constantOf(spec.b)).toEqual(new Uint8Array([1]))
+        expect(constantOf(fieldOf(spec.n))).toEqual(five)
+        expect(constantOf(fieldOf(spec.b))).toEqual(new Uint8Array([1]))
     })
 
     it('decides a caller adapter over a literal, so keyUpdates asks no component of it', () => {

@@ -31,6 +31,7 @@ import {
     spread,
     string,
 } from '../../codec'
+import { fieldOf } from '../../derivedItem'
 import type { native } from '../../native'
 import { constantOf } from '../../objects'
 
@@ -50,7 +51,7 @@ const path = list(string, number, spread(decimal))
  */
 const decided = (spec: Record<string, ObjectSlot>): readonly string[] =>
     Object.entries(spec)
-        .filter(([, declared]) => constantOf(declared) !== undefined)
+        .filter(([, declared]) => constantOf(fieldOf(declared)) !== undefined)
         .map(([name]) => name)
         .sort()
 

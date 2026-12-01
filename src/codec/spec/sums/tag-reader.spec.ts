@@ -21,6 +21,7 @@ import {
     string,
     union,
 } from '../../codec'
+import { fieldOf } from '../../derivedItem'
 import { constantOf } from '../../objects'
 import { dynamoNumber } from '../../prisms'
 import { orThrow } from '../../result'
@@ -334,9 +335,9 @@ describe('the constant that a field decides', () => {
         } as never) as unknown as {
             Row: { spec: Record<'kind' | 'label' | 'guarded', never> }
         }
-        expect(constantOf(Row.spec.kind)).toBe('dog')
-        expect(constantOf(Row.spec.label)).toBe('PET')
-        expect(constantOf(Row.spec.guarded)).toBeUndefined()
+        expect(constantOf(fieldOf(Row.spec.kind))).toBe('dog')
+        expect(constantOf(fieldOf(Row.spec.label))).toBe('PET')
+        expect(constantOf(fieldOf(Row.spec.guarded))).toBeUndefined()
     })
 })
 
@@ -370,7 +371,9 @@ describe('a key component whose adapter throws', () => {
             encode: (_: 'dog') => 'D' as const,
             decode: (_: 'D'): 'dog' | CodecError => new CodecError('no dog'),
         })
-        expect(constantOf(object({ kind: Kind }).spec.kind)).toBeUndefined()
+        expect(
+            constantOf(fieldOf(object({ kind: Kind }).spec.kind)),
+        ).toBeUndefined()
     })
 })
 
