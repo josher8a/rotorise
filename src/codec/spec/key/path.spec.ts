@@ -722,7 +722,36 @@ describe('a key of one attribute at a path', () => {
         const refused = Notes.keys(['SK'], { meta: { note: 'x', grams: 1 } })
         expect(refused).toBeInstanceOf(CodecError)
         if (refused instanceof CodecError)
-            expect(refused.message).toMatch(/^'SK' is built from a value/)
+            expect(refused.message).toMatch(
+                /^the codec refuses the value at 'meta\.note'/,
+            )
+    })
+
+    it('refuses a key of one attribute at a value that the codec refuses, with the path and the kind of the codec and no value', () => {
+        const isNote = (text: string): text is string => text.startsWith('n')
+        const Notes = tableEntry<Noted>()(
+            { PK: ['id'], SK: { at: ['meta', 'note'] } },
+            {
+                codec: itemOf(
+                    object({
+                        id: string,
+                        meta: object({
+                            note: refine(string, isNote),
+                            grams: number,
+                        }),
+                    }),
+                ),
+            },
+        )
+        const refused = Notes.key('SK', { meta: { note: 'secret' } })
+        expect(refused).toBeInstanceOf(CodecError)
+        if (refused instanceof CodecError) {
+            expect(refused.kind).toBe('refused')
+            expect(refused.message).toBe(
+                "the codec refuses the value at 'meta.note', so the key cannot hold the value.",
+            )
+        }
+        expect(Notes.key('SK', { meta: { note: 'n1' } })).toBe('n1')
     })
 
     it('prints the value at the path, in an entry with no codec', () => {

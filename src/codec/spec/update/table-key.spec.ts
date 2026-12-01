@@ -76,7 +76,7 @@ describe('index keys are still rebuilt', () => {
         expect(() =>
             untyped({ status: 'LOST', updatedAt: '2026-08-26T00:00:00.000Z' }),
         ).toThrow(
-            /'status' is a component of a key, and the codec writes no text or number for the value, so the key cannot print it/,
+            "'GSI1SK' cannot be rebuilt from this change: the codec refuses the value at 'status', so the key cannot hold the value.",
         )
     })
 

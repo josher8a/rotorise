@@ -2506,12 +2506,12 @@ const key =
                 value: unknown,
                 attributes: Record<string, unknown>,
             ) => Result<unknown>
-            /** The value that a key of one attribute holds. */
+            /** The value that a key of one attribute holds, or the refusal of a value that the codec refuses. */
             readonly alone: (
                 path: Path,
                 value: unknown,
                 attributes: Record<string, unknown>,
-            ) => unknown
+            ) => Result<unknown>
         },
         /** How a key name reads a value at the carrier of the call: an item, or the given item of an update. */
         reading: KeyNameReader = valueAt,
@@ -2573,6 +2573,7 @@ const key =
                     text === undefined || value === undefined
                         ? value
                         : text.alone(arm.name, value, attributes)
+                if (stored instanceof CodecError) return stored
                 const empty = nonEmpty(
                     stored,
                     true,
@@ -4136,6 +4137,16 @@ const notAKey = (name: string): CodecError =>
     )
 
 /**
+ * The refusal of a key value that the codec refuses. The refusal of the codec holds the value, so
+ * the key states its own message, names the path, and keeps the kind of the codec.
+ */
+const codecRefuses = (path: Path, refusal: CodecError): CodecError =>
+    keyRefusal(
+        `the codec refuses the value at '${shown(path)}', so the key cannot hold the value.`,
+        refusal.kind,
+    )
+
+/**
  * The attribute that the first slot which writes the value gives, or the refusal of the last slot,
  * or `undefined` where no slot holds the field. A slot is the field that writes the attribute.
  */
@@ -4159,21 +4170,19 @@ const keyAttribute = (
  */
 const keyOfAttribute = (
     name: string,
-    written: AttributeValue | CodecError,
+    written: AttributeValue,
 ): Result<Carrying<KeyMember>> => {
-    if (!(written instanceof CodecError)) {
-        const member = memberOf(written)
-        if (member === 'S' && typeof written.S === 'string' && written.S !== '')
-            return carrying('S', written.S)
-        if (member === 'N' && typeof written.N === 'string')
-            return carrying('N', written.N)
-        if (
-            member === 'B' &&
-            written.B instanceof Uint8Array &&
-            written.B.length > 0
-        )
-            return carrying('B', written.B)
-    }
+    const member = memberOf(written)
+    if (member === 'S' && typeof written.S === 'string' && written.S !== '')
+        return carrying('S', written.S)
+    if (member === 'N' && typeof written.N === 'string')
+        return carrying('N', written.N)
+    if (
+        member === 'B' &&
+        written.B instanceof Uint8Array &&
+        written.B.length > 0
+    )
+        return carrying('B', written.B)
     return notAKey(name)
 }
 
@@ -5225,21 +5234,23 @@ export const tableEntry =
 
         /**
          * The value that a key of one attribute holds: the stored payload under the adapter of a
-         * caller, and the value otherwise, which the type says.
+         * caller, and the value otherwise, which the type says. A value that the codec refuses
+         * gives no key.
          */
         const storedValue = (
             path: Path,
             value: unknown,
             item: Record<string, unknown>,
-        ): unknown => {
+        ): Result<unknown> => {
             if (attributes === undefined) return value
             const slots = componentSlots(path, item)
             if (slots.length === 0) return value
             const written = keyAttribute(slots, value)
+            if (written instanceof CodecError)
+                return codecRefuses(path, written)
             if (!slots.some((slot) => isCallerPin(storedPin(slot.def))))
                 return value
-            if (written === undefined || written instanceof CodecError)
-                return value
+            if (written === undefined) return value
             // the codec wrote `written`, so it carries one member and the read needs no parse
             if (typeof written.S === 'string') return written.S
             if (typeof written.N === 'string') return written.N
@@ -5261,7 +5272,9 @@ export const tableEntry =
             const slots = componentSlots(path, item)
             if (slots.length === 0) return value
             const written = keyAttribute(slots, value)
-            if (written !== undefined && !(written instanceof CodecError)) {
+            if (written instanceof CodecError)
+                return codecRefuses(path, written)
+            if (written !== undefined) {
                 if (typeof written.S === 'string') return written.S
                 if (typeof written.N === 'string') return written.N
             }
@@ -5420,13 +5433,14 @@ export const tableEntry =
                 encoded = keyAttribute(slots, read(item, field))
             }
             if (encoded === undefined) return asKey(name, value)
+            // each caller builds the key first, and the builder refuses a value that the codec refuses
+            if (encoded instanceof CodecError)
+                throw new Error(
+                    `the key '${name}' holds a value that the codec refuses: the builder of the key missed the refusal`,
+                )
             const stored = keyMembers.get(name)
             // the member is decided at construction, so a write at another member is no key
-            if (
-                stored !== undefined &&
-                !(encoded instanceof CodecError) &&
-                memberOf(encoded) !== stored
-            )
+            if (stored !== undefined && memberOf(encoded) !== stored)
                 return notAKey(name)
             return keyOfAttribute(name, encoded)
         }
