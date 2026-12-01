@@ -26,7 +26,6 @@ DecodeObject
 Decoded
 DerivedUnion
 DerivedVariants
-Dissected
 DynamoNumber
 ElementMark
 Encoded
@@ -90,14 +89,12 @@ SpreadOnce
 StoredItem
 StringCodec
 TableEntryDefinition
-Tagged
 TaggedCodec
 Term
 TermMark
 UndefinableCodec
 UnionCodec
-Untagged
-UntaggedSpec
+UnionItemCodec
 VariantOf
 Writes
 WrittenBy

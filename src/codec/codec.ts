@@ -97,8 +97,7 @@ export type {
     OptionalCodec,
     UndefinableCodec,
     UnionCodec,
-    Untagged,
-    UntaggedSpec,
+    UnionItemCodec,
     WrittenBy,
 } from './scope'
 export { ref, scope } from './scope'
@@ -106,11 +105,7 @@ export type { Precondition } from './scoped'
 export type { LocatedCodec, PathOf } from './scopePath'
 export { at, narrow, path, pathBuilder, preconditions } from './scopePath'
 export { exclude, extract } from './scopeSlice'
-export type {
-    Dissected,
-    Tagged,
-    TaggedCodec,
-} from './sums'
+export type { TaggedCodec } from './sums'
 export { discriminatedUnion, item, nullable, union } from './sums'
 export type {
     BaseT,

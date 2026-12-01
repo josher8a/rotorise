@@ -34,7 +34,7 @@ import type { ArrayOver, ListCodec, SpreadOver } from './products'
 import type { Result } from './result'
 import { andThen, CodecError, failed, orThrow, setOwn } from './result'
 import { pathReads } from './scopePath'
-import type { ByTag, Dissected, Tagged } from './sums'
+import type { ByTag } from './sums'
 import { union } from './sums'
 import type {
     DefOf,
@@ -418,7 +418,7 @@ export type ItemSpec<T> = T extends unknown
 /**
  * Reading and writing a whole item.
  *
- * The four item-shaped codecs — this, {@link Tagged}, {@link Untagged} and {@link TaggedCodec} —
+ * The three item-shaped codecs — this, {@link UnionItemCodec} and {@link TaggedCodec} —
  * each spell these members out rather than sharing one record. Factoring them out is the obvious
  * move and measurably the wrong one: as an intersection the result costs more to instantiate than
  * the flat object type, and stops being *comparable* to a hand-written shape, so the `as` a caller
@@ -487,9 +487,8 @@ export type UnionCodec<
     readonly unsafeDecode: (this: Closed, attribute: AttributeValue) => T
     readonly def: Term
     /**
-     * The same union read as a whole item, a function of the index: none gives {@link Untagged}, one
-     * key gives {@link Tagged}, several keys give {@link Dissected}. Only where every option is an
-     * object.
+     * The same union read as a whole item, a function of the index, {@link UnionItemCodec}. Only where every
+     * option is an object.
      */
     readonly [itemMarker]: [UnionItem<T, Options, Ix, Tm>]
     /** The row this codec writes, pinnable with {@link Writes}. Type-level only. */
@@ -512,20 +511,113 @@ export type UnionWrittenBy<
     Ix extends UnionIx,
 > = Ix extends 'none' ? WrittenBy<Options> : Attribute<'M'>
 
-/** The whole-item reading of a union, read off the index. */
+/** The whole-item reading of a union: one codec where every option is an object, else the refusal. */
 export type UnionItem<
     T,
     Options extends readonly unknown[],
     Ix extends UnionIx,
     Tm,
 > = AllObjects<Options> extends true
-    ? Ix extends readonly ['keys', infer Ks extends readonly string[]]
-        ? Ks extends readonly [infer D extends string]
-            ? Tagged<T, D, ByTag<SpecsOf<Options>, D>> &
-                  Free<UnionFree<Options, Tm>>
-            : Dissected<T, Ks, SpecsOf<Options>> & Free<UnionFree<Options, Tm>>
-        : Untagged<T, SpecsOf<Options>> & Free<UnionFree<Options, Tm>>
+    ? UnionItemCodec<T, Options, Ix> & Free<UnionFree<Options, Tm>>
     : ErrorMessage<'[union] this union can hold an attribute that is not a map, so it has no whole-item reading — an item is always a map'>
+
+/**
+ * A union read as a whole item. The index decides three things and no other: `spec` is the list of
+ * the specs, or the table of them by tag where one key indexes the union; `encodePartial` exists
+ * where a key can choose the member of a patch; and the index names its keys at `discriminator`
+ * for one key, at `keys` for several.
+ *
+ * One mapped type, so the declaration emitter keeps the name where the reading meets `Free`.
+ * An intersection of the record and the members that the index adds loses the name there.
+ */
+export type UnionItemCodec<
+    T,
+    Options extends readonly unknown[],
+    Ix extends UnionIx,
+> = {
+    [K in keyof UnionItemMembers<T, Options, Ix> as UnionItemGate<
+        K,
+        Ix
+    >]: UnionItemMembers<T, Options, Ix>[K]
+}
+
+/** How many keys index the union: none, one, or several. */
+type UnionItemArity<Ix extends UnionIx> = Ix extends readonly [
+    'keys',
+    infer Ks extends readonly string[],
+]
+    ? Ks extends readonly [string]
+        ? 'one'
+        : 'many'
+    : 'none'
+
+/** The members that the index leaves out of the reading. */
+type UnionItemGate<K, Ix extends UnionIx> = K extends
+    | 'encodePartial'
+    | 'unsafeEncodePartial'
+    ? UnionItemArity<Ix> extends 'none'
+        ? never
+        : K
+    : K extends 'discriminator'
+      ? UnionItemArity<Ix> extends 'one'
+          ? K
+          : never
+      : K extends 'keys'
+        ? UnionItemArity<Ix> extends 'many'
+            ? K
+            : never
+        : K
+
+/** Every member that a reading of a union can hold, at some index. */
+type UnionItemMembers<
+    T,
+    Options extends readonly unknown[],
+    Ix extends UnionIx,
+> = {
+    /** The marker of a whole-item reading. Type-level here, run-time in {@link itemMark}. */
+    readonly [itemMark]: true
+    /** Every attribute, or why one could not be written. */
+    readonly encode: (this: Closed, item: T) => Result<AttributeMap>
+    readonly unsafeEncode: (this: Closed, item: T) => AttributeMap
+    /** The attributes a patch names. The keys are required in a patch, because they choose the member. */
+    readonly encodePartial: (
+        this: Closed,
+        patch: Partial<T> & Pick<T, UnionKeysOf<Ix> & keyof T>,
+    ) => Result<AttributeMap>
+    readonly unsafeEncodePartial: (
+        this: Closed,
+        patch: Partial<T> & Pick<T, UnionKeysOf<Ix> & keyof T>,
+    ) => AttributeMap
+    /** The entity, or why the item could not be read. */
+    readonly decode: (this: Closed, item: StoredItem) => Result<T>
+    readonly unsafeDecode: (this: Closed, item: StoredItem) => T
+    /** The one key of the index. */
+    readonly discriminator: UnionKeysOf<Ix>
+    /** The keys of the index. */
+    readonly keys: Ix extends readonly ['keys', infer Ks] ? Ks : never
+    /** The specs of the members: by tag for one key, else in the order of the options. */
+    readonly spec: UnionItemSpec<Options, Ix>
+    /** What this codec is — see {@link Term}. */
+    readonly def: Term
+    /** The row this codec writes, pinnable with {@link Writes}. Type-level only. */
+    readonly [writesMarker]?: WritesVariantsPin<UnionItemSpec<Options, Ix>>
+}
+
+/** The keys of the index. */
+type UnionKeysOf<Ix extends UnionIx> = Ix extends readonly [
+    'keys',
+    infer Ks extends readonly string[],
+]
+    ? Ks[number]
+    : never
+
+/** The specs of a union read as an item: by tag for one key, else in the order of the options. */
+export type UnionItemSpec<
+    Options extends readonly unknown[],
+    Ix extends UnionIx,
+> = Ix extends readonly ['keys', readonly [infer D extends string]]
+    ? ByTag<SpecsOf<Options>, D>
+    : SpecsOf<Options>
 
 /** The free names of a union: the names of its options. An entry of a scope has none. */
 export type UnionFree<Options extends readonly unknown[], Tm> = [Tm] extends [
@@ -800,7 +892,7 @@ export type AllObjects<Options extends readonly unknown[]> =
 /**
  * A tagged codec with its variants forgotten — {@link AnyObjectCodec} for a `discriminatedUnion`.
  *
- * A tagged option reads a whole item as readily as an object one: its `Tagged` carries the same
+ * A tagged option reads a whole item as readily as an object one: its {@link UnionItemCodec} carries the same
  * `encode` and `decode` over an item, and the union's item path delegates to it unchanged. What it
  * does not carry is a record of attributes at `spec` — that position holds the tag map — so
  * `AnyObjectCodec` does not match it and a union holding one was told it had no whole-item
@@ -818,24 +910,6 @@ export type WrittenBy<Options extends readonly unknown[]> = Extract<
     AttributeValue
 >
 
-/** The variants of an untagged union. There is no tag, so there is nothing to key them by. */
-export type UntaggedSpec<T> = readonly ItemSpec<T>[]
-
-export type Untagged<T, Specs extends readonly unknown[] = UntaggedSpec<T>> = {
-    /** The marker of a whole-item reading. Type-level here, run-time in {@link itemMark}. */
-    readonly [itemMark]: true
-    /** Every attribute, or why one could not be written. */
-    readonly encode: (this: Closed, item: T) => Result<AttributeMap>
-    readonly unsafeEncode: (this: Closed, item: T) => AttributeMap
-    /** The entity, or why the item could not be read. */
-    readonly decode: (this: Closed, item: StoredItem) => Result<T>
-    readonly unsafeDecode: (this: Closed, item: StoredItem) => T
-    readonly spec: Specs
-    /** What this codec is — see {@link Term}. */
-    readonly def: Term
-    /** The row this codec writes, pinnable with {@link Writes}. Type-level only. */
-    readonly [writesMarker]?: WritesVariantsPin<Specs>
-}
 /** The codec `C` under the presence mark of the declared field `Opt`. */
 export type MarkLike<Opt, C extends AnyCodec> = Opt extends {
     readonly mark: 'undefinable'

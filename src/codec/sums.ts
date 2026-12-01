@@ -9,11 +9,9 @@ import type {
     AnyCodec,
     AttributeCodec,
     AttributeOf,
-    Closed,
     Free,
     freeMarker,
     ObjectSlot,
-    WritesVariantsPin,
 } from './build'
 import { codecOfPair, codecOfTerm } from './capabilities'
 import type { Option } from './denote'
@@ -60,7 +58,6 @@ import type {
     TermNode,
     TermOf,
     termMarker,
-    writesMarker,
 } from './term'
 import {
     flattenedUnion,
@@ -139,43 +136,6 @@ export const nullable = <
     }
     // the options are the codec of the caller and the null point, so the pair is the pair of the union
     return joined<T | null, A | Attribute<'NULL'>>([inner, nullValue])
-}
-
-/**
- * A dissection read as a whole item: the members, chosen by an assignment.
- *
- * {@link Tagged} at several discriminators. One field moves, because there is no single
- * discriminator to name: `keys` holds the key set where `discriminator` held the one name.
- *
- * `spec` is the members' specs as the caller declared them. There is no string to key them by: a
- * key would be a rendering of an assignment, and a rendering is an order.
- */
-export type Dissected<
-    T,
-    Ks extends readonly string[],
-    Specs extends readonly unknown[],
-> = {
-    /** The marker of a whole-item reading. Type-level here, run-time in {@link itemMark}. */
-    readonly [itemMark]: true
-    /** Every attribute, or why one could not be written. */
-    readonly encode: (this: Closed, item: T) => Result<AttributeMap>
-    readonly unsafeEncode: (this: Closed, item: T) => AttributeMap
-    /** The attributes a patch names. Every discriminator is required: they choose the codec. */
-    readonly encodePartial: (
-        this: Closed,
-        patch: Partial<T> & Pick<T, Ks[number] & keyof T>,
-    ) => Result<AttributeMap>
-    readonly unsafeEncodePartial: (
-        this: Closed,
-        patch: Partial<T> & Pick<T, Ks[number] & keyof T>,
-    ) => AttributeMap
-    /** The entity, or why the item could not be read. */
-    readonly decode: (this: Closed, item: StoredItem) => Result<T>
-    readonly unsafeDecode: (this: Closed, item: StoredItem) => T
-    readonly keys: Ks
-    readonly spec: Specs
-    /** What this codec is — see {@link Term}. */
-    readonly def: Term
 }
 
 /**
@@ -306,7 +266,7 @@ export function item(codec: object): unknown {
 
 /**
  * A tagged codec, structural so a signature can ask for one without naming its discriminator —
- * `Tagged` carries `D` contravariantly, so naming it would accept only the one guessed.
+ * `UnionItemCodec` carries the discriminator contravariantly, so naming it would accept only the one guessed.
  */
 export type TaggedCodec<T, Spec = unknown> = {
     readonly encode: (item: T) => Result<AttributeMap>
@@ -317,37 +277,6 @@ export type TaggedCodec<T, Spec = unknown> = {
     readonly spec: Spec
     /** A use needs a closed codec, so a signature that asks for one admits no free name. */
     readonly [freeMarker]?: [never]
-}
-
-export type Tagged<T, D extends string = keyof T & string, Spec = unknown> = {
-    /** The marker of a whole-item reading. Type-level here, run-time in {@link itemMark}. */
-    readonly [itemMark]: true
-    /** Every attribute, or why one could not be written. */
-    readonly encode: (this: Closed, item: T) => Result<AttributeMap>
-    readonly unsafeEncode: (this: Closed, item: T) => AttributeMap
-    /**
-     * The attributes a patch names, or why one could not be written.
-     *
-     * The discriminator is required in a patch, because it is what chooses the codec. This is a type
-     * error, not a runtime one: `Partial<T> & Pick<T, D>`.
-     */
-    readonly encodePartial: (
-        this: Closed,
-        patch: Partial<T> & Pick<T, D & keyof T>,
-    ) => Result<AttributeMap>
-    readonly unsafeEncodePartial: (
-        this: Closed,
-        patch: Partial<T> & Pick<T, D & keyof T>,
-    ) => AttributeMap
-    /** The entity, or why the item could not be read. */
-    readonly decode: (this: Closed, item: StoredItem) => Result<T>
-    readonly unsafeDecode: (this: Closed, item: StoredItem) => T
-    readonly discriminator: D
-    readonly spec: Spec
-    /** What this codec is — see {@link Term}. */
-    readonly def: Term
-    /** The row this codec writes, pinnable with {@link Writes}. Type-level only. */
-    readonly [writesMarker]?: WritesVariantsPin<Spec>
 }
 
 /**

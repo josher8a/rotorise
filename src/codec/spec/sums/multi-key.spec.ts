@@ -42,7 +42,7 @@ const unionTerm = (codec: { readonly def: Term }) =>
 const twoKey = discriminatedUnion(['kind', 'size'], [pet, dog, food])
 // the untyped item pair, which is what these tests are about: several of them feed a partial or a
 // mistyped entity on purpose, to assert the runtime refusal the tag index gives. The typed
-// `Dissected` reading refuses those at the call, where the rule under test is the run-time one
+// `UnionItemCodec` reading refuses those at the call, where the rule under test is the run-time one
 const pair = item(twoKey) as unknown as ItemPair
 
 describe("a member's assignment is read off the member's own body", () => {
@@ -413,6 +413,35 @@ describe('a dissection of two keys keeps what its members declare, in its type',
         void (open satisfies Writes<Row>)
         // @ts-expect-error the first member writes `kind` at S, and the drifted row writes it at N
         void (open satisfies Writes<Drifted>)
+    })
+
+    /**
+     * The reading of the dissection as a whole item pins the same row as the union, because the
+     * reading holds the specs of the members at every index.
+     */
+    it('pins the row at the whole-item reading, and refuses a row that drifts from a member', () => {
+        type Row =
+            | {
+                  readonly kind: Attribute<'S'>
+                  readonly size: Attribute<'S'>
+                  readonly [name: string]: Attribute<'S'>
+              }
+            | {
+                  readonly kind: Attribute<'S'>
+                  readonly size: Attribute<'S'>
+                  readonly z: Attribute<'S'>
+              }
+        type Drifted =
+            | { readonly kind: Attribute<'N'>; readonly size: Attribute<'S'> }
+            | {
+                  readonly kind: Attribute<'S'>
+                  readonly size: Attribute<'S'>
+                  readonly z: Attribute<'S'>
+              }
+        const whole = item(open)
+        void (whole satisfies Writes<Row>)
+        // @ts-expect-error the first member writes `kind` at S, and the drifted row writes it at N
+        void (whole satisfies Writes<Drifted>)
     })
 
     /**

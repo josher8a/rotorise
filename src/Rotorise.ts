@@ -35,7 +35,7 @@ import type { Reached, Segment } from './codec/frontier'
 import { keyValueOf } from './codec/nativeWrite'
 import { constantOf } from './codec/objects'
 import { setOwn } from './codec/result'
-import type { itemMark, Untagged } from './codec/scope'
+import type { itemMark } from './codec/scope'
 import type { ChildAt, CodecAt, PathReads } from './codec/scopePath'
 import type { KeyText } from './codec/sums'
 import type { Field, markedCodec, Term } from './codec/term'
@@ -4634,7 +4634,12 @@ type CodecRefused<Entity, CodecSpec> = IsUnion<Entity> extends true
         ? false
         : [CodecSpec] extends [{ readonly discriminator: unknown }]
           ? false
-          : [CodecSpec] extends [Untagged<infer _Item, infer _Specs>]
+          : [CodecSpec] extends [
+                  {
+                      readonly [itemMark]: true
+                      readonly spec: readonly unknown[]
+                  },
+              ]
             ? true
             : false
     : false
@@ -6031,7 +6036,6 @@ export type {
     DecodeObject,
     DerivedUnion,
     DerivedVariants,
-    Dissected,
     ElementMark,
     Encoded,
     EncodedPatch,
@@ -6081,13 +6085,11 @@ export type {
     SpreadCodec,
     SpreadOnce,
     StringCodec,
-    Tagged,
     TaggedCodec,
     TermMark,
     UndefinableCodec,
     UnionCodec,
-    Untagged,
-    UntaggedSpec,
+    UnionItemCodec,
     VariantOf,
     Writes,
     WrittenBy,
