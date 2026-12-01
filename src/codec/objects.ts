@@ -34,16 +34,11 @@ import type { Norm } from './pathModel'
 import type { LibraryInner } from './prisms'
 import type { NoNeverField, NoSpreadMember } from './products'
 import { CodecError, emptyNameReason, isEmptyName, setOwn } from './result'
-import type {
-    ObjectCodec,
-    OptionalCodec,
-    UndefinableCodec,
-    UnionCodec,
-} from './scope'
+import type { ObjectCodec, OptionalCodec, UndefinableCodec } from './scope'
 import type {
     Body,
     Field,
-    optionsMarker,
+    OptionsMark,
     Term,
     TermMark,
     TermNode,
@@ -394,17 +389,11 @@ export function object(
 /** The options a factor offers, at the type level: a union's, or the factor itself. */
 // the term is matched too: an entry of a scope is a union at the term of the entry, and a match at
 // the default term reads such an entry as one option
-export type FactorOptions<F> = F extends UnionCodec<
-    infer _T,
-    infer Os,
-    infer _Tm
+export type FactorOptions<F> = F extends OptionsMark<
+    infer Os extends readonly unknown[]
 >
     ? Os
-    : F extends {
-            readonly [optionsMarker]?: infer Os extends readonly unknown[]
-        }
-      ? Os
-      : readonly [F]
+    : readonly [F]
 
 /** Whether any option of a factor is left open by a rest codec. */
 export type AnyOpen<F> = FactorOptions<F>[number] extends infer O

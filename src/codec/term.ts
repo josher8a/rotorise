@@ -1793,11 +1793,17 @@ export type MarkedField<M extends Field['mark'], C> = Extract<
  */
 export declare const termMarker: unique symbol
 /**
- * **The options of a dissection, in declared order**, which a product distributes over. The tag
- * table of a dissection keys its members by tag and keeps no order. Optional and type-level only.
+ * **The options of a union, in declared order**, which a reader reads off the codec as it reads a
+ * term: by the property, and not through the alias of the type. Optional and type-level only.
  */
 export declare const optionsMarker: unique symbol
 export type OptionsMark<Os> = { readonly [optionsMarker]?: Os }
+/**
+ * **The index of a union**: no index, or the key set that tells its members apart. A reader reads the
+ * property and not the alias. Optional and type-level only.
+ */
+export declare const indexMarker: unique symbol
+export type IndexMark<Ix> = { readonly [indexMarker]?: Ix }
 /**
  * **The element codecs of a list, in declared order**, which a pattern reaches by position. The term
  * of a list keeps the terms of its elements, and a slice at a position rebuilds the codec there.
@@ -1928,9 +1934,6 @@ export declare const locatedFrom: ' locatedFrom'
  * markers are. A string is a name that a caller can give, so `scope` refuses an entry at this name.
  */
 export declare const sliceKey: ' sliceKey'
-
-/** Type-level only: the rest of each member of a dissection, which a slice keeps with the member. */
-export declare const restsMarker: unique symbol
 
 /**
  * Type-level only, and a function *pair* rather than a value, for one reason: invariance.

@@ -17,7 +17,7 @@ import { codecOfTerm } from './capabilities'
 import type { Clause, ClausePattern } from './clause'
 import { clauseOf } from './clause'
 import { codecAtLevel, termOf } from './denote'
-import type { DecodedTags, IsUnion, VariantOf } from './derivedItem'
+import type { IsUnion } from './derivedItem'
 import type {
     ClauseTerms,
     Cycles,
@@ -59,11 +59,11 @@ import type {
 import type { LibraryInner } from './prisms'
 import type { Result } from './result'
 import { asPath, CodecError, emptyNameReason, isEmptyName } from './result'
-import type { Marked, UnionCodec } from './scope'
+import type { Marked } from './scope'
 import { itemMark } from './scope'
 import type { Precondition } from './scoped'
 import { childAt, flatOf, guardAt, sideOf, storedApart } from './scoped'
-import type { DiscriminatedCodec, union } from './sums'
+import type { union } from './sums'
 import { item } from './sums'
 import type {
     itemOfMarker,
@@ -71,6 +71,7 @@ import type {
     locatedFrom,
     ObjectTermOf,
     OfParts,
+    OptionsMark,
     Term,
     TermOf,
 } from './term'
@@ -428,22 +429,16 @@ export type PathBody<T, F> = [T] extends [readonly unknown[]]
 type Unlisted<T> = Exclude<T, readonly unknown[]>
 
 /** The members of a codec: each option of a union, each variant of a tagged union, or the object. */
-export type MembersOf<C> = C extends UnionCodec<infer _T, infer Options>
+export type MembersOf<C> = C extends OptionsMark<
+    infer Options extends readonly unknown[]
+>
     ? MembersOf<Options[number]>
-    : C extends DiscriminatedCodec<infer T, infer D, infer Table>
-      ? {
-            [V in keyof Table]: {
-                readonly spec: Table[V]
-                readonly rest: undefined
-                readonly t: VariantOf<T, D & keyof T, DecodedTags<Table[V], D>>
-            }
-        }[keyof Table]
-      : C extends {
-              readonly spec: infer Spec
-              readonly rest: infer Rest
-          }
-        ? { readonly spec: Spec; readonly rest: Rest; readonly t: Decoded<C> }
-        : unknown
+    : C extends {
+            readonly spec: infer Spec
+            readonly rest: infer Rest
+        }
+      ? { readonly spec: Spec; readonly rest: Rest; readonly t: Decoded<C> }
+      : unknown
 
 /** The codec that a member holds at a key: the declared field, then the open entry. */
 export type CodecAt<M, K> = M extends Spoken

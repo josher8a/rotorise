@@ -11,7 +11,6 @@ import type {
     AttributeOf,
     Closed,
     Free,
-    FreeOf,
     freeMarker,
     ObjectSlot,
     WritesVariantsPin,
@@ -54,15 +53,12 @@ import type {
     BaseT,
     FreeTerm,
     Itemable,
-    itemMarker,
     OptionsMark,
     ReadingOf,
-    restsMarker,
     Term,
     TermMark,
     TermNode,
     TermOf,
-    TermsOf,
     termMarker,
     writesMarker,
 } from './term'
@@ -146,32 +142,6 @@ export const nullable = <
 }
 
 /**
- * A union of objects, and the same union read as a whole item.
- *
- * Only a union of *objects* has an item reading: an item is a map, so a union that could also be an
- * `S` or an `L` is an attribute and nothing else. Which is why this is what the two union
- * constructors return, rather than what `union` is constrained to accept.
- */
-export type DiscriminatedCodec<
-    T,
-    D extends string,
-    Spec,
-    F extends string = never,
-> = {
-    readonly encode: (this: Closed, value: T) => Result<Attribute<'M'>>
-    readonly decode: (this: Closed, attribute: AttributeValue) => Result<T>
-    readonly unsafeEncode: (this: Closed, value: T) => Attribute<'M'>
-    readonly unsafeDecode: (this: Closed, attribute: AttributeValue) => T
-    readonly def: Term
-    /** The reading of this union as a whole item, which {@link item} returns. Type-level only. */
-    readonly [itemMarker]: [Tagged<T, D, Spec> & Free<F>]
-    /** The row this codec writes, pinnable with {@link Writes}. Type-level only. */
-    readonly [writesMarker]?: WritesVariantsPin<Spec>
-    /** The free names of this codec. Type-level only. */
-    readonly [freeMarker]?: [F]
-}
-
-/**
  * A dissection read as a whole item: the members, chosen by an assignment.
  *
  * {@link Tagged} at several discriminators. One field moves, because there is no single
@@ -207,52 +177,6 @@ export type Dissected<
     /** What this codec is — see {@link Term}. */
     readonly def: Term
 }
-
-/** {@link Dissected} with the top-level `M` back on, which is what a `dunion` codec is. */
-export type DissectedCodec<
-    T,
-    Ks extends readonly string[],
-    Specs extends readonly unknown[],
-    F extends string = never,
-    Rests extends readonly unknown[] = [],
-> = {
-    readonly encode: (this: Closed, value: T) => Result<Attribute<'M'>>
-    readonly decode: (this: Closed, attribute: AttributeValue) => Result<T>
-    readonly unsafeEncode: (this: Closed, value: T) => Attribute<'M'>
-    readonly unsafeDecode: (this: Closed, attribute: AttributeValue) => T
-    readonly def: Term
-    /** The reading of this dissection as a whole item, which {@link item} returns. Type-level only. */
-    readonly [itemMarker]: [Dissected<T, Ks, Specs> & Free<F>]
-    /** The free names of this codec. Type-level only. */
-    readonly [freeMarker]?: [F]
-    /** The rest of each member, which a slice keeps with the member. Type-level only. */
-    readonly [restsMarker]?: [Rests]
-}
-
-/**
- * What {@link discriminatedUnion} returns, read at the arity the caller wrote.
- *
- * **At one key it is `DiscriminatedCodec`, exactly.** A bare key is a tuple of one key, so the two
- * spellings have to be the same type and not merely compatible ones — a caller who swaps the call
- * changes no annotation, and `discriminator`, `spec` and the `Writes` pin all read as they did.
- */
-export type Dissection<
-    Ks extends readonly string[],
-    Options extends readonly unknown[],
-> = Ks extends readonly [infer D extends string]
-    ? DiscriminatedCodec<
-          DerivedVariants<SpecsOf<Options>, RestsOf<Options>>,
-          D,
-          ByTag<SpecsOf<Options>, D>,
-          FreeOf<Options[number]>
-      >
-    : DissectedCodec<
-          DerivedVariants<SpecsOf<Options>, RestsOf<Options>>,
-          Ks,
-          SpecsOf<Options>,
-          FreeOf<Options[number]>,
-          RestsOf<Options>
-      >
 
 /**
  * **The options of a codec that no union former built**: one option for each literal where the term
@@ -449,7 +373,7 @@ export const indexable = (option: AnyCodec): boolean => {
 export const dissect = <T extends Record<string, unknown>>(
     ks: readonly string[],
     options: readonly (AnyObjectCodec | AnyCodec)[],
-): DiscriminatedCodec<T, string, Record<string, unknown>> => {
+): UnionCodec<T, readonly AnyCodec[], readonly ['keys', readonly string[]]> => {
     // **the empty key set, refused where the type cannot refuse it.** Over no discriminator every
     // value carries the empty assignment, so the first member answers for all of them and the
     // union is a union of one. The model carries no key set at all, so it never asks this; here
@@ -508,7 +432,11 @@ export const dissect = <T extends Record<string, unknown>>(
             [pairSlot]: pairOfCodec(nested),
         },
         unionDef,
-    ) as unknown as DiscriminatedCodec<T, string, Record<string, unknown>>
+    ) as unknown as UnionCodec<
+        T,
+        readonly AnyCodec[],
+        readonly ['keys', readonly string[]]
+    >
 }
 
 export const optionOf = (
@@ -857,11 +785,13 @@ export const discriminatedUnion = <
 >(
     key: K,
     options: Options & MembersTagged<SpecsOf<Options>, KeysOf<K>>,
-): Dissection<KeysOf<K>, Options> &
-    TermMark<['union', TermsOf<Options>]> &
-    OptionsMark<Options> =>
+): UnionCodec<
+    DerivedVariants<SpecsOf<Options>, RestsOf<Options>>,
+    Options,
+    readonly ['keys', KeysOf<K>]
+> =>
     // one cast, at the one place where a runtime table meets a type computed from the specs: the
-    // builder is written once over `readonly string[]`, and {@link Dissection} is what that builder
+    // builder is written once over `readonly string[]`, and the return type is what that builder
     // produces read at the arity the caller wrote
     dissect(typeof key === 'string' ? [key] : key, options) as never
 
@@ -910,11 +840,9 @@ type SplicedOptions<Os extends readonly unknown[]> = number extends Os['length']
       ? [...SplicedOption<H>, ...SplicedOptions<R>]
       : []
 type SplicedOption<H> = TermOf<H> extends ['union', unknown]
-    ? H extends UnionCodec<infer _T, infer Os, infer _Tm>
+    ? H extends OptionsMark<infer Os extends readonly unknown[]>
         ? Os
-        : H extends OptionsMark<infer Os extends readonly unknown[]>
-          ? Os
-          : [H]
+        : [H]
     : [H]
 
 /**

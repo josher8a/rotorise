@@ -6,15 +6,19 @@
  * it builds is a `Term.union` of objects; the tag table is the builder's own index, and each test
  * below names one rule that index needs.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
+import type { Attribute } from '../../attribute'
+import type { Decoded, Writes } from '../../codec'
 import {
     at,
     boolean,
     CodecError,
     discriminatedUnion,
+    extract,
     item,
     narrow,
     object,
+    optional,
     string,
 } from '../../codec'
 import type { ItemPair } from '../../denote'
@@ -368,5 +372,59 @@ describe('a whole write names each attribute of the variant, and a patch names o
             ['kind', 'size', 'pen'],
             ['kind', 'size', 'gram'],
         ])
+    })
+})
+
+describe('a dissection of two keys keeps what its members declare, in its type', () => {
+    const open = discriminatedUnion(
+        ['kind', 'size'],
+        [
+            object({ kind: string('a'), size: string('x') }, [
+                string,
+                optional(string),
+            ]),
+            object({ kind: string('b'), size: string('y'), z: string }),
+        ],
+    )
+
+    /**
+     * The pin is the row that the codec writes: one member's attributes or another's. A member that
+     * drifts from its row is no row of the dissection, so the pin refuses the drifted union.
+     */
+    it('pins the row as one member or another, and refuses a row that drifts from a member', () => {
+        type Row =
+            | {
+                  readonly kind: Attribute<'S'>
+                  readonly size: Attribute<'S'>
+                  readonly [name: string]: Attribute<'S'>
+              }
+            | {
+                  readonly kind: Attribute<'S'>
+                  readonly size: Attribute<'S'>
+                  readonly z: Attribute<'S'>
+              }
+        type Drifted =
+            | { readonly kind: Attribute<'N'>; readonly size: Attribute<'S'> }
+            | {
+                  readonly kind: Attribute<'S'>
+                  readonly size: Attribute<'S'>
+                  readonly z: Attribute<'S'>
+              }
+        void (open satisfies Writes<Row>)
+        // @ts-expect-error the first member writes `kind` at S, and the drifted row writes it at N
+        void (open satisfies Writes<Drifted>)
+    })
+
+    /**
+     * A slice keeps the members that the clause keeps, each with its rest. The kept member declares
+     * `kind` and `size` and holds any other attribute at a string, so the entity says so.
+     */
+    it('keeps the rest of a member that a slice keeps', () => {
+        const kept = extract(open, object({ kind: string('a') }))
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
+            { readonly kind: 'a'; readonly size: 'x' } & {
+                readonly [name: string]: string
+            }
+        >()
     })
 })

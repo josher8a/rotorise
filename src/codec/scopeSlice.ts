@@ -5,24 +5,23 @@ import { opened } from './clause'
 import { termOf } from './denote'
 import type {
     Declares,
-    DecodedTags,
     DerivedUnion,
     DerivedVariants,
-    VariantOf,
+    RestsOf,
+    SpecsOf,
 } from './derivedItem'
 import type { UnionKeys } from './frontier'
 import type { DecodeTerm, NodeOf, Norm, OpenT, Same } from './pathModel'
 import { never } from './prisms'
 import type { FixedElements, LeadingElements, ListCodec } from './products'
 import { CodecError, setOwn } from './result'
-import type { MarkLike, ObjectCodec, UnionCodec } from './scope'
+import type { MarkLike, ObjectCodec, UnionCodec, UnionIx } from './scope'
 import type {
     AbsentBelow,
     AllOf,
     EveryFits,
     Fit,
     FitsCodec,
-    FitsSpec,
     IsRef,
     JoinParts,
     KeepsFit,
@@ -41,11 +40,13 @@ import {
     summandsOf,
     underMark,
 } from './separation'
-import type { DiscriminatedCodec, DissectedCodec, LiteralOptions } from './sums'
+import type { LiteralOptions } from './sums'
 import { dissect, union } from './sums'
 import type {
     Field,
+    IndexMark,
     OfParts,
+    OptionsMark,
     sliceKey,
     Term,
     TermNode,
@@ -66,11 +67,19 @@ import { own } from './value'
  * The options that a clause keeps. A slice of an entry of a `scope` holds the `ref`s of the entry,
  * so the slice is one more entry of that scope, at a key that no `ref` can name.
  */
-export type UnionSlice<Tm, Kept extends readonly unknown[]> = [Tm] extends [
-    ['scope', infer D, unknown],
-]
-    ? UnionCodec<DecodeTerm<SliceTerm<D, Kept>>, Kept, SliceTerm<D, Kept>>
-    : UnionCodec<DerivedUnion<Kept>, Kept>
+export type UnionSlice<
+    Tm,
+    Ix extends UnionIx,
+    Kept extends readonly unknown[],
+> = [Tm] extends [['scope', infer D, unknown]]
+    ? UnionCodec<DecodeTerm<SliceTerm<D, Kept>>, Kept, Ix, SliceTerm<D, Kept>>
+    : UnionCodec<
+          Ix extends readonly ['keys', infer _Ks]
+              ? DerivedVariants<SpecsOf<Kept>, RestsOf<Kept>>
+              : DerivedUnion<Kept>,
+          Kept,
+          Ix
+      >
 export type SliceTerm<D, Kept extends readonly unknown[]> = [
     'scope',
     {
@@ -84,45 +93,15 @@ export type SliceTerm<D, Kept extends readonly unknown[]> = [
  * for any other codec. A sum keeps its form: a tagged union slices to a tagged union over the same
  * keys, and a dissection to a dissection.
  *
- * The tag table of a tagged union does not shrink with the entity type. A member that the clause
- * dropped is still keyed in the table, and asking for it gives an `ItemCodec<never>`: the entity
- * type is what the slice narrows, and the runtime is what refuses the assignment.
+ * The tag table of the slice holds the members that the clause keeps, and no other. A tag that the
+ * clause dropped is no key of the table, in the type and at run time.
  */
-export type Slice<C, P, Keep extends boolean> = C extends DiscriminatedCodec<
-    infer T,
-    infer D,
-    infer Spec,
-    infer _F
->
-    ? DiscriminatedCodec<
-          KeptVariants<T, D, KeptByTag<Spec, P, Keep>>,
-          D,
-          KeptByTag<Spec, P, Keep>
-      >
-    : C extends DissectedCodec<
-            infer _T,
-            infer Ks,
-            infer Specs,
-            infer _F,
-            infer Rests
-        >
-      ? DissectedCodec<
-            DerivedVariants<
-                Extracted<Specs, P, Keep>,
-                ExtractedRests<Specs, Rests, P, Keep>
-            >,
-            Ks,
-            Extracted<Specs, P, Keep>,
-            never,
-            ExtractedRests<Specs, Rests, P, Keep>
-        >
-      : C extends UnionCodec<
-              infer _T,
-              infer Options extends readonly unknown[],
-              infer Tm
-          >
-        ? UnionSlice<Tm, KeptOptions<Options, P, Keep>>
-        : UnionSlice<OfParts, KeptOptions<LiteralOptions<C>, P, Keep>>
+export type Slice<C, P, Keep extends boolean> = C extends OptionsMark<
+    infer Options extends readonly unknown[]
+> &
+    IndexMark<infer Ix extends UnionIx>
+    ? UnionSlice<TermOf<C>, Ix, KeptOptions<Options, P, Keep>>
+    : UnionSlice<OfParts, 'none', KeptOptions<LiteralOptions<C>, P, Keep>>
 
 /**
  * A dissection's slice: the same keys, the members the clause keeps, and `never` where it keeps
@@ -168,10 +147,8 @@ export type PatternSpecs<P> = P extends unknown
         ? FieldSpecList<P>[number]
         : PatternSpecs<OptionsOfCodec<P>[number]>
     : never
-export type OptionsOfCodec<P> = P extends UnionCodec<
-    infer _T,
-    infer Os extends readonly unknown[],
-    infer _Tm
+export type OptionsOfCodec<P> = P extends OptionsMark<
+    infer Os extends readonly unknown[]
 >
     ? Os
     : never
@@ -953,59 +930,6 @@ export type SameSpecOrObject<Specs extends readonly unknown[], Sp, Head> = {
             ? Head
             : ObjectOfSpec<Specs[I]>
         : ObjectOfSpec<Specs[I]>
-}
-
-/** The member specs of a dissection that a pattern keeps. A dissection splits no member. */
-export type Extracted<
-    Specs extends readonly unknown[],
-    P,
-    Keep extends boolean = true,
-> = Specs extends readonly [
-    infer Head,
-    ...infer Tail extends readonly unknown[],
-]
-    ? [
-          ...(KeepsFit<Keep, FitsSpec<Head, P>> extends true ? [Head] : []),
-          ...Extracted<Tail, P, Keep>,
-      ]
-    : []
-
-/** The rests of the members that {@link Extracted} keeps, in step with the specs. */
-export type ExtractedRests<
-    Specs extends readonly unknown[],
-    Rests extends readonly unknown[],
-    P,
-    Keep extends boolean = true,
-> = Specs extends readonly [
-    infer Head,
-    ...infer Tail extends readonly unknown[],
-]
-    ? Rests extends readonly [
-          infer RestHead,
-          ...infer RestTail extends readonly unknown[],
-      ]
-        ? [
-              ...(KeepsFit<Keep, FitsSpec<Head, P>> extends true
-                  ? [RestHead]
-                  : []),
-              ...ExtractedRests<Tail, RestTail, P, Keep>,
-          ]
-        : []
-    : []
-
-/**
- * The entity of the members that a tag table keeps, read off the entity of the whole union, so a
- * member keeps the rest that it declares.
- */
-export type KeptVariants<T, D, Kept> = {
-    [K in keyof Kept]: VariantOf<T, D & keyof T, DecodedTags<Kept[K], D>>
-}[keyof Kept]
-
-/** The members of a tag table a pattern keeps, keyed as they were. */
-export type KeptByTag<Spec, P, Keep extends boolean = true> = {
-    [K in keyof Spec as KeepsFit<Keep, FitsSpec<Spec[K], P>> extends true
-        ? K
-        : never]: Spec[K]
 }
 
 /**

@@ -107,10 +107,7 @@ export type { LocatedCodec, PathOf } from './scopePath'
 export { at, narrow, path, pathBuilder, preconditions } from './scopePath'
 export { exclude, extract } from './scopeSlice'
 export type {
-    DiscriminatedCodec,
     Dissected,
-    DissectedCodec,
-    Dissection,
     Tagged,
     TaggedCodec,
 } from './sums'

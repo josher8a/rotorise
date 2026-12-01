@@ -1,7 +1,13 @@
 import type { ErrorMessage } from '../utils'
 import type { MissingCodec } from './adapters'
 import { codecOfTerm as allKinds } from './allKinds'
-import type { AttributeMap, AttributeValue, M, StoredItem } from './attribute'
+import type {
+    Attribute,
+    AttributeMap,
+    AttributeValue,
+    M,
+    StoredItem,
+} from './attribute'
 import type {
     AnyCodec,
     AnySpread,
@@ -28,12 +34,15 @@ import type { ArrayOver, ListCodec, SpreadOver } from './products'
 import type { Result } from './result'
 import { andThen, CodecError, failed, orThrow, setOwn } from './result'
 import { pathReads } from './scopePath'
+import type { ByTag, Dissected, Tagged } from './sums'
 import { union } from './sums'
 import type {
     DefOf,
     ElementMark,
     ElementsMark,
+    IndexMark,
     Itemable,
+    indexMarker,
     itemMarker,
     itemTermMarker,
     MarkedField,
@@ -41,6 +50,7 @@ import type {
     ObjectTermOf,
     OfParts,
     OptionsMark,
+    optionsMarker,
     ScopeTerms,
     sliceKey,
     Term,
@@ -135,7 +145,7 @@ export type SpecOfEntry<Defs, C> = C extends ObjectCodec<
     AnyCodec | undefined
 >
     ? EntrySpec<Spec, Defs>
-    : C extends UnionCodec<infer _T, infer Os extends readonly unknown[]>
+    : C extends OptionsMark<infer Os extends readonly unknown[]>
       ? EntryOptionSpecs<Defs, Os>
       : unknown
 /** The `spec` of an object entry. An interface, so that a declaration prints the name and not the cycle. */
@@ -168,7 +178,7 @@ export type OptionSpec<Defs, D> = D extends ObjectCodec<
     infer _Tm
 >
     ? [SpecInScope<Spec, Defs>]
-    : D extends UnionCodec<infer _T, infer Os extends readonly unknown[]>
+    : D extends OptionsMark<infer Os extends readonly unknown[]>
       ? OptionSpecs<Defs, Os>
       : false
 /**
@@ -200,7 +210,7 @@ export type Deep<C, Defs> = TermOf<C> extends [
     infer N extends keyof Defs,
 ]
     ? ClosedRef<Defs, N>
-    : C extends UnionCodec<infer _T, infer Os extends readonly unknown[]>
+    : C extends OptionsMark<infer Os extends readonly unknown[]>
       ? UnionInScope<{ [I in keyof Os]: SlotInScope<Os[I], Defs> }>
       : C extends ObjectCodec<
               infer Spec extends Record<string, ObjectSlot>,
@@ -258,7 +268,8 @@ export type EntryOf<C, Tm, Defs> = C extends ObjectCodec<
     infer _Tm
 >
     ? ObjectCodec<SpecInScope<Spec, Defs>, Rest, DecodeTerm<Tm>, Tm>
-    : C extends UnionCodec<infer _T, infer Options extends readonly unknown[]>
+    : C extends OptionsMark<infer Options extends readonly unknown[]> &
+            IndexMark<infer Ix extends UnionIx>
       ? UnionCodec<
             DecodeTerm<Tm>,
             {
@@ -267,15 +278,11 @@ export type EntryOf<C, Tm, Defs> = C extends ObjectCodec<
                     Defs
                 >
             },
+            Ix,
             Tm
         >
       : AttributeCodec<DecodeTerm<Tm>, AttributeOf<C> & AttributeValue> &
-            TermMark<Tm> &
-            (C extends OptionsMark<infer Os extends readonly unknown[]>
-                ? OptionsMark<{
-                      [I in keyof Os]: OptionInScope<DefOf<Defs, Os[I]>, Defs>
-                  }>
-                : unknown)
+            TermMark<Tm>
 /** A refusal on each definition that reads a name the scope does not declare. */
 export type ScopeNamed<Defs> = {
     readonly [K in keyof Defs]: K extends typeof sliceKey
@@ -458,29 +465,33 @@ export type ObjectCodec<
     readonly [freeMarker]?: [ObjectFree<Spec, Rest, Tm>]
 }
 
+/** **The index of a union**: no index, or the key set that tells its members apart. */
+export type UnionIx = 'none' | readonly ['keys', readonly string[]]
+
 export type UnionCodec<
     T,
     Options extends readonly unknown[],
+    Ix extends UnionIx = 'none',
     // the term: an entry of a `scope` reads it, and its slices, from the term of the entry
     Tm = OfParts,
 > = {
-    readonly encode: (this: Closed, value: T) => Result<WrittenBy<Options>>
+    readonly encode: (
+        this: Closed,
+        value: T,
+    ) => Result<UnionWrittenBy<Options, Ix>>
     readonly decode: (this: Closed, attribute: AttributeValue) => Result<T>
-    readonly unsafeEncode: (this: Closed, value: T) => WrittenBy<Options>
+    readonly unsafeEncode: (
+        this: Closed,
+        value: T,
+    ) => UnionWrittenBy<Options, Ix>
     readonly unsafeDecode: (this: Closed, attribute: AttributeValue) => T
     readonly def: Term
     /**
-     * The same union read as a whole item — only where every option is an object.
-     *
-     * An item is a map, so a union that can also be an `S` has no top-level reading. Saying so with a
-     * message rather than with an absent property is what makes reaching for it report *why* instead
-     * of "property does not exist".
+     * The same union read as a whole item, a function of the index: none gives {@link Untagged}, one
+     * key gives {@link Tagged}, several keys give {@link Dissected}. Only where every option is an
+     * object.
      */
-    readonly [itemMarker]: [
-        AllObjects<Options> extends true
-            ? Untagged<T, SpecsOf<Options>> & Free<UnionFree<Options, Tm>>
-            : ErrorMessage<'[union] this union can hold an attribute that is not a map, so it has no whole-item reading — an item is always a map'>,
-    ]
+    readonly [itemMarker]: [UnionItem<T, Options, Ix, Tm>]
     /** The row this codec writes, pinnable with {@link Writes}. Type-level only. */
     readonly [writesMarker]?: WritesVariantsPin<SpecsOf<Options>>
     /** The model's term of this codec. Type-level only. */
@@ -489,7 +500,32 @@ export type UnionCodec<
         : Tm
     /** The free names of this codec. Type-level only. */
     readonly [freeMarker]?: [UnionFree<Options, Tm>]
+    /** The options of this union. Type-level only. */
+    readonly [optionsMarker]?: Options
+    /** The index of this union. Type-level only. */
+    readonly [indexMarker]?: Ix
 }
+
+/** What a union writes: the attribute of each option, and a map where a key set indexes the union. */
+export type UnionWrittenBy<
+    Options extends readonly unknown[],
+    Ix extends UnionIx,
+> = Ix extends 'none' ? WrittenBy<Options> : Attribute<'M'>
+
+/** The whole-item reading of a union, read off the index. */
+export type UnionItem<
+    T,
+    Options extends readonly unknown[],
+    Ix extends UnionIx,
+    Tm,
+> = AllObjects<Options> extends true
+    ? Ix extends readonly ['keys', infer Ks extends readonly string[]]
+        ? Ks extends readonly [infer D extends string]
+            ? Tagged<T, D, ByTag<SpecsOf<Options>, D>> &
+                  Free<UnionFree<Options, Tm>>
+            : Dissected<T, Ks, SpecsOf<Options>> & Free<UnionFree<Options, Tm>>
+        : Untagged<T, SpecsOf<Options>> & Free<UnionFree<Options, Tm>>
+    : ErrorMessage<'[union] this union can hold an attribute that is not a map, so it has no whole-item reading — an item is always a map'>
 
 /** The free names of a union: the names of its options. An entry of a scope has none. */
 export type UnionFree<Options extends readonly unknown[], Tm> = [Tm] extends [
