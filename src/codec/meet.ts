@@ -58,7 +58,9 @@ import {
     absentBelow,
     clauseForm,
     holdsNoValue,
+    nodeAs,
     nodeOf,
+    optionsOf,
     sameAdapter,
     sameOrigin,
     unboundRefs,
@@ -484,10 +486,9 @@ export type HeldTag<N> = N extends [
 
 /** The first `ref` that no scope binds yet, in a term or at any depth of the unions that it holds. */
 const freeRef = (term: Term): TermNode<'ref'> | undefined => {
-    const node = nodeOf(term)
-    if (node.kind === 'ref') return node
-    if (node.kind !== 'union') return undefined
-    for (const option of node.options) {
+    const free = nodeAs(term, 'ref')
+    if (free !== undefined) return free
+    for (const option of nodeAs(term, 'union')?.options ?? []) {
         const found = freeRef(option)
         if (found !== undefined) return found
     }
@@ -505,8 +506,8 @@ export const meetOptions = (factor: AnyCodec): readonly AnyCodec[] => {
             `a factor of a meet names ref('${free.slot.name}'), which no scope binds yet — a meet reads the declared names at its declaration, so take the meet where the scope binds the name`,
         )
     }
-    const node = nodeOf(termOf(factor))
-    if (node.kind !== 'union') return [factor]
+    const node = nodeAs(termOf(factor), 'union')
+    if (node === undefined) return [factor]
     return node.options.map((option) =>
         codecOfTerm<never, AttributeValue>(option),
     )
@@ -575,9 +576,7 @@ export const commonLiterals = (
         return commonHeldLiterals(a, b)
     }
     if (left.alts.base !== right.alts.base) return []
-    const node = nodeOf(a)
-    const options = node.kind === 'union' ? node.options : [node]
-    return options.filter((one) => {
+    return optionsOf(a).filter((one) => {
         const value = clauseForm(one)?.alts.ls[0]
         return (
             value !== undefined &&
@@ -875,8 +874,7 @@ export const meetOfTwo = (
 
 /** The key set of a factor that is a dissection, read through its `ref`s. */
 const keysOf = (factor: AnyCodec): readonly string[] | undefined => {
-    const node = nodeOf(termOf(factor))
-    return node.kind === 'union' ? node.keys : undefined
+    return nodeAs(termOf(factor), 'union')?.keys
 }
 
 /**

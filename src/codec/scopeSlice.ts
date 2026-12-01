@@ -52,7 +52,7 @@ import type {
     TermOf,
     TermsOf,
 } from './term'
-import { absentBelow, holdsNoValue, nodeOf, openRefusal } from './term'
+import { absentBelow, holdsNoValue, nodeAs, nodeOf, openRefusal } from './term'
 import { own } from './value'
 
 /**
@@ -1417,9 +1417,9 @@ export const picked = <O>(
         const term = termOf(option as AnyCodec)
         // an option that fits whole has parts that all fit, so it stays whole and no part remains
         if (below(term, wanted, 'value')) return keep ? [option] : []
-        const node = nodeOf(term)
+        const node = nodeAs(term, 'object')
         // an option that is no object holds no part that an object member fits
-        if (node.kind !== 'object') return keep ? [] : [option]
+        if (node === undefined) return keep ? [] : [option]
         const sliced = coverOf(node.body, summandsOf(wanted), splits)
         return (keep ? sliced.keep : sliced.rest).map((one) => {
             if (one === node.body) return option

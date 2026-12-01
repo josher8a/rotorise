@@ -27,7 +27,7 @@ import {
     absentBelow,
     clauseForm,
     holdsNoValue,
-    resolvedTerm,
+    nodeOf,
     sameAdapter,
     sameTerm,
 } from './term'
@@ -768,9 +768,8 @@ export const below = (
     order: Order,
     assumed: Map<Term, Set<Term>> = new Map(),
 ): boolean => {
-    const A = resolvedTerm(a)
-    const P = resolvedTerm(p)
-    if (A === undefined || P === undefined) return false
+    const A = nodeOf(a)
+    const P = nodeOf(p)
     if (A === P) return true
     // **A pair on the path of the walk fits**, the greatest fixed point of the rules, so a walk
     // through a recursive `ref` ends. The pair leaves the set where its walk ends
@@ -1025,7 +1024,6 @@ export type SpecSlice = {
  * A chain of `ref`s that names no node gives none.
  */
 export const summandsOf = (t: Term): readonly Term[] => {
-    const node = resolvedTerm(t)
-    if (node === undefined) return []
+    const node = nodeOf(t)
     return node.kind === 'union' ? node.options.flatMap(summandsOf) : [node]
 }

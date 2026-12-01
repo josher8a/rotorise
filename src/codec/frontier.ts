@@ -10,7 +10,7 @@ import type {
 } from './pathModel'
 import type { CodecError } from './result'
 import type { Term, TermOf } from './term'
-import { resolvedTerm, sameTerm } from './term'
+import { nodeOf, sameTerm } from './term'
 
 /**
  * The entries of the flat scope of the root of a walk, as {@link flatOf} numbers them. **The map
@@ -39,7 +39,7 @@ export const including = (
  * target is `never` admits no value, as a `never` written in its place does.
  */
 export const admitsNothing = (codec: AnyCodec): boolean =>
-    resolvedTerm(codec.def)?.kind === 'never'
+    nodeOf(codec.def).kind === 'never'
 
 /**
  * The codec at a path whose walk refused. Both halves return the refusal, so

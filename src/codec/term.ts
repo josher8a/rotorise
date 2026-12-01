@@ -580,8 +580,8 @@ export const elementMember = (
     t: Term,
     passed: ReadonlySet<Term> = new Set(),
 ): AttributeName | undefined => {
-    const at = resolvedTerm(t)
-    if (at === undefined || passed.has(at)) return undefined
+    const at = nodeOf(t)
+    if (passed.has(at)) return undefined
     const inside = new Set([...passed, at])
     switch (at.kind) {
         case 'held':
@@ -642,7 +642,8 @@ export const everySlot: readonly SetSlot[] = [
  *
  * **This reader runs at construction.** A scope binds its names after the fragments that name them are built, so this reader runs while a `ref` has no target. The reader reads the term, because the flat scope of the root does not exist yet.
  */
-export const occV = (t: Term): readonly SetSlot[] => {
+export const occV = (term: Term): readonly SetSlot[] => {
+    const t = nodeOf(term)
     switch (t.kind) {
         case 'string':
         case 'number':
@@ -674,11 +675,9 @@ export const occV = (t: Term): readonly SetSlot[] => {
         // the held side restricts every value `f` receives
         case 'held':
             return occV(t.outer)
-        // a `ref` answers what its target answers
-        case 'ref': {
-            const target = targetOf(t)
-            return target === undefined ? everySlot : occV(target)
-        }
+        // the node of a term is a `ref` where no scope binds the name: a free variable
+        case 'ref':
+            return everySlot
         case 'refine':
         case 'legacy':
             return occV(t.inner)
@@ -716,7 +715,8 @@ export const occV = (t: Term): readonly SetSlot[] => {
  *
  * **This reader runs at construction.** A scope binds its names after the fragments that name them are built, so this reader runs while a `ref` has no target. The reader reads the term, because the flat scope of the root does not exist yet.
  */
-export const ownsNullOf = (t: Term): boolean | undefined => {
+export const ownsNullOf = (term: Term): boolean | undefined => {
+    const t = nodeOf(term)
     switch (t.kind) {
         case 'null':
         case 'opaq':
@@ -750,10 +750,8 @@ export const ownsNullOf = (t: Term): boolean | undefined => {
         }
         case 'legacy':
             return undefined
-        case 'ref': {
-            const target = targetOf(t)
-            return target === undefined ? undefined : ownsNullOf(target)
-        }
+        case 'ref':
+            return undefined
         // an arm left out would answer "unknown" with no error. This arm is the build error
         default:
             return t satisfies never
@@ -810,14 +808,14 @@ export const clauseForm = (
     t: Term,
     adapter?: TermNode<'held'>,
 ): Omit<NameForm, 'required'> | undefined => {
-    const at = resolvedTerm(t)
-    if (at?.kind === 'held') {
+    const held = nodeAs(t, 'held')
+    if (held !== undefined) {
         // an `opaque` held side admits every kind, so it names no form
-        if (at.outer.kind === 'opaq') return undefined
-        const pinned = clauseForm(at.inner, at)
-        return pinned && { ...pinned, adapter: at }
+        if (held.outer.kind === 'opaq') return undefined
+        const pinned = clauseForm(held.inner, held)
+        return pinned && { ...pinned, adapter: held }
     }
-    const alts = at && literalAlternatives(at)
+    const alts = literalAlternatives(t)
     return alts && { alts, form: literalForm(alts.base, adapter) }
 }
 
@@ -831,10 +829,10 @@ export const clauseForm = (
  * a predicate narrows the literal.
  */
 export const literalAlternatives = (t: Term): Alternatives | undefined => {
-    const at = resolvedTerm(t)
-    return at?.kind === 'literal'
+    const at = nodeOf(t)
+    return at.kind === 'literal'
         ? oneAlternative(at)
-        : at?.kind === 'union'
+        : at.kind === 'union'
           ? unionAlternatives(at.options)
           : undefined
 }
@@ -845,14 +843,16 @@ export const literalAlternatives = (t: Term): Alternatives | undefined => {
  * The emitter prints a `ref` that closes no cycle as its target, so the model reads the node behind
  * a `ref` as the node. Each former that inspects an argument, and each reader of a literal or a tag,
  * reads the node here. A `ref` that no scope binds is its own node, so a caller reads a node of
- * kind `ref` as a free name. A chain that returns to a `ref` it already passed
- * names no node.
+ * kind `ref` as a free name. A chain that returns to a `ref` it already passed is a cycle of `ref`s
+ * alone, which `scope` refuses, so the read throws there.
  */
-export const resolvedTerm = (t: Term): Term | undefined => {
+export const nodeOf = (t: Term): Term => {
     const passed = new Set<Term>()
     let at: Term = t
     while (at.kind === 'ref') {
-        if (passed.has(at)) return undefined
+        if (passed.has(at)) {
+            throw new CodecError('a term names a cycle of refs with no node')
+        }
         passed.add(at)
         const target = targetOf(at)
         if (target === undefined) return at
@@ -861,13 +861,24 @@ export const resolvedTerm = (t: Term): Term | undefined => {
     return at
 }
 
-/** The node of a term. A chain of `ref`s with no node is a cycle of refs alone, which `scope` refuses. */
-export const nodeOf = (t: Term): Term => {
-    const node = resolvedTerm(t)
-    if (node === undefined) {
-        throw new CodecError('a term names a cycle of refs with no node')
-    }
-    return node
+/** The node of a term, where the node is of the given kind. */
+export const nodeAs = <K extends Term['kind']>(
+    t: Term,
+    kind: K,
+): TermNode<K> | undefined => {
+    const node = nodeOf(t)
+    return isKind(node, kind) ? node : undefined
+}
+
+const isKind = <K extends Term['kind']>(
+    node: Term,
+    kind: K,
+): node is TermNode<K> => node.kind === kind
+
+/** The options of the node of a term where the node is a union, and the node itself otherwise. */
+export const optionsOf = (t: Term): readonly Term[] => {
+    const node = nodeOf(t)
+    return node.kind === 'union' ? node.options : [node]
 }
 
 /**
@@ -893,8 +904,8 @@ export const holdsNoValue = (
     t: Term,
     passed: ReadonlySet<Term> = new Set(),
 ): boolean => {
-    const at = resolvedTerm(t)
-    if (at === undefined || passed.has(at)) return false
+    const at = nodeOf(t)
+    if (passed.has(at)) return false
     const inside = new Set([...passed, at])
     switch (at.kind) {
         case 'never':
@@ -915,12 +926,11 @@ export const holdsNoValue = (
  * `held`, and the term under that `held` pins itself. A second adapter or a refinement under the
  * first adapter pins nothing.
  */
-export const storedPin = (t: Term): StoredPin | undefined => {
-    const at = resolvedTerm(t)
-    if (at?.kind === 'refine') return storedPin(at.inner)
-    if (at?.kind !== 'held') return at && { held: undefined, under: at }
-    const inner = resolvedTerm(at.inner)
-    return inner && { held: at, under: inner }
+export const storedPin = (t: Term): StoredPin => {
+    const at = nodeOf(t)
+    if (at.kind === 'refine') return storedPin(at.inner)
+    if (at.kind !== 'held') return { held: undefined, under: at }
+    return { held: at, under: nodeOf(at.inner) }
 }
 
 /**
@@ -945,8 +955,7 @@ export type StoredPin = {
  * are different questions and the split is why they are two functions.
  */
 export const storedAlternatives = (t: Term): Alternatives | undefined => {
-    const pin = storedPin(t)
-    return pin && literalAlternatives(pin.under)
+    return literalAlternatives(storedPin(t).under)
 }
 
 /**
@@ -957,11 +966,8 @@ export const storedAlternatives = (t: Term): Alternatives | undefined => {
  * refusal is the answer. A throw of `g` is not caught, and each caller decides what the throw
  * means.
  */
-export const throughAdapter = (
-    pin: StoredPin | undefined,
-    literal: unknown,
-): unknown => {
-    if (pin?.held === undefined) return literal
+export const throughAdapter = (pin: StoredPin, literal: unknown): unknown => {
+    if (pin.held === undefined) return literal
     return (pin.held.g as (held: unknown) => unknown)(literal)
 }
 
@@ -970,15 +976,15 @@ export const throughAdapter = (
  * adapter. `undefined` where the term below is no literal. A union of literals, one literal
  * included, decides no constant, as the type `ConstantOf` states.
  */
-export const pinnedValue = (pin: StoredPin | undefined): unknown => {
-    if (pin?.under.kind !== 'literal') return undefined
+export const pinnedValue = (pin: StoredPin): unknown => {
+    if (pin.under.kind !== 'literal') return undefined
     const value = throughAdapter(pin, pin.under.v)
     return failed(value) ? undefined : value
 }
 
 /** Whether the adapter that {@link storedPin} passed is the adapter of a caller. */
-export const isCallerPin = (pin: StoredPin | undefined): boolean =>
-    pin?.held !== undefined && pin.held.via === undefined
+export const isCallerPin = (pin: StoredPin): boolean =>
+    pin.held !== undefined && pin.held.via === undefined
 
 /** One literal, as the one-alternative set it pins. */
 export const oneAlternative = (t: Literal): Alternatives =>
@@ -999,11 +1005,11 @@ export const oneAlternative = (t: Literal): Alternatives =>
 export const unionAlternatives = (
     options: readonly Term[],
 ): Alternatives | undefined => {
-    const [first, ...rest] = options.map(resolvedTerm)
+    const [first, ...rest] = options.map(nodeOf)
     if (first?.kind !== 'literal') return undefined
     const ls: LiteralValue[] = [first.v]
     for (const option of rest) {
-        if (option?.kind !== 'literal' || option.base !== first.base)
+        if (option.kind !== 'literal' || option.base !== first.base)
             return undefined
         ls.push(option.v)
     }
@@ -1342,8 +1348,8 @@ export const sameOrigin = (x: TermNode<'held'>, y: TermNode<'held'>): boolean =>
 export const sameTerm = (x: Term, y: Term): boolean => {
     const assumed: [Term, Term][] = []
     const same = (a: Term, b: Term): boolean => {
-        const l = resolvedTerm(a) ?? a
-        const r = resolvedTerm(b) ?? b
+        const l = nodeOf(a)
+        const r = nodeOf(b)
         if (l === r) return true
         if (assumed.some(([one, other]) => one === l && other === r))
             return true

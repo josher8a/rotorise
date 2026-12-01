@@ -63,13 +63,13 @@ import {
     isOpaqueSugar,
     literalAlternatives,
     literalForm,
+    nodeAs,
     occV,
     openRefusal,
     pairSlot,
     RecursionRefused,
     readMember,
     recursionUse,
-    resolvedTerm,
     setMember as setMembers,
     storedAlternatives,
     storedPin,
@@ -206,7 +206,7 @@ const refusedBy = (q: Refinement, value: unknown): CodecError => {
 type Tag = {
     readonly name: string
     readonly literal: Alternatives['ls'][number]
-    readonly pin: StoredPin | undefined
+    readonly pin: StoredPin
 }
 
 /** The refusal of an option that names more than one tag at a key. */
@@ -221,8 +221,8 @@ const manyTags = (name: string, tags: readonly unknown[]): CodecError =>
  * values state the rule that the union breaks: a tag is one value, and the union holds many.
  */
 const unionTags = (t: Term): Alternatives['ls'][number][] | undefined => {
-    const at = resolvedTerm(t)
-    if (at?.kind !== 'union') return undefined
+    const at = nodeAs(t, 'union')
+    if (at === undefined) return undefined
     const tags: Alternatives['ls'][number][] = []
     for (const option of at.options) {
         const one = storedAlternatives(option)
@@ -2033,7 +2033,7 @@ export const judgedBy = (t: Term, own: CodecError | undefined): void => {
 
 /**
  * **The judgment of one node**: the refusal of the first host rule that the node breaks, or
- * nothing. Each rule reads the node that a child names (`resolvedTerm`), so a `ref` and its
+ * nothing. Each rule reads the node that a child names (`nodeOf`), so a `ref` and its
  * target get one verdict. A rule that reads a `ref` that no scope binds passes, and the scope
  * judges the closed copy. `declaring` is false where a scope judges a copy.
  *

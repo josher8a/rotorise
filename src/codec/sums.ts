@@ -68,11 +68,12 @@ import type {
 } from './term'
 import {
     holdsNoValue,
+    nodeAs,
+    nodeOf,
     openRefusal,
     ownsNullOf,
     pairSlot,
     readingSlot,
-    resolvedTerm,
     unboundRefs,
     unionSlot,
 } from './term'
@@ -272,9 +273,9 @@ export type LiteralOptions<C> = TermOf<C> extends [
 
 /** The whole-item reading of the node that a term names: an object, a dissection, or a union. */
 export const readingOf = (t: Term): Reading | undefined => {
-    const node = resolvedTerm(t)
-    if (node?.kind === 'object') return objectItem(node)
-    if (node?.kind !== 'union') return undefined
+    const node = nodeOf(t)
+    if (node.kind === 'object') return objectItem(node)
+    if (node.kind !== 'union') return undefined
     return unionReadingOf(node)
 }
 
@@ -306,12 +307,11 @@ type ItemRefusal<C> = C extends Itemable<infer X>
 
 /** The index of the first option of a union that no object reads, or `undefined`. */
 const nonMapOption = (t: Term): number | undefined => {
-    const node = resolvedTerm(t)
-    if (node?.kind !== 'union') return undefined
+    const node = nodeAs(t, 'union')
+    if (node === undefined) return undefined
     for (const [at, option] of node.options.entries()) {
-        const one = resolvedTerm(option)
-        if (one === undefined || one.kind === 'ref' || one.kind === 'object')
-            continue
+        const one = nodeOf(option)
+        if (one.kind === 'ref' || one.kind === 'object') continue
         if (one.kind === 'union' && nonMapOption(one) === undefined) continue
         return at
     }
@@ -355,12 +355,12 @@ export function item(codec: object): unknown {
     const carried = (codec as { readonly [readingSlot]?: () => Reading })[
         readingSlot
     ]
-    const node = resolvedTerm(term)
+    const node = nodeOf(term)
     const reading =
         carried?.() ??
-        (node?.kind === 'object'
+        (node.kind === 'object'
             ? objectItem(node)
-            : node?.kind === 'union'
+            : node.kind === 'union'
               ? unionReadingOf(node)
               : undefined)
     // an option that is no object has no reading as an item. An option behind a `ref` that no scope
@@ -431,8 +431,8 @@ export type Tagged<T, D extends string = keyof T & string, Spec = unknown> = {
  * the same rule to choose between a dissection and a join.
  */
 export const indexable = (option: AnyCodec): boolean => {
-    const node = resolvedTerm(termOf(option))
-    return node?.kind === 'object' || node?.kind === 'ref'
+    const node = nodeOf(termOf(option))
+    return node.kind === 'object' || node.kind === 'ref'
 }
 
 /**

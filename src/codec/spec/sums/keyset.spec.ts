@@ -20,7 +20,7 @@ import {
     string,
     union,
 } from '../../codec'
-import { resolvedTerm } from '../../term'
+import { nodeOf } from '../../term'
 
 const one = () =>
     discriminatedUnion('t', [
@@ -130,11 +130,11 @@ const functions: readonly (readonly [string, (d: AnyCodec) => AnyCodec])[] = [
 
 /** Whether the result is a union of two or more objects, each read through its `ref`s. */
 const unionOfObjects = (codec: AnyCodec): boolean => {
-    const node = resolvedTerm(codec.def)
+    const node = nodeOf(codec.def)
     return (
-        node?.kind === 'union' &&
+        node.kind === 'union' &&
         node.options.length >= 2 &&
-        node.options.every((option) => resolvedTerm(option)?.kind === 'object')
+        node.options.every((option) => nodeOf(option).kind === 'object')
     )
 }
 
@@ -152,7 +152,7 @@ const tagsOf = (variant: Variant, keys: readonly string[]) =>
     Object.fromEntries(
         keys.map((key) => {
             const codec = variant.spec[key]
-            const node = codec && resolvedTerm(codec.def)
+            const node = codec && nodeOf(codec.def)
             return [key, node?.kind === 'literal' ? node.v : undefined]
         }),
     )
@@ -199,9 +199,9 @@ describe('a meet keeps the key set where each option of the dissection gives one
         const left = meet(one() as never, join as never) as AnyCodec
         const right = meet(join as never, one() as never) as AnyCodec
         for (const result of [left, right]) {
-            const node = resolvedTerm(result.def)
-            expect(node?.kind === 'union' && node.options.length).toBe(4)
-            expect(node?.kind === 'union' && node.keys).toBeUndefined()
+            const node = nodeOf(result.def)
+            expect(node.kind === 'union' && node.options.length).toBe(4)
+            expect(node.kind === 'union' && node.keys).toBeUndefined()
         }
     })
 

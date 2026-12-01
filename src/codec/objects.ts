@@ -42,7 +42,7 @@ import type {
     UnionCodec,
 } from './scope'
 import type { Body, Field, optionsMarker, Term, TermMark, TermOf } from './term'
-import { pairSlot, pinnedValue, resolvedTerm, storedPin } from './term'
+import { nodeOf, pairSlot, pinnedValue, storedPin } from './term'
 
 /* ── the readers ──────────────────────────────────────────────────────────────────────── */
 
@@ -96,8 +96,8 @@ export const constantOf = (declared: ObjectSlot): unknown => {
     // The walk is `storedPin`, the one reader of a term through its wrappers, and a `ref` is read as
     // its target. A throw of the adapter of a caller is not caught here: the caller of this
     // function names the attribute in the refusal.
-    const at = resolvedTerm(t)
-    if (at === undefined || at.kind === 'refine') return undefined
+    const at = nodeOf(t)
+    if (at.kind === 'refine') return undefined
     return pinnedValue(storedPin(at))
 }
 
@@ -309,12 +309,12 @@ export type EntryRest<Entries extends readonly AnyObjectEntry[]> = [
  * refused at the declaration.
  */
 export const entryNames = (key: AnyCodec): string[] => {
-    const term = resolvedTerm(termOf(key))
-    if (term?.kind === 'literal' && term.base === 'string') return [term.v]
-    if (term?.kind === 'union') {
+    const term = nodeOf(termOf(key))
+    if (term.kind === 'literal' && term.base === 'string') return [term.v]
+    if (term.kind === 'union') {
         const names = term.options.flatMap((option) => {
-            const one = resolvedTerm(option)
-            return one?.kind === 'literal' && one.base === 'string'
+            const one = nodeOf(option)
+            return one.kind === 'literal' && one.base === 'string'
                 ? [one.v]
                 : []
         })
@@ -326,7 +326,7 @@ export const entryNames = (key: AnyCodec): string[] => {
             )
         }
     }
-    if (term?.kind === 'string') return []
+    if (term.kind === 'string') return []
     throw new CodecError(
         'an object entry key must be `string` or a string literal key set',
     )

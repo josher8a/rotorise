@@ -98,10 +98,11 @@ import {
     componentsOf,
     mapChildren,
     namesOnePair,
+    nodeOf,
     occV,
     openRefusal,
+    optionsOf,
     recursionUse,
-    resolvedTerm,
     storedAlternatives,
     targetOf,
     throughRefs,
@@ -2357,8 +2358,7 @@ const keptBy = (
 ): Omit<SliceRow, 'clause'> => {
     const def = codec.extract(object(clause)).def
     if ('mark' in def) throw new Error(`${at}: a slice returned a field`)
-    const kept =
-        def.kind === 'never' ? [] : def.kind === 'union' ? def.options : [def]
+    const kept = def.kind === 'never' ? [] : optionsOf(def)
     if (kept.some((t) => !options.includes(t))) {
         throw new Error(`${at}: a slice returned an option the union lacks`)
     }
@@ -2722,8 +2722,8 @@ type GraphWalked = {
 
 /** A term under its `ref`s, as the walk of `narrow` reads it, or nothing where a `ref` has no target. */
 const underRefs = (t: Term): Term | undefined => {
-    const node = resolvedTerm(t)
-    return node?.kind === 'ref' ? undefined : node
+    const node = nodeOf(t)
+    return node.kind === 'ref' ? undefined : node
 }
 
 /**

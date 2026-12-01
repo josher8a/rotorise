@@ -74,7 +74,8 @@ import {
     type Field,
     ground,
     isLeaf,
-    resolvedTerm,
+    nodeOf,
+    optionsOf,
     sameTerm,
     targetOf,
     unionAlternatives,
@@ -202,9 +203,6 @@ const literalText = (ts: readonly Term[]): string | undefined => {
     const call = literalCall(ts)
     return call && `${ground[call.base].ctor}(${call.args})`
 }
-
-const optionsOf = (t: Term): readonly Term[] =>
-    t.kind === 'union' ? t.options : [t]
 
 /** The string literals of a term, or nothing where an option is no string literal. */
 const stringLiterals = (t: Term): readonly string[] | undefined => {
@@ -345,8 +343,8 @@ const printerOf = (
 
     /** The term that a chain of `ref`s reaches. */
     const chase = (t: Term): Term => {
-        const node = resolvedTerm(t)
-        return node === undefined || node.kind === 'ref'
+        const node = nodeOf(t)
+        return node.kind === 'ref'
             ? refuse(at, 'a chain of thunks that returns no term')
             : node
     }
@@ -658,7 +656,7 @@ const rowId = (
 
 /** The members that a slice keeps, as a term: a union, the bottom, or one member. */
 const membersOf = (t: Term): readonly Term[] =>
-    t.kind === 'union' ? t.options : t.kind === 'never' ? [] : [t]
+    t.kind === 'never' ? [] : optionsOf(t)
 
 /**
  * Which options a slice keeps, in the order of the union. A kept member is the option object
@@ -771,36 +769,30 @@ type Root = {
  * The distinct string literals that a field term holds, through each union and each `ref`. A
  * `ref` reads its target, so a literal that a scope binds counts as a literal of the field.
  */
-const literalsOf = (t: Term, depth = 0): readonly string[] => {
+const literalsOf = (term: Term, depth = 0): readonly string[] => {
     if (depth > 8) return []
+    const t = nodeOf(term)
     switch (t.kind) {
         case 'literal':
             return t.base === 'string' ? [t.v] : []
         case 'union':
             return t.options.flatMap((o) => literalsOf(o, depth + 1))
-        case 'ref': {
-            const target = targetOf(t)
-            return target === undefined ? [] : literalsOf(target, depth + 1)
-        }
-        // any other term pins no string literal
+        // any other term pins no string literal, and a free `ref` is one
         default:
             return []
     }
 }
 
 /** Whether a field term is the base `boolean` through a union or a `ref`. */
-const holdsBoolean = (t: Term, depth = 0): boolean => {
+const holdsBoolean = (term: Term, depth = 0): boolean => {
     if (depth > 8) return false
+    const t = nodeOf(term)
     switch (t.kind) {
         case 'boolean':
             return true
         case 'union':
             return t.options.some((o) => holdsBoolean(o, depth + 1))
-        case 'ref': {
-            const target = targetOf(t)
-            return target !== undefined && holdsBoolean(target, depth + 1)
-        }
-        // any other term is not the base `boolean`
+        // any other term is not the base `boolean`, and a free `ref` is one
         default:
             return false
     }
@@ -1096,8 +1088,8 @@ const decodedSample = (codec: AnyCodec, root: string): string | undefined => {
  * a row. A union that names itself through a `ref` is read once.
  */
 const decodesUnknown = (term: Term, seen = new Set<Term>()): boolean => {
-    const t = resolvedTerm(term)
-    if (t === undefined || seen.has(t)) return false
+    const t = nodeOf(term)
+    if (seen.has(t)) return false
     seen.add(t)
     return (
         t.kind === 'opaq' ||

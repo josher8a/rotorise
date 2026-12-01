@@ -56,9 +56,10 @@ import type {
 import {
     closedCopy,
     isCallerPin,
+    nodeAs,
+    nodeOf,
     openRefusal,
     readSlot,
-    resolvedTerm,
     storedPin,
     unboundRefs,
     unionSlot,
@@ -610,8 +611,8 @@ export type ObjectItem = ItemCodec<
 
 /** The whole-item reading of the node that a term names, or nothing where the node is no object. */
 export const objectNamed = (t: Term): ObjectItem | undefined => {
-    const node = resolvedTerm(t)
-    return node?.kind === 'object' ? objectItem(node) : undefined
+    const node = nodeAs(t, 'object')
+    return node && objectItem(node)
 }
 
 /** The whole-item reading of a dissection, a function of the term and the key set. */
@@ -660,11 +661,11 @@ export const dissectionOf = (
         const members = membersOf(
             ks,
             memberTerms.map((term, at) => {
-                const node = resolvedTerm(term)
-                const item = node && objectNamed(node)
-                if (node?.kind !== 'object' || !item) {
+                const node = nodeOf(term)
+                const item = objectNamed(node)
+                if (node.kind !== 'object' || !item) {
                     throw new CodecError(
-                        `every option must be an object codec, and option ${at} is a \`${node?.kind}\``,
+                        `every option must be an object codec, and option ${at} is a \`${node.kind}\``,
                     )
                 }
                 for (const name of ks) {
