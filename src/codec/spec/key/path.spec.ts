@@ -484,7 +484,7 @@ describe('a key component that reads a path', () => {
         })
     })
 
-    it('refuses a position in a path, in the type and where the entry is built', () => {
+    it('refuses a position in a path, in the type', () => {
         type Cart = { id: string; items: { sku: string }[] }
         const build = () =>
             tableEntry<Cart>()({

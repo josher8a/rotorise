@@ -168,7 +168,7 @@ describe('a schema that marks nothing', () => {
         GSI2PK: ['status'],
     })
 
-    it('keeps rebuilding everything, as before', () => {
+    it('rebuilds each key of a schema that marks nothing', () => {
         // marking is opt-in, so an existing schema is unchanged — including the
         // unsound part, where PK is rebuilt and DynamoDB would reject the update
         expect(Unmarked.unsafeKeyUpdates({ adoptionId: 'q2' })).toEqual({

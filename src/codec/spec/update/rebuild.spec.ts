@@ -699,7 +699,7 @@ describe('a single-key table', () => {
         })
     })
 
-    it('warns rather than silently emitting a table key', () => {
+    it('rebuilds PK and SK when the identity changes', () => {
         // patching the identity rebuilds PK/SK, which DynamoDB refuses to update —
         // recorded here because the schema cannot yet say which keys are the table's
         const { set: keys } = Otps.unsafeKeyUpdates({ otpIdentifier: 'new' })
