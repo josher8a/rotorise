@@ -2179,7 +2179,7 @@ const recording = (
     t: Term,
     log: Map<unknown, [AttributeValue, unknown][]>,
 ): Term =>
-    throughRefs((t, copy) => {
+    throughRefs((t, copy): Term => {
         switch (t.kind) {
             case 'legacy': {
                 const answers = log.get(t.r) ?? []

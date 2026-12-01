@@ -840,11 +840,13 @@ export const joinParts = (t: Term): Term[] => {
         case 'union':
             return t.options.flatMap(joinParts)
         case 'boolean':
-            return [true, false].map((v) => ({
-                kind: 'literal',
-                base: 'boolean',
-                v,
-            }))
+            return [true, false].map(
+                (v): Term => ({
+                    kind: 'literal',
+                    base: 'boolean',
+                    v,
+                }),
+            )
         case 'object': {
             const rows = product(
                 Object.entries(t.body.fields).map(([name, field]) => {
@@ -862,20 +864,24 @@ export const joinParts = (t: Term): Term[] => {
             )
             return rows === undefined
                 ? [t]
-                : rows.map((row) => ({
-                      kind: 'object',
-                      body: { ...t.body, fields: Object.fromEntries(row) },
-                  }))
+                : rows.map(
+                      (row): Term => ({
+                          kind: 'object',
+                          body: { ...t.body, fields: Object.fromEntries(row) },
+                      }),
+                  )
         }
         case 'list': {
             const rows = product([...t.pre, ...t.suf].map(joinParts))
             return rows === undefined
                 ? [t]
-                : rows.map((row) => ({
-                      ...t,
-                      pre: row.slice(0, t.pre.length),
-                      suf: row.slice(t.pre.length),
-                  }))
+                : rows.map(
+                      (row): Term => ({
+                          ...t,
+                          pre: row.slice(0, t.pre.length),
+                          suf: row.slice(t.pre.length),
+                      }),
+                  )
         }
         // a term that is its own one part: a leaf, a set, an adapter and a `ref`
         case 'ref':

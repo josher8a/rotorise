@@ -41,7 +41,15 @@ import type {
     UndefinableCodec,
     UnionCodec,
 } from './scope'
-import type { Body, Field, optionsMarker, Term, TermMark, TermOf } from './term'
+import type {
+    Body,
+    Field,
+    optionsMarker,
+    Term,
+    TermMark,
+    TermNode,
+    TermOf,
+} from './term'
 import { markField, nodeOf, pairSlot, pinnedValue, storedPin } from './term'
 
 /* ── the readers ──────────────────────────────────────────────────────────────────────── */
@@ -230,7 +238,7 @@ export const objectFromMap = <
         pairs.set(restTerm, pairOfCodec(rest))
     const declaredBody: Body =
         restTerm === undefined ? { fields } : { fields, rest: restTerm }
-    const itemDef = { kind: 'object', body: declaredBody } as const
+    const itemDef: TermNode<'object'> = { kind: 'object', body: declaredBody }
     // the judgment of the node runs before the item pair is built
     judgedBy(itemDef, judgeObject(itemDef))
     const body = bodySem(declaredBody, (child) => {

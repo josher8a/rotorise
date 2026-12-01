@@ -486,7 +486,11 @@ export const dissect = <T extends Record<string, unknown>>(
      * index, carried by no term.
      */
     const memberTerms = options.map((option) => termOf(option as AnyCodec))
-    const unionDef = { kind: 'union', options: memberTerms, keys: ks } as const
+    const unionDef: TermNode<'union'> = {
+        kind: 'union',
+        options: memberTerms,
+        keys: ks,
+    }
     // **A tag that a member reads through an unbound `ref` is indexed by the scope**, on the closed
     // copy, because the index reads the literal of each tag through the `ref`
     if (unboundRefs(memberTerms).size === 0)
@@ -898,7 +902,10 @@ const joined = <T, A extends AttributeValue>(
 ): AttributeCodec<T, A> => {
     // the join of no element is the bottom, so a union of no option is `never`
     if (options.length === 0) return never as unknown as AttributeCodec<T, A>
-    const declared = { kind: 'union', options: options.map(termOf) } as const
+    const declared: TermNode<'union'> = {
+        kind: 'union',
+        options: options.map(termOf),
+    }
     judgedBy(declared, judgeUnion(declared))
     return Object.assign(
         codecOfPair<T, A>(

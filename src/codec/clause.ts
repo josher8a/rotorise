@@ -22,7 +22,7 @@ export type ClausePattern = {
  * that it constrains and no other key, so each of the three reads the pattern through this opening.
  * The opening reads through each `ref`, and a cycle of the term is a cycle of the opening.
  */
-export const opened = throughRefs((t, opened) => {
+export const opened = throughRefs((t, opened): Term => {
     switch (t.kind) {
         case 'object': {
             const fields: Record<string, Field> = {}
