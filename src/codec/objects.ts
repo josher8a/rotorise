@@ -162,13 +162,6 @@ export const undefinable = <const C extends AnyCodec>(
     }) as UndefinableCodec<Decoded<C>, AttributeOf<C>, C>
 
 /**
- * The codec that a slot holds. A marked slot is `{ codec, def }` at run time, and its type names
- * `def` alone, because `def` is all that a reader of the type needs, so the read casts once here.
- */
-const codecOfSlot = (slot: ObjectSlot): AnyCodec =>
-    'codec' in slot ? (slot.codec as AnyCodec) : (slot as AnyCodec)
-
-/**
  * Declares how an entity is stored, once, in both directions.
  *
  * The spec is the declaration, and the entity is derived from it. Nothing has to be named twice, and
@@ -229,7 +222,7 @@ export const objectFromMap = <
         const slot = declaredSpec[name] as ObjectSlot
         const field = fieldOf(slot)
         setOwn(fields, name, field)
-        pairs.set(field.t, pairOfCodec(codecOfSlot(slot)))
+        pairs.set(field.t, pairOfCodec(entryCodec(slot)))
     }
 
     const restTerm = rest === undefined ? undefined : termOf(rest)

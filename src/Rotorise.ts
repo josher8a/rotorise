@@ -30,7 +30,7 @@ import {
     orThrow,
     pathBuilder,
 } from './codec/codec'
-import type { KnownKeys } from './codec/derivedItem'
+import { entryCodec, type KnownKeys } from './codec/derivedItem'
 import type { Reached, Segment } from './codec/frontier'
 import { keyValueOf } from './codec/nativeWrite'
 import { constantOf } from './codec/objects'
@@ -4145,11 +4145,7 @@ const keyAttribute = (
 ): AttributeValue | CodecError | undefined => {
     let refused: CodecError | undefined
     for (const slot of slots) {
-        // a field that marks a codec holds it at `codec`, and `ObjectSlot` does not declare that member (TS18046 on `unknown`).
-        const codec = ('codec' in slot ? slot.codec : slot) as {
-            readonly encode: (value: unknown) => AttributeValue | CodecError
-        }
-        const written = codec.encode(value)
+        const written = encodeAny(entryCodec(slot), value)
         if (!(written instanceof CodecError)) return written
         refused = written
     }

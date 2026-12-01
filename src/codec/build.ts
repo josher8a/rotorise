@@ -125,10 +125,13 @@ export const encodeAny = (
  * to the object rather than to the thing declared at it. So a field is not a codec, and the pair a
  * member is read and written through is the one the field marks.
  *
- * Written as the definition alone, because the definition is the whole of what both cases carry that
- * an object reads: `fieldOf` takes the mark off `def.mark` and the child term out of the same record.
+ * A field holds the codec that it marks at `codec`, beside the definition: `fieldOf` takes the mark off
+ * `def.mark` and the child term out of the same record, and a reader that writes the member reads the
+ * codec. A field declares no pair of its own, because a field is not a codec.
  */
-export type ObjectSlot = AnyCodec | { readonly def: Field }
+export type ObjectSlot =
+    | AnyCodec
+    | { readonly codec: AnyCodec; readonly def: Field }
 
 /**
  * What has to be said to build a codec; the rest of {@link CodecShape} follows from it.

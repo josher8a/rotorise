@@ -87,7 +87,7 @@ export type EntrySpecs<Entries extends readonly AnyObjectEntry[]> = show<
 >
 
 export const entryCodec = (slot: ObjectSlot): AnyCodec =>
-    ('codec' in slot ? slot.codec : slot) as AnyCodec
+    'codec' in slot ? slot.codec : slot
 
 // ── unions ─────────────────────────────────────────────────────────
 
