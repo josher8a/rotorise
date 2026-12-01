@@ -46,15 +46,12 @@ import { dissect, indexable, union } from './sums'
 import type {
     elementMarker,
     Field,
-    fillMarker,
     markedCodec,
-    optionalMarker,
     RefSlot,
     Term,
     TermMark,
     TermNode,
     TermOf,
-    undefinableMarker,
 } from './term'
 import {
     absentBelow,
@@ -109,13 +106,7 @@ export type MarkedMeet<
       : OptionalCodec<Decoded<C>, AttributeOf<C> & AttributeValue, C> &
             TermMark<['optional', TermOf<C>]>
 
-export type SlotMark<S> = S extends { readonly [fillMarker]: unknown }
-    ? 'fill'
-    : S extends { readonly [undefinableMarker]: true }
-      ? 'undefinable'
-      : S extends { readonly [optionalMarker]: true }
-        ? 'optional'
-        : 'req'
+export type SlotMark<S> = S extends { readonly mark: infer M } ? M : 'req'
 
 /** The greatest lower bound of two presence marks, in the order of {@link absentBelow}. */
 export type MeetMark<A, B> = 'req' extends A | B
@@ -263,7 +254,7 @@ export type CommonCodec<Ls extends unknown[], A> = Ls extends []
  * at the codec that the fill fills.
  */
 export type Unfilled<S> = S extends {
-    readonly [fillMarker]: unknown
+    readonly mark: 'fill'
     readonly [markedCodec]: infer C
 }
     ? C

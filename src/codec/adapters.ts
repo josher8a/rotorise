@@ -24,10 +24,8 @@ import { CodecError, failed, HeldSideRefusal } from './result'
 import type { StandardInput, StandardSchemaV1 } from './standard'
 import type {
     ErasedAdapter,
-    Field,
-    fillMarker,
     HeldT,
-    markedCodec,
+    MarkedField,
     Rng,
     Term,
     TermMark,
@@ -60,9 +58,8 @@ export type RefineOptions<Narrow> = {
 /**
  * A field that stands in a value where the attribute is absent.
  *
- * Not a codec, for the reason {@link OptionalCodec} records. The fill value is the marker's payload at
- * the type level and `def.value` at run time, and the run-time side is the one {@link fill}
- * checks against the rule `(fill)`.
+ * Not a codec, for the reason {@link OptionalCodec} records. The fill value is at `v`, in the type and
+ * at run time, and {@link fill} checks the value against the rule `(fill)`.
  */
 export type MissingCodec<
     T,
@@ -71,10 +68,7 @@ export type MissingCodec<
     // sits on the codec — `constant` is the one that matters here — and erasing to the two type
     // arguments drops it before a derivation over the spec can ask
     C = AttributeCodec<T, A>,
-> = Extract<Field, { readonly mark: 'fill' }> & {
-    readonly [fillMarker]: T
-    readonly [markedCodec]: C
-}
+> = MarkedField<'fill', C> & { readonly v: T }
 
 /** The refusal of a fill value that the codec it fills cannot write, or `undefined` where it writes. */
 export const fillRefusal = (

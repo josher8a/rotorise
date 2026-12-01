@@ -1763,23 +1763,19 @@ export const primsApart = (x: Term, y: Term): boolean => {
 }
 
 /**
- * Marks a codec whose attribute may be absent.
- *
- * Type-level only. Whether an attribute may be absent is read at runtime from the field's
- * {@link Field} — `optional` is one of the two marks — so there is nothing for a symbol to carry
- * and nothing for a wrapper to forget to copy. The declaration stays because the *type* needs a
- * brand: {@link ItemSpec} and {@link ObjectOf} decide required from optional by it.
+ * Type-level only: the codec that a field marks. The term at `def` carries the codec at run time,
+ * so no run-time reader asks for the symbol, and no wrapper can forget to copy it.
  */
-export declare const optionalMarker: unique symbol
-
-/** Type-level only, for the same reason as {@link optionalMarker}: the term carries the fact. */
-export declare const fillMarker: unique symbol
-
-/** Type-level only, for the same reason as {@link optionalMarker}. */
-export declare const undefinableMarker: unique symbol
-
-/** Type-level only: the codec that a field marks. The term at `def` carries the codec at run time. */
 export declare const markedCodec: unique symbol
+
+/**
+ * **The field of the mark `M` over the codec `C`.** The mark is the one statement of the presence of
+ * the key. A reader of the type reads `mark`, as a reader of the value does.
+ */
+export type MarkedField<M extends Field['mark'], C> = Extract<
+    Field,
+    { readonly mark: M }
+> & { readonly [markedCodec]: C }
 
 /*
  * **The model's term of a codec, in its type.** Optional, so no value carries it and no
@@ -1892,7 +1888,7 @@ export type ObjectTermOf<Spec, Rest> = [
  * Marks the codec for a list's repeating positions.
  *
  * Type-level only, and read at runtime from the definition, for the same reason as
- * {@link optionalMarker}. Like `optional`, it is a marker for a *position* rather than a codec in its
+ * {@link markedCodec}. Like `optional`, it is a marker for a *position* rather than a codec in its
  * own right — it says "and then any number of these" — so it is meaningful in exactly one place:
  * among the elements of a {@link list}.
  */
@@ -1913,13 +1909,13 @@ export type DefOf<Defs, C, Seen = never> = TermOf<C> extends [
     : C
 
 /**
- * Type-level only, for the same reason as {@link optionalMarker}. Wrapped in a tuple, because a
+ * Type-level only, for the same reason as {@link markedCodec}. Wrapped in a tuple, because a
  * reader infers an optional `never` as `string`.
  */
 export declare const itemTermMarker: unique symbol
 
 /**
- * Type-level only, for the same reason as {@link optionalMarker}.
+ * Type-level only, for the same reason as {@link markedCodec}.
  *
  * A string literal key, and no `unique symbol`. The declaration of a located codec prints the key
  * in place, and the declaration emitter of a consumer cannot write a symbol key there.

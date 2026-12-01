@@ -121,9 +121,9 @@ export const optional = <const C extends AnyCodec>(
 ): OptionalCodec<Decoded<C>, AttributeOf<C>, C> &
     TermMark<['optional', TermOf<C>]> => {
     // the field itself: the mark and the term of the codec, and no pair, because a field is not a
-    // codec. One assertion, and it cannot come off. `optionalMarker` and `markedCodec` are
-    // `declare const` symbols, so they exist in the type and nowhere a literal can write them:
-    // removing the assertion reports "Property '[optionalMarker]' is missing"
+    // codec. One assertion, and it cannot come off. `markedCodec` is a `declare const` symbol,
+    // so it exists in the type and nowhere a literal can write it:
+    // removing the assertion reports "Property '[markedCodec]' is missing"
     return markField('optional', termOf(inner)) as OptionalCodec<
         Decoded<C>,
         AttributeOf<C>,

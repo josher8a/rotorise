@@ -33,16 +33,14 @@ import type {
     DefOf,
     ElementMark,
     ElementsMark,
-    Field,
-    fillMarker,
     Itemable,
     itemMarker,
     itemTermMarker,
+    MarkedField,
     markedCodec,
     ObjectTermOf,
     OfParts,
     OptionsMark,
-    optionalMarker,
     ScopeTerms,
     sliceKey,
     Term,
@@ -51,7 +49,6 @@ import type {
     TermOf,
     TermsOf,
     termMarker,
-    undefinableMarker,
     writesMarker,
 } from './term'
 import {
@@ -86,25 +83,18 @@ export type OptionalCodec<
     T,
     A extends AttributeValue = AttributeValue,
     C = AttributeCodec<T, A>,
-> = Extract<Field, { readonly mark: 'optional' }> & {
-    readonly [optionalMarker]: true
-    readonly [markedCodec]: C
-}
+> = MarkedField<'optional', C>
 
 /**
- * Carries {@link optionalMarker} as well as its own: the attribute is omitted either way, so every
- * reader that asks about the stored row is correct for this mark by being unchanged. The second
- * marker is what {@link ObjectOf} reads to keep the key required.
+ * A key that is always present, and an attribute that may be absent. A reader of the stored row
+ * reads the marks `optional` and `undefinable` as one. {@link ObjectOf} reads `undefinable` alone,
+ * to keep the key required.
  */
 export type UndefinableCodec<
     T,
     A extends AttributeValue = AttributeValue,
     C = AttributeCodec<T, A>,
-> = Extract<Field, { readonly mark: 'undefinable' }> & {
-    readonly [optionalMarker]: true
-    readonly [undefinableMarker]: true
-    readonly [markedCodec]: C
-}
+> = MarkedField<'undefinable', C>
 
 /*
  * **A cycle is a name in one declaration.** `ref(name)` is the reference, and its term is the
@@ -190,7 +180,7 @@ export type SlotInScope<S, Defs> = [FreeOf<S>] extends [never]
     ? S
     : S extends { readonly [markedCodec]: infer C }
       ? TermOf<C> extends ['ref', infer N extends keyof Defs]
-          ? S extends { readonly [fillMarker]: infer T }
+          ? S extends { readonly mark: 'fill'; readonly v: infer T }
               ? MissingCodec<
                     T,
                     AttributeOf<ClosedRef<Defs, N>> & AttributeValue,
@@ -198,7 +188,7 @@ export type SlotInScope<S, Defs> = [FreeOf<S>] extends [never]
                 > &
                     TermMark<['fill', ScopeTerm<Defs, N>]>
               : MarkLike<S, ClosedRef<Defs, N>>
-          : S extends { readonly [fillMarker]: unknown }
+          : S extends { readonly mark: 'fill' }
             ? S
             : Deep<C, Defs> extends infer D extends AnyCodec
               ? MarkLike<S, D>
@@ -812,7 +802,7 @@ export type Untagged<T, Specs extends readonly unknown[] = UntaggedSpec<T>> = {
 }
 /** The codec `C` under the presence mark of the declared field `Opt`. */
 export type MarkLike<Opt, C extends AnyCodec> = Opt extends {
-    readonly [undefinableMarker]: true
+    readonly mark: 'undefinable'
 }
     ? UndefinableCodec<Decoded<C>, AttributeOf<C>, C> &
           TermMark<['undefinable', TermOf<C>]>

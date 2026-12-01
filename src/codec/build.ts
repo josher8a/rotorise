@@ -18,13 +18,11 @@ import { orThrow } from './result'
 import type {
     Field,
     markedCodec,
-    optionalMarker,
     setMember,
     spreadMarker,
     Term,
     TermOf,
     TermsOf,
-    undefinableMarker,
     writesMarker,
 } from './term'
 import { pairSlot } from './term'
@@ -206,7 +204,9 @@ export type AnySpread = {
  * field. `optional` and `undefinable` are not slots, because the key may be absent. A list's
  * spread is not one either, because a value of the declared length omits it.
  */
-export type IsNeverSlot<D> = [D] extends [{ readonly [optionalMarker]: true }]
+export type IsNeverSlot<D> = [D] extends [
+    { readonly mark: 'optional' | 'undefinable' },
+]
     ? false
     : // `never`, the node that a `ref` names, and each other form that holds no value
       HoldsNoValue<
@@ -422,14 +422,14 @@ export type EncodedBy<Spec, Rest> = [Rest] extends [undefined]
 export type Encoded<Spec> = show<
     {
         [K in keyof Spec as Spec[K] extends {
-            readonly [optionalMarker]: true
+            readonly mark: 'optional' | 'undefinable'
         }
             ? never
             : K]: AttributeOf<Spec[K]>
     } & {
         // an optional name at `never` writes no attribute, so the item has no such key
         [K in keyof Spec as Spec[K] extends {
-            readonly [optionalMarker]: true
+            readonly mark: 'optional' | 'undefinable'
         }
             ? [AttributeOf<Spec[K]>] extends [never]
                 ? never
@@ -440,21 +440,21 @@ export type Encoded<Spec> = show<
 
 export type ObjectOf<Spec> = {
     // required key, and the attribute is always there
-    [K in keyof Spec as Spec[K] extends { readonly [undefinableMarker]: true }
+    [K in keyof Spec as Spec[K] extends { readonly mark: 'undefinable' }
         ? never
-        : Spec[K] extends { readonly [optionalMarker]: true }
+        : Spec[K] extends { readonly mark: 'optional' | 'undefinable' }
           ? never
           : K]: Decoded<Spec[K]>
 } & {
     // required key, and the attribute may not be there — so `undefined` joins the value
-    [K in keyof Spec as Spec[K] extends { readonly [undefinableMarker]: true }
+    [K in keyof Spec as Spec[K] extends { readonly mark: 'undefinable' }
         ? K
         : never]: Decoded<Spec[K]> | undefined
 } & {
     // the key itself may not be there
-    [K in keyof Spec as Spec[K] extends { readonly [undefinableMarker]: true }
+    [K in keyof Spec as Spec[K] extends { readonly mark: 'undefinable' }
         ? never
-        : Spec[K] extends { readonly [optionalMarker]: true }
+        : Spec[K] extends { readonly mark: 'optional' | 'undefinable' }
           ? K
           : never]?: Decoded<Spec[K]>
 }
