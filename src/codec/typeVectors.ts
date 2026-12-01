@@ -767,39 +767,34 @@ type Root = {
 
 /**
  * The distinct string literals that a field term holds, through each union and each `ref`. A
- * `ref` reads its target, so a literal that a scope binds counts as a literal of the field.
+ * `ref` reads its target, so a literal that a scope binds counts as a literal of the field. The read
+ * passes no list and no object, and the guard of `scope` refuses each cycle with no list or object on
+ * it, so the read ends.
  */
-const literalsOf = (
-    term: Term,
-    passed: ReadonlySet<Term> = new Set(),
-): readonly string[] => {
+const literalsOf = (term: Term): readonly string[] => {
     const t = nodeOf(term)
-    if (passed.has(t)) return []
-    const inside = new Set([...passed, t])
     switch (t.kind) {
         case 'literal':
             return t.base === 'string' ? [t.v] : []
         case 'union':
-            return t.options.flatMap((o) => literalsOf(o, inside))
+            return t.options.flatMap(literalsOf)
         // any other term pins no string literal, and a free `ref` is one
         default:
             return []
     }
 }
 
-/** Whether a field term is the base `boolean` through a union or a `ref`. */
-const holdsBoolean = (
-    term: Term,
-    passed: ReadonlySet<Term> = new Set(),
-): boolean => {
+/**
+ * Whether a field term is the base `boolean` through a union or a `ref`. The read passes no list and
+ * no object, so it meets no cycle that the guard of `scope` admits.
+ */
+const holdsBoolean = (term: Term): boolean => {
     const t = nodeOf(term)
-    if (passed.has(t)) return false
-    const inside = new Set([...passed, t])
     switch (t.kind) {
         case 'boolean':
             return true
         case 'union':
-            return t.options.some((o) => holdsBoolean(o, inside))
+            return t.options.some(holdsBoolean)
         // any other term is not the base `boolean`, and a free `ref` is one
         default:
             return false
@@ -1095,21 +1090,18 @@ const decodedSample = (codec: AnyCodec, root: string): string | undefined => {
  * `opaque` option, or a `legacy` over such a term, each read through a `ref` to its target. `unknown`
  * absorbs a union, so one option decides. The reading is of the term and not of what `encode` writes,
  * because a codec that writes much can still have a type that refuses a value, and such a codec owes
- * a row. A union that names itself through a `ref` is read once.
+ * a row. The read passes no list and no object, so it meets no cycle that the guard of `scope` admits.
  *
  * A `refine` and a `held` are not read through, whatever their inner term holds. A `refine` decodes the type
  * that its predicate proves, so `refine(opaque, isString)` decodes `string`. A `held` decodes the type of the
  * caller, so the type does not come from its inner term.
  */
-const decodesUnknown = (term: Term, seen = new Set<Term>()): boolean => {
+const decodesUnknown = (term: Term): boolean => {
     const t = nodeOf(term)
-    if (seen.has(t)) return false
-    seen.add(t)
     return (
         t.kind === 'opaq' ||
-        (t.kind === 'union' &&
-            t.options.some((option) => decodesUnknown(option, seen))) ||
-        (t.kind === 'legacy' && decodesUnknown(t.inner, seen))
+        (t.kind === 'union' && t.options.some(decodesUnknown)) ||
+        (t.kind === 'legacy' && decodesUnknown(t.inner))
     )
 }
 

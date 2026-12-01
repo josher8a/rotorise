@@ -606,27 +606,23 @@ export const readMember = (t: Term): AttributeName | undefined => {
 /**
  * **The member that a set element stores**, read at the node that each `ref` names. The type gates
  * `set(...)` on the attribute of the element, and the attribute of a scope entry is the attribute of
- * the definition that the entry names, so the run time reads the same node. A stored set holds no
- * recursion, so a node that the read already passed answers nothing. At an entry of a cycle, and at a
- * root that is a `ref`, the read gives the member where `printedMember` answers none. A set refuses both
- * answers at an entry of a cycle, because the element is then a container or a union of mixed members.
+ * the definition that the entry names, so the run time reads the same node. At an entry of a cycle,
+ * and at a root that is a `ref`, the read gives the member where `printedMember` answers none. A set
+ * refuses both answers at an entry of a cycle, because the element is then a container or a union of
+ * mixed members.
+ *
+ * The read passes no list and no object. The guard of `scope` refuses each cycle with no list or
+ * object on it, so the read meets no cycle and ends.
  */
-export const elementMember = (
-    t: Term,
-    passed: ReadonlySet<Term> = new Set(),
-): AttributeName | undefined => {
+export const elementMember = (t: Term): AttributeName | undefined => {
     const at = nodeOf(t)
-    if (passed.has(at)) return undefined
-    const inside = new Set([...passed, at])
     switch (at.kind) {
         case 'held':
         case 'refine':
         case 'legacy':
-            return elementMember(at.inner, inside)
+            return elementMember(at.inner)
         case 'union':
-            return unanimous(
-                at.options.map((one) => elementMember(one, inside)),
-            )
+            return unanimous(at.options.map(elementMember))
         default:
             return member(at)
     }
@@ -878,17 +874,12 @@ export const literalAlternatives = (t: Term): Alternatives | undefined => {
  * The emitter prints a `ref` that closes no cycle as its target, so the model reads the node behind
  * a `ref` as the node. Each former that inspects an argument, and each reader of a literal or a tag,
  * reads the node here. A `ref` that no scope binds is its own node, so a caller reads a node of
- * kind `ref` as a free name. A chain that returns to a `ref` it already passed is a cycle of `ref`s
- * alone, which `scope` refuses, so the read throws there.
+ * kind `ref` as a free name. The guard of `scope` refuses a cycle of `ref`s alone before any read,
+ * so each chain ends at a node or at a free name.
  */
 export const nodeOf = (t: Term): Term => {
-    const passed = new Set<Term>()
     let at: Term = t
     while (at.kind === 'ref') {
-        if (passed.has(at)) {
-            throw new CodecError('a term names a cycle of refs with no node')
-        }
-        passed.add(at)
         const target = targetOf(at)
         if (target === undefined) return at
         at = target
@@ -929,28 +920,25 @@ export const optionsOf = (t: Term): readonly Term[] => {
  * that holds no value holds none either, but the judgment refuses each of them where it is built.
  *
  * A `ref` that no scope binds holds a value for this reader, and the scope reads the closed copy.
- * A node that the read already passed is a cycle with no container, which the guard refuses, so the
- * read answers `false` there.
  *
  * **This reader runs at construction, and in the judgment of a codec that no scope has closed.**
- * A scope binds its names after the fragments that name them are built, so this reader runs while a `ref` has no target. The reader reads the term, because the flat scope of the root does not exist yet. The set `passed` stays, because the guard has not run on a scope that binds its names late.
+ * A scope binds its names after the fragments that name them are built, so this reader runs while a
+ * `ref` has no target. The reader reads the term, because the flat scope of the root does not exist
+ * yet. The read passes no list and no object. An open fragment holds no cycle, because each cycle
+ * passes a bound `ref`. The guard of `scope` refuses each cycle with no list or object on it before
+ * any reader runs. So the read meets no cycle and ends.
  */
-export const holdsNoValue = (
-    t: Term,
-    passed: ReadonlySet<Term> = new Set(),
-): boolean => {
+export const holdsNoValue = (t: Term): boolean => {
     const at = nodeOf(t)
-    if (passed.has(at)) return false
-    const inside = new Set([...passed, at])
     switch (at.kind) {
         case 'never':
             return true
         case 'ref':
             return false
         case 'union':
-            return at.options.every((one) => holdsNoValue(one, inside))
+            return at.options.every(holdsNoValue)
         case 'held':
-            return holdsNoValue(at.inner, inside)
+            return holdsNoValue(at.inner)
         default:
             return false
     }

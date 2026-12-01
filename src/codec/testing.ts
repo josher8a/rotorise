@@ -481,16 +481,12 @@ const shapeOfAttribute = (value: AttributeValue | undefined): unknown => {
 
 /**
  * The term below a `ref`, a `held` and a `refine`, as far as the term reads. `undefined` where the
- * term cannot be read: a name that no scope binds, or a wrapper that the walk already passed.
+ * term cannot be read: a name that no scope binds. The read passes no list and no object, so it meets
+ * no cycle that the guard of `scope` admits.
  */
 const storedTerm = (t: Term): Term | undefined => {
-    const passed = new Set<Term>()
     let at = nodeOf(t)
-    while (at.kind === 'held' || at.kind === 'refine') {
-        if (passed.has(at)) return undefined
-        passed.add(at)
-        at = nodeOf(at.inner)
-    }
+    while (at.kind === 'held' || at.kind === 'refine') at = nodeOf(at.inner)
     return at.kind === 'ref' ? undefined : at
 }
 
