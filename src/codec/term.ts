@@ -316,6 +316,12 @@ export type Term =
      */
     | { readonly kind: 'never' }
 
+/** The term of one kind, or of each kind of a union of kinds. */
+export type TermNode<K extends Term['kind']> = Extract<
+    Term,
+    { readonly kind: K }
+>
+
 /**
  * The object payload: the declared names with the field at each, and the open block.
  *
@@ -772,7 +778,7 @@ export type LiteralForm = LiteralBase | 'decimal' | 'dynamoNumber'
 /** @see {@link LiteralForm} */
 export const literalForm = (
     base: LiteralBase,
-    adapter: Extract<Term, { kind: 'held' }> | undefined,
+    adapter: TermNode<'held'> | undefined,
 ): LiteralForm =>
     base !== 'number'
         ? base
@@ -791,7 +797,7 @@ export type NameForm = {
      * The outermost adapter that the literal sits under, where one does. The form names the kind of
      * the held side and not the conversion, so a clause compares the adapter as well.
      */
-    readonly adapter?: Extract<Term, { kind: 'held' }>
+    readonly adapter?: TermNode<'held'>
 }
 
 /**
@@ -802,7 +808,7 @@ export type NameForm = {
  */
 export const clauseForm = (
     t: Term,
-    adapter?: Extract<Term, { kind: 'held' }>,
+    adapter?: TermNode<'held'>,
 ): Omit<NameForm, 'required'> | undefined => {
     const at = resolvedTerm(t)
     if (at?.kind === 'held') {
@@ -922,7 +928,7 @@ export const storedPin = (t: Term): StoredPin | undefined => {
  * the term of the stored attribute. A `held` of a caller has no `via`.
  */
 export type StoredPin = {
-    readonly held: Extract<Term, { kind: 'held' }> | undefined
+    readonly held: TermNode<'held'> | undefined
     readonly under: Term
 }
 
@@ -1308,8 +1314,8 @@ export const widensRead = (t: Term): boolean => reaches(t, ['legacy'])
  * for each call, so two terms of one call are one adapter.
  */
 export const sameAdapter = (
-    x: Extract<Term, { kind: 'held' }>,
-    y: Extract<Term, { kind: 'held' }>,
+    x: TermNode<'held'>,
+    y: TermNode<'held'>,
 ): boolean =>
     (namesOnePair(x.via) && x.via === y.via) || (x.f === y.f && x.g === y.g)
 
@@ -1320,10 +1326,8 @@ export const sameAdapter = (
  * of its result from the meet of the two outer parts. `below`, `fits` and `agree` keep
  * {@link sameAdapter}: their premise is one outer part for each call.
  */
-export const sameOrigin = (
-    x: Extract<Term, { kind: 'held' }>,
-    y: Extract<Term, { kind: 'held' }>,
-): boolean => x.adapt !== undefined && x.adapt === y.adapt
+export const sameOrigin = (x: TermNode<'held'>, y: TermNode<'held'>): boolean =>
+    x.adapt !== undefined && x.adapt === y.adapt
 
 /**
  * **Whether two terms are one term**: one structure, with each `ref` read as its target, and each

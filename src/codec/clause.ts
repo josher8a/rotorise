@@ -1,14 +1,14 @@
 import type { AnyCodec } from './build'
 import { termOf } from './denote'
 import { CodecError, setOwn } from './result'
-import type { Field, Term } from './term'
+import type { Field, Term, TermNode } from './term'
 import { mapChildren, throughRefs } from './term'
 
 /**
  * **The clause of `narrow`**, the `φ` of the model's `narrowC`: an object term whose keys are each
  * required at the term of a codec, and whose open block is `opaque` at every depth.
  */
-export type Clause = Extract<Term, { readonly kind: 'object' }>
+export type Clause = TermNode<'object'>
 
 /** **The pattern of `narrow`**: an object codec, each key at a codec that writes the key. */
 export type ClausePattern = {

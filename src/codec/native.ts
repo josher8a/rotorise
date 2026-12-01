@@ -76,7 +76,7 @@ import {
 } from './denote'
 import type { NativeOptions } from './nativeWrite'
 import { numberWriter, toCanonical } from './nativeWrite'
-import type { HeldT, Term, TermMark } from './term'
+import type { HeldT, TermMark, TermNode } from './term'
 
 /**
  * A stored number, as `convertToNative` reads it — a `bigint` outside the safe range.
@@ -147,7 +147,7 @@ const configured = (
     // the caller's writer receives the number alone, and `ranged` reaches the port's own writer only
     const write = numberWriter(options, deviations.writeNumber)
     const read = deviations.readNumber ?? fromNativeNumber
-    const term: Extract<Term, { kind: 'held' }> = {
+    const term: TermNode<'held'> = {
         kind: 'held',
         inner: opaqueTerms.canonical,
         outer: opaqueTerms.canonical,

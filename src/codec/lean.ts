@@ -90,6 +90,7 @@ import type {
     Literal,
     Term,
     Field as TermField,
+    TermNode,
 } from './term'
 import {
     childrenOf,
@@ -594,7 +595,7 @@ const boundName = (
  * names, and `caller n` for every other pair. The index `n` is the name of the pair in `adapters`.
  */
 const leanGenerator = (
-    t: Extract<Term, { kind: 'held' }>,
+    t: TermNode<'held'>,
     adapters: Map<unknown, string>,
 ): string =>
     t.via === 'decimalText'

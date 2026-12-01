@@ -29,12 +29,12 @@ import type {
     ElementsMark,
     elementsMarker,
     spreadMarker,
-    Term,
     TermMark,
+    TermNode,
     TermOf,
 } from './term'
 
-type ListTerm = Extract<Term, { kind: 'list' }>
+type ListTerm = TermNode<'list'>
 
 /** The declared positions of a list with no spread, or `never`. */
 export type FixedElements<C> = C extends {
@@ -436,7 +436,7 @@ export type SetElement<C> = [SetAttribute<AttributeOf<C>>] extends [never]
 export const set = <const C extends AnyCodec & SetElement<C>>(
     element: C,
 ): SetOver<C> => {
-    const def: Extract<Term, { kind: 'set' }> = {
+    const def: TermNode<'set'> = {
         kind: 'set',
         elem: termOf(element),
     }

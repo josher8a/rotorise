@@ -60,6 +60,7 @@ import type {
     restsMarker,
     Term,
     TermMark,
+    TermNode,
     TermOf,
     TermsOf,
     termMarker,
@@ -278,7 +279,7 @@ export const readingOf = (t: Term): Reading | undefined => {
 }
 
 /** The whole-item reading of a union node: a dissection where a key set indexes it. */
-const unionReadingOf = (node: Extract<Term, { kind: 'union' }>): Reading => {
+const unionReadingOf = (node: TermNode<'union'>): Reading => {
     const ks = node.keys
     return ks ? dissectionOf(node, ks).self : unionOf(node)
 }
@@ -912,9 +913,7 @@ const joined = <T, A extends AttributeValue>(
 /** The whole-item reading of a union, a function of the term. The memo is a cache only. */
 export const unions = new WeakMap<Term, Reading>()
 
-export const unionOf = (
-    declared: Extract<Term, { kind: 'union' }>,
-): Reading => {
+export const unionOf = (declared: TermNode<'union'>): Reading => {
     const built = unions.get(declared)
     if (built) return built
     // **The judgment decides the union's obligation**: each two options compatible, at the

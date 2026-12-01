@@ -27,7 +27,7 @@ import {
 } from './denote'
 import type { Result } from './result'
 import { CodecError, failed, orThrow } from './result'
-import type { Body, LiteralBase, LiteralValue, Term } from './term'
+import type { Body, LiteralBase, LiteralValue, Term, TermNode } from './term'
 import { describeShape, namedLiteral, sameLiteral } from './value'
 
 /**
@@ -262,7 +262,7 @@ export const numericAdapter = <T>(
     outOf: (held: DynamoNumber) => Result<T>,
     via?: 'decimalText' | 'float',
 ): AttributeCodec<T, Attribute<'N'>> => {
-    const term: Extract<Term, { kind: 'held' }> = {
+    const term: TermNode<'held'> = {
         kind: 'held',
         inner: termOf(inner),
         outer,

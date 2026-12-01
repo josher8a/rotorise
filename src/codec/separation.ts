@@ -20,6 +20,7 @@ import type {
     RefSlot,
     SlotOf,
     Term,
+    TermNode,
     TermOf,
 } from './term'
 import {
@@ -1007,12 +1008,9 @@ export const fitsNode = (
 }
 
 /** The object nodes that a term names: each summand of the term that is an object. */
-export const objectMembersOf = (
-    t: Term,
-): readonly Extract<Term, { kind: 'object' }>[] =>
+export const objectMembersOf = (t: Term): readonly TermNode<'object'>[] =>
     summandsOf(t).filter(
-        (node): node is Extract<Term, { kind: 'object' }> =>
-            node.kind === 'object',
+        (node): node is TermNode<'object'> => node.kind === 'object',
     )
 
 /** The body of an object: the declared fields and the open block. */
@@ -1021,7 +1019,6 @@ export type SpecSlice = {
     readonly keep: readonly Piece[]
     readonly rest: readonly Piece[]
 }
-export type ObjectNode = Extract<Term, { kind: 'object' }>
 
 /**
  * **The summands of a term**: the nodes that its nested unions hold, each read through its `ref`s.

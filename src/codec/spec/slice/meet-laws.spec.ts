@@ -46,7 +46,7 @@ import {
 import { failed } from '../../result'
 import { disjoint } from '../../scoped'
 import { fits } from '../../separation'
-import type { Term } from '../../term'
+import type { Term, TermNode } from '../../term'
 import { sameTerm } from '../../term'
 import { arbitraryOf, rngFrom, structuralEquals } from '../../testing'
 
@@ -414,7 +414,7 @@ describe('the meet orders the options by fit', () => {
     it('keeps exactly the options that meet the pattern at themselves', () => {
         let compared = 0
         for (const t of TAGGED) {
-            const options = (t.def as Extract<Term, { kind: 'union' }>).options
+            const options = (t.def as TermNode<'union'>).options
             for (const p of PATTERNS) {
                 const kept = run(() => extractOf(t, p))
                 if (kept === 'refused') continue
@@ -422,10 +422,8 @@ describe('the meet orders the options by fit', () => {
                     ? []
                     : (kept as { codec: AnyCodec }).codec.def.kind === 'union'
                       ? (
-                            (kept as { codec: AnyCodec }).codec.def as Extract<
-                                Term,
-                                { kind: 'union' }
-                            >
+                            (kept as { codec: AnyCodec }).codec
+                                .def as TermNode<'union'>
                         ).options
                       : [(kept as { codec: AnyCodec }).codec.def as Term]
                 for (const option of options) {

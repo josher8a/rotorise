@@ -40,8 +40,8 @@ import type {
     LitT,
     NumText,
     NumTexts,
-    Term,
     TermMark,
+    TermNode,
     TermOf,
 } from './term'
 import { unboundRefs } from './term'
@@ -410,7 +410,7 @@ export function refine<Wide, Narrow extends Wide, A extends AttributeValue>(
     //
     // `set(amount)` decodes as `ReadonlySet<Price>` because the set is built from
     // `amount`, where the predicate that produces a `Price` already lives.
-    const term: Extract<Term, { kind: 'refine' }> = {
+    const term: TermNode<'refine'> = {
         kind: 'refine',
         inner: termOf(inner),
         q: {

@@ -50,6 +50,7 @@ import type {
     RefSlot,
     Term,
     TermMark,
+    TermNode,
     TermOf,
     undefinableMarker,
 } from './term'
@@ -482,7 +483,7 @@ export type HeldTag<N> = N extends [
     : never
 
 /** The first `ref` that no scope binds yet, in a term or at any depth of the unions that it holds. */
-const freeRef = (term: Term): Extract<Term, { kind: 'ref' }> | undefined => {
+const freeRef = (term: Term): TermNode<'ref'> | undefined => {
     const node = nodeOf(term)
     if (node.kind === 'ref') return node
     if (node.kind !== 'union') return undefined
@@ -669,7 +670,7 @@ export const meetParts = (
  * of `r`. `never` where the inner meet holds no value.
  */
 export const refined = (
-    r: Extract<Term, { kind: 'refine' }>,
+    r: TermNode<'refine'>,
     inner: () => AnyCodec,
 ): AnyCodec => {
     const met = inner()
@@ -692,8 +693,8 @@ export const readAs = (t: Term, reading: MeetReading): Term =>
  * union of the rows that stay, and `never` where none stays.
  */
 export const meetLists = (
-    A: Extract<Term, { kind: 'list' }>,
-    B: Extract<Term, { kind: 'list' }>,
+    A: TermNode<'list'>,
+    B: TermNode<'list'>,
     walk: MeetWalk,
 ): AnyCodec => {
     const meetAt = (x: Term, y: Term): Term =>
@@ -798,8 +799,8 @@ export const meetSlots = (
  * undeclared and that meets at `never` is no name of the result.
  */
 export const meetObjects = (
-    A: Extract<Term, { kind: 'object' }>,
-    B: Extract<Term, { kind: 'object' }>,
+    A: TermNode<'object'>,
+    B: TermNode<'object'>,
     walk: MeetWalk,
 ): AnyCodec => {
     const block =

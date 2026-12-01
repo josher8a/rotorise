@@ -20,7 +20,6 @@ import type {
     WritesVariantsPin,
 } from './build'
 import { codecOfTerm, slotsOf } from './capabilities'
-import type { ItemTerm } from './denote'
 import { byTagSem, guard, itemSem, judged, membersOf, termOf } from './denote'
 import type { AnyObjectCodec, ItemOf, KnownKeys, SpecsOf } from './derivedItem'
 import type { DecodeTerm, ScopeWallCycle } from './pathModel'
@@ -47,6 +46,7 @@ import type {
     sliceKey,
     Term,
     TermMark,
+    TermNode,
     TermOf,
     TermsOf,
     termMarker,
@@ -547,9 +547,9 @@ export type ItemCodec<T, Spec = unknown, Rest = undefined, Tm = OfParts> = {
  * **The whole-item reading of an object node, a function of the node.** The spec holds the codec
  * of each field term, and `rest` holds the codec of the open term. The memo is a cache only.
  */
-export const objectReadings = new WeakMap<ItemTerm, ObjectItem>()
+export const objectReadings = new WeakMap<TermNode<'object'>, ObjectItem>()
 
-export const objectItem = (itemDef: ItemTerm): ObjectItem => {
+export const objectItem = (itemDef: TermNode<'object'>): ObjectItem => {
     const built = objectReadings.get(itemDef)
     if (built) return built
     /**
@@ -622,7 +622,7 @@ export type Dissecting = {
 export const dissections = new WeakMap<Term, Dissecting>()
 
 export const dissectionOf = (
-    unionDef: Extract<Term, { kind: 'union' }>,
+    unionDef: TermNode<'union'>,
     ks: readonly string[],
 ): Dissecting => {
     const built = dissections.get(unionDef)

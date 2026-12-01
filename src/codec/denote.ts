@@ -53,6 +53,7 @@ import type {
     Refinement,
     StoredPin,
     Term,
+    TermNode,
 } from './term'
 import {
     alwaysWritten,
@@ -1273,17 +1274,6 @@ export type ItemPair = {
 }
 
 /**
- * The term that has a whole-item reading: an object.
- *
- * **It used to be two**, an object and a union of objects by tag. There is one sum now, so a union
- * of objects reads a whole item the way every union does: {@link union} builds that reading from
- * its resolved options, and `denote`'s union row asks {@link altSem} for the *attribute* pair. A
- * tagged builder keeps a tag table, and that table is its own index over the union rather than a
- * second way for a term to mean something.
- */
-export type ItemTerm = Extract<Term, { readonly kind: 'object' }>
-
-/**
  * **One item pair per term, for the life of the term** — the counterpart of `codecOfTerm` of `capabilities.ts`.
  *
  * Every `object(...)` used to build **two** body pairs and keep both: one in the constructor for
@@ -1296,9 +1286,9 @@ export type ItemTerm = Extract<Term, { readonly kind: 'object' }>
  * pair built from it is a function of it, and the freeze is what makes the key stable rather than
  * probable.
  */
-const itemPairs = new WeakMap<ItemTerm, ItemPair>()
+const itemPairs = new WeakMap<TermNode<'object'>, ItemPair>()
 
-export const itemSem = (def: ItemTerm): ItemPair => {
+export const itemSem = (def: TermNode<'object'>): ItemPair => {
     const built = itemPairs.get(def)
     if (built) return built
     const made = bodySem(def.body, pairOf)
@@ -1307,7 +1297,7 @@ export const itemSem = (def: ItemTerm): ItemPair => {
 }
 
 /** Records the item pair of an object term that a constructor built from the pairs of its fields. */
-export const seedItemPair = (def: ItemTerm, pair: ItemPair): void => {
+export const seedItemPair = (def: TermNode<'object'>, pair: ItemPair): void => {
     itemPairs.set(Object.freeze(def), pair)
 }
 
@@ -1872,9 +1862,7 @@ const guardReason = (subject: string, use: 2 | 3): string =>
  * length omits every spread position, as in the model's `Term.list`. `array` and `list` run this
  * and {@link guard} at the declaration, so they reach no judgment of another kind.
  */
-export const judgeList = (
-    t: Extract<Term, { kind: 'list' }>,
-): CodecError | undefined => {
+export const judgeList = (t: TermNode<'list'>): CodecError | undefined => {
     const at = [...t.pre, ...t.suf].findIndex((child) => holdsNoValue(child))
     return at === -1
         ? undefined
@@ -1888,9 +1876,7 @@ export const judgeList = (
  * `N` or `B`, the model's `SetElem`. `TOp.rule` answers `none` at `legacy`, because a read widening
  * is not a partial bijection, and `lawful_setCodec` needs a lawful element.
  */
-export const judgeSet = (
-    t: Extract<Term, { kind: 'set' }>,
-): CodecError | undefined => {
+export const judgeSet = (t: TermNode<'set'>): CodecError | undefined => {
     const member = elementMember(t.elem)
     if (member !== 'S' && member !== 'N' && member !== 'B')
         return new CodecError(
@@ -1908,9 +1894,7 @@ export const judgeSet = (
  * object an empty held set. The host refuses the object for the reason of the list. `optional` is
  * the mark that makes the name a non-slot.
  */
-export const judgeObject = (
-    t: Extract<Term, { kind: 'object' }>,
-): CodecError | undefined => {
+export const judgeObject = (t: TermNode<'object'>): CodecError | undefined => {
     for (const [name, field] of Object.entries(t.body.fields))
         if (alwaysWritten(field) && holdsNoValue(field.t))
             return new CodecError(
@@ -1925,9 +1909,7 @@ export const judgeObject = (
  * spine. The test runs where the options reach no unbound `ref`, or on the closed copy that a
  * scope judges.
  */
-export const judgeUnion = (
-    t: Extract<Term, { kind: 'union' }>,
-): CodecError | undefined => {
+export const judgeUnion = (t: TermNode<'union'>): CodecError | undefined => {
     if (unboundRefs(t.options).size > 0) return undefined
     for (const [at, option] of t.options.entries()) {
         const use = recursionUse(option)
@@ -1975,16 +1957,12 @@ export const neverPair: Pair = {
 }
 
 /** The pair of a `held`: the pair of the inner term, through the adapter that the term carries. */
-export const heldPair = (
-    inner: Pair,
-    def: Extract<Term, { kind: 'held' }>,
-): Pair => heldThrough(inner, { encode: def.f, decode: def.g })
+export const heldPair = (inner: Pair, def: TermNode<'held'>): Pair =>
+    heldThrough(inner, { encode: def.f, decode: def.g })
 
 /** The pair of a `refine`: the pair of the inner term, restricted to the values that `q` holds. */
-export const refinePair = (
-    inner: Pair,
-    q: Extract<Term, { kind: 'refine' }>['q'],
-): Pair => restrict(inner, holds(q), (value) => refusedBy(q, value))
+export const refinePair = (inner: Pair, q: TermNode<'refine'>['q']): Pair =>
+    restrict(inner, holds(q), (value) => refusedBy(q, value))
 
 /**
  * The pair of a `legacy`: the current reading, extended by an older one. The write side is the
@@ -1993,7 +1971,7 @@ export const refinePair = (
  */
 export const legacyPair = (
     current: Pair,
-    older: Extract<Term, { kind: 'legacy' }>['r'],
+    older: TermNode<'legacy'>['r'],
 ): Pair => {
     return {
         encode: current.encode,
@@ -2032,7 +2010,7 @@ export const legacyPair = (
  * scope judges the closed copy.
  */
 export const judgeWall = (
-    t: Extract<Term, { kind: 'held' | 'legacy' }>,
+    t: TermNode<'held' | 'legacy'>,
 ): CodecError | undefined => {
     const args = t.kind === 'held' ? [t.inner, t.outer] : [t.inner]
     const entry = unboundRefs(args).size > 0 ? undefined : cycleEntryOf(args)
@@ -2693,9 +2671,7 @@ const everyButNumber: Term = {
     ],
 }
 
-const policyTerm = (
-    numbers: OpaqueNumbers,
-): Extract<Term, { kind: 'held' }> => {
+const policyTerm = (numbers: OpaqueNumbers): TermNode<'held'> => {
     const { f, g } = numberPolicy(numbers)
     return {
         kind: 'held',
@@ -2713,9 +2689,9 @@ const policyTerm = (
  * One object per term, so the codec cache and the identity of `def` hold across calls.
  */
 export const canonicalOpaqueTerm: Term = canonicalOpaque
-export const lossyOpaqueTerm: Extract<Term, { kind: 'held' }> =
+export const lossyOpaqueTerm: TermNode<'held'> =
     /* @__PURE__ */ policyTerm('lossy')
-export const refuseOpaqueTerm: Extract<Term, { kind: 'held' }> =
+export const refuseOpaqueTerm: TermNode<'held'> =
     /* @__PURE__ */ policyTerm('refuse')
 export const opaqueTerms: {
     readonly canonical: Term
@@ -2849,7 +2825,7 @@ const namedLiterals = (form: string, alts: Alternatives): string =>
  * stores numerals and holds the texts. Otherwise the stored literals are the caller's. An adapter
  * over no ground base names the kinds of its held side. @see {@link namedKind}
  */
-const namedAdapter = (t: Extract<Term, { kind: 'held' }>): string => {
+const namedAdapter = (t: TermNode<'held'>): string => {
     const { inner, outer } = t
     const stored = literalAlternatives(inner)
     const base = heldBase(inner) ?? stored?.base
@@ -2896,7 +2872,7 @@ export const optionOfTerm = (def: Term): Option<never> => {
 }
 
 /** **The union of objects is an object option too**: the term, the codec and the pair give the option. */
-const isObjectUnion = (def: Term): def is Extract<Term, { kind: 'union' }> =>
+const isObjectUnion = (def: Term): def is TermNode<'union'> =>
     def.kind === 'union' &&
     def.options.length > 0 &&
     def.options.every((o) => o.kind === 'object')
@@ -2911,7 +2887,7 @@ export const describeOf = (def: Term): string => {
         const bodies = def.options.map(
             // `every` carries no guard, so `o` stays a `Term` (TS2339 on `body`). A predicate that narrows `def.options` fails the same way,
             // because the narrowed `def` holds the intersection of two array types, which maps with the element type of the first.
-            (o) => (o as Extract<Term, { kind: 'object' }>).body,
+            (o) => (o as TermNode<'object'>).body,
         )
         const names = new Set<string>()
         for (const body of bodies) {

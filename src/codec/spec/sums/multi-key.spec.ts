@@ -20,7 +20,7 @@ import {
 import type { ItemPair } from '../../denote'
 import { assignmentOf } from '../../denote'
 import { failed } from '../../result'
-import type { Term } from '../../term'
+import type { Term, TermNode } from '../../term'
 
 const pet = object({ kind: string('pet'), size: string('small'), toy: string })
 const dog = object({ kind: string('pet'), size: string('large'), pen: string })
@@ -32,7 +32,7 @@ const food = object({
 
 /** A dissection's term is an ordinary union of its members now; the tag table is the builder's. */
 const unionTerm = (codec: { readonly def: Term }) =>
-    codec.def as Extract<Term, { readonly kind: 'union' }>
+    codec.def as TermNode<'union'>
 
 /** Two discriminators, `kind` and `size`, and three members over their assignments. */
 const twoKey = discriminatedUnion(['kind', 'size'], [pet, dog, food])
@@ -48,10 +48,7 @@ describe("a member's assignment is read off the member's own body", () => {
      * rather than carrying them beside the members.
      */
     it('reads one tag per key off the body, and names the key it cannot read', () => {
-        const body = unionTerm(twoKey).options[0] as Extract<
-            Term,
-            { readonly kind: 'object' }
-        >
+        const body = unionTerm(twoKey).options[0] as TermNode<'object'>
         expect(assignmentOf(['kind', 'size'], body.body)).toEqual({
             kind: 'pet',
             size: 'small',
@@ -76,7 +73,7 @@ describe("a member's assignment is read off the member's own body", () => {
                     },
                 },
             },
-        } as unknown as Extract<Term, { readonly kind: 'object' }>
+        } as unknown as TermNode<'object'>
         const refused = assignmentOf(['kind'], optionalTag.body)
         expect(failed(refused)).toBe(true)
         expect(String(refused)).toMatch(/declares it `optional`/)

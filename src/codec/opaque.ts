@@ -26,7 +26,7 @@ import {
     refuseOpaqueTerm,
 } from './denote'
 import type { EveryButNumberT } from './prisms'
-import type { HeldT, Term, TermMark } from './term'
+import type { HeldT, TermMark, TermNode } from './term'
 
 // ── the escape hatch ────────────────────────────────────────────────
 
@@ -35,9 +35,7 @@ export const canonicalOpaque = /* @__PURE__ */ codecOfPair<
     AttributeValue
 >(canonicalOpaqueTerm, opaquePair)
 /** The codec of a numeric policy: the held term over the pair of `opaque`. */
-const policyCodec = (
-    term: Extract<Term, { kind: 'held' }>,
-): AttributeCodec<unknown> => {
+const policyCodec = (term: TermNode<'held'>): AttributeCodec<unknown> => {
     judgedBy(term, judgeWall(term))
     return codecOfPair<unknown, AttributeValue>(
         term,

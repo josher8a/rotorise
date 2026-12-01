@@ -27,7 +27,6 @@ import type {
     JoinParts,
     KeepsFit,
     KeyTuple,
-    ObjectNode,
     PatternNodes,
     Piece,
     SlotMarkOf,
@@ -44,7 +43,15 @@ import {
 } from './separation'
 import type { DiscriminatedCodec, DissectedCodec, LiteralOptions } from './sums'
 import { dissect, union } from './sums'
-import type { Field, OfParts, sliceKey, Term, TermOf, TermsOf } from './term'
+import type {
+    Field,
+    OfParts,
+    sliceKey,
+    Term,
+    TermNode,
+    TermOf,
+    TermsOf,
+} from './term'
 import { absentBelow, holdsNoValue, nodeOf, openRefusal } from './term'
 import { own } from './value'
 
@@ -1133,7 +1140,7 @@ export const coverOf = (
  */
 export const sliceSpec = (
     piece: Piece,
-    wantedObject: ObjectNode,
+    wantedObject: TermNode<'object'>,
     presence: boolean,
 ): SpecSlice => {
     let leafFits = true
@@ -1165,7 +1172,7 @@ export const sliceSpec = (
         const summands = summandsOf(mine)
         const members = summandsOf(wanted)
         const objects = summands.filter(
-            (one): one is ObjectNode => one.kind === 'object',
+            (one): one is TermNode<'object'> => one.kind === 'object',
         )
         if (
             summands.length === 0 ||

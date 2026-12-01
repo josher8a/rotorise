@@ -30,7 +30,7 @@ import {
 import { assignmentOf } from '../../denote'
 import { failed, orThrow } from '../../result'
 import { flatOf } from '../../scoped'
-import type { Field, RefSlot, Term } from '../../term'
+import type { Field, RefSlot, Term, TermNode } from '../../term'
 import {
     clauseForm,
     closedCopy,
@@ -66,9 +66,9 @@ const refTo = (target: Term): Term => ({
 })
 const bool: Term = { kind: 'boolean' }
 
-type Held = Extract<Term, { kind: 'held' }>
-type Legacy = Extract<Term, { kind: 'legacy' }>
-type Refine = Extract<Term, { kind: 'refine' }>
+type Held = TermNode<'held'>
+type Legacy = TermNode<'legacy'>
+type Refine = TermNode<'refine'>
 
 const literal = (base: 'string' | 'boolean', v: string | boolean): Term =>
     ({ kind: 'literal', base, v }) as Term

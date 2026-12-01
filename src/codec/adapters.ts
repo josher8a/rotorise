@@ -30,6 +30,7 @@ import type {
     Rng,
     Term,
     TermMark,
+    TermNode,
     TermOf,
 } from './term'
 import { thrownReason } from './value'
@@ -242,7 +243,7 @@ export const heldTerm = (
     inner: Term,
     outer: AnyCodec | StandardSchemaV1,
     adapt: ErasedAdapter,
-): Extract<Term, { kind: 'held' }> => {
+): TermNode<'held'> => {
     const side = heldSide(outer)
     /**
      * **A half that cannot convert returns a `CodecError`**, and the signature says so. A refusal
@@ -449,9 +450,9 @@ export const legacy = <const C extends AnyCodec>(options: {
 
 const legacyOf = <C extends AnyCodec>(
     current: C,
-    older: Extract<Term, { kind: 'legacy' }>['r'],
+    older: TermNode<'legacy'>['r'],
 ): AttributeCodec<Decoded<C>, AttributeOf<C> & AttributeValue> => {
-    const term: Extract<Term, { kind: 'legacy' }> = {
+    const term: TermNode<'legacy'> = {
         kind: 'legacy',
         inner: termOf(current),
         r: older,

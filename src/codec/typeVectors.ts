@@ -68,7 +68,7 @@ import {
 import type { PathStep, PathVectors, Slice } from './lean'
 import { hostAt, LeanUnemittable, leanClosedOf, reachable } from './lean'
 import { CodecError, failed } from './result'
-import type { Literal, Term } from './term'
+import type { Literal, Term, TermNode } from './term'
 import {
     componentsOf,
     type Field,
@@ -222,7 +222,7 @@ const numberLiterals = (t: Term): readonly number[] | undefined => {
 
 /* ── the binders ─────────────────────────────────────────────────────────────────────────── */
 
-type Ref = Extract<Term, { readonly kind: 'ref' }>
+type Ref = TermNode<'ref'>
 
 const binderCache = new Map<Term, boolean>()
 
@@ -450,7 +450,7 @@ const printerOf = (
         }
     }
 
-    const adapterOf = (t: Extract<Term, { readonly kind: 'held' }>) => {
+    const adapterOf = (t: TermNode<'held'>) => {
         let name = adapters.get(t.f)
         if (name === undefined) {
             const local = `adapter${fresh++}`

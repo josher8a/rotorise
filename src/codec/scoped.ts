@@ -12,7 +12,14 @@
  * and the disjointness rows each read the walk, and each Lean twin reads `Scoped.disjoint`.
  */
 import type { Attribute, AttributeName } from './attribute'
-import type { Alternatives, Body, Field, NonEmpty, Term } from './term'
+import type {
+    Alternatives,
+    Body,
+    Field,
+    NonEmpty,
+    Term,
+    TermNode,
+} from './term'
 
 /** The stored value of a literal: the members a literal stores, and no set, list or map. */
 export type StoredLiteral =
@@ -428,7 +435,7 @@ const row = (c: Ctx, table: Table, l: At, r: At): boolean => {
         }
         case 'list': {
             const parts = (
-                u: Extract<Term, { kind: 'list' }>,
+                u: TermNode<'list'>,
                 side: Side,
                 closed: boolean,
             ) => ({
