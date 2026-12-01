@@ -71,7 +71,7 @@ import {
     componentsOf,
     holdsNoValue,
     isOpaqueSugar,
-    targetOf,
+    nodeOf,
     member as termMember,
     usedTargetOf,
 } from './term'
@@ -481,19 +481,17 @@ const shapeOfAttribute = (value: AttributeValue | undefined): unknown => {
 
 /**
  * The term below a `ref`, a `held` and a `refine`, as far as the term reads. `undefined` where the
- * term cannot be read: a name that no scope binds, or more hops than a closed term holds.
+ * term cannot be read: a name that no scope binds, or a wrapper that the walk already passed.
  */
 const storedTerm = (t: Term): Term | undefined => {
-    let at = t
-    for (let hops = 0; hops < 64; hops++) {
-        if (at.kind === 'ref') {
-            const target = targetOf(at)
-            if (target === undefined) return undefined
-            at = target
-        } else if (at.kind === 'held' || at.kind === 'refine') at = at.inner
-        else return at
+    const passed = new Set<Term>()
+    let at = nodeOf(t)
+    while (at.kind === 'held' || at.kind === 'refine') {
+        if (passed.has(at)) return undefined
+        passed.add(at)
+        at = nodeOf(at.inner)
     }
-    return undefined
+    return at.kind === 'ref' ? undefined : at
 }
 
 /** The term of one position of a list: a declared position, or the spread. */

@@ -572,9 +572,9 @@ export const readMember = (t: Term): AttributeName | undefined => {
  * **The member that a set element stores**, read at the node that each `ref` names. The type gates
  * `set(...)` on the attribute of the element, and the attribute of a scope entry is the attribute of
  * the definition that the entry names, so the run time reads the same node. A stored set holds no
- * recursion, so a node that the read already passed answers nothing. At an entry of a cycle the
- * read gives the member where `printedMember` answers none. A set refuses both answers, because the
- * element is then a container or a union of mixed members.
+ * recursion, so a node that the read already passed answers nothing. At an entry of a cycle, and at a
+ * root that is a `ref`, the read gives the member where `printedMember` answers none. A set refuses both
+ * answers at an entry of a cycle, because the element is then a container or a union of mixed members.
  */
 export const elementMember = (
     t: Term,

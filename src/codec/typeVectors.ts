@@ -769,14 +769,18 @@ type Root = {
  * The distinct string literals that a field term holds, through each union and each `ref`. A
  * `ref` reads its target, so a literal that a scope binds counts as a literal of the field.
  */
-const literalsOf = (term: Term, depth = 0): readonly string[] => {
-    if (depth > 8) return []
+const literalsOf = (
+    term: Term,
+    passed: ReadonlySet<Term> = new Set(),
+): readonly string[] => {
     const t = nodeOf(term)
+    if (passed.has(t)) return []
+    const inside = new Set([...passed, t])
     switch (t.kind) {
         case 'literal':
             return t.base === 'string' ? [t.v] : []
         case 'union':
-            return t.options.flatMap((o) => literalsOf(o, depth + 1))
+            return t.options.flatMap((o) => literalsOf(o, inside))
         // any other term pins no string literal, and a free `ref` is one
         default:
             return []
@@ -784,14 +788,18 @@ const literalsOf = (term: Term, depth = 0): readonly string[] => {
 }
 
 /** Whether a field term is the base `boolean` through a union or a `ref`. */
-const holdsBoolean = (term: Term, depth = 0): boolean => {
-    if (depth > 8) return false
+const holdsBoolean = (
+    term: Term,
+    passed: ReadonlySet<Term> = new Set(),
+): boolean => {
     const t = nodeOf(term)
+    if (passed.has(t)) return false
+    const inside = new Set([...passed, t])
     switch (t.kind) {
         case 'boolean':
             return true
         case 'union':
-            return t.options.some((o) => holdsBoolean(o, depth + 1))
+            return t.options.some((o) => holdsBoolean(o, inside))
         // any other term is not the base `boolean`, and a free `ref` is one
         default:
             return false
@@ -1086,6 +1094,10 @@ const decodedSample = (codec: AnyCodec, root: string): string | undefined => {
  * absorbs a union, so one option decides. The reading is of the term and not of what `encode` writes,
  * because a codec that writes much can still have a type that refuses a value, and such a codec owes
  * a row. A union that names itself through a `ref` is read once.
+ *
+ * A `refine` and a `held` are not read through, whatever their inner term holds. A `refine` decodes the type
+ * that its predicate proves, so `refine(opaque, isString)` decodes `string`. A `held` decodes the type of the
+ * caller, so the type does not come from its inner term.
  */
 const decodesUnknown = (term: Term, seen = new Set<Term>()): boolean => {
     const t = nodeOf(term)

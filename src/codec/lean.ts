@@ -104,6 +104,7 @@ import {
     optionsOf,
     recursionUse,
     storedAlternatives,
+    storedPin,
     targetOf,
     throughRefs,
 } from './term'
@@ -2328,14 +2329,15 @@ type ClauseEntry = readonly [string, string, Alternatives]
 
 /**
  * **The adapter word a pin goes through**, as `Calculus.pinOfG` reads it: `[]` for a literal, and the
- * generator of the `held` that `leanTermOfTerm` prints, under the same bound, for an adapter.
+ * generator of the `held` that `leanTermOfTerm` prints, under the same bound, for an adapter. The pin is
+ * {@link storedPin}, so a `ref` reads as its node.
  */
-const leanWord = (t: Term, bound: Bound): string =>
-    t.kind === 'refine'
-        ? leanWord(t.inner, bound)
-        : t.kind !== 'held'
-          ? '[]'
-          : `[(${leanGenerator(t, bound.adapters)}, false)]`
+const leanWord = (t: Term, bound: Bound): string => {
+    const { held } = storedPin(t)
+    return held === undefined
+        ? '[]'
+        : `[(${leanGenerator(held, bound.adapters)}, false)]`
+}
 
 /** A clause, as an `AltClause` over the names, and the word and the alternatives at each name. */
 const leanClause = (entries: readonly ClauseEntry[], at: string): string =>

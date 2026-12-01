@@ -202,6 +202,9 @@ export const childrenOf = (
  * model's `μG` answers no member at a reference, so this answers `undefined` at an entry.
  * The emitter refuses a `ref` with no target, and this answers `undefined` there too.
  *
+ * `cycles` also holds the root of the walk, so a root that is a `ref` answers `undefined` here, where
+ * {@link elementMember} answers the member of its node.
+ *
  * {@link memberOf} answers `undefined` at every `ref`, and the set constructor relies on that
  * answer. A set holds no `ref` on the path that `member` reads, so the last row reads a set
  * exactly.

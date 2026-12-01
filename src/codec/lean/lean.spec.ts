@@ -2941,6 +2941,31 @@ describe("the slice, against the model's `AltClause.admitsC`", () => {
         expect(text).toContain('[[true, false],\n      [false, true]] := ')
     })
 
+    /**
+     * **The pin of a tag reads through a `ref`**, as `pinOfG` reads the node of a term. A tag that is a
+     * `ref` to `decimal` goes through the word of `decimal`, and not through the empty word of a literal.
+     */
+    it('states the tag of a dissection that is a `ref` to `decimal` under the word of `decimal`', () => {
+        const names = scope({
+            One: decimal('1'),
+            Two: decimal('2'),
+            A: object({ kind: ref('One'), x: string }),
+            B: object({ kind: ref('Two'), y: string }),
+        })
+        const codec = sliceableOf(
+            discriminatedUnion('kind', [names.A, names.B] as never),
+        )
+        const text = leanSlice({
+            name: 'tags',
+            codec,
+            clauses: [],
+            keys: ['kind'],
+        })
+        expect(text).toContain(
+            '(([(.decimalText, false)], ⟨.number, NEFinset.of (WFNumeral.of "2") ∅⟩) : Pin)',
+        )
+    })
+
     /** **The model names no float adapter**, so a clause at the `number` form has no pin to state. */
     it('refuses a clause at the `number` form', () => {
         const at = dynamoNumber(orThrow(DynamoNumber.from('1')))

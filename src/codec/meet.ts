@@ -39,6 +39,7 @@ import {
     asOrdered,
     below,
     blockOf,
+    summandsOf,
     walkAt,
 } from './separation'
 import { dissect, indexable, union } from './sums'
@@ -484,23 +485,14 @@ export type HeldTag<N> = N extends [
     ? [G]
     : never
 
-/** The first `ref` that no scope binds yet, in a term or at any depth of the unions that it holds. */
-const freeRef = (term: Term): TermNode<'ref'> | undefined => {
-    const free = nodeAs(term, 'ref')
-    if (free !== undefined) return free
-    for (const option of nodeAs(term, 'union')?.options ?? []) {
-        const found = freeRef(option)
-        if (found !== undefined) return found
-    }
-    return undefined
-}
-
 /**
  * The options of a factor: each option of the union node it names, or the factor itself. A factor
  * that names a free name at any depth of its unions is refused here, the one place that reads it.
  */
 export const meetOptions = (factor: AnyCodec): readonly AnyCodec[] => {
-    const free = freeRef(termOf(factor))
+    const free = summandsOf(termOf(factor)).find(
+        (one): one is TermNode<'ref'> => one.kind === 'ref',
+    )
     if (free !== undefined) {
         throw new CodecError(
             `a factor of a meet names ref('${free.slot.name}'), which no scope binds yet — a meet reads the declared names at its declaration, so take the meet where the scope binds the name`,
