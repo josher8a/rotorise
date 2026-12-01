@@ -16,6 +16,7 @@ import { never } from './prisms'
 import type { FixedElements, LeadingElements, ListCodec } from './products'
 import { CodecError, setOwn } from './result'
 import type { MarkLike, ObjectCodec, UnionCodec, UnionIx } from './scope'
+import { dissectionOf } from './scope'
 import type {
     AbsentBelow,
     AllOf,
@@ -41,7 +42,6 @@ import {
     underMark,
 } from './separation'
 import type { LiteralOptions } from './sums'
-import { dissect, union } from './sums'
 import type {
     Field,
     IndexMark,
@@ -56,10 +56,12 @@ import type {
 import {
     absentBelow,
     holdsNoValue,
+    joinOf,
     markField,
     nodeAs,
     nodeOf,
     openRefusal,
+    unboundRefs,
 } from './term'
 import { own } from './value'
 
@@ -113,12 +115,18 @@ export type Slice<C, P, Keep extends boolean> = C extends OptionsMark<
  */
 export const slicedDissection = (
     ks: readonly string[],
-    options: readonly AnyCodec[],
+    options: readonly Term[],
     pattern: unknown,
     keep: boolean,
-): unknown => {
+): Term => {
     const kept = picked(options, pattern, keep, false)
-    return kept.length === 0 ? never : dissect(ks, kept)
+    if (kept.length === 0) return termOf(never)
+    const keyed: TermNode<'union'> = { kind: 'union', options: kept, keys: ks }
+    // the index of the slice, on the term: a slice keeps each key, and the members that stay still
+    // answer to one assignment each, as `dissect` reads it. A tag behind an unbound `ref` is
+    // indexed where a scope binds it
+    if (unboundRefs(kept).size === 0) dissectionOf(keyed, ks).resolution()
+    return keyed
 }
 
 /* ── the slice of a union ─────────────────────────────────────────────────────────────── */
@@ -1264,24 +1272,25 @@ export const sliceSpec = (
                     `'${name}' holds an object with an open key entry, and a pattern splits declared names only`,
                 )
             }
-            const codecs = list.map((one) =>
-                codecOfTerm({ kind: 'object', body: one }),
+            const objects = list.map(
+                (one): Term => ({ kind: 'object', body: one }),
             )
-            const codec = (
-                codecs.length === 1 ? codecs[0] : union(codecs)
-            ) as AnyCodec
+            const part: Term =
+                objects.length === 1 && objects[0] !== undefined
+                    ? objects[0]
+                    : joinOf(objects)
             if (entry.at === undefined) {
                 setOwn(
                     fields,
                     name,
                     presence === undefined || list === entry.keep
-                        ? markField('req', termOf(codec))
-                        : underMark(presence.mark, termOf(codec)),
+                        ? markField('req', part)
+                        : underMark(presence.mark, part),
                 )
                 continue
             }
             const at = positions.get(name) ?? new Map<number, Term>()
-            at.set(entry.at, termOf(codec))
+            at.set(entry.at, part)
             positions.set(name, at)
         }
         for (const [name, at] of positions) {
@@ -1335,26 +1344,25 @@ export const sliceSpec = (
  * member that changes has no key there, so a pattern that changes a member is refused and the
  * caller slices the field first.
  */
-export const picked = <O>(
-    options: readonly O[],
+export const picked = (
+    options: readonly Term[],
     pattern: unknown,
     keep: boolean,
     splits: boolean,
-): readonly O[] => {
+): readonly Term[] => {
     const written = termOf(pattern as AnyCodec)
     const why = patternRefusal(written)
     if (why) throw new CodecError(why)
     const wanted = opened(written)
-    return options.flatMap((option) => {
-        const term = termOf(option as AnyCodec)
+    return options.flatMap((term) => {
         // an option that fits whole has parts that all fit, so it stays whole and no part remains
-        if (below(term, wanted, 'value')) return keep ? [option] : []
+        if (below(term, wanted, 'value')) return keep ? [term] : []
         const node = nodeAs(term, 'object')
         // an option that is no object holds no part that an object member fits
-        if (node === undefined) return keep ? [] : [option]
+        if (node === undefined) return keep ? [] : [term]
         const sliced = coverOf(node.body, summandsOf(wanted), splits)
         return (keep ? sliced.keep : sliced.rest).map((one) => {
-            if (one === node.body) return option
+            if (one === node.body) return term
             if (!splits) {
                 throw new CodecError(
                     'a dissection keeps its members whole, and this pattern changes a member at a field that holds a union of objects. Slice the field first, or take the pattern from a union',
@@ -1365,7 +1373,7 @@ export const picked = <O>(
                     'a member has an open key entry, and a pattern splits declared names only',
                 )
             }
-            return codecOfTerm({ kind: 'object', body: one }) as O
+            return { kind: 'object', body: one } satisfies Term
         })
     })
 }
@@ -1379,13 +1387,10 @@ export const picked = <O>(
  * compatibility (`Calculus.AltClause.pairs_extractC`).
  */
 export const slicedUnion = (
-    options: readonly AnyCodec[],
+    options: readonly Term[],
     pattern: unknown,
     keep: boolean,
-): unknown => {
-    const kept = picked(options, pattern, keep, true)
-    return union(kept)
-}
+): Term => joinOf(picked(options, pattern, keep, true))
 
 /**
  * The slice of a sum, or of the union of one option that any other codec is.
@@ -1404,14 +1409,16 @@ export const sliced = (
     const t = termOf(codec)
     // a slice of `never` keeps nothing, and leaves nothing to exclude
     if (t.kind === 'never') return codec
-    if (t.kind !== 'union') return sliced(union([codec]), pattern, keep)
-    const open = openRefusal(t)
+    const whole: TermNode<'union'> =
+        t.kind === 'union' ? t : { kind: 'union', options: [t] }
+    const open = openRefusal(whole)
     if (open) throw open
-    const options = t.options.map((option) => codecOfTerm(option))
-    const ks = t.keys
-    return ks
-        ? slicedDissection(ks, options, pattern, keep)
-        : slicedUnion(options, pattern, keep)
+    const ks = whole.keys
+    return codecOfTerm(
+        ks
+            ? slicedDissection(ks, whole.options, pattern, keep)
+            : slicedUnion(whole.options, pattern, keep),
+    )
 }
 
 /**

@@ -67,9 +67,7 @@ import {
     openRefusal,
     ownsNullOf,
     pairSlot,
-    readingSlot,
     unboundRefs,
-    unionSlot,
 } from './term'
 import { itemRefusal, namesOf } from './value'
 
@@ -170,19 +168,6 @@ const unionReadingOf = (node: TermNode<'union'>): Reading => {
     return ks ? dissectionOf(node, ks).self : unionOf(node)
 }
 
-/**
- * The codec of a union term, with the reading of the union in the slot {@link readingSlot}. A
- * union carries its own reading, so `item` reads a union through the slot and holds no reference
- * to the code of a union. A bundle that builds no union holds none of that code.
- */
-export const carryingReading = <C extends object>(codec: C, def: Term): C =>
-    def.kind === 'union'
-        ? Object.assign(codec, {
-              [readingSlot]: () => unionReadingOf(def),
-              [unionSlot]: union,
-          })
-        : codec
-
 /** The refusal of a union that holds an option that is no object: the message of its marker. */
 type ItemRefusal<C> = C extends Itemable<infer X>
     ? X extends ErrorMessage<string>
@@ -236,18 +221,13 @@ export function item<C extends Itemable<unknown>>(
 ): ReadingOf<C>
 export function item(codec: object): unknown {
     const term = termOf(codec as AnyCodec)
-    // a slot is a symbol that no published type declares, and `carryingReading` writes it
-    const carried = (codec as { readonly [readingSlot]?: () => Reading })[
-        readingSlot
-    ]
     const node = nodeOf(term)
     const reading =
-        carried?.() ??
-        (node.kind === 'object'
+        node.kind === 'object'
             ? objectItem(node)
             : node.kind === 'union'
               ? unionReadingOf(node)
-              : undefined)
+              : undefined
     // an option that is no object has no reading as an item. An option behind a `ref` that no scope
     // binds is read where the scope binds it
     const stray = nonMapOption(term)
@@ -284,8 +264,8 @@ export type TaggedCodec<T, Spec = unknown> = {
  * binds and the index reads on the closed copy. `dissect` refuses any other option, and `meet` reads
  * the same rule to choose between a dissection and a join.
  */
-export const indexable = (option: AnyCodec): boolean => {
-    const node = nodeOf(termOf(option))
+export const indexable = (option: Term): boolean => {
+    const node = nodeOf(option)
     return node.kind === 'object' || node.kind === 'ref'
 }
 
@@ -324,7 +304,7 @@ export const dissect = <T extends Record<string, unknown>>(
     // **Each option names an object node, read through its `ref`s.** An option that names a `ref`
     // that no scope binds is read by the scope, where the index reads the node of the closed copy
     for (const option of options) {
-        if (!indexable(option as AnyCodec)) {
+        if (!indexable(termOf(option as AnyCodec))) {
             throw new CodecError(
                 'every option must be an object codec, and one of them is not',
             )
@@ -350,18 +330,15 @@ export const dissect = <T extends Record<string, unknown>>(
     if (unboundRefs(memberTerms).size === 0)
         dissectionOf(unionDef, ks).resolution()
     const nested = codecOfTerm<T, Attribute<'M'>>(unionDef)
-    return carryingReading(
-        {
-            encode: nested.encode,
-            decode: nested.decode,
-            unsafeEncode: nested.unsafeEncode,
-            unsafeDecode: nested.unsafeDecode,
-            def: nested.def,
-            // a container reads the pair of its element here
-            [pairSlot]: pairOfCodec(nested),
-        },
-        unionDef,
-    ) as unknown as UnionCodec<
+    return {
+        encode: nested.encode,
+        decode: nested.decode,
+        unsafeEncode: nested.unsafeEncode,
+        unsafeDecode: nested.unsafeDecode,
+        def: nested.def,
+        // a container reads the pair of its element here
+        [pairSlot]: pairOfCodec(nested),
+    } as unknown as UnionCodec<
         T,
         readonly AnyCodec[],
         readonly ['keys', readonly string[]]
@@ -813,7 +790,6 @@ const joined = <T, A extends AttributeValue>(
                 operands.map((o) => optionFrom(termOf(o), o, pairOfCodec(o))),
             ).pair,
         ),
-        { [unionSlot]: union },
     )
 }
 
@@ -911,7 +887,6 @@ export const unionOf = (declared: TermNode<'union'>): Reading => {
         // an object option declares its spec, and a tagged option declares its tag map
         spec: declared.options.map((option) => readingOf(option)?.spec),
         def: declared,
-        [unionSlot]: union,
     }
 
     unions.set(declared, self)

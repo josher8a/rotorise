@@ -1222,3 +1222,27 @@ describe('an optional name that meets at never', () => {
         })
     })
 })
+
+describe('a cell of the distribution that is a union', () => {
+    /**
+     * The meet of two lists with a spread is a union of rows. A union has no union among its
+     * options, so the union of the meets holds the rows beside the other cell, and the result is one
+     * flat join.
+     */
+    it('is spliced into the union of the meets, so the result holds no union among its options', () => {
+        const fixed = object({ k: string('a') })
+        const wide = object({ k: string('a'), z: string })
+        const met = meet(
+            union([list(string, string, spread(string)), fixed]),
+            union([list(spread(string), string), wide]),
+        )
+        const t = termOf(met as AnyCodec)
+        expect(t.kind).toBe('union')
+        if (t.kind !== 'union') return
+        expect(t.options.map((one) => one.kind)).toEqual([
+            'list',
+            'list',
+            'object',
+        ])
+    })
+})

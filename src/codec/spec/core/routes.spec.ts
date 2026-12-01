@@ -2,7 +2,7 @@
  * A codec of a constructor and the codec of its term agree.
  *
  * A term is the object, and a codec is its projection. A constructor builds the codec from the
- * codecs of its parts, and a bare term takes the all-kinds route, which builds the same codec
+ * codecs of its parts, and a bare term takes the route of `codecOfTerm`, which builds the same codec
  * from the term alone. The two routes are two ways to one meaning, so each value that the
  * arbitrary of `testing.ts` draws for the codec of a constructor is written and read to the same
  * result by the codec of the copied term, and the item reading agrees where the codec has one.
@@ -10,9 +10,9 @@
  */
 import * as sdk from '@aws-sdk/util-dynamodb'
 import { describe, expect, it } from 'vitest'
-import { codecOfTerm } from '../../allKinds'
 import type { AttributeMap } from '../../attribute'
 import { DynamoNumber } from '../../attribute'
+import { codecOfTerm } from '../../capabilities'
 import type { AnyCodec } from '../../codec'
 import {
     array,
@@ -46,6 +46,7 @@ import { termOf } from '../../denote'
 import { native } from '../../native'
 import { dynamoNumber } from '../../prisms'
 import type { Rng, Term } from '../../term'
+import { joinOf } from '../../term'
 import type { Checkable, Reference } from '../../testing'
 import {
     arbitraryOf,
@@ -92,7 +93,7 @@ const bytes = [Uint8Array.of(1), Uint8Array.of(2, 3)] as const
 
 /**
  * The literal codecs. A literal of one value and a choice among literals of one base build their
- * pair in the constructor, and the all-kinds route builds the same term through the general union.
+ * pair in the constructor, and the route of `codecOfTerm` builds the same term through the general union.
  * The two statements of one meaning must agree on each value and on the text of each refusal.
  */
 const literals: readonly Entry[] = [
@@ -558,7 +559,7 @@ describe('a codec of a constructor and the codec of its term agree', () => {
 
     /**
      * The refusals of a container at its declaration are one text on the two routes: the
-     * constructor runs the judgment of its own kind, and the all-kinds route runs the judgment of
+     * constructor runs the judgment of its own kind, and the route of `codecOfTerm` runs the judgment of
      * the term, and a list that nothing fills or a set of another member is refused by both.
      */
     const refusal = (build: () => unknown): string | undefined => {
@@ -783,5 +784,43 @@ describe('a drawn pool that holds too few kinds is refused, and is no green run'
         expect(() => drawPool(7, 20, 0)).toThrow(
             /holds no codec of the kinds .*, with seed 7, so the run tests nothing/,
         )
+    })
+})
+
+describe('the join of the options of a union has one normal form on two routes', () => {
+    /**
+     * `union` decides the join from the codecs of its options, and `joinOf` decides it from their
+     * terms, for an operation that builds a union without a constructor. The two state one rule: no
+     * option is `never`, one union is that union, and a union among the options is spliced.
+     */
+    it('gives `union` of the options the term that `joinOf` gives the terms of the options', () => {
+        const either = union([string('A'), number])
+        const other = union([boolean, binary])
+        const pool = [...constructed.map(([, codec]) => codec), either, other]
+        const lists: AnyCodec[][] = [
+            [],
+            [either],
+            [either, boolean],
+            [boolean, either],
+            [either, other],
+            [union([either]) as AnyCodec],
+        ]
+        for (const left of pool) {
+            lists.push([left])
+            for (const right of pool) lists.push([left, right])
+        }
+        let built = 0
+        for (const options of lists) {
+            let made: AnyCodec
+            try {
+                made = union(options as never) as AnyCodec
+            } catch {
+                // the union that the judgment of a union refuses has no term to compare
+                continue
+            }
+            built++
+            expect(termOf(made)).toEqual(joinOf(options.map(termOf)))
+        }
+        expect(built).toBeGreaterThan(100)
     })
 })

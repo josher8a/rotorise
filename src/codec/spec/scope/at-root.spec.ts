@@ -5,6 +5,7 @@
  */
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { MAX_DOCUMENT_NESTING } from '../../attribute'
+import { codecOfTerm } from '../../capabilities'
 import {
     type AnyCodec,
     array,
@@ -24,6 +25,7 @@ import {
     string,
     union,
 } from '../../codec'
+import { termOf } from '../../denote'
 import { arbitraryOf, rngFrom, structuralEquals } from '../../testing'
 
 const Leg = object({ id: string, deliveredAt: optional(string) })
@@ -278,6 +280,35 @@ describe('the item of a union', () => {
             ['v'],
         )
         expect(path(kept)).toBe('v')
+    })
+})
+
+describe('a union that only its term built', () => {
+    const [x, y, z] = [
+        object({ k: string('a'), a: string }),
+        object({ k: string('b'), a: string }),
+        object({ k: string('c'), b: string }),
+    ]
+
+    /**
+     * The codec of a bare union term holds no constructor of `union`, and a clause at its root keeps
+     * two of the three options. The root builds the kept union from the term of the kept options, so
+     * the codec that built the root has no part in the answer.
+     */
+    it('keeps the options that a clause at the root keeps, as the union of the constructor does', () => {
+        const bare = codecOfTerm(
+            Object.freeze({
+                kind: 'union' as const,
+                options: [x, y, z].map(termOf),
+            }),
+        )
+        const kept = narrow(bare as never, object({ a: string }) as never)
+        const same = narrow(union([x, y, z]), object({ a: string }))
+        expect(termOf(kept as AnyCodec)).toMatchObject({
+            kind: 'union',
+            options: [{ kind: 'object' }, { kind: 'object' }],
+        })
+        expect(termOf(kept as AnyCodec)).toEqual(termOf(same as AnyCodec))
     })
 })
 

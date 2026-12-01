@@ -1,7 +1,6 @@
 import type { ErrorMessage, show } from '../utils'
 import type { MissingCodec } from './adapters'
 import { fillRefusal, heldTerm } from './adapters'
-import { codecOfTerm as allKinds } from './allKinds'
 import type { AttributeValue } from './attribute'
 import type {
     AnyCodec,
@@ -25,6 +24,7 @@ import type {
     UndefinableCodec,
     UnionCodec,
 } from './scope'
+import { dissectionOf } from './scope'
 import { alignedRows, callerApart, storedApart } from './scoped'
 import type {
     BelowT,
@@ -42,7 +42,7 @@ import {
     summandsOf,
     walkAt,
 } from './separation'
-import { dissect, indexable, union } from './sums'
+import { indexable } from './sums'
 import type {
     elementMarker,
     Field,
@@ -58,6 +58,7 @@ import {
     clauseForm,
     fillField,
     holdsNoValue,
+    joinOf,
     markField,
     nodeAs,
     nodeOf,
@@ -483,8 +484,8 @@ export type HeldTag<N> = N extends [
  * The options of a factor: each option of the union node it names, or the factor itself. A factor
  * that names a free name at any depth of its unions is refused here, the one place that reads it.
  */
-export const meetOptions = (factor: AnyCodec): readonly AnyCodec[] => {
-    const free = summandsOf(termOf(factor)).find(
+export const meetOptions = (factor: Term): readonly Term[] => {
+    const free = summandsOf(factor).find(
         (one): one is TermNode<'ref'> => one.kind === 'ref',
     )
     if (free !== undefined) {
@@ -492,11 +493,9 @@ export const meetOptions = (factor: AnyCodec): readonly AnyCodec[] => {
             `a factor of a meet names ref('${free.slot.name}'), which no scope binds yet — a meet reads the declared names at its declaration, so take the meet where the scope binds the name`,
         )
     }
-    const node = nodeAs(termOf(factor), 'union')
+    const node = nodeAs(factor, 'union')
     if (node === undefined) return [factor]
-    return node.options.map((option) =>
-        codecOfTerm<never, AttributeValue>(option),
-    )
+    return node.options
 }
 
 /**
@@ -530,15 +529,15 @@ export const commonHeldLiterals = (
     if (outer === undefined || inner.length === 0 || outer.length === 0) {
         return []
     }
-    const [innerTerm, outerTerm] = [inner, outer].map((terms) =>
-        termOf(codecOfTerms(terms)),
-    )
+    const [innerTerm, outerTerm] = [inner, outer].map(termOfTerms)
     if (!innerTerm || !outerTerm) return undefined
     // one call of `held` is one pair `f` and `g`, and a library adapter has no object of a caller
     const adapt = A.adapt
     if (identical || adapt === undefined) {
         return [{ ...A, inner: innerTerm, outer: outerTerm }]
     }
+    // the adapter closes over the codec of the outer side, and the closure is part of the term, so
+    // this interpretation belongs to the construction of the term and cannot wait for the end
     // one `held` over the meets of the two sides: its held side check reads the meet of the two
     // outer parts, which are the values that both sides write
     return [
@@ -571,17 +570,18 @@ export const commonLiterals = (
     })
 }
 
-/** The codec of a list of terms of one base: `never`, the one term, or their union. */
-export const codecOfTerms = (terms: readonly Term[]): AnyCodec => {
+/** The term of a list of terms of one base: the bottom, the one term, or their union. */
+const termOfTerms = (terms: readonly Term[]): Term => {
     const [only] = terms
-    if (only === undefined) return never
-    const def: Term =
-        terms.length === 1 ? only : { kind: 'union', options: terms }
-    return allKinds(def)
+    if (only === undefined) return bottom
+    return terms.length === 1 ? only : { kind: 'union', options: terms }
 }
 
+/** The term of `never`: the meet of two parts that share no value. */
+const bottom: Term = /* @__PURE__ */ termOf(never)
+
 /**
- * **The meet of two codecs that are neither a union nor `never`**, at the reading of each side: the
+ * **The meet of two terms that are neither a union nor `never`**, at the reading of each side: the
  * intersection of the two relations between stored rows and decoded values. {@link meetFactors} hands
  * over two parts only where neither part is a union. Two sides that hold
  * one set of values at their readings meet at the left side. Two objects meet on their alignment,
@@ -599,13 +599,9 @@ export const codecOfTerms = (terms: readonly Term[]): AnyCodec => {
  * adapter the other side holds. A `held` or an older reading meets only a part that it lies below,
  * because an opaque function decides which common rows relate one value.
  */
-export const meetParts = (
-    a: AnyCodec,
-    b: AnyCodec,
-    walk: MeetWalk,
-): AnyCodec => {
-    const A = nodeOf(termOf(a))
-    const B = nodeOf(termOf(b))
+export const meetParts = (a: Term, b: Term, walk: MeetWalk): Term => {
+    const A = nodeOf(a)
+    const B = nodeOf(b)
     const readA = readAs(A, walk.readings[0])
     const readB = readAs(B, walk.readings[1])
     const aBelow = below(readA, readB, walk.order)
@@ -617,26 +613,23 @@ export const meetParts = (
         return meetObjects(A, B, walk)
     }
     const common = commonLiterals(A, B)
-    if (common !== undefined) return codecOfTerms(common)
+    if (common !== undefined) return termOfTerms(common)
     if (aBelow) return a
     if (bBelow) return b
     if (A.kind === 'list' && B.kind === 'list') return meetLists(A, B, walk)
     if (A.kind === 'set' && B.kind === 'set') {
-        const elem = meetOfTwo(codecOfTerm(A.elem), codecOfTerm(B.elem), walk)
-        const node = nodeOf(termOf(elem))
-        return node.kind === 'never'
-            ? never
-            : codecOfTerm({ kind: 'set', elem: termOf(elem) })
+        const elem = meetOfTwo(A.elem, B.elem, walk)
+        return nodeOf(elem).kind === 'never' ? bottom : { kind: 'set', elem }
     }
     // two parts apart in the stored view or in the caller view share no pair, whatever adapter sits
     // over them: the meet is the bottom. Only a pair apart in neither view can need a function to
     // decide. The caller view reads each side at its reading, because an open side holds more values
-    if (storedApart(A, B) || callerApart(readA, readB)) return never
+    if (storedApart(A, B) || callerApart(readA, readB)) return bottom
     if (A.kind === 'refine') {
-        return refined(A, () => meetOfTwo(codecOfTerm(A.inner), b, walk))
+        return refined(A, () => meetOfTwo(A.inner, b, walk))
     }
     if (B.kind === 'refine') {
-        return refined(B, () => meetOfTwo(a, codecOfTerm(B.inner), walk))
+        return refined(B, () => meetOfTwo(a, B.inner, walk))
     }
     for (const one of [A, B]) {
         if (one.kind === 'held' || one.kind === 'legacy') {
@@ -654,14 +647,9 @@ export const meetParts = (
  * The refinement `r` over the meet `inner` of its inner term with the other side, by the predicate
  * of `r`. `never` where the inner meet holds no value.
  */
-export const refined = (
-    r: TermNode<'refine'>,
-    inner: () => AnyCodec,
-): AnyCodec => {
+export const refined = (r: TermNode<'refine'>, inner: () => Term): Term => {
     const met = inner()
-    return holdsNoValue(termOf(met))
-        ? never
-        : codecOfTerm({ kind: 'refine', inner: termOf(met), q: r.q })
+    return holdsNoValue(met) ? bottom : { kind: 'refine', inner: met, q: r.q }
 }
 
 /** A term at a reading: as declared, or its opening. */
@@ -681,9 +669,8 @@ export const meetLists = (
     A: TermNode<'list'>,
     B: TermNode<'list'>,
     walk: MeetWalk,
-): AnyCodec => {
-    const meetAt = (x: Term, y: Term): Term =>
-        termOf(meetOfTwo(codecOfTerm(x), codecOfTerm(y), walk))
+): Term => {
+    const meetAt = (x: Term, y: Term): Term => meetOfTwo(x, y, walk)
     const positions = (
         ls: readonly Term[],
         rs: readonly Term[],
@@ -718,11 +705,7 @@ export const meetLists = (
             })
         }
     }
-    const [only] = terms
-    if (only === undefined) return never
-    return terms.length === 1
-        ? codecOfTerm(only)
-        : union(terms.map((one) => codecOfTerm(one)))
+    return termOfTerms(terms)
 }
 
 /**
@@ -750,8 +733,7 @@ export const meetSlots = (
     walk: MeetWalk,
 ): Field | undefined => {
     if (mine === theirs) return mine
-    const held = meetOfTwo(codecOfTerm(mine.def), codecOfTerm(theirs.def), walk)
-    const t = termOf(held)
+    const t = meetOfTwo(mine.def, theirs.def, walk)
     const lower = absentBelow(mine, theirs, walk.order)
         ? mine
         : absentBelow(theirs, mine, walk.order)
@@ -762,7 +744,7 @@ export const meetSlots = (
     const below =
         lower?.mark === 'fill' &&
         unboundRefs([t]).size === 0 &&
-        fillRefusal(held, lower.v) !== undefined
+        fillRefusal(codecOfTerm(t), lower.v) !== undefined
             ? undefined
             : lower
     switch (below?.mark) {
@@ -787,17 +769,16 @@ export const meetObjects = (
     A: TermNode<'object'>,
     B: TermNode<'object'>,
     walk: MeetWalk,
-): AnyCodec => {
+): Term => {
     const block =
         A.body.rest === undefined && B.body.rest === undefined
             ? undefined
             : meetOfTwo(
-                  codecOfTerm(blockOf(A.body, walk.readings[0])),
-                  codecOfTerm(blockOf(B.body, walk.readings[1])),
+                  blockOf(A.body, walk.readings[0]),
+                  blockOf(B.body, walk.readings[1]),
                   walk,
               )
-    const rest =
-        block === undefined || holdsNoValue(termOf(block)) ? undefined : block
+    const rest = block === undefined || holdsNoValue(block) ? undefined : block
     const fields: Record<string, Field> = {}
     for (const [name, mine, theirs] of aligned(A.body, B.body, walk.readings)) {
         const declared = [
@@ -805,7 +786,7 @@ export const meetObjects = (
             Object.hasOwn(B.body.fields, name),
         ] as const
         const slot = meetSlots([mine, theirs], walk)
-        if (slot === undefined) return never
+        if (slot === undefined) return bottom
         // a closed result holds no name that no side declares and that holds no value. The rule reads
         // the slot and not its term: `undefinable` over `never` holds the absent row with the key set
         // to `undefined`, so the name stays, and only an `optional` slot over `never` drops
@@ -818,10 +799,10 @@ export const meetObjects = (
             continue
         setOwn(fields, name, slot)
     }
-    return codecOfTerm({
+    return {
         kind: 'object',
-        body: rest === undefined ? { fields } : { fields, rest: termOf(rest) },
-    })
+        body: rest === undefined ? { fields } : { fields, rest },
+    }
 }
 
 /**
@@ -829,16 +810,12 @@ export const meetObjects = (
  * distributes, and the parts meet otherwise. Each rule reads the node behind each `ref`, as the
  * model reads the term, so a thunk changes no meet.
  */
-export const meetOfTwo = (
-    first: AnyCodec,
-    second: AnyCodec,
-    walk: MeetWalk,
-): AnyCodec => {
-    if (holdsNoValue(termOf(first)) || holdsNoValue(termOf(second))) {
-        return never
+export const meetOfTwo = (first: Term, second: Term, walk: MeetWalk): Term => {
+    if (holdsNoValue(first) || holdsNoValue(second)) {
+        return bottom
     }
-    const A = nodeOf(termOf(first))
-    const B = nodeOf(termOf(second))
+    const A = nodeOf(first)
+    const B = nodeOf(second)
     if (B.kind === 'opaq') return first
     if (A.kind === 'opaq') return second
     // **A pair on the path of the walk is a `ref` to its own meet.** The meet of two recursive terms
@@ -846,12 +823,12 @@ export const meetOfTwo = (
     // walk of the pair returns, and closes the cycle there
     const entered = walk.entered.get(A) ?? new Map<Term, RefSlot>()
     const known = entered.get(B)
-    if (known !== undefined) return codecOfTerm({ kind: 'ref', slot: known })
+    if (known !== undefined) return { kind: 'ref', slot: known }
     const slot: RefSlot = { name: 'meet' }
     walk.entered.set(A, entered.set(B, slot))
     try {
         const met = meetFactors(first, second, walk)
-        slot.bound = { [slot.name]: termOf(met) }
+        slot.bound = { [slot.name]: met }
         return met
     } finally {
         entered.delete(B)
@@ -859,8 +836,8 @@ export const meetOfTwo = (
 }
 
 /** The key set of a factor that is a dissection, read through its `ref`s. */
-const keysOf = (factor: AnyCodec): readonly string[] | undefined => {
-    return nodeAs(termOf(factor), 'union')?.keys
+const keysOf = (factor: Term): readonly string[] | undefined => {
+    return nodeAs(factor, 'union')?.keys
 }
 
 /**
@@ -870,10 +847,10 @@ const keysOf = (factor: AnyCodec): readonly string[] | undefined => {
  * otherwise meet the other factor at two codecs that overlap, which no union holds.
  */
 export const meetFactors = (
-    first: AnyCodec,
-    second: AnyCodec,
+    first: Term,
+    second: Term,
     walk: MeetWalk,
-): AnyCodec => {
+): Term => {
     const lefts = meetOptions(first)
     const rights = meetOptions(second)
     if (lefts.length === 1 && rights.length === 1) {
@@ -883,14 +860,14 @@ export const meetFactors = (
         if (
             left !== undefined &&
             right !== undefined &&
-            nodeOf(termOf(left)).kind !== 'union' &&
-            nodeOf(termOf(right)).kind !== 'union'
+            nodeOf(left).kind !== 'union' &&
+            nodeOf(right).kind !== 'union'
         ) {
             return meetParts(left, right, walk)
         }
     }
-    const readFirst = readAs(termOf(first), walk.readings[0])
-    const readSecond = readAs(termOf(second), walk.readings[1])
+    const readFirst = readAs(first, walk.readings[0])
+    const readSecond = readAs(second, walk.readings[1])
     if (below(readFirst, readSecond, walk.order)) return first
     if (below(readSecond, readFirst, walk.order)) return second
     // the distribution as a grid: a row for each option of the first factor, a column for each option
@@ -898,14 +875,14 @@ export const meetFactors = (
     const grid = lefts.map((left) =>
         rights.map((right) => {
             const one = meetOfTwo(left, right, walk)
-            return nodeOf(termOf(one)).kind === 'never' ? undefined : one
+            return nodeOf(one).kind === 'never' ? undefined : one
         }),
     )
     const meets = grid.flat().filter((one) => one !== undefined)
     // one meet needs no union around it. Several are one flat union, built through `union` itself
     // so `agrees` runs over the meets
     const [only] = meets
-    if (only === undefined) return never
+    if (only === undefined) return bottom
     if (meets.length === 1) return only
     // **A dissection factor keeps its key set exactly where each of its options gives at most one
     // option of the result**: the index needs one result option for each assignment. A result option
@@ -930,7 +907,12 @@ export const meetFactors = (
     const keys = meets.every(indexable)
         ? [...new Set([...(keptFirst ?? []), ...(keptSecond ?? [])])]
         : []
-    return keys.length === 0 ? union(meets) : dissect(keys, meets)
+    if (keys.length === 0) return joinOf(meets)
+    const keyed: TermNode<'union'> = { kind: 'union', options: meets, keys }
+    // the index of a dissection, on the term: an assignment that two options share is refused here,
+    // as `dissect` refuses it. A tag behind an unbound `ref` is indexed where a scope binds it
+    if (unboundRefs(meets).size === 0) dissectionOf(keyed, keys).resolution()
+    return keyed
 }
 
 /**
@@ -940,7 +922,18 @@ export const meetFactors = (
  * a value. A pattern has no decode of its own, so the walk reads the `value` order.
  */
 export const meetOrdered = (option: AnyCodec, pattern: AnyCodec): AnyCodec =>
-    meetOfTwo(option, pattern, walkAt(asOrdered, 'value'))
+    codecOfMeet(
+        [option, pattern],
+        meetOfTwo(termOf(option), termOf(pattern), walkAt(asOrdered, 'value')),
+    )
+
+/**
+ * The codec of a meet, the one interpretation at the end of the walk. A meet that is the term of a
+ * factor is that factor, so a factor that lies below the others is returned as it was written.
+ */
+const codecOfMeet = (factors: readonly AnyCodec[], met: Term): AnyCodec =>
+    factors.find((one) => termOf(one) === met) ??
+    (met === bottom ? never : codecOfTerm(met))
 
 /**
  * **The meet of codecs: the values that every factor holds**, as TypeScript reads `A & B`.
@@ -977,8 +970,12 @@ export const meet = <const Fs extends readonly AnyCodec[]>(
     // one cast, where the run-time fold meets a type computed from the tuple of factors: the fold
     // returns `AnyCodec`, and `FoldMeet` is the same fold on the types, which the host cannot prove
     // equal. `tsc` refuses the line without the cast: `AnyCodec` is not assignable to `FoldMeet<Fs>`
-    return rest.reduce(
-        (met, factor) => meetOfTwo(met, factor, walkAt(asComposed, 'relation')),
-        head,
+    return codecOfMeet(
+        factors,
+        rest.reduce(
+            (met, factor) =>
+                meetOfTwo(met, termOf(factor), walkAt(asComposed, 'relation')),
+            termOf(head),
+        ),
     ) as FoldMeet<Fs>
 }

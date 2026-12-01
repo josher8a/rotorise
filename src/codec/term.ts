@@ -916,6 +916,23 @@ export const flattenedUnion = (t: Term): TermNode<'union'> | undefined => {
     return onCycle ? undefined : node
 }
 
+/**
+ * The join of the terms of some options: the bottom for none, the one union where the one option is
+ * a union, else the union of their options with each union among them spliced in its place. The
+ * term holds the flat join, so a union of one union is that union.
+ */
+export const joinOf = (options: readonly Term[]): Term => {
+    const [only] = options
+    if (only === undefined) return { kind: 'never' }
+    if (options.length === 1 && flattenedUnion(only) !== undefined) return only
+    return {
+        kind: 'union',
+        options: options.flatMap(
+            (one) => flattenedUnion(one)?.options ?? [one],
+        ),
+    }
+}
+
 /** The options of the node of a term where the node is a union, and the node itself otherwise. */
 export const optionsOf = (t: Term): readonly Term[] => {
     const node = nodeOf(t)
@@ -1961,21 +1978,6 @@ export const locatedSlot = Symbol('located')
  * `tableEntry` and no codec then holds no interpreter. The slot is a property, so a spread keeps it.
  */
 export const readSlot = Symbol('read')
-
-/**
- * The slot where a codec of a union carries its whole-item reading, as a function. `item` reads a
- * union through the slot, so `item` holds no reference to the code of a union. The slot is
- * a symbol, so a spread of the codec copies it, and a record of the codec lists no key for it.
- */
-export const readingSlot = Symbol('reading')
-
-/**
- * The slot where a codec of a union carries the constructor of a union, `union`. The walk of `at`
- * keeps the options that a clause does not separate, and builds the union of those options through
- * this slot. A walk that meets more than one option starts at a union, and the union carries
- * the constructor, so `at` holds no reference to the code of a union.
- */
-export const unionSlot = Symbol('union')
 
 /**
  * The slot where a codec carries its pair, the two halves that take a level. A container reads the
