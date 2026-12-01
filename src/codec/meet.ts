@@ -8,6 +8,7 @@ import type {
     AttributeOf,
     Decoded,
     Marks,
+    ObjectSlot,
 } from './build'
 import { codecOfTerm } from './capabilities'
 import { opened } from './clause'
@@ -277,13 +278,10 @@ export type HoldsNone<S> = true extends {
     ? true
     : false
 
-export type MeetObjects<X, Y> = X extends ObjectCodec<
-    infer A,
-    infer _RA,
-    infer _TA,
-    infer _TmA
->
-    ? Y extends ObjectCodec<infer B, infer _RB, infer _TB, infer _TmB>
+export type MeetObjects<X, Y> = X extends {
+    readonly spec: infer A extends Record<string, ObjectSlot>
+}
+    ? Y extends { readonly spec: infer B extends Record<string, ObjectSlot> }
         ? HoldsNone<MeetSpecs<A, B>> extends true
             ? never
             : ObjectCodec<show<MeetSpecs<A, B>>>

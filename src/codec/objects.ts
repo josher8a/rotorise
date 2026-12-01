@@ -397,7 +397,7 @@ export type FactorOptions<F> = F extends OptionsMark<
 
 /** Whether any option of a factor is left open by a rest codec. */
 export type AnyOpen<F> = FactorOptions<F>[number] extends infer O
-    ? O extends ObjectCodec<infer _S, infer R, infer _T, infer _Tm>
+    ? O extends { readonly rest: infer R }
         ? [R] extends [undefined]
             ? never
             : true

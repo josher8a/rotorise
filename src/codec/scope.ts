@@ -137,10 +137,9 @@ export type ClosedRef<Defs, N extends keyof Defs> = AttributeCodec<
     TermMark<ScopeTerm<Defs, N>> &
     SpecOfEntry<Defs, DefOf<Defs, Defs[N]>>
 /** The spec of the object that an entry names, so a fit reads the object through the `ref`. */
-export type SpecOfEntry<Defs, C> = C extends ObjectCodec<
-    infer Spec extends Record<string, ObjectSlot>,
-    AnyCodec | undefined
->
+export type SpecOfEntry<Defs, C> = C extends {
+    readonly spec: infer Spec extends Record<string, ObjectSlot>
+}
     ? EntrySpec<Spec, Defs>
     : C extends OptionsMark<infer Os extends readonly unknown[]>
       ? EntryOptionSpecs<Defs, Os>
@@ -168,12 +167,9 @@ export type OptionSpecs<
             : false
         : false
     : []
-export type OptionSpec<Defs, D> = D extends ObjectCodec<
-    infer Spec extends Record<string, ObjectSlot>,
-    AnyCodec | undefined,
-    infer _T,
-    infer _Tm
->
+export type OptionSpec<Defs, D> = D extends {
+    readonly spec: infer Spec extends Record<string, ObjectSlot>
+}
     ? [SpecInScope<Spec, Defs>]
     : D extends OptionsMark<infer Os extends readonly unknown[]>
       ? OptionSpecs<Defs, Os>
@@ -209,10 +205,10 @@ export type Deep<C, Defs> = TermOf<C> extends [
     ? ClosedRef<Defs, N>
     : C extends OptionsMark<infer Os extends readonly unknown[]>
       ? UnionInScope<{ [I in keyof Os]: SlotInScope<Os[I], Defs> }>
-      : C extends ObjectCodec<
-              infer Spec extends Record<string, ObjectSlot>,
-              infer Rest extends AnyCodec | undefined
-          >
+      : C extends {
+              readonly spec: infer Spec extends Record<string, ObjectSlot>
+              readonly rest: infer Rest extends AnyCodec | undefined
+          }
         ? ObjectCodec<SpecInScope<Spec, Defs>, Rest>
         : C extends ElementsMark<infer Cs extends readonly unknown[]>
           ? [readonly unknown[]] extends [Cs]
@@ -244,10 +240,10 @@ export type SpecInScope<Spec extends Record<string, ObjectSlot>, Defs> = {
     ? S
     : never
 /** An option of an entry: an object reads its slots in the scope `Defs`, and any other option is the option. */
-export type OptionInScope<O, Defs> = O extends ObjectCodec<
-    infer Spec extends Record<string, ObjectSlot>,
-    infer Rest extends AnyCodec | undefined
->
+export type OptionInScope<O, Defs> = O extends {
+    readonly spec: infer Spec extends Record<string, ObjectSlot>
+    readonly rest: infer Rest extends AnyCodec | undefined
+}
     ? ObjectCodec<SpecInScope<Spec, Defs>, Rest>
     : O
 /**
@@ -258,12 +254,10 @@ export type OptionInScope<O, Defs> = O extends ObjectCodec<
  * as the entry that the `ref` names ({@link ClosedRef}). A dissection keeps its options in declared
  * order, each the definition that the option names.
  */
-export type EntryOf<C, Tm, Defs> = C extends ObjectCodec<
-    infer Spec extends Record<string, ObjectSlot>,
-    infer Rest extends AnyCodec | undefined,
-    infer _T,
-    infer _Tm
->
+export type EntryOf<C, Tm, Defs> = C extends {
+    readonly spec: infer Spec extends Record<string, ObjectSlot>
+    readonly rest: infer Rest extends AnyCodec | undefined
+}
     ? ObjectCodec<SpecInScope<Spec, Defs>, Rest, DecodeTerm<Tm>, Tm>
     : C extends OptionsMark<infer Options extends readonly unknown[]> &
             IndexMark<infer Ix extends UnionIx>
