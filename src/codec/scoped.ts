@@ -52,6 +52,7 @@ import {
     entryOrder,
     ground,
     isPrim,
+    markField,
     memoClosed,
     oneAlternative,
     otherShape,
@@ -496,7 +497,7 @@ const row = (c: Ctx, table: Table, l: At, r: At): boolean => {
                                           pair(
                                               childAt(
                                                   c.left,
-                                                  field.t,
+                                                  field.def,
                                                   l.closed,
                                               ),
                                           )(slot.at)
@@ -507,7 +508,9 @@ const row = (c: Ctx, table: Table, l: At, r: At): boolean => {
                                   ([name, field]) =>
                                       !Object.hasOwn(body.fields, name) &&
                                       markOf(field, c.right.mode) === 'req' &&
-                                      block(childAt(c.right, field.t, closed)),
+                                      block(
+                                          childAt(c.right, field.def, closed),
+                                      ),
                               )
                             : otherShape(u, ['prim', 'set', 'list']),
                     ),
@@ -592,7 +595,7 @@ const slotAt = (
     if (field !== undefined)
         return {
             mark: markOf(field, side.mode),
-            at: childAt(side, field.t, closed),
+            at: childAt(side, field.def, closed),
         }
     return {
         mark: 'opt',
@@ -1086,7 +1089,7 @@ const bodiesAgree = (
     closed: { readonly left: boolean; readonly right: boolean },
 ): boolean => {
     const fieldOf = (body: Body, name: string): Field =>
-        own(body.fields, name) ?? { mark: 'optional', t: body.rest ?? never }
+        own(body.fields, name) ?? markField('optional', body.rest ?? never)
     const absent = (name: string) =>
         k.half === 'write' || fillsAgree(fieldOf(a, name), fieldOf(b, name))
     return (
@@ -1096,7 +1099,7 @@ const bodiesAgree = (
                 pairX(
                     k,
                     table,
-                    childAt(k.left, field.t, closed.left),
+                    childAt(k.left, field.def, closed.left),
                     slotAt(k.right, b, name, closed.right).at,
                 ),
         ) &&
@@ -1107,7 +1110,7 @@ const bodiesAgree = (
                     k,
                     table,
                     slotAt(k.left, a, name, closed.left).at,
-                    childAt(k.right, field.t, closed.right),
+                    childAt(k.right, field.def, closed.right),
                 ),
         ) &&
         (a.rest === undefined ||
@@ -1248,7 +1251,7 @@ export const guardAt = (
                         continue
                     }
                     walk(
-                        childAt(side, field.t, at.closed),
+                        childAt(side, field.def, at.closed),
                         [...segments, key],
                         fuel,
                     )

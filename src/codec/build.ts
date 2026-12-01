@@ -17,6 +17,7 @@ import type { Result } from './result'
 import { orThrow } from './result'
 import type {
     Field,
+    markedCodec,
     optionalMarker,
     setMember,
     spreadMarker,
@@ -125,13 +126,10 @@ export const encodeAny = (
  * to the object rather than to the thing declared at it. So a field is not a codec, and the pair a
  * member is read and written through is the one the field marks.
  *
- * A field holds the codec that it marks at `codec`, beside the definition: `fieldOf` takes the mark off
- * `def.mark` and the child term out of the same record, and a reader that writes the member reads the
- * codec. A field declares no pair of its own, because a field is not a codec.
+ * A codec and a field each hold a term at `def`. A codec is the field of mark `req` that a caller
+ * writes in short, so `fieldOf` reads the mark where the declaration has one, and `req` otherwise.
  */
-export type ObjectSlot =
-    | AnyCodec
-    | { readonly codec: AnyCodec; readonly def: Field }
+export type ObjectSlot = AnyCodec | Field
 
 /**
  * What has to be said to build a codec; the rest of {@link CodecShape} follows from it.
@@ -175,7 +173,7 @@ export type FreeOf<C> = C extends {
     readonly [freeMarker]?: [infer F extends string]
 }
     ? F
-    : C extends { readonly codec: infer Marked }
+    : C extends { readonly [markedCodec]: infer Marked }
       ? FreeOf<Marked>
       : never
 export type ListTermOf<
@@ -212,7 +210,7 @@ export type IsNeverSlot<D> = [D] extends [{ readonly [optionalMarker]: true }]
     ? false
     : // `never`, the node that a `ref` names, and each other form that holds no value
       HoldsNoValue<
-            TermOf<D extends { readonly codec: infer C } ? C : D>
+            TermOf<D extends { readonly [markedCodec]: infer C } ? C : D>
         > extends true
       ? true
       : false
@@ -236,14 +234,16 @@ export type Nestable<T> = AttributeCodec<T>
  * body's, and a caller that asked for the attribute at a name wants the thing that reads and writes
  * it — so this is what {@link ItemCodec.field} answers with.
  */
-export type Marks<C> = C extends { readonly codec: infer Marked } ? Marked : C
+export type Marks<C> = C extends { readonly [markedCodec]: infer Marked }
+    ? Marked
+    : C
 
 export type Decoded<C> = C extends {
     readonly attribute: AttributeCodec<infer T>
 }
     ? T
     : // a field marks a codec and has none of its own, so the value it carries is the marked one's
-      C extends { readonly codec: AttributeCodec<infer T> }
+      C extends { readonly [markedCodec]: AttributeCodec<infer T> }
       ? T
       : C extends AttributeCodec<infer T, AttributeValue>
         ? T
@@ -336,7 +336,9 @@ export type AttributeOf<C> = C extends {
 }
     ? Nesting
     : // the same for a field: the attribute is the one the codec it marks writes
-      C extends { readonly codec: AttributeCodec<infer _Marked, infer MarkOf> }
+      C extends {
+            readonly [markedCodec]: AttributeCodec<infer _Marked, infer MarkOf>
+        }
       ? MarkOf
       : C extends AttributeCodec<infer _Held, infer WrittenOf>
         ? WrittenOf

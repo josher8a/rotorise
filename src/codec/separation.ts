@@ -27,9 +27,11 @@ import {
     absentBelow,
     clauseForm,
     holdsNoValue,
+    markField,
     nodeOf,
     sameAdapter,
     sameTerm,
+    withDef,
 } from './term'
 import { own, sameLiteral } from './value'
 
@@ -93,10 +95,7 @@ export const aligned = (
     [left, right]: MeetReadings,
 ): readonly (readonly [string, Field, Field])[] => {
     const at = (body: Body, name: string, reading: MeetReading): Field =>
-        own(body.fields, name) ?? {
-            mark: 'optional',
-            t: blockOf(body, reading),
-        }
+        own(body.fields, name) ?? markField('optional', blockOf(body, reading))
     return [
         ...new Set([...Object.keys(a.fields), ...Object.keys(b.fields)]),
     ].map((name): readonly [string, Field, Field] => [
@@ -795,16 +794,14 @@ export const presenceParts = (
 ): { readonly absent?: Field; readonly present: Field } =>
     field.mark === 'optional' || field.mark === 'undefinable'
         ? {
-              absent: { mark: field.mark, t: { kind: 'never' } },
-              present: { mark: 'req', t: field.t },
+              absent: withDef(field, { kind: 'never' }),
+              present: markField('req', field.def),
           }
         : { present: field }
 
 /** The field of `held` under the presence mark that {@link presenceParts} splits: `undefinable` keeps the key. */
-export const underMark = (mark: Field['mark'], held: Term): Field => ({
-    mark: mark === 'undefinable' ? 'undefinable' : 'optional',
-    t: held,
-})
+export const underMark = (mark: Field['mark'], held: Term): Field =>
+    markField(mark === 'undefinable' ? 'undefinable' : 'optional', held)
 
 /**
  * The most parts that {@link joinParts} builds for one term. A term past the limit stays one part,
@@ -854,10 +851,12 @@ export const joinParts = (t: Term): Term[] => {
                     const { absent, present } = presenceParts(field)
                     return [
                         ...(absent === undefined ? [] : [[name, absent]]),
-                        ...joinParts(present.t).map((part): [string, Field] => [
-                            name,
-                            { ...present, t: part },
-                        ]),
+                        ...joinParts(present.def).map(
+                            (part): [string, Field] => [
+                                name,
+                                { ...present, def: part },
+                            ],
+                        ),
                     ]
                 }),
             )
@@ -951,7 +950,8 @@ export const fitsNode = (
         return (
             aligned(A.body, P.body, asWritten).every(
                 ([, mine, wanted]) =>
-                    absentBelow(mine, wanted, order) && fits(mine.t, wanted.t),
+                    absentBelow(mine, wanted, order) &&
+                    fits(mine.def, wanted.def),
             ) && fits(blockOf(A.body, 'written'), blockOf(P.body, 'written'))
         )
     }

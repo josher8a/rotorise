@@ -52,7 +52,14 @@ import type {
     TermOf,
     TermsOf,
 } from './term'
-import { absentBelow, holdsNoValue, nodeAs, nodeOf, openRefusal } from './term'
+import {
+    absentBelow,
+    holdsNoValue,
+    markField,
+    nodeAs,
+    nodeOf,
+    openRefusal,
+} from './term'
 import { own } from './value'
 
 /**
@@ -1068,7 +1075,7 @@ export const patternRefusal = (
     seen.add(node)
     for (const wanted of objectMembersOf(pattern)) {
         for (const [name, field] of Object.entries(wanted.body.fields)) {
-            const why = slotRefusal(name, field.t, seen)
+            const why = slotRefusal(name, field.def, seen)
             if (why) return why
         }
     }
@@ -1218,7 +1225,7 @@ export const sliceSpec = (
         ) {
             if (
                 !absentBelow(mine, wanted, 'value') ||
-                !below(mine.t, wanted.t, 'value')
+                !below(mine.def, wanted.def, 'value')
             ) {
                 leafFits = false
             }
@@ -1237,18 +1244,18 @@ export const sliceSpec = (
                 leafFits = false
                 continue
             }
-            if (below(mine.t, wanted.t, 'value')) {
+            if (below(mine.def, wanted.def, 'value')) {
                 nested.push({
                     name,
                     at: undefined,
-                    keep: holdsNoValue(mine.t) ? [] : [whole],
-                    rest: holdsNoValue(mine.t) ? [whole] : [],
+                    keep: holdsNoValue(mine.def) ? [] : [whole],
+                    rest: holdsNoValue(mine.def) ? [whole] : [],
                     original: [whole],
-                    presence: { inner: declared.t, mark: mine.mark },
+                    presence: { inner: declared.def, mark: mine.mark },
                 })
                 continue
             }
-            const one = sliceSlot(mine.t, wanted.t)
+            const one = sliceSlot(mine.def, wanted.def)
             if (one === 'leaf') {
                 leafFits = false
                 continue
@@ -1257,11 +1264,11 @@ export const sliceSpec = (
                 name,
                 at: undefined,
                 ...one,
-                presence: { inner: declared.t, mark: mine.mark },
+                presence: { inner: declared.def, mark: mine.mark },
             })
             continue
         }
-        if (below(mine.t, wanted.t, 'value')) continue
+        if (below(mine.def, wanted.def, 'value')) continue
         const slot = own(piece.fields, name)
         if (slot === undefined || slot.mark !== 'req') {
             leafFits = false
@@ -1273,8 +1280,8 @@ export const sliceSpec = (
          * the kept part and the cover below read it as they read a key. A list with a spread has no
          * fixed positions: its length is free, so no finite product of slots states it.
          */
-        const mineList = nodeOf(mine.t)
-        const wantedList = nodeOf(wanted.t)
+        const mineList = nodeOf(mine.def)
+        const wantedList = nodeOf(wanted.def)
         if (mineList.kind === 'list' && wantedList.kind === 'list') {
             if (
                 mineList.spread !== undefined ||
@@ -1299,7 +1306,7 @@ export const sliceSpec = (
             }
             continue
         }
-        const one = sliceSlot(mine.t, wanted.t)
+        const one = sliceSlot(mine.def, wanted.def)
         if (one === 'leaf') {
             leafFits = false
             continue
@@ -1323,7 +1330,7 @@ export const sliceSpec = (
                     fields,
                     name,
                     list === entry.keep
-                        ? { mark: 'req', t: presence.inner }
+                        ? markField('req', presence.inner)
                         : underMark(presence.mark, presence.inner),
                 )
                 continue
@@ -1344,7 +1351,7 @@ export const sliceSpec = (
                     fields,
                     name,
                     presence === undefined || list === entry.keep
-                        ? { mark: 'req', t: termOf(codec) }
+                        ? markField('req', termOf(codec))
                         : underMark(presence.mark, termOf(codec)),
                 )
                 continue
@@ -1355,20 +1362,21 @@ export const sliceSpec = (
         }
         for (const [name, at] of positions) {
             const held = own(piece.fields, name)
-            const declared = held === undefined ? undefined : nodeOf(held.t)
+            const declared = held === undefined ? undefined : nodeOf(held.def)
             if (declared?.kind !== 'list') {
                 throw new Error(
                     `'${name}' was split by position and holds no list`,
                 )
             }
-            setOwn(fields, name, {
-                mark: 'req',
-                t: {
+            setOwn(
+                fields,
+                name,
+                markField('req', {
                     kind: 'list',
                     pre: declared.pre.map((one, i) => at.get(i) ?? one),
                     suf: [],
-                },
-            })
+                }),
+            )
         }
         if (!changed) return piece
         return piece.rest === undefined

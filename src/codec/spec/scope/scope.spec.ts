@@ -74,8 +74,12 @@ describe('a scope', () => {
             kind: 'object',
             body: {
                 fields: {
-                    v: { mark: 'req', t: { kind: 'string' } },
-                    b: { mark: 'optional', t: { kind: 'ref', slot: toB } },
+                    v: { kind: 'field', mark: 'req', def: { kind: 'string' } },
+                    b: {
+                        kind: 'field',
+                        mark: 'optional',
+                        def: { kind: 'ref', slot: toB },
+                    },
                 },
             },
         }
@@ -83,8 +87,12 @@ describe('a scope', () => {
             kind: 'object',
             body: {
                 fields: {
-                    a: { mark: 'optional', t: { kind: 'ref', slot: toA } },
-                    n: { mark: 'req', t: { kind: 'null' } },
+                    a: {
+                        kind: 'field',
+                        mark: 'optional',
+                        def: { kind: 'ref', slot: toA },
+                    },
+                    n: { kind: 'field', mark: 'req', def: { kind: 'null' } },
                 },
             },
         }

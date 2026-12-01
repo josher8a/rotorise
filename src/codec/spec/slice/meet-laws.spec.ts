@@ -716,7 +716,7 @@ describe('the meet is the greatest lower bound, read through decode', () => {
                             ? t.body.rest === undefined && !keepAll
                                 ? []
                                 : [[name, v]]
-                            : [[name, projectTo(field.t, v)]]
+                            : [[name, projectTo(field.def, v)]]
                     }),
                 ),
             }

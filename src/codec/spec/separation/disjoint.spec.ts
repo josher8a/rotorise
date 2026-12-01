@@ -280,8 +280,9 @@ describe('the verdict does not read the order of the operands', () => {
                     body: {
                         fields: {
                             k: {
+                                kind: 'field',
                                 mark: 'req',
-                                t: { kind: 'ref', slot: toStages },
+                                def: { kind: 'ref', slot: toStages },
                             },
                         },
                     },

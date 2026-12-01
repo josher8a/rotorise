@@ -127,7 +127,7 @@ export const childrenOf = (
             const field = own(fields, String(segment))
             return [
                 field
-                    ? codecOfTerm(field.t)
+                    ? codecOfTerm(field.def)
                     : rest
                       ? codecOfTerm(rest)
                       : absent,
@@ -332,7 +332,7 @@ export const preconditionsOf = (
             if (side === undefined) break
             const at = guardAt(
                 side,
-                childAt(side, field.t, false),
+                childAt(side, field.def, false),
                 [...prefix, key],
                 side.bodies.length + 1,
             )

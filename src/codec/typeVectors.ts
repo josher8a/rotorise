@@ -403,7 +403,7 @@ const printerOf = (
         switch (t.kind) {
             case 'object': {
                 const fields = Object.entries(t.body.fields).map(([k, f]) => {
-                    const x = typeText(f.t)
+                    const x = typeText(f.def)
                     if (f.mark === 'optional')
                         return `readonly ${keyText(k)}?: ${x}`
                     if (f.mark === 'undefinable')
@@ -415,8 +415,8 @@ const printerOf = (
                 // the index admits the declared fields too, as the decoded type of the library does
                 const declared = Object.values(t.body.fields).map((f) =>
                     f.mark === 'optional'
-                        ? `${typeText(f.t)} | undefined`
-                        : typeText(f.t),
+                        ? `${typeText(f.def)} | undefined`
+                        : typeText(f.def),
                 )
                 return `(${body} & { readonly [name: string]: ${[typeText(t.body.rest), ...declared].join(' | ')} })`
             }
@@ -580,7 +580,7 @@ const printerOf = (
             }
             case 'object': {
                 const fields = Object.entries(t.body.fields).map(([k, f]) => {
-                    const x = sub(f.t)
+                    const x = sub(f.def)
                     if (f.mark === 'optional')
                         return `${keyText(k)}: optional(${x})`
                     if (f.mark === 'undefinable')
@@ -815,7 +815,7 @@ const namedLiterals = (
         if (o.kind !== 'object') continue
         for (const [name, f] of Object.entries(o.body.fields)) {
             const seen = out.get(name) ?? []
-            for (const l of literalsOf(f.t))
+            for (const l of literalsOf(f.def))
                 if (!seen.includes(l) && seen.length < 4) seen.push(l)
             out.set(name, seen)
         }
@@ -906,7 +906,9 @@ const patternsOf = (
         const field = (o: Term) =>
             o.kind === 'object' ? own(o.body.fields, name) : undefined
         if (
-            !options.some((o) => holdsBoolean(field(o)?.t ?? { kind: 'never' }))
+            !options.some((o) =>
+                holdsBoolean(field(o)?.def ?? { kind: 'never' }),
+            )
         )
             continue
         out.push(
@@ -1001,7 +1003,7 @@ const sliceRoot = (
         const codec = object(shape)
         const fields = codec.def.kind === 'object' ? codec.def.body.fields : {}
         const slot = (name: string, f: Field): string => {
-            const text = p.term(f.t)
+            const text = p.term(f.def)
             switch (f.mark) {
                 case 'req':
                     return text

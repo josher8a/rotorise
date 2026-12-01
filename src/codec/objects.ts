@@ -42,7 +42,7 @@ import type {
     UnionCodec,
 } from './scope'
 import type { Body, Field, optionsMarker, Term, TermMark, TermOf } from './term'
-import { nodeOf, pairSlot, pinnedValue, storedPin } from './term'
+import { markField, nodeOf, pairSlot, pinnedValue, storedPin } from './term'
 
 /* ── the readers ──────────────────────────────────────────────────────────────────────── */
 
@@ -76,11 +76,11 @@ import { nodeOf, pairSlot, pinnedValue, storedPin } from './term'
 export const constantOf = (declared: ObjectSlot): unknown => {
     const def = defOf(declared)
     if (
-        'mark' in def &&
+        def.kind === 'field' &&
         (def.mark === 'optional' || def.mark === 'undefinable')
     )
         return undefined
-    const t = 'mark' in def ? def.t : def
+    const t = def.kind === 'field' ? def.def : def
     // **A single-valued literal decides; two admissible values narrow without deciding.** The term
     // answers the row, deliberately *not* through the wrappers `member` descends: a constant is a claim about
     // the value, and `refine` can reject it, `legacy` can decode an older encoding into something
@@ -120,16 +120,15 @@ export const optional = <const C extends AnyCodec>(
     inner: C,
 ): OptionalCodec<Decoded<C>, AttributeOf<C>, C> &
     TermMark<['optional', TermOf<C>]> => {
-    // the marked codec beside the definition, not a copy of the codec with a definition stamped on
-    // it: a field has no pair of its own, and spreading one gave it the pair of the codec it marks.
-    // `inner` itself, so the mark carries the codec the caller passed and not its erasure
-    // one assertion, and it cannot come off. `optionalMarker` is a `declare const` symbol, so it
-    // exists in the type and nowhere a literal can write it: removing the assertion reports
-    // "Property '[optionalMarker]' is missing". It is `rest`'s spelling for `rest`'s reason
-    return {
-        codec: inner,
-        def: { mark: 'optional', t: termOf(inner) },
-    } as OptionalCodec<Decoded<C>, AttributeOf<C>, C>
+    // the field itself: the mark and the term of the codec, and no pair, because a field is not a
+    // codec. One assertion, and it cannot come off. `optionalMarker` and `markedCodec` are
+    // `declare const` symbols, so they exist in the type and nowhere a literal can write them:
+    // removing the assertion reports "Property '[optionalMarker]' is missing"
+    return markField('optional', termOf(inner)) as OptionalCodec<
+        Decoded<C>,
+        AttributeOf<C>,
+        C
+    >
 }
 
 /**
@@ -156,10 +155,11 @@ export const undefinable = <const C extends AnyCodec>(
     inner: C,
 ): UndefinableCodec<Decoded<C>, AttributeOf<C>, C> &
     TermMark<['undefinable', TermOf<C>]> =>
-    ({
-        codec: inner,
-        def: { mark: 'undefinable', t: termOf(inner) },
-    }) as UndefinableCodec<Decoded<C>, AttributeOf<C>, C>
+    markField('undefinable', termOf(inner)) as UndefinableCodec<
+        Decoded<C>,
+        AttributeOf<C>,
+        C
+    >
 
 /**
  * Declares how an entity is stored, once, in both directions.
@@ -222,7 +222,7 @@ export const objectFromMap = <
         const slot = declaredSpec[name] as ObjectSlot
         const field = fieldOf(slot)
         setOwn(fields, name, field)
-        pairs.set(field.t, pairOfCodec(entryCodec(slot)))
+        pairs.set(field.def, pairOfCodec(entryCodec(slot)))
     }
 
     const restTerm = rest === undefined ? undefined : termOf(rest)
@@ -265,9 +265,10 @@ export const objectFromMap = <
     return built
 }
 
-export type OptionalObjectSlot = {
-    readonly def: Extract<Field, { readonly mark: 'optional' | 'undefinable' }>
-}
+export type OptionalObjectSlot = Extract<
+    Field,
+    { readonly mark: 'optional' | 'undefinable' }
+>
 
 export type EntryAdmission<Entry> = Entry extends readonly [
     AttributeCodec<infer Key, Attribute<'S'>>,

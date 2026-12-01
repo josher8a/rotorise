@@ -346,12 +346,41 @@ export type Body = {
  * `array(optional(c))` is not a thing this type can express.
  */
 export type Field =
-    | { readonly mark: 'req'; readonly t: Term }
-    | { readonly mark: 'optional'; readonly t: Term }
+    | { readonly kind: 'field'; readonly mark: 'req'; readonly def: Term }
+    | { readonly kind: 'field'; readonly mark: 'optional'; readonly def: Term }
     /** `fill` concludes `req`: the absence is in the row, never in the value. */
-    | { readonly mark: 'fill'; readonly t: Term; readonly v: unknown }
+    | {
+          readonly kind: 'field'
+          readonly mark: 'fill'
+          readonly def: Term
+          readonly v: unknown
+      }
     /** The absence is in the row *and* in the value, and the key is still there. */
-    | { readonly mark: 'undefinable'; readonly t: Term }
+    | {
+          readonly kind: 'field'
+          readonly mark: 'undefinable'
+          readonly def: Term
+      }
+
+/**
+ * The field of a mark over a term, as the model's `ObjectSlot.req` and `ObjectSlot.optional` build it. Each
+ * field is built here, so the compiler checks the keys of a field once, and an inferred literal cannot add one.
+ */
+export const markField = (
+    mark: Exclude<Field['mark'], 'fill'>,
+    def: Term,
+): Field => ({ kind: 'field', mark, def })
+
+/** The field of `fill` over a term, with its fill value, as the model's `ObjectSlot.fill` builds it. */
+export const fillField = (def: Term, v: unknown): Field => ({
+    kind: 'field',
+    mark: 'fill',
+    def,
+    v,
+})
+
+/** The field with another term: the mark and the fill value stay. */
+export const withDef = (f: Field, def: Term): Field => ({ ...f, def })
 
 /**
  * **Whether two fill values are one value**, as the model reads them: the model states a fill value as a
@@ -423,7 +452,7 @@ export const absentBelow = (
 ): boolean => {
     // at the `value` order a fill value counts no absent row, so the slot reads as a required slot
     const read = (f: Field): Field =>
-        order === 'value' && f.mark === 'fill' ? { mark: 'req', t: f.t } : f
+        order === 'value' && f.mark === 'fill' ? markField('req', f.def) : f
     const [m, w] = [read(mine), read(wanted)]
     switch (w.mark) {
         case 'req':
@@ -1209,7 +1238,7 @@ export const mapChildren = (
                     fields: Object.fromEntries(
                         Object.entries(t.body.fields).map(([name, f]) => [
                             name,
-                            { ...f, t: view(f.t) },
+                            withDef(f, view(f.def)),
                         ]),
                     ),
                     ...(rest === undefined ? {} : { rest: view(rest) }),
@@ -1414,7 +1443,7 @@ export const sameTerm = (x: Term, y: Term): boolean => {
                             (one.mark !== 'fill' ||
                                 (other.mark === 'fill' &&
                                     fillEquals(one.v, other.v))) &&
-                            same(one.t, other.t)
+                            same(one.def, other.def)
                         )
                     }) &&
                     maybe(l.body.rest, r.body.rest)
@@ -1501,7 +1530,7 @@ export const childrenOf = (
             ]
         case 'object':
             return [
-                ...Object.values(t.body.fields).map((field) => field.t),
+                ...Object.values(t.body.fields).map((field) => field.def),
                 ...(t.body.rest === undefined ? [] : [t.body.rest]),
             ]
         case 'union':
@@ -1749,6 +1778,9 @@ export declare const fillMarker: unique symbol
 /** Type-level only, for the same reason as {@link optionalMarker}. */
 export declare const undefinableMarker: unique symbol
 
+/** Type-level only: the codec that a field marks. The term at `def` carries the codec at run time. */
+export declare const markedCodec: unique symbol
+
 /*
  * **The model's term of a codec, in its type.** Optional, so no value carries it and no
  * constructor body changes. A codec with no term in its type, as a thunk with an annotation, is an
@@ -1844,7 +1876,7 @@ export type FloatTexts<L extends readonly unknown[]> = {
     -readonly [I in keyof L]: FloatText<L[I] & number>
 }
 /** A field carries its slot as its term; a codec is a required slot. */
-export type SlotOf<F> = F extends { readonly codec: unknown }
+export type SlotOf<F> = F extends { readonly kind: 'field' }
     ? TermOf<F>
     : ['req', TermOf<F>]
 export type ObjectTermOf<Spec, Rest> = [

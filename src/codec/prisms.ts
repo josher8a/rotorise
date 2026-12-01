@@ -44,7 +44,7 @@ import type {
     TermNode,
     TermOf,
 } from './term'
-import { unboundRefs } from './term'
+import { fillField, unboundRefs } from './term'
 
 export type LitsT<
     K extends string,
@@ -468,11 +468,11 @@ export const fill = <const C extends AnyCodec>(
     // closed copy, because the write reads through the ref
     if (unboundRefs([termOf(filledCodec)]).size === 0)
         checkFill(filledCodec, value)
-    const attribute = inner
-    return {
-        codec: attribute,
-        def: { mark: 'fill', t: termOf(inner), v: value },
-    } as MissingCodec<Decoded<C>, AttributeOf<C> & AttributeValue, C> &
+    return fillField(termOf(inner), value) as MissingCodec<
+        Decoded<C>,
+        AttributeOf<C> & AttributeValue,
+        C
+    > &
         TermMark<['fill', TermOf<C>]> &
         Free<FreeOf<C>>
 }

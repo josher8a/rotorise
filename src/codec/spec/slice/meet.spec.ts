@@ -1186,7 +1186,15 @@ describe('an optional name that meets at never', () => {
         )
         expect(met).toMatchObject({
             kind: 'object',
-            body: { fields: { k: { mark: 'optional', t: { kind: 'never' } } } },
+            body: {
+                fields: {
+                    k: {
+                        kind: 'field',
+                        mark: 'optional',
+                        def: { kind: 'never' },
+                    },
+                },
+            },
         })
     })
 
@@ -1202,7 +1210,13 @@ describe('an optional name that meets at never', () => {
         expect(met).toMatchObject({
             kind: 'object',
             body: {
-                fields: { k: { mark: 'optional', t: { kind: 'never' } } },
+                fields: {
+                    k: {
+                        kind: 'field',
+                        mark: 'optional',
+                        def: { kind: 'never' },
+                    },
+                },
                 rest: { kind: 'literal', v: 'y' },
             },
         })

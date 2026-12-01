@@ -71,7 +71,7 @@ import {
     type Segment,
     union,
 } from './codec'
-import { accepts, assignmentOf, readsBack } from './denote'
+import { accepts, assignmentOf, defOf, readsBack } from './denote'
 import { CodecError, failed, orThrow, type Result } from './result'
 import {
     agrees,
@@ -642,8 +642,8 @@ export const leanClosedOf = (
     at = 'codec',
     bound?: Bound,
 ): string => {
-    const def = declared.def
-    if ('mark' in def) {
+    const def = defOf(declared)
+    if (def.kind === 'field') {
         return refuse(
             at,
             'a *field*, not a term — `optional`/`fill` denote `Field`, and no `Term` position accepts one',
@@ -745,8 +745,8 @@ export const leanGraphOf = (
     at = 'codec',
     bound?: Bound,
 ): string => {
-    const def = declared.def
-    if ('mark' in def) {
+    const def = defOf(declared)
+    if (def.kind === 'field') {
         return refuse(
             at,
             'a *field*, not a term — `optional`/`fill` denote `Field`, and no `Term` position accepts one',
@@ -1129,15 +1129,15 @@ const leanTermCore = (t: Term, at: string, scope: At): string => {
 const leanSlotOf = (field: TermField, at: string, scope: At): string => {
     switch (field.mark) {
         case 'optional':
-            return `${pre(scope)}ObjectSlot.optional (${leanTermOfTerm(field.t, at, scope)})`
+            return `${pre(scope)}ObjectSlot.optional (${leanTermOfTerm(field.def, at, scope)})`
         /**
          * `ObjectSlot.fill`: the fill value is data, so it prints as a `Value`. An older reader of a
          * present value stays in the term, as `Term.legacy`.
          */
         case 'fill':
-            return `${pre(scope)}ObjectSlot.fill (${leanTermOfTerm(field.t, at, scope)}) (${leanValueOf(field.v, at)})`
+            return `${pre(scope)}ObjectSlot.fill (${leanTermOfTerm(field.def, at, scope)}) (${leanValueOf(field.v, at)})`
         case 'req':
-            return `${pre(scope)}ObjectSlot.req (${leanTermOfTerm(field.t, at, scope)})`
+            return `${pre(scope)}ObjectSlot.req (${leanTermOfTerm(field.def, at, scope)})`
         /**
          * `ObjectSlot.optional`, because that is what it denotes rather than an approximation of
          * it.
@@ -1147,7 +1147,7 @@ const leanSlotOf = (field: TermField, at: string, scope: At): string => {
          * quotient that rests on is {@link leanValueOf}'s, which was already there for `optional`.
          */
         case 'undefinable':
-            return `${pre(scope)}ObjectSlot.optional (${leanTermOfTerm(field.t, at, scope)})`
+            return `${pre(scope)}ObjectSlot.optional (${leanTermOfTerm(field.def, at, scope)})`
     }
 }
 
@@ -1229,8 +1229,10 @@ export const leanVector = (
 }
 
 /** A recursive codec that the library wrote through is a codec that the guard accepts. */
-const recursive = (codec: AnyCodec): boolean =>
-    !('mark' in codec.def) && componentsOf([codec.def]).length > 0
+const recursive = (codec: AnyCodec): boolean => {
+    const def = defOf(codec)
+    return def.kind !== 'field' && componentsOf([def]).length > 0
+}
 
 /**
  * **A guard verdict**: whether the graph guard accepts the graph of a codec (`Graph.guarded`).
@@ -1518,9 +1520,9 @@ export const disjointAnswers = ({
     left,
     right,
 }: DisjointPair): readonly [boolean, boolean] => {
-    const one = left.def
-    const other = right.def
-    if ('mark' in one || 'mark' in other) {
+    const one = defOf(left)
+    const other = defOf(right)
+    if (one.kind === 'field' || other.kind === 'field') {
         throw new LeanUnemittable(
             name,
             'a *field*, not a term — no `Term` position accepts one, so the test has no pair to state',
@@ -2228,8 +2230,8 @@ export const legacyReadOf = (
     readonly binders: string
 } => {
     const { name, codec, attribute } = one
-    const def = codec.def
-    if ('mark' in def) {
+    const def = defOf(codec)
+    if (def.kind === 'field') {
         return refuse(
             name,
             'a *field*, not a term — `optional`/`fill` denote `Field`, and no `Term` position accepts one',
@@ -2358,8 +2360,8 @@ const keptBy = (
     clause: Readonly<Record<string, AnyCodec>>,
     at: string,
 ): Omit<SliceRow, 'clause'> => {
-    const def = codec.extract(object(clause)).def
-    if ('mark' in def) throw new Error(`${at}: a slice returned a field`)
+    const def = defOf(codec.extract(object(clause)))
+    if (def.kind === 'field') throw new Error(`${at}: a slice returned a field`)
     const kept = def.kind === 'never' ? [] : optionsOf(def)
     if (kept.some((t) => !options.includes(t))) {
         throw new Error(`${at}: a slice returned an option the union lacks`)
@@ -2376,9 +2378,9 @@ const sliceRow = (
     at: string,
 ): SliceRow => {
     const entries = Object.entries(clause).map(([key, value]): ClauseEntry => {
-        const def = value.def
-        const form = 'mark' in def ? undefined : clauseForm(def)
-        if ('mark' in def || form === undefined) {
+        const def = defOf(value)
+        const form = def.kind === 'field' ? undefined : clauseForm(def)
+        if (def.kind === 'field' || form === undefined) {
             return refuse(
                 at,
                 `the clause at '${key}' is no literal codec: \`src/\` refuses the clause, and \`AltClause\` has no clause to state`,
@@ -2422,16 +2424,16 @@ const assignmentRows = (
         // past `assignmentOf`, a tag is a `req` field that stores one alternative
         const entryAt = (key: string): ClauseEntry => {
             const field = own(t.body.fields, key)
-            const alts = field && storedAlternatives(field.t)
+            const alts = field && storedAlternatives(field.def)
             if (field === undefined || alts === undefined) {
                 throw new Error(
                     `${at}.option${i}: the tag at '${key}' stores no literal`,
                 )
             }
-            if (clauseForm(field.t)?.form === 'number') {
+            if (clauseForm(field.def)?.form === 'number') {
                 refuse(`${at}.option${i}`, numberForm)
             }
-            return [key, leanWord(field.t, bound), alts]
+            return [key, leanWord(field.def, bound), alts]
         }
         return keys.map((key) => [entryAt(key), tags[key]] as const)
     })
@@ -2461,8 +2463,8 @@ export const leanSlice = (
     /** The name of a `def` that holds the clause list, where the module shares the list. */
     named?: (list: string) => string,
 ): string => {
-    const def = codec.def
-    if ('mark' in def || def.kind !== 'union') {
+    const def = defOf(codec)
+    if (def.kind === 'field' || def.kind !== 'union') {
         return refuse(
             name,
             'no union: a slice selects among the options of a union',
@@ -2692,7 +2694,8 @@ const leanSeg = (step: string | number): string =>
  * over the options and needs no binder.
  */
 export const unionAt = (host: HostAt): boolean => {
-    if (host.kind !== 'resolved' || 'mark' in host.codec.def) return false
+    if (host.kind !== 'resolved' || defOf(host.codec).kind === 'field')
+        return false
     return underRefs(host.codec.def)?.kind === 'union'
 }
 
@@ -2790,7 +2793,7 @@ const graphChildOf = (
             const field = own(u.body.fields, s)
             return [
                 step(
-                    field ? field.t : (u.body.rest ?? nothingAt),
+                    field ? field.def : (u.body.rest ?? nothingAt),
                     `.name ${leanString(s)}`,
                     true,
                 ),
@@ -3212,9 +3215,9 @@ export const readVerdictOf = (
         )
     }
     if (bound.closures.size === 0) return { decodes, term, quantified: false }
-    const def = codec.def
+    const def = defOf(codec)
     const inner =
-        !('mark' in def) && def.kind === 'refine'
+        def.kind !== 'field' && def.kind === 'refine'
             ? { term: def.inner, holds: def.q.is }
             : undefined
     // the inner term must print no closure, so the theorem binds the top predicate alone

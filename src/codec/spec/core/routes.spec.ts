@@ -613,7 +613,13 @@ describe('a codec of a constructor and the codec of its term agree', () => {
             codecOfTerm({
                 kind: 'object',
                 body: {
-                    fields: { a: { mark: 'req', t: { kind: 'never' } } },
+                    fields: {
+                        a: {
+                            kind: 'field',
+                            mark: 'req',
+                            def: { kind: 'never' },
+                        },
+                    },
                 },
             }),
         )

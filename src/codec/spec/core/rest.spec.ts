@@ -415,7 +415,7 @@ describe('the rest policy a definition records', () => {
         const restOfNested = (codec: AnyCodec): unknown => {
             const def = codec.def
             if (def?.kind !== 'object') throw new Error('not an object')
-            const innerDef = def.body.fields.inner?.t
+            const innerDef = def.body.fields.inner?.def
             if (innerDef?.kind !== 'object') throw new Error('not nested')
             return innerDef.body.rest
         }

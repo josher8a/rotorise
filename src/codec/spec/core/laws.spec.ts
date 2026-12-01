@@ -41,6 +41,7 @@ import {
     union,
 } from '../../codec'
 import { accepts } from '../../denote'
+import { entryCodec } from '../../derivedItem'
 import { native } from '../../native'
 import {
     arbitraryOf,
@@ -508,14 +509,9 @@ describe('optional', () => {
     })
 
     it('leaves what is stored alone', () => {
-        expect(memberWritten(optional(decimal).codec as AnyCodec, '1.5')).toBe(
-            'N',
-        )
+        expect(memberWritten(entryCodec(optional(decimal)), '1.5')).toBe('N')
         expect(
-            memberWritten(
-                optional(set(string)).codec as AnyCodec,
-                new Set(['a']),
-            ),
+            memberWritten(entryCodec(optional(set(string))), new Set(['a'])),
         ).toBe('SS')
     })
 })

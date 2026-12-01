@@ -254,13 +254,13 @@ const tagsOf = (ks: readonly string[], body: Body): Result<readonly Tag[]> => {
         }
         // a union of same-base literals is what `string('a', 'b')` builds, and it names as many
         // tags as it has options — which the arity refusal below is what answers
-        const alts = storedAlternatives(field.t)
+        const alts = storedAlternatives(field.def)
         if (
             alts === undefined ||
             alts.base === 'boolean' ||
             alts.base === 'binary'
         ) {
-            const tags = unionTags(field.t)
+            const tags = unionTags(field.def)
             if (tags !== undefined && tags.length > 1)
                 return manyTags(name, tags)
             return new CodecError(
@@ -268,7 +268,7 @@ const tagsOf = (ks: readonly string[], body: Body): Result<readonly Tag[]> => {
             )
         }
         if (alts.ls.length !== 1) return manyTags(name, alts.ls)
-        out.push({ name, literal: alts.ls[0], pin: storedPin(field.t) })
+        out.push({ name, literal: alts.ls[0], pin: storedPin(field.def) })
     }
     return out
 }
@@ -482,7 +482,7 @@ export const bodySem = (
         if (field === undefined) continue
         declared.push({
             name,
-            pair: pairFor(field.t),
+            pair: pairFor(field.def),
             field,
             copy: field.mark === 'fill' && copiedPerRead(field.v),
         })
@@ -1786,21 +1786,18 @@ export const denote = (def: Term): Pair => {
  *
  * **The one refusal of a value that is no codec.** A bare spec, `null`, `undefined` and a number
  * have no definition, and every builder reads a child through this function or through
- * {@link termOf}, so the refusal stands here and nowhere else. A term has a `kind` and a field has
- * a `mark`. The types refuse each of these calls, so the caller is one that arrived past a cast.
+ * {@link termOf}, so the refusal stands here and nowhere else. A codec and a field each hold a term
+ * at `def`, and a field has a `mark`. The types refuse each of these calls, so the caller is one that
+ * arrived past a cast.
  */
 export const defOf = (declared: ObjectSlot): Term | Field => {
     const def = declared?.def
-    if (
-        typeof def !== 'object' ||
-        def === null ||
-        !('kind' in def || 'mark' in def)
-    ) {
+    if (typeof def !== 'object' || def === null || !('kind' in def)) {
         throw new CodecError(
             'this position takes a codec, and the value is not one. To describe the attributes of an object, pass `object(...)` around the spec',
         )
     }
-    return declared.def
+    return 'kind' in declared ? declared : def
 }
 
 /**
@@ -1815,7 +1812,7 @@ export const termOf = (declared: ObjectSlot): Term => {
     // definition is a term, so a parameter of `AnyCodec` would make this a branch the checker
     // says cannot be taken, and the caller it is for is the one that arrived past a cast
     const def = defOf(declared)
-    if ('mark' in def) {
+    if (def.kind === 'field') {
         throw new CodecError(
             `\`${def.mark}\` marks a *field* — whether a name may be absent — and this position takes a term. The type says so too; this call reached here past a cast`,
         )
@@ -1896,7 +1893,7 @@ export const judgeSet = (t: TermNode<'set'>): CodecError | undefined => {
  */
 export const judgeObject = (t: TermNode<'object'>): CodecError | undefined => {
     for (const [name, field] of Object.entries(t.body.fields))
-        if (alwaysWritten(field) && holdsNoValue(field.t))
+        if (alwaysWritten(field) && holdsNoValue(field.def))
             return new CodecError(
                 `'${name}' is declared at \`never\` and the row always writes it, so the object holds no value at all — mark it \`optional\`, or use \`never\` itself`,
             )

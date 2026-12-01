@@ -38,6 +38,7 @@ import type {
     Itemable,
     itemMarker,
     itemTermMarker,
+    markedCodec,
     ObjectTermOf,
     OfParts,
     OptionsMark,
@@ -78,19 +79,16 @@ export type ObjectFree<Spec, Rest, Tm> = [Tm] extends [OfParts]
  * here: a field is a statement about a *name*, the name belongs to the object, and the pair a
  * member is read and written through is the one the field marks.
  *
- * The definition is carried because {@link fieldOf} reads the mark off `def.kind` at run time, and a
- * type that did not name it would be a type that does not say what the value holds.
+ * The value is the field itself: the mark, and the term of the codec at `def`. The codec stays in the type,
+ * at {@link markedCodec}, where the type of the object reads it.
  */
 export type OptionalCodec<
     T,
     A extends AttributeValue = AttributeValue,
     C = AttributeCodec<T, A>,
-> = {
+> = Extract<Field, { readonly mark: 'optional' }> & {
     readonly [optionalMarker]: true
-    readonly codec: C
-    // the mark's own case and not the whole of `Field`, so a reader that must tell the two marks
-    // apart can, without the symbols — which are `declare const` and reach no consumer
-    readonly def: Extract<Field, { readonly mark: 'optional' }>
+    readonly [markedCodec]: C
 }
 
 /**
@@ -102,11 +100,10 @@ export type UndefinableCodec<
     T,
     A extends AttributeValue = AttributeValue,
     C = AttributeCodec<T, A>,
-> = {
+> = Extract<Field, { readonly mark: 'undefinable' }> & {
     readonly [optionalMarker]: true
     readonly [undefinableMarker]: true
-    readonly codec: C
-    readonly def: Extract<Field, { readonly mark: 'undefinable' }>
+    readonly [markedCodec]: C
 }
 
 /*
@@ -191,7 +188,7 @@ export type OptionSpec<Defs, D> = D extends ObjectCodec<
  */
 export type SlotInScope<S, Defs> = [FreeOf<S>] extends [never]
     ? S
-    : S extends { readonly codec: infer C }
+    : S extends { readonly [markedCodec]: infer C }
       ? TermOf<C> extends ['ref', infer N extends keyof Defs]
           ? S extends { readonly [fillMarker]: infer T }
               ? MissingCodec<
@@ -376,7 +373,7 @@ export function scope(defs: Readonly<Record<string, AnyCodec>>): unknown {
         judged(copy, false)
         if (copy.kind === 'object')
             for (const f of Object.values(copy.body.fields))
-                if (f.mark === 'fill') checkFill(codecOfTerm(f.t), f.v)
+                if (f.mark === 'fill') checkFill(codecOfTerm(f.def), f.v)
         if (copy.kind === 'union' && copy.keys !== undefined)
             dissectionOf(copy, copy.keys).resolution()
     }
@@ -670,7 +667,7 @@ export const dissectionOf = (
                 }
                 for (const name of ks) {
                     const field = own(node.body.fields, name)
-                    if (field && isCallerPin(storedPin(field.t))) {
+                    if (field && isCallerPin(storedPin(field.def))) {
                         const names = callerMembers.get(item) ?? new Set()
                         callerMembers.set(item, names.add(name))
                     }

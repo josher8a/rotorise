@@ -300,7 +300,7 @@ describe('the slice is the Extract of TypeScript, applied inside the field', () 
             optionsOf(codec).map((one) => {
                 const field =
                     one.kind === 'object' ? one.body.fields.kind : undefined
-                return field && clauseForm(field.t)?.alts.ls[0]
+                return field && clauseForm(field.def)?.alts.ls[0]
             })
         const patterns = [
             dogs,

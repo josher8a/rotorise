@@ -566,7 +566,7 @@ const shapeChange = (
                     : undefined
             if (one[name] === undefined && declared?.mark === 'fill') continue
             const found = shapeChange(
-                declared?.t ??
+                declared?.def ??
                     (term?.kind === 'object' ? term.body.rest : undefined),
                 one[name],
                 other[name],
@@ -1377,14 +1377,15 @@ const draw = (
                 const field = fields[name]
                 if (field === undefined) continue
                 // a term with no value leaves no draw: the field is always sparse
-                const sparse = size <= 0 || rng() < 0.5 || holdsNoValue(field.t)
+                const sparse =
+                    size <= 0 || rng() < 0.5 || holdsNoValue(field.def)
                 if (field.mark === 'optional' && sparse) continue
                 // the key is always emitted; what varies is whether it holds a value
                 if (field.mark === 'undefinable' && sparse) {
                     setOwn(out, name, undefined)
                     continue
                 }
-                setOwn(out, name, draw(codecOfTerm(field.t), rng, size, drew))
+                setOwn(out, name, draw(codecOfTerm(field.def), rng, size, drew))
             }
             return out
         }
@@ -1589,7 +1590,7 @@ export const shrinkOf = (
                 const field = fields[name]
                 if (field === undefined || !Object.hasOwn(held, name)) continue
                 for (const smaller of shrinkOf(
-                    codecOfTerm(field.t),
+                    codecOfTerm(field.def),
                     held[name],
                 )) {
                     out.push({ ...held, [name]: smaller })

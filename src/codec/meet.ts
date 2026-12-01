@@ -47,6 +47,7 @@ import type {
     elementMarker,
     Field,
     fillMarker,
+    markedCodec,
     optionalMarker,
     RefSlot,
     Term,
@@ -58,7 +59,9 @@ import type {
 import {
     absentBelow,
     clauseForm,
+    fillField,
     holdsNoValue,
+    markField,
     nodeAs,
     nodeOf,
     optionsOf,
@@ -261,7 +264,7 @@ export type CommonCodec<Ls extends unknown[], A> = Ls extends []
  */
 export type Unfilled<S> = S extends {
     readonly [fillMarker]: unknown
-    readonly codec: infer C
+    readonly [markedCodec]: infer C
 }
     ? C
     : S
@@ -756,7 +759,7 @@ export const meetSlots = (
     walk: MeetWalk,
 ): Field | undefined => {
     if (mine === theirs) return mine
-    const held = meetOfTwo(codecOfTerm(mine.t), codecOfTerm(theirs.t), walk)
+    const held = meetOfTwo(codecOfTerm(mine.def), codecOfTerm(theirs.def), walk)
     const t = termOf(held)
     const lower = absentBelow(mine, theirs, walk.order)
         ? mine
@@ -773,13 +776,13 @@ export const meetSlots = (
             : lower
     switch (below?.mark) {
         case 'fill':
-            return { mark: 'fill', t, v: below.v }
+            return fillField(t, below.v)
         case 'undefinable':
-            return { mark: 'undefinable', t }
+            return markField('undefinable', t)
         case 'optional':
-            return { mark: 'optional', t }
+            return markField('optional', t)
         default:
-            return holdsNoValue(t) ? undefined : { mark: 'req', t }
+            return holdsNoValue(t) ? undefined : markField('req', t)
     }
 }
 
@@ -818,7 +821,7 @@ export const meetObjects = (
         if (
             rest === undefined &&
             !(declared[0] && declared[1]) &&
-            holdsNoValue(slot.t) &&
+            holdsNoValue(slot.def) &&
             slot.mark === 'optional'
         )
             continue

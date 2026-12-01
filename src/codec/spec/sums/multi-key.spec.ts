@@ -68,8 +68,9 @@ describe("a member's assignment is read off the member's own body", () => {
             body: {
                 fields: {
                     kind: {
+                        kind: 'field',
                         mark: 'optional',
-                        t: { kind: 'literal', base: 'string', ls: ['pet'] },
+                        def: { kind: 'literal', base: 'string', ls: ['pet'] },
                     },
                 },
             },

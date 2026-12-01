@@ -27,6 +27,7 @@ import type {
     Field,
     fillMarker,
     HeldT,
+    markedCodec,
     Rng,
     Term,
     TermMark,
@@ -70,10 +71,9 @@ export type MissingCodec<
     // sits on the codec — `constant` is the one that matters here — and erasing to the two type
     // arguments drops it before a derivation over the spec can ask
     C = AttributeCodec<T, A>,
-> = {
+> = Extract<Field, { readonly mark: 'fill' }> & {
     readonly [fillMarker]: T
-    readonly codec: C
-    readonly def: Extract<Field, { readonly mark: 'fill' }>
+    readonly [markedCodec]: C
 }
 
 /** The refusal of a fill value that the codec it fills cannot write, or `undefined` where it writes. */

@@ -7,9 +7,11 @@ import type {
     ObjectOf,
     ObjectSlot,
 } from './build'
+import { codecOfTerm } from './capabilities'
 import { defOf } from './denote'
 import type { Norm } from './pathModel'
 import type { Field, Itemable, OfParts } from './term'
+import { markField } from './term'
 
 // ── items ───────────────────────────────────────────────────────────
 
@@ -55,7 +57,7 @@ export type KnownKeys<T> = keyof {
  */
 export const fieldOf = (declared: ObjectSlot): Field => {
     const def = defOf(declared)
-    return 'mark' in def ? def : { mark: 'req', t: def }
+    return def.kind === 'field' ? def : markField('req', def)
 }
 
 export type ObjectEntry<
@@ -87,7 +89,7 @@ export type EntrySpecs<Entries extends readonly AnyObjectEntry[]> = show<
 >
 
 export const entryCodec = (slot: ObjectSlot): AnyCodec =>
-    'codec' in slot ? slot.codec : slot
+    'kind' in slot ? codecOfTerm(slot.def) : slot
 
 // ── unions ─────────────────────────────────────────────────────────
 

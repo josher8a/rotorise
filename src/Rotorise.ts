@@ -38,7 +38,7 @@ import { setOwn } from './codec/result'
 import type { itemMark, Untagged } from './codec/scope'
 import type { ChildAt, CodecAt, PathReads } from './codec/scopePath'
 import type { KeyText } from './codec/sums'
-import type { Field, Term } from './codec/term'
+import type { Field, markedCodec, Term } from './codec/term'
 import {
     isCallerPin,
     member,
@@ -3984,9 +3984,8 @@ export type ConstantAttributes<Spec> = [Spec] extends [undefined]
  */
 type IsVariantSpec<Spec> = [Spec[keyof Spec]] extends [
     // a member declares one attribute either way, and the two say so differently: a codec by its
-    // pair, a field by its definition. A variant is a spec rather than a declaration and has neither
-    | { readonly unsafeEncode: unknown; readonly unsafeDecode: unknown }
-    | { readonly def: Field },
+    // pair, a field by its mark. A variant is a spec rather than a declaration and has neither
+    { readonly unsafeEncode: unknown; readonly unsafeDecode: unknown } | Field,
 ]
     ? false
     : true
@@ -3999,8 +3998,8 @@ type IsVariantSpec<Spec> = [Spec[keyof Spec]] extends [
  * is written always, so what it fills still decides. The constants spec holds the two together.
  */
 type ConstantPairOf<C> = C extends {
-    readonly def: { readonly mark: 'fill' }
-    readonly codec: infer Marked
+    readonly mark: 'fill'
+    readonly [markedCodec]: infer Marked
 }
     ? ConstantPairOf<Marked>
     : ConstantOf<C>
@@ -4130,10 +4129,7 @@ const notAKey = (name: string): CodecError =>
     )
 
 /** The term of a slot: a codec, or a field that marks a codec. */
-const termOfSlot = (slot: ObjectSlot): Term => {
-    const def = slot.def
-    return 'mark' in def ? def.t : def
-}
+const termOfSlot = (slot: ObjectSlot): Term => slot.def
 
 /**
  * The attribute that the first slot which writes the value gives, or the refusal of the last slot,

@@ -291,7 +291,9 @@ describe('the tag a variant answers to', () => {
 
     /** The rule `(dunion)`: the tag is read off the variant's own required literal. */
     it('a required string literal at the discriminator names the tag', () => {
-        expect(variant({ mark: 'req', t: literal })).toEqual({ kind: 'A' })
+        expect(variant({ kind: 'field', mark: 'req', def: literal })).toEqual({
+            kind: 'A',
+        })
     })
 
     /**
@@ -300,18 +302,27 @@ describe('the tag a variant answers to', () => {
      * absent altogether. Both name no tag, which is what makes the arity premise reachable.
      */
     it('a discriminator that may be absent or stood in for names no tag', () => {
-        expect(failed(variant({ mark: 'optional', t: literal }))).toBe(true)
-        expect(failed(variant({ mark: 'fill', t: literal, v: 'A' }))).toBe(true)
+        expect(
+            failed(variant({ kind: 'field', mark: 'optional', def: literal })),
+        ).toBe(true)
+        expect(
+            failed(
+                variant({ kind: 'field', mark: 'fill', def: literal, v: 'A' }),
+            ),
+        ).toBe(true)
     })
 
     /** A tag is a stored string or numeral, so a literal at any other base names none. */
     it('a discriminator that is not a literal at a stored base names no tag', () => {
-        expect(failed(variant({ mark: 'req', t: bool }))).toBe(true)
+        expect(failed(variant({ kind: 'field', mark: 'req', def: bool }))).toBe(
+            true,
+        )
         expect(
             failed(
                 variant({
+                    kind: 'field',
                     mark: 'req',
-                    t: { kind: 'literal', base: 'boolean', v: true },
+                    def: { kind: 'literal', base: 'boolean', v: true },
                 }),
             ),
         ).toBe(true)
@@ -460,7 +471,7 @@ describe('a reader during construction reads the term, where a scope binds a nam
         const { t, slot } = open()
         const root: Term = {
             kind: 'object',
-            body: { fields: { next: { mark: 'req', t } } },
+            body: { fields: { next: { kind: 'field', mark: 'req', def: t } } },
         }
         expect(componentsOf([root])).toEqual([])
         slot.bound = { T: root }
@@ -488,7 +499,7 @@ describe('a reader during construction reads the term, where a scope binds a nam
 describe('the flat scope of a root', () => {
     const rootOver = (t: Term): Term => ({
         kind: 'object',
-        body: { fields: { x: { mark: 'req', t } } },
+        body: { fields: { x: { kind: 'field', mark: 'req', def: t } } },
     })
 
     /** The readers that run after a scope closes each read one flat scope of the root. */
@@ -570,7 +581,11 @@ describe('two terms of one library adapter are one term', () => {
             v?: unknown,
         ): Term => ({
             kind: 'object',
-            body: { fields: { a: { mark, t: string.def, v } as never } },
+            body: {
+                fields: {
+                    a: { kind: 'field', mark, def: string.def, v } as never,
+                },
+            },
         })
         expect(sameTerm(fields('req'), fields('optional'))).toBe(false)
         expect(sameTerm(fields('fill', 'a'), fields('fill', 'b'))).toBe(false)
@@ -620,7 +635,10 @@ describe('two terms of one library adapter are one term', () => {
             kind: 'object',
             body: {
                 fields: Object.fromEntries(
-                    names.map((name) => [name, { mark: 'req', t: string.def }]),
+                    names.map((name) => [
+                        name,
+                        { kind: 'field', mark: 'req', def: string.def },
+                    ]),
                 ),
             },
         })

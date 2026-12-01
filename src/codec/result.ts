@@ -243,7 +243,7 @@ export const emptyNameReason =
 export const setOwn = <T>(
     record: Record<string, T>,
     name: string,
-    value: T,
+    value: NoInfer<T>,
 ): void => {
     if (name === '__proto__') {
         Object.defineProperty(record, name, {

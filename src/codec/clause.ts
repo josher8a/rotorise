@@ -2,7 +2,7 @@ import type { AnyCodec } from './build'
 import { termOf } from './denote'
 import { CodecError, setOwn } from './result'
 import type { Field, Term, TermNode } from './term'
-import { mapChildren, throughRefs } from './term'
+import { mapChildren, throughRefs, withDef } from './term'
 
 /**
  * **The clause of `narrow`**, the `φ` of the model's `narrowC`: an object term whose keys are each
@@ -27,7 +27,7 @@ export const opened = throughRefs((t, opened) => {
         case 'object': {
             const fields: Record<string, Field> = {}
             for (const [name, field] of Object.entries(t.body.fields))
-                setOwn(fields, name, { ...field, t: opened(field.t) })
+                setOwn(fields, name, withDef(field, opened(field.def)))
             const { rest } = t.body
             return {
                 kind: 'object',

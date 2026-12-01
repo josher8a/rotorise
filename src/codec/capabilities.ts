@@ -92,16 +92,14 @@ export const literalCodec = <T extends LiteralValue>(
 }
 
 /**
- * The slots of an object term, as a caller reads them: the codec of each field term, and the
- * field itself, `{ codec, def }`, where the mark is not `req`. The rest is the codec of the open
- * term. Each codec is the one that `codecOfTerm` gives the term, so a slot is the codec that the
- * caller wrote, from one source.
+ * The slots of an object term, as a caller reads them: the codec of each field term where the mark
+ * is `req`, and the field itself otherwise. The rest is the codec of the open term. Each codec is the
+ * one that `codecOfTerm` gives the term, so a slot is what the caller wrote, from one source.
  */
 export const slotsOf = (body: Body) => ({
     spec: Object.fromEntries(
         Object.entries(body.fields).map(([name, f]) => {
-            const codec = codecOfTerm(f.t)
-            return [name, f.mark === 'req' ? codec : { codec, def: f }]
+            return [name, f.mark === 'req' ? codecOfTerm(f.def) : f]
         }),
     ),
     rest: body.rest && codecOfTerm(body.rest),

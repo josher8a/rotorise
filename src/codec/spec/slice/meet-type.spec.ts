@@ -519,7 +519,7 @@ describe('the presence lift in the type gives the answer of the run time', () =>
             petId: fill(string, 'unknown'),
         })
         const Twice = meet(Legacy, Legacy)
-        expectTypeOf(Twice.spec.petId.def.mark).toEqualTypeOf<'fill'>()
+        expectTypeOf(Twice.spec.petId.mark).toEqualTypeOf<'fill'>()
         expect(orThrow(item(Twice).decode({}))).toEqual({ petId: 'unknown' })
     })
 
