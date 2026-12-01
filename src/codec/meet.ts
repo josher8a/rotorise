@@ -9,17 +9,14 @@ import type {
     AttributeOf,
     Decoded,
     Marks,
-    ObjectSlot,
 } from './build'
 import { codecOfTerm } from './capabilities'
 import { opened } from './clause'
 import { termOf } from './denote'
 import type { AnyObjectCodec, DerivedUnion } from './derivedItem'
-import { entryCodec, fieldOf } from './derivedItem'
 import type { AnyOpen, FactorOptions, Inexact, StoredMembers } from './objects'
-import { objectFromMap, optional, undefinable } from './objects'
 import type { ApartG, DecodeTerm, NodeOf, OpenT, Same } from './pathModel'
-import { fill, never } from './prisms'
+import { never } from './prisms'
 import type { ArrayOver } from './products'
 import { CodecError, setOwn } from './result'
 import type {
@@ -28,7 +25,6 @@ import type {
     UndefinableCodec,
     UnionCodec,
 } from './scope'
-import { objectItem } from './scope'
 import { alignedRows, callerApart, storedApart } from './scoped'
 import type {
     BelowT,
@@ -66,7 +62,7 @@ import {
     sameOrigin,
     unboundRefs,
 } from './term'
-import { own, sameLiteral } from './value'
+import { sameLiteral } from './value'
 
 /**
  * **The meet of two slots at one name, at the type level**: the meet of the two codecs, under the
@@ -764,13 +760,12 @@ export const meetLists = (
  * `undefined` where a required slot meets at `never`, and the object holds no value.
  */
 export const meetSlots = (
-    left: ObjectSlot | AnyCodec,
-    right: ObjectSlot | AnyCodec,
     [mine, theirs]: readonly [Field, Field],
     walk: MeetWalk,
-): ObjectSlot | undefined => {
-    if (left === right) return left
-    const held = meetOfTwo(entryCodec(left), entryCodec(right), walk)
+): Field | undefined => {
+    if (mine === theirs) return mine
+    const held = meetOfTwo(codecOfTerm(mine.t), codecOfTerm(theirs.t), walk)
+    const t = termOf(held)
     const lower = absentBelow(mine, theirs, walk.order)
         ? mine
         : absentBelow(theirs, mine, walk.order)
@@ -780,19 +775,19 @@ export const meetSlots = (
     // absent row has no pair in the meet, so the slot is required, as `fill` itself would refuse
     const below =
         lower?.mark === 'fill' &&
-        unboundRefs([termOf(held)]).size === 0 &&
+        unboundRefs([t]).size === 0 &&
         fillRefusal(held, lower.v) !== undefined
             ? undefined
             : lower
     switch (below?.mark) {
         case 'fill':
-            return fill(held, below.v as Decoded<typeof held>)
+            return { mark: 'fill', t, v: below.v }
         case 'undefinable':
-            return undefinable(held)
+            return { mark: 'undefinable', t }
         case 'optional':
-            return optional(held)
+            return { mark: 'optional', t }
         default:
-            return holdsNoValue(termOf(held)) ? undefined : held
+            return holdsNoValue(t) ? undefined : { mark: 'req', t }
     }
 }
 
@@ -807,8 +802,6 @@ export const meetObjects = (
     B: Extract<Term, { kind: 'object' }>,
     walk: MeetWalk,
 ): AnyCodec => {
-    const left = objectItem(A)
-    const right = objectItem(B)
     const block =
         A.body.rest === undefined && B.body.rest === undefined
             ? undefined
@@ -819,18 +812,13 @@ export const meetObjects = (
               )
     const rest =
         block === undefined || holdsNoValue(termOf(block)) ? undefined : block
-    const spec: Record<string, ObjectSlot> = {}
+    const fields: Record<string, Field> = {}
     for (const [name, mine, theirs] of aligned(A.body, B.body, walk.readings)) {
         const declared = [
-            Object.hasOwn(left.spec, name),
-            Object.hasOwn(right.spec, name),
+            Object.hasOwn(A.body.fields, name),
+            Object.hasOwn(B.body.fields, name),
         ] as const
-        const slot = meetSlots(
-            own(left.spec, name) ?? codecOfTerm(mine.t),
-            own(right.spec, name) ?? codecOfTerm(theirs.t),
-            [mine, theirs],
-            walk,
-        )
+        const slot = meetSlots([mine, theirs], walk)
         if (slot === undefined) return never
         // a closed result holds no name that no side declares and that holds no value. The rule reads
         // the slot and not its term: `undefinable` over `never` holds the absent row with the key set
@@ -838,13 +826,16 @@ export const meetObjects = (
         if (
             rest === undefined &&
             !(declared[0] && declared[1]) &&
-            holdsNoValue(fieldOf(slot).t) &&
-            fieldOf(slot).mark === 'optional'
+            holdsNoValue(slot.t) &&
+            slot.mark === 'optional'
         )
             continue
-        setOwn(spec, name, slot)
+        setOwn(fields, name, slot)
     }
-    return objectFromMap(spec, rest)
+    return codecOfTerm({
+        kind: 'object',
+        body: rest === undefined ? { fields } : { fields, rest: termOf(rest) },
+    })
 }
 
 /**

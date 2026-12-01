@@ -1,9 +1,6 @@
-import type { AnyCodec, Marks, ObjectSlot } from './build'
+import type { Marks } from './build'
 import { opened } from './clause'
-import { termOf } from './denote'
 import type { InexactValue, IsUnion, UnionToIntersection } from './derivedItem'
-import { fieldOf } from './derivedItem'
-import { optional, undefinable } from './objects'
 import type {
     Block,
     HoldsNoValue,
@@ -14,7 +11,6 @@ import type {
     SlotAt,
 } from './pathModel'
 import { never } from './prisms'
-import { setOwn } from './result'
 import type {
     Body,
     Field,
@@ -791,8 +787,8 @@ export const below = (
  * **A slot that may be absent is the join of its absent row and its present values.** `optional` and
  * `undefinable` give the absent row, a slot of the same mark that holds no value, and the present
  * values, a required slot. `req` and a fill give the slot whole. This is the one place that states
- * the split: {@link joinParts} reads it as terms, and {@link underMark} writes the absent row as a
- * codec.
+ * the split: {@link joinParts} reads it as terms, and {@link underMark} writes a held part under the
+ * mark as a field.
  */
 export const presenceParts = (
     field: Field,
@@ -804,9 +800,11 @@ export const presenceParts = (
           }
         : { present: field }
 
-/** The codec `held` under the presence mark that {@link presenceParts} splits: `undefinable` keeps the key. */
-export const underMark = (mark: Field['mark'], held: AnyCodec) =>
-    mark === 'undefinable' ? undefinable(held) : optional(held)
+/** The field of `held` under the presence mark that {@link presenceParts} splits: `undefinable` keeps the key. */
+export const underMark = (mark: Field['mark'], held: Term): Field => ({
+    mark: mark === 'undefinable' ? 'undefinable' : 'optional',
+    t: held,
+})
 
 /**
  * The most parts that {@link joinParts} builds for one term. A term past the limit stays one part,
@@ -1017,31 +1015,13 @@ export const objectMembersOf = (
             node.kind === 'object',
     )
 
-/** An object spec, with the open key entry of the object that holds it. */
-export type Piece = {
-    readonly spec: Record<string, ObjectSlot>
-    readonly rest: AnyCodec | undefined
-}
+/** The body of an object: the declared fields and the open block. */
+export type Piece = Body
 export type SpecSlice = {
     readonly keep: readonly Piece[]
     readonly rest: readonly Piece[]
 }
 export type ObjectNode = Extract<Term, { kind: 'object' }>
-
-/** The object node that a piece is: the declared fields and the open key entry. */
-export const nodeOfPiece = (piece: Piece): ObjectNode => {
-    const fields: Record<string, Field> = {}
-    for (const [name, slot] of Object.entries(piece.spec)) {
-        setOwn(fields, name, fieldOf(slot))
-    }
-    return {
-        kind: 'object',
-        body:
-            piece.rest === undefined
-                ? { fields }
-                : { fields, rest: termOf(piece.rest) },
-    }
-}
 
 /**
  * **The summands of a term**: the nodes that its nested unions hold, each read through its `ref`s.

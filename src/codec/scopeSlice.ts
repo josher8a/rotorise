@@ -10,15 +10,12 @@ import type {
     DerivedVariants,
     VariantOf,
 } from './derivedItem'
-import { entryCodec } from './derivedItem'
 import type { UnionKeys } from './frontier'
-import { objectFromMap } from './objects'
 import type { DecodeTerm, NodeOf, Norm, OpenT, Same } from './pathModel'
 import { never } from './prisms'
 import type { FixedElements, LeadingElements, ListCodec } from './products'
 import { CodecError, setOwn } from './result'
 import type { MarkLike, ObjectCodec, UnionCodec } from './scope'
-import { objectItem } from './scope'
 import type {
     AbsentBelow,
     AllOf,
@@ -41,7 +38,6 @@ import {
     asWritten,
     below,
     blockOf,
-    nodeOfPiece,
     objectMembersOf,
     summandsOf,
     underMark,
@@ -1098,7 +1094,6 @@ export const slotRefusal = (
  */
 export const coverOf = (
     here: Piece,
-    node: ObjectNode,
     members: readonly Term[],
     presence: boolean,
 ): SpecSlice => {
@@ -1107,12 +1102,7 @@ export const coverOf = (
     for (const member of members) {
         if (member.kind !== 'object') continue
         rest = rest.flatMap((piece) => {
-            const inner = sliceSpec(
-                piece,
-                piece === here ? node : nodeOfPiece(piece),
-                member,
-                presence,
-            )
+            const inner = sliceSpec(piece, member, presence)
             keep.push(...inner.keep)
             return inner.rest
         })
@@ -1143,7 +1133,6 @@ export const coverOf = (
  */
 export const sliceSpec = (
     piece: Piece,
-    node: ObjectNode,
     wantedObject: ObjectNode,
     presence: boolean,
 ): SpecSlice => {
@@ -1160,11 +1149,11 @@ export const sliceSpec = (
          * part, and the rejected part holds the absent part beside the present part that the
          * pattern rejects.
          */
-        presence?: { readonly inner: AnyCodec; readonly mark: Field['mark'] }
+        presence?: { readonly inner: Term; readonly mark: Field['mark'] }
     }
     const nested: Entry[] = []
     /** The one summand of a field that holds no object: the field as declared. */
-    const whole: Piece = { spec: {}, rest: undefined }
+    const whole: Piece = { fields: {} }
     /**
      * The summands of one slot against the pattern there: a field, or a position of a fixed list.
      * `'leaf'` where the slot holds no union of objects.
@@ -1189,15 +1178,11 @@ export const sliceSpec = (
         const rest: Piece[] = []
         const original: Piece[] = []
         for (const summand of objects) {
-            const one = objectItem(summand)
-            const here: Piece = {
-                spec: one.spec,
-                rest: one.rest,
-            }
+            const here = summand.body
             original.push(here)
             if (below(summand, wanted, 'value')) keep.push(here)
             else {
-                const inner = coverOf(here, summand, members, presence)
+                const inner = coverOf(here, members, presence)
                 keep.push(...inner.keep)
                 rest.push(...inner.rest)
             }
@@ -1206,21 +1191,21 @@ export const sliceSpec = (
     }
     if (
         !below(
-            blockOf(node.body, 'written'),
+            blockOf(piece, 'written'),
             blockOf(wantedObject.body, 'written'),
             'value',
         )
     )
         leafFits = false
     for (const [name, mine, wanted] of aligned(
-        node.body,
+        piece,
         wantedObject.body,
         asWritten,
     )) {
         // a name that one side holds at its open block splits nowhere: it fits whole or not
         if (
             !(
-                Object.hasOwn(node.body.fields, name) &&
+                Object.hasOwn(piece.fields, name) &&
                 Object.hasOwn(wantedObject.body.fields, name)
             )
         ) {
@@ -1236,8 +1221,12 @@ export const sliceSpec = (
         // part, where the absent part has a codec: `optional` or `undefinable` at `never`. At the
         // `value` order a `fill` slot is required, so the pattern refuses no absent row
         if (!absentBelow(mine, wanted, 'value')) {
-            const declared = own(piece.spec, name)
-            if (!presence || declared === undefined || !('codec' in declared)) {
+            const declared = own(piece.fields, name)
+            if (
+                !presence ||
+                declared === undefined ||
+                declared.mark === 'req'
+            ) {
                 leafFits = false
                 continue
             }
@@ -1248,7 +1237,7 @@ export const sliceSpec = (
                     keep: holdsNoValue(mine.t) ? [] : [whole],
                     rest: holdsNoValue(mine.t) ? [whole] : [],
                     original: [whole],
-                    presence: { inner: entryCodec(declared), mark: mine.mark },
+                    presence: { inner: declared.t, mark: mine.mark },
                 })
                 continue
             }
@@ -1261,13 +1250,13 @@ export const sliceSpec = (
                 name,
                 at: undefined,
                 ...one,
-                presence: { inner: entryCodec(declared), mark: mine.mark },
+                presence: { inner: declared.t, mark: mine.mark },
             })
             continue
         }
         if (below(mine.t, wanted.t, 'value')) continue
-        const slot = own(piece.spec, name)
-        if (slot === undefined || 'codec' in slot) {
+        const slot = own(piece.fields, name)
+        if (slot === undefined || slot.mark !== 'req') {
             leafFits = false
             continue
         }
@@ -1312,7 +1301,7 @@ export const sliceSpec = (
     }
     if (!leafFits) return { keep: [], rest: [piece] }
     const rebuild = (replaced: ReadonlyMap<Entry, readonly Piece[]>): Piece => {
-        const spec: Record<string, ObjectSlot> = { ...piece.spec }
+        const fields: Record<string, Field> = { ...piece.fields }
         const positions = new Map<string, Map<number, Term>>()
         let changed = false
         for (const [entry, list] of replaced) {
@@ -1324,10 +1313,10 @@ export const sliceSpec = (
             changed = true
             if (presence !== undefined && same) {
                 setOwn(
-                    spec,
+                    fields,
                     name,
                     list === entry.keep
-                        ? presence.inner
+                        ? { mark: 'req', t: presence.inner }
                         : underMark(presence.mark, presence.inner),
                 )
                 continue
@@ -1337,17 +1326,19 @@ export const sliceSpec = (
                     `'${name}' holds an object with an open key entry, and a pattern splits declared names only`,
                 )
             }
-            const codecs = list.map((one) => objectFromMap(one.spec, undefined))
+            const codecs = list.map((one) =>
+                codecOfTerm({ kind: 'object', body: one }),
+            )
             const codec = (
                 codecs.length === 1 ? codecs[0] : union(codecs)
             ) as AnyCodec
             if (entry.at === undefined) {
                 setOwn(
-                    spec,
+                    fields,
                     name,
                     presence === undefined || list === entry.keep
-                        ? codec
-                        : underMark(presence.mark, codec),
+                        ? { mark: 'req', t: termOf(codec) }
+                        : underMark(presence.mark, termOf(codec)),
                 )
                 continue
             }
@@ -1356,23 +1347,26 @@ export const sliceSpec = (
             positions.set(name, at)
         }
         for (const [name, at] of positions) {
-            const declared = nodeOf(termOf(piece.spec[name] as AnyCodec))
-            if (declared.kind !== 'list') {
+            const held = own(piece.fields, name)
+            const declared = held === undefined ? undefined : nodeOf(held.t)
+            if (declared?.kind !== 'list') {
                 throw new Error(
                     `'${name}' was split by position and holds no list`,
                 )
             }
-            setOwn(
-                spec,
-                name,
-                codecOfTerm({
+            setOwn(fields, name, {
+                mark: 'req',
+                t: {
                     kind: 'list',
                     pre: declared.pre.map((one, i) => at.get(i) ?? one),
                     suf: [],
-                }),
-            )
+                },
+            })
         }
-        return changed ? { spec, rest: piece.rest } : piece
+        if (!changed) return piece
+        return piece.rest === undefined
+            ? { fields }
+            : { fields, rest: piece.rest }
     }
     const keepAll = new Map(nested.map((one) => [one, one.keep] as const))
     const keep = nested.every((one) => one.keep.length > 0)
@@ -1419,29 +1413,20 @@ export const picked = <O>(
         const node = nodeOf(term)
         // an option that is no object holds no part that an object member fits
         if (node.kind !== 'object') return keep ? [] : [option]
-        const item = objectItem(node)
-        const sliced = coverOf(
-            {
-                spec: item.spec,
-                rest: item.rest,
-            },
-            node,
-            summandsOf(wanted),
-            splits,
-        )
+        const sliced = coverOf(node.body, summandsOf(wanted), splits)
         return (keep ? sliced.keep : sliced.rest).map((one) => {
-            if (one.spec === item.spec) return option
+            if (one === node.body) return option
             if (!splits) {
                 throw new CodecError(
                     'a dissection keeps its members whole, and this pattern changes a member at a field that holds a union of objects. Slice the field first, or take the pattern from a union',
                 )
             }
-            if (item.rest !== undefined) {
+            if (node.body.rest !== undefined) {
                 throw new CodecError(
                     'a member has an open key entry, and a pattern splits declared names only',
                 )
             }
-            return objectFromMap(one.spec, undefined) as O
+            return codecOfTerm({ kind: 'object', body: one }) as O
         })
     })
 }
