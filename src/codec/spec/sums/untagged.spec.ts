@@ -55,6 +55,7 @@ import {
 import { accepts } from '../../denote'
 import { dynamoNumber } from '../../prisms'
 import { failed } from '../../result'
+import { clauseForm, nodeOf, storedAlternatives } from '../../term'
 import { arbitraryOf, checkRoundTrip, rngFrom, roundTrip } from '../../testing'
 
 type Order =
@@ -484,9 +485,9 @@ describe('the declaration guard, where a term is what the guard reads', () => {
      * **A refusal names each option as the caller declared it.** The caller removes an option by
      * its call, and two literal options at one form differ only in their literals.
      */
-    it('names both declared options of a refused pair, literals included', () => {
+    it('names both options of a refused pair of the flat join, literals included', () => {
         expect(() => union([decimal('1', '2'), string('1', '2')])).toThrow(
-            "decimal('1', '2') and string('1', '2') are not shown compatible",
+            "decimal('1', '2') and string('1') are not shown compatible",
         )
     })
 })
@@ -860,6 +861,55 @@ describe('a union of no option', () => {
             options: [],
         }) as AnyCodec
         expect(() => arbitraryOf(handBuilt, rngFrom(1), 3)).toThrow(CodecError)
+    })
+})
+
+describe('a union of unions is the flat union, because a union is associative', () => {
+    it('reads the literals of each inner union, as the flat union of the same literals reads them', () => {
+        const nested = union([string('A', 'B'), string('C')])
+        const flat = string('A', 'B', 'C')
+        expect(termOf(nested)).toEqual(termOf(flat))
+        expect(storedAlternatives(termOf(nested))?.ls).toEqual(['A', 'B', 'C'])
+        expect(clauseForm(termOf(nested))?.form).toBe('string')
+        expect(nested.encode('C')).toEqual(flat.encode('C'))
+        expect(nested.decode({ S: 'D' })).toEqual(flat.decode({ S: 'D' }))
+    })
+
+    it('splices a dissection, because a dissection is the union of its members', () => {
+        const tagged = discriminatedUnion('k', [
+            object({ k: string('a'), x: string }),
+            object({ k: string('b'), y: number }),
+        ])
+        const members = nodeOf(termOf(tagged))
+        const outer = termOf(union([tagged, string]))
+        expect(outer.kind === 'union' && outer.options.length).toBe(3)
+        expect(
+            outer.kind === 'union' &&
+                members.kind === 'union' &&
+                outer.options.slice(0, 2),
+        ).toEqual(members.kind === 'union' && members.options)
+    })
+
+    it('is the union itself where the union is the one option, so a dissection keeps its tag table', () => {
+        const tagged = discriminatedUnion('k', [
+            object({ k: string('a'), x: string }),
+            object({ k: string('b'), y: number }),
+        ])
+        expect(union([tagged])).toBe(tagged)
+    })
+
+    it('reads through a ref that closes no cycle, as the emitter prints the ref as its target', () => {
+        const { At } = scope({ At: ref('It'), It: string('A', 'B') })
+        const outer = union([At, string('C')])
+        expect(storedAlternatives(termOf(outer))?.ls).toEqual(['A', 'B', 'C'])
+    })
+
+    it('keeps a union on a cycle as one option, because the emitter prints it as an entry', () => {
+        const { Tree } = scope({
+            Tree: union([string, object({ kids: array(ref('Tree')) })]),
+        })
+        const outer = termOf(union([Tree, number]))
+        expect(outer.kind === 'union' && outer.options[0]).toBe(termOf(Tree))
     })
 })
 

@@ -39,9 +39,8 @@ theorem Scoped.interp_union_isSome {τ : (s : Bool) → Alg.TableAt dynSig s} {w
       = true) :
     ((Alg.SFlat.interp (Alg.Scoped.TStep τ) (Scoped.Term.union os) ρw ρk).f o
       x).isSome = true := by
-  show (Alg.select (List.ofFn fun p =>
-    Alg.SFlat.interp (Alg.Scoped.TStep τ) (os.get p) ρw ρk) (·.f o) x).isSome = true
-  exact select_isSome_of_mem (List.mem_ofFn.mpr ⟨p, rfl⟩) h
+  rw [Alg.Scoped.Term.interp_union]
+  exact select_isSome_of_mem (List.mem_map.mpr ⟨os.get p, List.get_mem _ _, rfl⟩) h
 
 /-- **An object that declares no name and has an open block is a record**, whatever the map of
     its empty key set. -/

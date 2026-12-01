@@ -632,10 +632,14 @@ describe('a codec of a constructor and the codec of its term agree', () => {
         const constructed = refusal(() =>
             union(options as unknown as readonly AnyCodec[]),
         )
+        // the constructor holds the flat join, so the term route takes the options of `string('A', 'B')`
         const term = refusal(() =>
             codecOfTerm({
                 kind: 'union',
-                options: options.map((o) => copyOf(termOf(o)) as Term),
+                options: options.flatMap((o) => {
+                    const t = copyOf(termOf(o)) as Term
+                    return t.kind === 'union' ? t.options : [t]
+                }),
             }),
         )
         expect(constructed).toMatch(/are not shown compatible/)

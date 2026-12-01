@@ -2061,52 +2061,52 @@ describe('the generated pool, against the model', () => {
         }).toMatchInlineSnapshot(`
           {
             "dropped": {
-              "a constructor refused the draw": 70,
+              "a constructor refused the draw": 67,
               "path: a wall reaches a cycle: a wall reads its term at any depth, so the term has no scoped form": 1,
-              "path: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 75,
+              "path: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 71,
               "slice term: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 19,
-              "slice: the clause is a \`number\` literal: the host reads the literal under the float adapter of \`number\`, and the model names no float adapter": 1628,
-              "term: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 613,
+              "slice: the clause is a \`number\` literal: the host reads the literal under the float adapter of \`number\`, and the model names no float adapter": 2494,
+              "term: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 609,
             },
             "seeds": [
               {
-                "assignments": 33,
-                "clauses": 4380,
-                "codecsPathed": 241,
-                "disjoints": 1152,
+                "assignments": 32,
+                "clauses": 7845,
+                "codecsPathed": 225,
+                "disjoints": 1179,
                 "guards": 0,
-                "pairs": 1152,
-                "paths": 2043,
+                "pairs": 1179,
+                "paths": 1863,
                 "seed": 20261004,
-                "separations": 1152,
-                "slices": 95,
-                "whenPaths": 7012,
+                "separations": 1179,
+                "slices": 153,
+                "whenPaths": 5762,
               },
               {
                 "assignments": 24,
-                "clauses": 3285,
-                "codecsPathed": 163,
-                "disjoints": 1006,
+                "clauses": 4695,
+                "codecsPathed": 154,
+                "disjoints": 1007,
                 "guards": 0,
-                "pairs": 1006,
-                "paths": 1846,
+                "pairs": 1007,
+                "paths": 1729,
                 "seed": 1,
-                "separations": 1006,
-                "slices": 69,
-                "whenPaths": 5347,
+                "separations": 1007,
+                "slices": 91,
+                "whenPaths": 4759,
               },
               {
                 "assignments": 39,
-                "clauses": 4545,
-                "codecsPathed": 174,
+                "clauses": 6165,
+                "codecsPathed": 158,
                 "disjoints": 1078,
                 "guards": 0,
                 "pairs": 1078,
-                "paths": 2143,
+                "paths": 1977,
                 "seed": 4,
                 "separations": 1078,
-                "slices": 93,
-                "whenPaths": 10108,
+                "slices": 120,
+                "whenPaths": 9002,
               },
             ],
           }
@@ -2381,9 +2381,9 @@ describe('the generated pool, against the model', () => {
                 withoutAfter: values.filter((row) => row.after === undefined)
                     .length,
             }).toEqual({
-                accept: 53,
-                refuse: 53,
-                members: 10,
+                accept: 65,
+                refuse: 65,
+                members: 16,
                 recursiveEntryAccept: 4,
                 withoutAfter: 0,
             })
@@ -2425,7 +2425,7 @@ describe('the generated pool, against the model', () => {
                 ),
             }).toEqual({
                 recursiveEntry: 14,
-                meetRefuse: 4,
+                meetRefuse: 5,
                 rest: 1,
                 numberTag: 1,
                 readersOfTheNumberTag: 324,
@@ -2467,10 +2467,10 @@ describe('the generated pool, against the model', () => {
             foreignRows: rowsOf('decoded', 'refuse') - pathForeign,
             pathForeignRows: pathForeign,
         }).toEqual({
-            resolvedPathRows: 7360,
-            decodedRows: 7211,
+            resolvedPathRows: 6801,
+            decodedRows: 6660,
             foreignRows: 7,
-            pathForeignRows: 6811,
+            pathForeignRows: 6255,
         })
         expect(files.map(([file]) => file)).toEqual([
             'codecs.ts',
@@ -2587,9 +2587,8 @@ describe('fits is the order of the meet', () => {
         // only where one side holds no value
         expect(sampledNo).toBeGreaterThan(0)
         expect(disagree).toEqual([
-            '20261004.648 lr',
-            '20261004.969 rl',
-            '20261004.972 rl',
+            '20261004.609 rl',
+            '20261004.987 rl',
             '1.23 lr',
             '1.147 lr',
             '1.273 lr',
@@ -2762,10 +2761,10 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         }
         expect(broken).toEqual([])
         expect(count).toEqual({
-            slices: 12210,
+            slices: 18705,
             unrooted: 0,
-            values: 70920,
-            wider: 4234,
+            values: 105480,
+            wider: 5644,
         })
     })
 
@@ -2820,12 +2819,12 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         }
         expect(broken).toEqual([])
         expect(count).toEqual({
-            pairs: 2758,
-            sameTerm: 2751,
-            sameAccepts: 6,
-            undecided: 1,
-            bothRefused: 20,
-            skipped: 458,
+            pairs: 2768,
+            sameTerm: 2761,
+            sameAccepts: 5,
+            undecided: 2,
+            bothRefused: 26,
+            skipped: 470,
         })
     })
 })

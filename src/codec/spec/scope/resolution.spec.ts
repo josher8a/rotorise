@@ -185,7 +185,7 @@ describe('the judgment decides the obligation of a union', () => {
      */
     it('refuses two options that are not shown compatible, direct and through a ref', () => {
         expect(() => union([decimal('1', '2'), string('1', '2')])).toThrow(
-            "decimal('1', '2') and string('1', '2') are not shown compatible",
+            "decimal('1', '2') and string('1') are not shown compatible",
         )
         expect(() =>
             scope({

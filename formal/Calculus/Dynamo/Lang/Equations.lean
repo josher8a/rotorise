@@ -28,31 +28,8 @@ two maps are equal at each orientation (`Alg.altCodec_nest`), and the row carrie
 /-- The member index nests the same way it flattens. Both sides conclude the head member
     or `⊤`, so the content is entirely in whether the condition agrees. -/
 theorem unanimous_pair_assoc (a b c : Option Member) :
-    unanimous [a, unanimous [b, c]] = unanimous [a, b, c] := by
-  show (if ([unanimous [b, c]].all (· == a)) = true then a else none)
-      = (if ([b, c].all (· == a)) = true then a else none)
-  simp only [List.all_cons, List.all_nil, Bool.and_true]
-  by_cases hcb : (c == b) = true
-  · have hu : unanimous [b, c] = b := by
-      show (if ([c].all (· == b)) = true then b else none) = b
-      simp only [List.all_cons, List.all_nil, Bool.and_true, if_pos hcb]
-    rw [hu, eq_of_beq hcb, Bool.and_self]
-  · have hu : unanimous [b, c] = none := by
-      show (if ([c].all (· == b)) = true then b else none) = none
-      simp only [List.all_cons, List.all_nil, Bool.and_true, if_neg hcb]
-    rw [hu]
-    cases a with
-    | none => simp
-    | some x =>
-      have hne : ((b == some x) && (c == some x)) = false := by
-        cases hbx : (b == some x) with
-        | false => simp
-        | true =>
-          cases hcx : (c == some x) with
-          | false => simp
-          | true =>
-            exact absurd (by rw [eq_of_beq hbx, eq_of_beq hcx]; simp) hcb
-      simp [hne]
+    unanimous [a, unanimous [b, c]] = unanimous [a, b, c] :=
+  Alg.unanimous_flat [a] [b, c] [] (List.cons_ne_nil _ _)
 
 /-- `union(c₁, union(c₂, c₃)) ≡ union(c₁, c₂, c₃)` — with no side condition. -/
 theorem equiv_altCodec_assoc (o₁ o₂ o₃ : Codec) :

@@ -50,8 +50,21 @@ def Term.held (s : Bool) (inner outer : Term N) (k₀ : dynSig.G s × Bool)
     | true => inner
     | false => outer
 
-/-- The rule `(union)`, from a list of options. -/
-def Term.union (os : List (Term N)) : Term N := .node (.union os.length) os.get
+/-- **The options that one option adds to a union**: the options of a union of at least one
+    option, and the option itself otherwise. -/
+def Term.spliced : Term N → List (Term N)
+  | .node (.union (_ + 1)) a => List.ofFn a
+  | t => [t]
+
+/-- The rule `(union)`, from a list of options. Each option that is a union of at least one option
+    gives its options in its place, so a nested union and its flattening are one term. -/
+def Term.union (os : List (Term N)) : Term N :=
+  .node (.union (os.flatMap Term.spliced).length) (os.flatMap Term.spliced).get
+
+/-- A nested union and its flattening are one term. -/
+example : (Term.union [Term.union [.literal .string "A", .literal .string "B"],
+    .literal .string "C"] : Term 0) =
+    Term.union [.literal .string "A", .literal .string "B", .literal .string "C"] := rfl
 
 /-- The rule `(list)`, from a prefix, at most one spread, and a suffix. -/
 def Term.list (pre : List (Term N)) (sp : Option (Term N)) (suf : List (Term N)) : Term N :=

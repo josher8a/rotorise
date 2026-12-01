@@ -9,6 +9,7 @@
  * keeps each option that the clause does not separate.
  */
 import { describe, expect, it } from 'vitest'
+import type { Decoded } from '../../codec'
 import {
     array,
     at as atOf,
@@ -606,12 +607,12 @@ describe('a path keeps every item that the codec reads readable', () => {
     })
 
     /**
-     * **A clause keeps a nested union whole.** The model's `narrowC` reads each option of the union
-     * as one closed codec and drops the option only where the view of the clause separates the
-     * whole option. A nested union is separated only where each of its options is separated, so a
-     * clause on one summand keeps the nested union with its other summands.
+     * **A clause reads each summand of a nested union.** The model's `narrowC` reads each option of
+     * the union as one closed codec and drops the option only where the view of the clause separates
+     * the whole option. `union` flattens an inner union, because a union is associative, so each
+     * summand is an option, and a clause on one summand drops the others.
      */
-    it('keeps a nested union whole where the clause separates only some of its options', () => {
+    it('drops each summand of a nested union that the clause separates', () => {
         const Pets = itemOf(
             object({
                 owner: union([
@@ -628,7 +629,9 @@ describe('a path keeps every item that the codec reads readable', () => {
             object({ kind: string('DOG') }),
         )
         const def = termOf(dogs)
-        expect(def.kind).toBe('union')
-        expect(def.kind === 'union' && def.options).toHaveLength(2)
+        expect(def.kind).toBe('object')
+        // @ts-expect-error the type keeps the summand that the clause keeps, as the run time does
+        const cat: Decoded<typeof dogs> = { kind: 'CAT', tag: 1 }
+        expect(dogs.encode(cat)).toBeInstanceOf(CodecError)
     })
 })

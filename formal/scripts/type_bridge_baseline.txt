@@ -84,35 +84,63 @@ construct|accept|a6221b0d|nullableMeta.noCodec
 declaration|accept|ce03a404b2|dissection size
 decoded|refuse|b3aa5bd4bf|Decoded of the codec = { a: "x", c: "y" }
 exclude|refuse|034696c49d|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
+exclude|refuse|1d2c3ba992|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|20f6d97843|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|22507207dc|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
+exclude|refuse|23b9ba8b5c|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|280579ecc4|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|2c2859150d|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|3a44071f4a|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|4665f76c84|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
+exclude|refuse|4845ec4dcc|exclude({ y: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|51086640d5|exclude({ tree: object({ kind: string("branch"), kids: object({ kind: string("leaf") }) }) }) member 0
 exclude|refuse|5175e3f279|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|522f5b796a|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|53878c2fa6|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|5c5a259014|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
+exclude|refuse|6324fa0176|exclude({ y: binary(new Uint8Array([1, 2])) }) member 0
+exclude|refuse|6324fa0176|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|6b66abcf53|exclude({ a: binary(new Uint8Array([1, 2])) }) member 0
-exclude|refuse|72ec0ef433|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
+exclude|refuse|6cc793e2ce|exclude({ a: binary(new Uint8Array([1, 2])) }) member 0
+exclude|refuse|8fa3c3e4b3|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|936b69a440|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|9944b84cc4|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|9baa0da3ff|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
+exclude|refuse|ac82111246|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
+exclude|refuse|ad121d8329|exclude(union([object({ a: boolean(true) })])) member 1
+exclude|refuse|ad121d8329|exclude(union([object({ a: boolean(true) })])) member 2
+exclude|refuse|ad121d8329|exclude(union([object({ b: boolean(true) })])) member 1
+exclude|refuse|ad121d8329|exclude(union([object({ b: boolean(true) })])) member 3
+exclude|refuse|ad121d8329|exclude({ a: boolean(false) }) member 3
+exclude|refuse|ad121d8329|exclude({ a: boolean(false) }) member 4
+exclude|refuse|ad121d8329|exclude({ a: boolean(true) }) member 1
+exclude|refuse|ad121d8329|exclude({ a: boolean(true) }) member 2
+exclude|refuse|ad121d8329|exclude({ b: boolean(false) }) member 2
+exclude|refuse|ad121d8329|exclude({ b: boolean(false) }) member 4
+exclude|refuse|ad121d8329|exclude({ b: boolean(true) }) member 1
+exclude|refuse|ad121d8329|exclude({ b: boolean(true) }) member 3
 exclude|refuse|b4874c77ef|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
+exclude|refuse|bae7489340|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|bc3e508b81|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
+exclude|refuse|d217e90d17|exclude({ y: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|d78df651ad|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
+exclude|refuse|dddc48d6b4|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
+exclude|refuse|dddc48d6b4|exclude({ x: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|e2198121e1|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
+exclude|refuse|e51efd8075|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
+exclude|refuse|e51efd8075|exclude({ x: binary(new Uint8Array([1, 2])) }) member 2
 exclude|refuse|ea30057fc2|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
-exclude|refuse|f45cbe8e82|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|feb1120b66|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
+exclude|refuse|ffb39e32d3|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 keyUpdates|accept|79493f2f|T_dotted_dottedList.keyUpdates(chGhost).call
 keyUpdates|accept|79493f2f|T_dotted_dottedList.keyUpdates(chStr).call
 key|accept|b869b9a6|T_plain_list2_sep.key(SK,sLit,narrow).result
 key|accept|f1510f52|T_plain_list2.key(SK,sLit,narrow).result
+meet|accept|04d5ea6bd7|meet(m61_l, m61_r)
+meet|refuse|039d424feb|meet(m52_l, m52_r)
 meet|refuse|26fd3c2238|meet(m0_l, m0_r)
-path|accept|d255ceca7a|at(narrow(at(C.p482_w, ["r", "op"]), object({ x: string })), [])
+path|accept|1f77e30e0a|at(C.p64_w, ["r", "b"])
+path|accept|d255ceca7a|at(narrow(at(C.p457_w, ["r", "op"]), object({ x: string })), [])
 site|construct|refuse|0150fdd4|kind_mixed.otherpath_spec_neg
 site|construct|refuse|0dc91cde|kind_mixed.nopath_spec_neg
 site|construct|refuse|1710c2f7|kind_lacking.armpath_spec_neg

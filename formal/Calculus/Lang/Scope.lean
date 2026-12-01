@@ -321,6 +321,20 @@ theorem TStep_lawful : (TStep τ).Lawful (Mean.d (B := B)) where
 
 end Laws
 
+/-! ## The union is flat -/
+
+/-- **The union is flat**: a union of at least one option, with the member of its options, at any
+    position, is its options at that position. `join_flat` gives the codec and `unanimous_flat` the
+    member, so the rule `(union)` can splice an inner union. -/
+theorem union_flat {V M : Type} [DecidableEq M] (os ps qs : List (Codec V M)) (hp : ps ≠ []) :
+    altCodec (os ++ altCodec ps (unanimous (ps.map (·.μ))) :: qs)
+        (unanimous ((os ++ altCodec ps (unanimous (ps.map (·.μ))) :: qs).map (·.μ))) =
+      altCodec (os ++ ps ++ qs) (unanimous ((os ++ ps ++ qs).map (·.μ))) := by
+  rw [join_flat]
+  congr 1
+  simp only [List.map_append, List.map_cons]
+  exact unanimous_flat _ _ _ (by simpa using hp)
+
 /-! ## The carrier -/
 
 section Carrier
@@ -362,8 +376,18 @@ def Term.held (s : Bool) (inner outer : Graph B 0) (k₀ : B.G s × Bool)
     | true => inner
     | false => outer
 
-/-- The rule `(union)`, from a list of options. -/
-def Term.union (os : List (Term B w k)) : Term B w k := .node (.union os.length) rfl os.get
+/-- **The options that one option adds to a union**: the options of a union of at least one
+    option, and the option itself otherwise. A union of no option stores no member, so its splice
+    would change the member of the outer union (`unanimous_flat`). -/
+def Term.spliced : Term B w k → List (Term B w k)
+  | .node (.union (_ + 1)) _ a => List.ofFn a
+  | t => [t]
+
+/-- The rule `(union)`, from a list of options. Each option that is a union of at least one option
+    gives its options in its place, so a union holds no direct union of options, and a nested union
+    and its flattening are one term. The two mean one codec (`union_flat`). -/
+def Term.union (os : List (Term B w k)) : Term B w k :=
+  .node (.union (os.flatMap Term.spliced).length) rfl (os.flatMap Term.spliced).get
 
 /-- The rule `(list)`, from a prefix, at most one spread, and a suffix, each an entry. -/
 def Term.list (pre : List (Fin w)) (sp : Option (Fin w)) (suf : List (Fin w)) : Term B w k :=
@@ -402,6 +426,73 @@ def Term.object (fs : Finset String) (f : {x // x ∈ fs} → ObjectSlot B w) :
 
 end Carrier
 
+/-! ## The rule `(union)` changes no codec -/
+
+section Union
+variable {B : Sig} [Mean B] (τ : (s : Bool) → TableAt B s) {w k : Nat}
+  (ρw : Fin w → Mean.C B) (ρk : Fin k → Mean.C B)
+
+/-- The options that one option adds to a union mean the option, in place. -/
+theorem Term.interp_spliced (xs R : List (Mean.C B)) (t : Term B w k) :
+    altCodec (xs ++ ((t.spliced.map fun u => u.interp (TStep τ) ρw ρk) ++ R))
+        (unanimous ((xs ++ ((t.spliced.map fun u => u.interp (TStep τ) ρw ρk) ++ R)).map (·.μ))) =
+      altCodec (xs ++ t.interp (TStep τ) ρw ρk :: R)
+        (unanimous ((xs ++ t.interp (TStep τ) ρw ρk :: R).map (·.μ))) := by
+  cases t with
+  | node o h a =>
+    cases o with
+    | union n =>
+      cases n with
+      | zero => rfl
+      | succ m =>
+        have hp : ∀ f : Fin (m + 1) → Term B w k,
+            (List.ofFn f).map (fun u => u.interp (TStep τ) ρw ρk) ≠ [] := fun _ => by simp
+        have hi : (SFlat.node (TOp.union (m + 1)) h a : Term B w k).interp (TStep τ) ρw ρk =
+            altCodec ((List.ofFn a).map fun u => u.interp (TStep τ) ρw ρk)
+              (unanimous (((List.ofFn a).map fun u => u.interp (TStep τ) ρw ρk).map (·.μ))) := by
+          have gen : ∀ f : Fin (m + 1) → Term B w k,
+              altCodec (List.ofFn fun p => (f p).interp (TStep τ) ρw ρk)
+                  (unanimous (List.ofFn fun p => ((f p).interp (TStep τ) ρw ρk).μ)) =
+                altCodec ((List.ofFn f).map fun u => u.interp (TStep τ) ρw ρk)
+                  (unanimous (((List.ofFn f).map fun u => u.interp (TStep τ) ρw ρk).map (·.μ))) :=
+            fun f => by simp only [List.map_ofFn]; rfl
+          simp only [SFlat.interp, TStep_run, TOp.run]
+          exact gen a
+        rw [hi, union_flat _ _ _ (hp a), List.append_assoc]; rfl
+    | _ => rfl
+  | _ => rfl
+
+/-- **The rule `(union)` means the union of its options as written**: the splice of an inner union
+    changes no codec. -/
+theorem Term.interp_union (os : List (Term B w k)) :
+    (Term.union os).interp (TStep τ) ρw ρk =
+      altCodec (os.map fun u => u.interp (TStep τ) ρw ρk)
+        (unanimous ((os.map fun u => u.interp (TStep τ) ρw ρk).map (·.μ))) := by
+  have flat : ∀ (os : List (Term B w k)) (xs : List (Mean.C B)),
+      altCodec (xs ++ (os.flatMap Term.spliced).map fun u => u.interp (TStep τ) ρw ρk)
+          (unanimous ((xs ++ (os.flatMap Term.spliced).map fun u => u.interp (TStep τ) ρw ρk).map (·.μ))) =
+        altCodec (xs ++ os.map fun u => u.interp (TStep τ) ρw ρk)
+          (unanimous ((xs ++ os.map fun u => u.interp (TStep τ) ρw ρk).map (·.μ))) := by
+    intro os
+    induction os with
+    | nil => intro xs; rfl
+    | cons t rest ih =>
+      intro xs
+      rw [List.flatMap_cons, List.map_append, ← List.append_assoc, ih, List.append_assoc,
+        Term.interp_spliced]
+      rfl
+  have hg : ∀ (l : List (Term B w k)) {X : Type} (f : Term B w k → X),
+      List.ofFn (fun p => f (l.get p)) = l.map f := fun _ _ _ =>
+    List.ext_getElem (by simp) fun _ _ _ => by simp
+  have := flat os []
+  simp only [List.nil_append] at this
+  rw [← this]
+  simp only [Term.union, SFlat.interp, TStep_run, TOp.run]
+  exact congr (congrArg altCodec (hg _ fun u => u.interp (TStep τ) ρw ρk))
+    (congrArg unanimous ((hg _ fun u => (u.interp (TStep τ) ρw ρk).μ).trans (List.map_map ..).symm))
+
+end Union
+
 /-! ## The product of closed objects
 
 A factor of a product is a sum of closed objects, held as the list of their slot tables. The
@@ -416,6 +507,18 @@ variable {B : Sig} {w k : Nat}
 
 /-- The closed object of a slot table: the rule `(object)` with no open block. -/
 def Term.closed (m : MapOf (ObjectSlot B w)) : Term B w k := Term.object m.keys m.get none
+
+/-- An object adds itself to a union, so a union of closed objects splices nothing. -/
+theorem Term.spliced_closed (L : List (MapOf (ObjectSlot B w))) :
+    (L.map Term.closed : List (Term B w k)).flatMap Term.spliced = L.map Term.closed := by
+  induction L with
+  | nil => rfl
+  | cons m L ih => simp only [List.map_cons, List.flatMap_cons, ih]; rfl
+
+/-- A union whose options splice nothing holds its options as written. -/
+theorem Term.union_unspliced {os : List (Term B w k)} (h : os.flatMap Term.spliced = os) :
+    Term.union os = .node (.union os.length) rfl os.get := by
+  unfold Term.union; rw [h]
 
 /-- **The term of a factor**: the union of its closed objects. -/
 def Term.product (A : List (MapOf (ObjectSlot B w))) : Term B w k := Term.union (A.map Term.closed)
@@ -467,7 +570,8 @@ theorem Term.product_join (A₁ A₂ : List (MapOf (ObjectSlot B w))) (ρw : Fin
         L.map fun m => (Term.closed m : Term B w k).interp (TStep τ) ρw ρk :=
       List.ext_getElem (by simp) fun i _ _ => by simp
     rw [hl]
-  simp only [Term.product, Term.union, SFlat.interp, TStep_run, TOp.run]
+  simp only [Term.product, Term.union_unspliced (Term.spliced_closed _), SFlat.interp, TStep_run,
+    TOp.run]
   refine (altCodec_eq_join _ (fun c hc d hd' => hh c ((mem _ c).mp hc) d ((mem _ d).mp hd'))
     (fun c hc d hd' => hd c ((mem _ c).mp hc) d ((mem _ d).mp hd')) o x y).trans ?_
   simp only [mem, List.mem_map, MapOf.prod, List.mem_flatMap]

@@ -67,6 +67,7 @@ import type {
     writesMarker,
 } from './term'
 import {
+    flattenedUnion,
     holdsNoValue,
     nodeAs,
     nodeOf,
@@ -888,9 +889,33 @@ export const discriminatedUnion = <
  */
 export const union = <const Options extends readonly AnyCodec[]>(
     options: Options,
-): UnionCodec<DerivedUnion<Options>, Options> => {
-    return joined(options) as UnionCodec<DerivedUnion<Options>, Options>
+): UnionOf<Options> => {
+    return joined(options) as UnionOf<Options>
 }
+
+/**
+ * **The type of `union`**, as `joined` builds it: a union of one union is that union, and each other
+ * union gives its options in its place. A scope entry stays one option, because the entry may close a
+ * cycle, and the run time keeps a union on a cycle whole: the type is then wider, never narrower.
+ */
+export type UnionOf<Options extends readonly unknown[]> =
+    Options extends readonly [infer Only]
+        ? TermOf<Only> extends ['union', unknown]
+            ? Only
+            : UnionCodec<DerivedUnion<Options>, Options>
+        : UnionCodec<DerivedUnion<Options>, SplicedOptions<Options>>
+type SplicedOptions<Os extends readonly unknown[]> = number extends Os['length']
+    ? Os
+    : Os extends readonly [infer H, ...infer R]
+      ? [...SplicedOption<H>, ...SplicedOptions<R>]
+      : []
+type SplicedOption<H> = TermOf<H> extends ['union', unknown]
+    ? H extends UnionCodec<infer _T, infer Os, infer _Tm>
+        ? Os
+        : H extends OptionsMark<infer Os extends readonly unknown[]>
+          ? Os
+          : [H]
+    : [H]
 
 /**
  * The join of the options that the caller gave, as a codec of the type that the caller names. The
@@ -902,16 +927,34 @@ const joined = <T, A extends AttributeValue>(
 ): AttributeCodec<T, A> => {
     // the join of no element is the bottom, so a union of no option is `never`
     if (options.length === 0) return never as unknown as AttributeCodec<T, A>
+    // a union of one union is that union: the splice gives its options, so the two are one term, and
+    // the option keeps the tag table of a dissection, which the term of the model does not carry
+    const [only] = options
+    if (
+        options.length === 1 &&
+        only !== undefined &&
+        termOf(only).kind === 'union' &&
+        flattenedUnion(termOf(only)) !== undefined
+    )
+        return only as unknown as AttributeCodec<T, A>
+    // a union among the options gives its options in its place, so the term holds the flat join
+    const operands = options.flatMap((o): AnyCodec[] => {
+        const inner = flattenedUnion(termOf(o))
+        return inner === undefined
+            ? [o]
+            : inner.options.map((one) => codecOfTerm(one))
+    })
     const declared: TermNode<'union'> = {
         kind: 'union',
-        options: options.map(termOf),
+        options: operands.map(termOf),
     }
     judgedBy(declared, judgeUnion(declared))
     return Object.assign(
         codecOfPair<T, A>(
             declared,
-            altSem(options.map((o) => optionFrom(termOf(o), o, pairOfCodec(o))))
-                .pair,
+            altSem(
+                operands.map((o) => optionFrom(termOf(o), o, pairOfCodec(o))),
+            ).pair,
         ),
         { [unionSlot]: union },
     )

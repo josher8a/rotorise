@@ -46,6 +46,12 @@ def pinOfG : Alg.Scoped.Graph dynSig N → Option Pin
   | .node (.held false k₀ ks) a => (altsOfG (a true)).map ((k₀ :: ks), ·)
   | t => (altsOfG t).map ([], ·)
 
+/-- A union of literals pins its options where an option is itself a union of literals: the rule
+    `(union)` splices the inner union. -/
+example : (altsOfG (Scoped.Graph.Term.union [Scoped.Graph.Term.union
+    [.literal .string "A", .literal .string "B"], .literal .string "C"] : Scoped.Graph.Term 0)).isSome
+    = true := by decide
+
 end Pin
 
 /-- Whether the caller must write the name of a slot: a fill is required at the caller side. -/

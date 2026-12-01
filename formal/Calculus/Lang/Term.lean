@@ -305,4 +305,48 @@ def unanimous {M : Type} [DecidableEq M] : List (Option M) → Option M
   | [] => none
   | μ :: μs => if μs.all (· == μ) then μ else none
 
+/-- A union stores the member `m` exactly where the union has an option, and each option stores
+    `m`. -/
+theorem unanimous_eq_some {M : Type} [DecidableEq M] {m : M} :
+    ∀ {l : List (Option M)}, unanimous l = some m ↔ l ≠ [] ∧ ∀ x ∈ l, x = some m
+  | [] => by simp [unanimous]
+  | μ :: μs => by
+      simp only [unanimous, ne_eq, reduceCtorEq, not_false_eq_true, true_and, List.mem_cons,
+        forall_eq_or_imp]
+      cases h : μs.all (· == μ)
+      · simp only [Bool.false_eq_true, if_false, reduceCtorEq, false_iff, not_and]
+        intro hμ hall
+        have ht : μs.all (· == μ) = true :=
+          List.all_eq_true.mpr fun x hx => by rw [hall x hx, hμ]; exact beq_self_eq_true _
+        rw [h] at ht
+        exact Bool.false_ne_true ht
+      · simp only [if_true]
+        rw [List.all_eq_true] at h
+        exact ⟨fun hμ => ⟨hμ, fun x hx => (eq_of_beq (h x hx)).trans hμ⟩, fun h' => h'.1⟩
+
+/-- **The member index is flat**: the member of a union of at least one option, at any position,
+    is the members of its options at that position. A union of no option stores no member, so its
+    splice changes the index: `unanimous [some m, unanimous []]` is `none`. -/
+theorem unanimous_flat {M : Type} [DecidableEq M] (xs ys zs : List (Option M)) (hy : ys ≠ []) :
+    unanimous (xs ++ unanimous ys :: zs) = unanimous (xs ++ ys ++ zs) := by
+  refine Option.ext fun m => ?_
+  rw [unanimous_eq_some, unanimous_eq_some]
+  constructor
+  · rintro ⟨-, h⟩
+    refine ⟨fun he => hy (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp he).1).2,
+      fun x hx => ?_⟩
+    rcases List.mem_append.mp hx with hx | hx
+    · rcases List.mem_append.mp hx with hx | hx
+      · exact h x (List.mem_append_left _ hx)
+      · exact (unanimous_eq_some.mp (h _ (List.mem_append_right _ List.mem_cons_self))).2 x hx
+    · exact h x (List.mem_append_right _ (List.mem_cons_of_mem _ hx))
+  · rintro ⟨-, h⟩
+    refine ⟨fun he => List.cons_ne_nil _ _ (List.append_eq_nil_iff.mp he).2, fun x hx => ?_⟩
+    rcases List.mem_append.mp hx with hx | hx
+    · exact h x (List.mem_append_left _ (List.mem_append_left _ hx))
+    · rcases List.mem_cons.mp hx with rfl | hx
+      · exact unanimous_eq_some.mpr
+          ⟨hy, fun y hy' => h y (List.mem_append_left _ (List.mem_append_right _ hy'))⟩
+      · exact h x (List.mem_append_right _ hx)
+
 end Calculus.Alg

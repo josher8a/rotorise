@@ -901,6 +901,21 @@ const isKind = <K extends Term['kind']>(
     kind: K,
 ): node is TermNode<K> => node.kind === kind
 
+/**
+ * **The union whose options take the place of an option of a join**, or nothing. The model's rule
+ * `(union)` splices an inner union, and a nested union means its flattening (`Term.interp_union`).
+ * A dissection is a union of its members, so a dissection splices too, and its tag table is an index
+ * of the host only. A bound `ref` that closes no cycle is transparent, because the emitter prints it
+ * as its target, so the read passes it. Three options stay whole: a free `ref` has an open name, a
+ * union on a cycle prints as an entry, and any other node is no union.
+ */
+export const flattenedUnion = (t: Term): TermNode<'union'> | undefined => {
+    const node = nodeOf(t)
+    if (node.kind !== 'union') return undefined
+    const onCycle = componentsOf([node]).some((one) => one.members.has(node))
+    return onCycle ? undefined : node
+}
+
 /** The options of the node of a term where the node is a union, and the node itself otherwise. */
 export const optionsOf = (t: Term): readonly Term[] => {
     const node = nodeOf(t)
