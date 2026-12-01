@@ -1163,7 +1163,7 @@ export const sliceSpec = (
          * part, and the rejected part holds the absent part beside the present part that the
          * pattern rejects.
          */
-        presence?: { readonly inner: Term; readonly mark: Field['mark'] }
+        presence?: Field
     }
     const nested: Entry[] = []
     /** The one summand of a field that holds no object: the field as declared. */
@@ -1251,7 +1251,7 @@ export const sliceSpec = (
                     keep: holdsNoValue(mine.def) ? [] : [whole],
                     rest: holdsNoValue(mine.def) ? [whole] : [],
                     original: [whole],
-                    presence: { inner: declared.def, mark: mine.mark },
+                    presence: declared,
                 })
                 continue
             }
@@ -1264,7 +1264,7 @@ export const sliceSpec = (
                 name,
                 at: undefined,
                 ...one,
-                presence: { inner: declared.def, mark: mine.mark },
+                presence: declared,
             })
             continue
         }
@@ -1330,8 +1330,8 @@ export const sliceSpec = (
                     fields,
                     name,
                     list === entry.keep
-                        ? markField('req', presence.inner)
-                        : underMark(presence.mark, presence.inner),
+                        ? markField('req', presence.def)
+                        : underMark(presence.mark, presence.def),
                 )
                 continue
             }

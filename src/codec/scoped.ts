@@ -17,6 +17,7 @@ import type {
     Body,
     Field,
     NonEmpty,
+    Presence,
     Term,
     TermNode,
 } from './term'
@@ -173,7 +174,7 @@ export type At =
     | Entry
     | {
           readonly kind: 'term'
-          readonly t: PlacedTerm
+          readonly def: PlacedTerm
           readonly side: Side
           readonly closed: boolean
       }
@@ -283,7 +284,7 @@ const reachesAdapter = (table: readonly boolean[], at: At): boolean => {
         case 'refine':
             return reachesAdapter(table, at.inner)
         case 'term': {
-            const t = at.t
+            const t = at.def
             if (t.kind === 'held' || t.kind === 'legacy') return true
             if (
                 t.kind === 'object' &&
@@ -373,20 +374,24 @@ const viewAt = (
             if (side.mode === 'raw') break
             return side.mode === 'caller'
                 ? closedAt(side, t.inner)
-                : { kind: 'term', t: opaque, side, closed: true }
+                : { kind: 'term', def: opaque, side, closed: true }
     }
-    return { kind: 'term', t, side, closed }
+    return { kind: 'term', def: t, side, closed }
 }
 
 /** **The presence of a field in the view**: a `fill` holds the name where it writes. */
-const markOf = (field: Field, mode: Mode): 'req' | 'opt' | 'fill' => {
+const markOf = (field: Field, mode: Mode): Presence => {
     switch (field.mark) {
         case 'req':
             return 'req'
         case 'fill':
-            return mode === 'raw' ? 'fill' : mode === 'caller' ? 'req' : 'opt'
+            return mode === 'raw'
+                ? 'fill'
+                : mode === 'caller'
+                  ? 'req'
+                  : 'optional'
         default:
-            return 'opt'
+            return 'optional'
     }
 }
 
@@ -414,7 +419,7 @@ const row = (c: Ctx, table: Table, l: At, r: At): boolean => {
         case 'term':
             break
     }
-    const t = l.t
+    const t = l.def
     const pair = (a: At) => (b: At) => pairX(c, table, a, b)
     switch (t.kind) {
         case 'never':
@@ -549,7 +554,7 @@ const row = (c: Ctx, table: Table, l: At, r: At): boolean => {
 
 /** A family over a term in place; every other position answers `false`. */
 const termOf = (at: At, fam: (t: Term, closed: boolean) => boolean): boolean =>
-    at.kind === 'term' && fam(at.t, at.closed)
+    at.kind === 'term' && fam(at.def, at.closed)
 
 /**
  * **A pair of positions below a guard**, the model's `pairX`, for both relations. A pair of entries
@@ -597,7 +602,7 @@ const slotAt = (
     b: Body,
     name: string,
     closed: boolean,
-): { readonly mark: 'req' | 'opt' | 'fill'; readonly at: At } => {
+): { readonly mark: Presence; readonly at: At } => {
     const field = own(b.fields, name)
     if (field !== undefined)
         return {
@@ -605,10 +610,10 @@ const slotAt = (
             at: childAt(side, field.def, closed),
         }
     return {
-        mark: 'opt',
+        mark: 'optional',
         at:
             b.rest === undefined
-                ? { kind: 'term', t: never, side, closed: true }
+                ? { kind: 'term', def: never, side, closed: true }
                 : childAt(side, b.rest, closed),
     }
 }
@@ -632,13 +637,13 @@ const rightRows = (
         case 'free':
             return fam(r)
         case 'term':
-            switch (r.t.kind) {
+            switch (r.def.kind) {
                 case 'never':
                     return true
                 case 'union':
                     return (
                         fam(r) ||
-                        r.t.options.every((option) =>
+                        r.def.options.every((option) =>
                             rightRows(
                                 c,
                                 restart,
@@ -769,7 +774,7 @@ const viewOf = (side: Side, at: At): At => {
         case 'refine':
             return { kind: 'refine', inner: viewOf(side, at.inner) }
         case 'term':
-            return viewAt(side, at.t, at.closed)
+            return viewAt(side, at.def, at.closed)
     }
 }
 
@@ -899,7 +904,7 @@ const agreesAt = (half: Half, x: Term, y: Term, scoped: boolean): boolean => {
 
 /** The bottom, as a position. */
 const isNeverAt = (at: At): boolean =>
-    at.kind === 'term' && at.t.kind === 'never'
+    at.kind === 'term' && at.def.kind === 'never'
 
 /**
  * **The position inside which a `held` acts on one half**, the model's `heldIn`: a `held` writes
@@ -907,11 +912,11 @@ const isNeverAt = (at: At): boolean =>
  * acts inside its term in turn. An entry stops the walk.
  */
 const heldIn = (half: Half, side: Side, at: At): At =>
-    at.kind === 'term' && at.t.kind === 'held'
+    at.kind === 'term' && at.def.kind === 'held'
         ? heldIn(
               half,
               side,
-              closedAt(side, half === 'write' ? at.t.outer : at.t.inner),
+              closedAt(side, half === 'write' ? at.def.outer : at.def.inner),
           )
         : at
 
@@ -956,7 +961,7 @@ const agreeRow = (k: Agreement, table: Table, l: At, r: At): boolean => {
         case 'term':
             break
     }
-    const t = l.t
+    const t = l.def
     switch (t.kind) {
         case 'never':
             return true
@@ -1116,7 +1121,7 @@ const bodiesAgree = (
                 table,
                 childAt(k.left, a.rest, closed.left),
                 b.rest === undefined
-                    ? { kind: 'term', t: never, side: k.right, closed: true }
+                    ? { kind: 'term', def: never, side: k.right, closed: true }
                     : childAt(k.right, b.rest, closed.right),
             ))
     )
@@ -1180,7 +1185,7 @@ export const guardAt = (
                 walk(at.inner, segments, fuel)
                 return
         }
-        const t = at.t
+        const t = at.def
         switch (t.kind) {
             case 'literal':
                 conjuncts.push({
@@ -1317,11 +1322,11 @@ export type Guard = {
  */
 const storedLiteralAt = (side: Side, at: At): Term | undefined => {
     if (at.kind !== 'term') return undefined
-    switch (at.t.kind) {
+    switch (at.def.kind) {
         case 'literal':
-            return at.t
+            return at.def
         case 'held':
-            return storedLiteralAt(side, closedAt(side, at.t.inner))
+            return storedLiteralAt(side, closedAt(side, at.def.inner))
         default:
             return undefined
     }
@@ -1335,12 +1340,12 @@ const storedLiteralAt = (side: Side, at: At): Term | undefined => {
 const storedOpaqueAt = (side: Side, at: At): boolean => {
     const here = at.kind === 'entry' ? body(side, at.j) : at
     if (here.kind !== 'term') return false
-    switch (here.t.kind) {
+    switch (here.def.kind) {
         case 'opaq':
         case 'legacy':
             return true
         case 'held':
-            return storedOpaqueAt(side, closedAt(side, here.t.inner))
+            return storedOpaqueAt(side, closedAt(side, here.def.inner))
         default:
             return false
     }

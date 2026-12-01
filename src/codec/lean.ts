@@ -524,14 +524,9 @@ type Bound = {
 }
 
 /** The position of the printer, and the functions that the theorem binds where the vector is quantified. */
-type At = {
+type Cursor = {
     readonly bound?: Bound | undefined
     readonly placed: Placed
-}
-
-/** **One entry of a closed codec**: its index in the one scope of the codec. */
-type Entry = {
-    readonly index: number
 }
 
 /**
@@ -543,9 +538,9 @@ type Placed = {
     /** A closed codec: one ordered scope. A graph: one flat system, with no order on its entries. */
     readonly form: 'closed' | 'graph'
     /** The entries that a position above every guard names. */
-    readonly entries: ReadonlyMap<Term, Entry>
+    readonly entries: ReadonlyMap<Term, number>
     /** The entry of each child of a container, in a closed codec. */
-    readonly children: ReadonlyMap<Term, Entry>
+    readonly children: ReadonlyMap<Term, number>
     readonly index: number
     readonly top: boolean
     /** The position is a child of a container. */
@@ -558,13 +553,13 @@ type Placed = {
  * The namespace of the builders: the scoped builders where the printer prints a closed codec, and
  * the flat builders where it prints a graph or a closed term below a wall.
  */
-const pre = (scope: At): string =>
+const pre = (scope: Cursor): string =>
     scope.placed.form === 'graph' || scope.placed.wall
         ? 'Scoped.Graph.'
         : 'Scoped.'
 
 /** The position below a container, which is a guard, or below a wall. */
-const below = (scope: At, kind: 'guard' | 'wall'): At => ({
+const below = (scope: Cursor, kind: 'guard' | 'wall'): Cursor => ({
     ...scope,
     placed: {
         ...scope.placed,
@@ -666,8 +661,8 @@ export const leanClosedOfTerm = (
  */
 type ClosedPrint = {
     readonly text: string
-    readonly entries: ReadonlyMap<Term, Entry>
-    readonly children: ReadonlyMap<Term, Entry>
+    readonly entries: ReadonlyMap<Term, number>
+    readonly children: ReadonlyMap<Term, number>
     readonly root: number
 }
 
@@ -705,10 +700,8 @@ const leanSharedOf = (
 
 /** The scope of a flat scope as the model's `Closed` reads it: the count of the entries, then the bodies. */
 const scopePrint = (flat: FlatScope, at: string, bound?: Bound) => {
-    const entryMap = (m: ReadonlyMap<Term, number>) =>
-        new Map<Term, Entry>([...m].map(([t, index]) => [t, { index }]))
-    const entries = entryMap(flat.cycles)
-    const children = entryMap(flat.index)
+    const entries = flat.cycles
+    const children = flat.index
     const arms = flat.bodies
         .map((t, index) => {
             const body = leanTermOfTerm(t, at, {
@@ -764,9 +757,7 @@ const leanGraphOfTerm = (def: Term, at: string, bound?: Bound): string => {
         else if (first !== undefined) points.push(first)
     }
     if (!points.includes(def)) points.push(def)
-    const entries = new Map<Term, Entry>(
-        points.map((t, index) => [t, { index }]),
-    )
+    const entries = new Map<Term, number>(points.map((t, index) => [t, index]))
     const arms = points
         .map((t, index) => {
             const body = leanTermOfTerm(t, at, {
@@ -856,7 +847,7 @@ const leanPredicate = (q: Refinement, at: string, bound?: Bound): string => {
  * tagged union — and there is one sum now, so a member of a dissection is an `object` term like
  * any other union option and prints through the row above.
  */
-const leanBodyOf = (body: Body, at: string, scope: At): string => {
+const leanBodyOf = (body: Body, at: string, scope: Cursor): string => {
     const declared = Object.entries(body.fields)
     const names = declared.map(([name]) => name)
     const fields = leanKeyFunction(
@@ -882,7 +873,7 @@ const leanBodyOf = (body: Body, at: string, scope: At): string => {
     return `(${pre(scope)}Body.mk ${leanFinset(names)} (${fields}) ${restTerm})`
 }
 
-const leanTermOfTerm = (t: Term, at: string, scope: At): string =>
+const leanTermOfTerm = (t: Term, at: string, scope: Cursor): string =>
     leanPlaced(t, at, scope, scope.placed)
 
 /**
@@ -890,10 +881,15 @@ const leanTermOfTerm = (t: Term, at: string, scope: At): string =>
  * guard an entry of a cycle prints as `ref` of an earlier entry. Below a wall the term names no
  * entry, and prints as a closed graph term. Each other term prints in place.
  */
-const leanPlaced = (t: Term, at: string, scope: At, placed: Placed): string => {
+const leanPlaced = (
+    t: Term,
+    at: string,
+    scope: Cursor,
+    placed: Placed,
+): string => {
     if (placed.form === 'closed' && placed.down && !placed.wall) {
         const child = placed.children.get(t)
-        if (child !== undefined) return `${child.index}`
+        if (child !== undefined) return `${child}`
         if (t.kind !== 'ref')
             throw new Error(
                 'the flat scope holds no entry for a child of a container: flatOf missed the child',
@@ -908,19 +904,19 @@ const leanPlaced = (t: Term, at: string, scope: At, placed: Placed): string => {
     }
     const entry = placed.entries.get(t)
     if (entry !== undefined && !placed.top && placed.form === 'graph')
-        return `Scoped.Graph.Term.ref ${entry.index}`
+        return `Scoped.Graph.Term.ref ${entry}`
     if (entry !== undefined && !placed.top) {
         if (placed.wall)
             return refuse(
                 at,
                 'a wall reaches a cycle: a wall reads its term at any depth, so the term has no scoped form',
             )
-        if (!placed.guarded && entry.index >= placed.index)
+        if (!placed.guarded && entry >= placed.index)
             return refuse(
                 at,
                 'an unguarded cycle: an entry reads its own input above every guard, so the term has no scoped form',
             )
-        return `Scoped.Term.ref ${entry.index}`
+        return `Scoped.Term.ref ${entry}`
     }
     return leanTermCore(t, at, {
         ...scope,
@@ -970,7 +966,7 @@ const leanPlaced = (t: Term, at: string, scope: At, placed: Placed): string => {
  * vector would have needed them apart and would have been silently wrong. The `attributes` term
  * carries the policy now rather than only its codec, and this emits all three.
  */
-const leanTermCore = (t: Term, at: string, scope: At): string => {
+const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
     switch (t.kind) {
         case 'string':
             return `${pre(scope)}Term.string`
@@ -1126,7 +1122,7 @@ const leanTermCore = (t: Term, at: string, scope: At): string => {
  * **The slot has three constructors.** A name is required, optional, or filled: a fill is required
  * on the write and reads an absent name as its fill value. The presence lattice reads the rest.
  */
-const leanSlotOf = (field: TermField, at: string, scope: At): string => {
+const leanSlotOf = (field: TermField, at: string, scope: Cursor): string => {
     switch (field.mark) {
         case 'optional':
             return `${pre(scope)}ObjectSlot.optional (${leanTermOfTerm(field.def, at, scope)})`
@@ -2750,14 +2746,14 @@ const graphChildOf = (
     const top = w.at.kind === 'position' && w.at.path.length === 0
     if (
         entry !== undefined &&
-        !(top && w.at.kind === 'position' && w.at.j === entry.index)
+        !(top && w.at.kind === 'position' && w.at.j === entry)
     )
         return graphChildOf(
             {
                 option: w.option,
                 t: u,
                 down: false,
-                at: { kind: 'position', j: entry.index, path: [] },
+                at: { kind: 'position', j: entry, path: [] },
             },
             s,
             print,

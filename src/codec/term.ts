@@ -363,6 +363,12 @@ export type Field =
       }
 
 /**
+ * **The presence of a key in the stored row**, the model's `SlotMode`. `optional` and `undefinable`
+ * are one presence: they differ only in the key that `decode` writes.
+ */
+export type Presence = Exclude<Field['mark'], 'undefinable'>
+
+/**
  * The field of a mark over a term, as the model's `ObjectSlot.req` and `ObjectSlot.optional` build it. Each
  * field is built here, so the compiler checks the keys of a field once, and an inferred literal cannot add one.
  */
