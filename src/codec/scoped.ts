@@ -173,12 +173,18 @@ export type At =
     | Entry
     | {
           readonly kind: 'term'
-          readonly t: Term
+          readonly t: PlacedTerm
           readonly side: Side
           readonly closed: boolean
       }
     | { readonly kind: 'refine'; readonly inner: At }
     | Free
+
+/**
+ * **A term in place**: the flat scope reads a `ref` as its target or its entry, and a `refine` as a
+ * refinement over a position, so a term in place is neither.
+ */
+type PlacedTerm = Exclude<Term, TermNode<'ref' | 'refine'>>
 
 /** An entry of the flat scope. */
 export type Entry = { readonly kind: 'entry'; readonly j: number }
@@ -352,7 +358,11 @@ export const childAt = (side: Side, t: Term, closed: boolean): At =>
  * `legacy` reads its inner term where it writes and `opaque` where it reads. A refinement
  * is a position over its inner term.
  */
-const viewAt = (side: Side, t: Term, closed: boolean): At => {
+const viewAt = (
+    side: Side,
+    t: Exclude<Term, TermNode<'ref'>>,
+    closed: boolean,
+): At => {
     switch (t.kind) {
         case 'refine':
             return { kind: 'refine', inner: inPlace(side, t.inner, closed) }
@@ -412,10 +422,7 @@ const row = (c: Ctx, table: Table, l: At, r: At): boolean => {
         case 'held':
         case 'legacy':
         case 'opaq':
-        case 'ref':
             return rightRows(c, restart, () => false, r)
-        case 'refine':
-            return row(c, table, viewAt(c.left, t, l.closed), r)
         case 'union':
             return t.options.every((option) =>
                 row(c, table, inPlace(c.left, option, l.closed), r),
@@ -628,13 +635,6 @@ const rightRows = (
             switch (r.t.kind) {
                 case 'never':
                     return true
-                case 'refine':
-                    return rightRows(
-                        c,
-                        restart,
-                        fam,
-                        viewAt(c.right, r.t, r.closed),
-                    )
                 case 'union':
                     return (
                         fam(r) ||
@@ -960,8 +960,6 @@ const agreeRow = (k: Agreement, table: Table, l: At, r: At): boolean => {
     switch (t.kind) {
         case 'never':
             return true
-        case 'refine':
-            return agreeRow(k, table, viewAt(k.left, t, l.closed), r)
         case 'union':
             return (
                 base(r) ||
@@ -1068,7 +1066,6 @@ const agreeRow = (k: Agreement, table: Table, l: At, r: At): boolean => {
         case 'literal':
         case 'legacy':
         case 'opaq':
-        case 'ref':
             return rightRows(k, restart, base, r)
         // the arm for a kind that has no row is the build error
         default:
@@ -1267,12 +1264,6 @@ export const guardAt = (
             case 'never':
                 refuse('`never`')
                 return
-            // the flat scope reads a `ref` as its target or as an entry, and a `refine` as a position
-            case 'ref':
-            case 'refine':
-                throw new Error(
-                    `a position of the flat scope holds a \`${t.kind}\``,
-                )
             // a kind left out would state no precondition with no error. This arm is the build error
             default:
                 t satisfies never
@@ -1377,5 +1368,5 @@ const eachOf = <V>(
     return [stored(one), ...more.map(stored)]
 }
 
-const never: Term = { kind: 'never' }
-const opaque: Term = { kind: 'opaq' }
+const never: TermNode<'never'> = { kind: 'never' }
+const opaque: TermNode<'opaq'> = { kind: 'opaq' }
