@@ -12,7 +12,7 @@ import type {
     ListTermOf,
     SetAttribute,
 } from './build'
-import { codecOfPair } from './capabilities'
+import { codecOfPair, codecOfTerm } from './capabilities'
 import {
     judgedBy,
     judgeList,
@@ -28,7 +28,8 @@ import type {
     ElementMark,
     ElementsMark,
     elementsMarker,
-    spreadMarker,
+    markedCodec,
+    Term,
     TermMark,
     TermNode,
     TermOf,
@@ -189,7 +190,7 @@ export const list = <const Cs extends readonly (AnyCodec | AnySpread)[]>(
     const def: ListTerm = {
         kind: 'list',
         pre: pre.map(termOf),
-        ...(marked ? { spread: termOf(marked.spread) } : {}),
+        ...(marked ? { spread: marked.def } : {}),
         suf: suf.map(termOf),
     }
     judgedBy(def, judgeList(def))
@@ -197,7 +198,7 @@ export const list = <const Cs extends readonly (AnyCodec | AnySpread)[]>(
         def,
         listPair(
             pre.map(pairOfCodec),
-            marked && pairOfCodec(marked.spread),
+            marked && pairOfCodec(codecOfTerm(marked.def)),
             suf.map(pairOfCodec),
         ),
     )
@@ -224,7 +225,7 @@ export type Split<
     Pre extends readonly unknown[] = [],
 > = Cs extends readonly [infer H, ...infer T]
     ? H extends AnySpread
-        ? H extends { readonly spread: infer S }
+        ? H extends { readonly [markedCodec]: infer S }
             ? { pre: Pre; spread: S; suf: T }
             : never
         : Split<T, [...Pre, H]>
@@ -289,7 +290,7 @@ export type ListWrites<Cs extends readonly unknown[]> = Split<Cs> extends {
  * in a map, so it is the one marker an object member cannot be.
  */
 export type NoSpreadMember<Spec> = [
-    Extract<Spec[keyof Spec], { readonly [spreadMarker]: true }>,
+    Extract<Spec[keyof Spec], { readonly kind: 'spread' }>,
 ] extends [never]
     ? unknown
     : ErrorMessage<'`spread(...)` is a position in a list, not an attribute: an item has names and not positions'>
@@ -317,7 +318,7 @@ export type NoNeverField<Spec> = [
 export type SpreadOnce<Cs extends readonly unknown[]> = Split<Cs> extends {
     suf: infer F extends readonly unknown[]
 }
-    ? [Extract<F[number], { readonly [spreadMarker]: true }>] extends [never]
+    ? [Extract<F[number], { readonly kind: 'spread' }>] extends [never]
         ? unknown
         : ErrorMessage<'a list has at most one `spread(...)` — the positions after it are fixed elements'>
     : unknown
@@ -338,24 +339,22 @@ export type SpreadOnce<Cs extends readonly unknown[]> = Split<Cs> extends {
  * ```
  */
 export const spread = <const C extends AnyCodec>(element: C): SpreadOver<C> =>
-    ({ spread: element as AnyCodec }) as SpreadCodec<
+    ({ kind: 'spread', def: termOf(element) }) as SpreadCodec<
         Decoded<C>,
         AttributeOf<C> & AttributeValue
     >
 
 /**
- * Whether this is a spread marker rather than an element — the runtime half of `spreadMarker`.
- *
- * `spreadMarker` is a `declare const` symbol, so it exists in the type and nowhere else, and
- * {@link list} needs an answer at run time. One own property, checked by name.
+ * Whether this is a spread marker rather than an element. A spread carries `kind: 'spread'` in the
+ * type and at run time, so {@link list} reads the one key that the type reads.
  */
 export const isSpread = (element: unknown): element is AnySpread =>
     typeof element === 'object' &&
     element !== null &&
-    'spread' in element &&
-    // and it is not a codec, which is decidable now that every codec carries a definition: a
-    // marker is a position and has no `encode` to call
-    !('def' in element)
+    'kind' in element &&
+    // a codec has no `kind`: a spread and a field each carry the term of a codec at `def`, and
+    // their own kind beside it
+    element.kind === 'spread'
 
 /**
  * A list's repeating position: the element codec, marked for a position.
@@ -367,8 +366,9 @@ export const isSpread = (element: unknown): element is AnySpread =>
  * Nothing else may be given one, and the type no longer offers a caller the two halves to call.
  */
 export type SpreadCodec<T, A extends AttributeValue = AttributeValue> = {
-    readonly [spreadMarker]: true
-    readonly spread: AttributeCodec<T, A>
+    readonly kind: 'spread'
+    readonly def: Term
+    readonly [markedCodec]: AttributeCodec<T, A>
 }
 
 /** The marker that {@link spread} returns, and the one that a scope rebuilds below a `ref`. */

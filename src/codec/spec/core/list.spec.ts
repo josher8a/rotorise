@@ -15,6 +15,7 @@ import {
     never as nothing,
     number,
     object,
+    optional,
     spread,
     string,
     union,
@@ -231,24 +232,33 @@ describe('where a tail cannot go', () => {
     })
 })
 
-describe('a spread marker is an object that holds a spread and no definition', () => {
+describe('a spread marker is a position of kind spread, over the term of its element', () => {
     it('reads a primitive and null as no marker, and throws on neither', () => {
         expect(isSpread(null)).toBe(false)
         expect(isSpread(5)).toBe(false)
         expect(isSpread(undefined)).toBe(false)
     })
 
-    it('reads an object with no spread as no marker', () => {
+    it('reads an object with no kind as no marker', () => {
         expect(isSpread({})).toBe(false)
         expect(isSpread({ def: string.def })).toBe(false)
     })
 
-    it('reads a codec, and an object that holds a spread and a definition, as no marker', () => {
+    it('reads a codec, and a field over the same term, as no marker', () => {
         expect(isSpread(string)).toBe(false)
-        expect(isSpread({ spread: string, def: string.def })).toBe(false)
+        expect(isSpread(optional(string))).toBe(false)
     })
 
-    it('reads the result of spread as a marker', () => {
-        expect(isSpread(spread(string))).toBe(true)
+    it('reads the result of spread as a marker over the term of its element', () => {
+        const marked = spread(string)
+        expect(isSpread(marked)).toBe(true)
+        expect(marked.def).toBe(string.def)
+    })
+
+    it('refuses a spread where a codec belongs, reached past a cast', () => {
+        expect(() => object({ xs: spread(string) as never })).toThrow(
+            CodecError,
+        )
+        expect(() => array(spread(string) as never)).toThrow(CodecError)
     })
 })

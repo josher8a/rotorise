@@ -1763,8 +1763,8 @@ export const primsApart = (x: Term, y: Term): boolean => {
 }
 
 /**
- * Type-level only: the codec that a field marks. The term at `def` carries the codec at run time,
- * so no run-time reader asks for the symbol, and no wrapper can forget to copy it.
+ * Type-level only: the codec that a field or a spread marks. The term at `def` carries the codec at
+ * run time, so no run-time reader asks for the symbol, and no wrapper can forget to copy it.
  */
 export declare const markedCodec: unique symbol
 
@@ -1884,15 +1884,6 @@ export type ObjectTermOf<Spec, Rest> = [
     ],
 ]
 
-/**
- * Marks the codec for a list's repeating positions.
- *
- * Type-level only, and read at runtime from the definition, for the same reason as
- * {@link markedCodec}. Like `optional`, it is a marker for a *position* rather than a codec in its
- * own right — it says "and then any number of these" — so it is meaningful in exactly one place:
- * among the elements of a {@link list}.
- */
-export declare const spreadMarker: unique symbol
 export type ScopeTerms<Defs> = { -readonly [K in keyof Defs]: TermOf<Defs[K]> }
 /**
  * **The definition that a codec names in a scope**: the codec, or the definition at the end of its

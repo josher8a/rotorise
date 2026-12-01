@@ -19,7 +19,6 @@ import type {
     Field,
     markedCodec,
     setMember,
-    spreadMarker,
     Term,
     TermOf,
     TermsOf,
@@ -193,8 +192,9 @@ export type ListTermOf<
  * and the `unknown` instantiation matches no real one.
  */
 export type AnySpread = {
-    readonly [spreadMarker]: true
-    readonly spread: AnyCodec
+    readonly kind: 'spread'
+    readonly def: Term
+    readonly [markedCodec]: AnyCodec
 }
 
 /**

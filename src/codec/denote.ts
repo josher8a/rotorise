@@ -1792,7 +1792,17 @@ export const denote = (def: Term): Pair => {
  */
 export const defOf = (declared: ObjectSlot): Term | Field => {
     const def = declared?.def
-    if (typeof def !== 'object' || def === null || !('kind' in def)) {
+    // a declaration with a kind of its own is a field, or a position that no name takes
+    const kind: unknown =
+        typeof def === 'object' && def !== null && 'kind' in declared
+            ? declared.kind
+            : undefined
+    if (
+        typeof def !== 'object' ||
+        def === null ||
+        !('kind' in def) ||
+        (kind !== undefined && kind !== 'field')
+    ) {
         throw new CodecError(
             'this position takes a codec, and the value is not one. To describe the attributes of an object, pass `object(...)` around the spec',
         )
