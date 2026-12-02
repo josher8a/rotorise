@@ -908,6 +908,7 @@ describe('a union of unions is the flat union, because a union is associative', 
         const { At } = scope({ At: ref('It'), It: union([string, boolean]) })
         const alone = union([At])
         const direct = union([string, boolean])
+        expect(termOf(alone)).toBe(nodeOf(termOf(At)))
         for (const value of ['A', true, false]) {
             expect(alone.decode(alone.unsafeEncode(value))).toEqual(
                 direct.decode(direct.unsafeEncode(value)),

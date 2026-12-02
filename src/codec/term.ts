@@ -917,20 +917,31 @@ export const flattenedUnion = (t: Term): TermNode<'union'> | undefined => {
 }
 
 /**
- * The join of the terms of some options: the bottom for none, the one union where the one option is
- * a union, else the union of their options with each union among them spliced in its place. The
- * term holds the flat join, so a union of one union is that union.
+ * The union of one or more options: the union that the one option is, where {@link flattenedUnion}
+ * reads one through it, else the union of their options with each union among them spliced in its
+ * place. The node is flat, so a union of one union is that union, and a join of one or more
+ * options is always a union node.
  */
-export const joinOf = (options: readonly Term[]): Term => {
+export const unionNodeOf = (
+    options: readonly [Term, ...Term[]],
+): TermNode<'union'> => {
     const [only] = options
-    if (only === undefined) return { kind: 'never' }
-    if (options.length === 1 && flattenedUnion(only) !== undefined) return only
-    return {
-        kind: 'union',
-        options: options.flatMap(
-            (one) => flattenedUnion(one)?.options ?? [one],
-        ),
-    }
+    return (
+        (options.length === 1 ? flattenedUnion(only) : undefined) ?? {
+            kind: 'union',
+            options: options.flatMap(
+                (one) => flattenedUnion(one)?.options ?? [one],
+            ),
+        }
+    )
+}
+
+/** The join of the terms of some options: the bottom for none, else {@link unionNodeOf} the terms. */
+export const joinOf = (options: readonly Term[]): Term => {
+    const [first, ...rest] = options
+    return first === undefined
+        ? { kind: 'never' }
+        : unionNodeOf([first, ...rest])
 }
 
 /** The options of the node of a term where the node is a union, and the node itself otherwise. */

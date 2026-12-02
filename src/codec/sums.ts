@@ -60,14 +60,13 @@ import type {
     termMarker,
 } from './term'
 import {
-    flattenedUnion,
     holdsNoValue,
-    joinOf,
     nodeAs,
     nodeOf,
     openRefusal,
     ownsNullOf,
     unboundRefs,
+    unionNodeOf,
 } from './term'
 import { itemRefusal, namesOf } from './value'
 
@@ -114,11 +113,15 @@ export const nullable = <
     Free<F> => {
     const t = termOf(inner)
     const owns = ownsNullOf(t)
+    const withNull = () =>
+        joined<T | null, A | Attribute<'NULL'>>(
+            unionNodeOf([t, termOf(nullValue)]),
+            [inner, nullValue],
+        )
     // **An unbound `ref` leaves the answer open**: the codec is the union with `NULL`, an open
     // fragment, and the scope that binds the names checks the union on its closed copy. A `ref`
     // whose entry owns the null point fails that check, as a second option that writes `NULL`
-    if (owns === undefined && unboundRefs([t]).size > 0)
-        return joined<T | null, A | Attribute<'NULL'>>([inner, nullValue])
+    if (owns === undefined && unboundRefs([t]).size > 0) return withNull()
     if (owns === undefined) {
         throw new CodecError(
             `nullable: ${t.kind} decides the null point by running a function this cannot read, ` +
@@ -133,7 +136,7 @@ export const nullable = <
         return nullValue as AttributeCodec<T | null, A | Attribute<'NULL'>>
     }
     // the options are the codec of the caller and the null point, so the pair is the pair of the union
-    return joined<T | null, A | Attribute<'NULL'>>([inner, nullValue])
+    return withNull()
 }
 
 /**
@@ -292,41 +295,42 @@ export const dissect = <T extends Record<string, unknown>>(
             'a discriminated union needs at least one discriminator, and this one has none — every value carries the empty assignment, so the first variant would answer for all of them',
         )
     }
-    // **An empty option list is a mistake, not the bottom.** `never` is the bottom and says so as
-    // a term; a `dunion` over no variants is what a typo or a `map` over an empty array produces,
-    // and it admits nothing while no rule reads it as admitting nothing. The type refuses this
-    // too — what reaches here is a cast, plain JavaScript, or an erased path
-    if (options.length === 0) {
-        throw new CodecError(
-            'a discriminated union needs at least one option, and this one has none — no tag reaches a variant, so nothing can be written or read. If a codec that admits no value is what you meant, that is \`never\`',
-        )
-    }
     // **Each option names an object node, read through its `ref`s.** An option that names a `ref`
-    // that no scope binds is read by the scope, where the index reads the node of the closed copy
-    for (const option of options) {
-        if (!indexable(termOf(option as AnyCodec))) {
+    // that no scope binds is read by the scope, where the index reads the node of the closed copy.
+    // `termOf` refuses a value that is no codec, `undefined` among them, so this runs before the
+    // empty check below reads an absent first option
+    const all = options as readonly AnyCodec[]
+    for (const option of all) {
+        if (!indexable(termOf(option))) {
             throw new CodecError(
                 'every option must be an object codec, and one of them is not',
             )
         }
+    }
+    // **An empty option list is a mistake, not the bottom.** `never` is the bottom and says so as
+    // a term; a `dunion` over no variants is what a typo or a `map` over an empty array produces,
+    // and it admits nothing while no rule reads it as admitting nothing. The type refuses this
+    // too — what reaches here is a cast, plain JavaScript, or an erased path
+    const [first, ...rest] = all
+    if (first === undefined) {
+        throw new CodecError(
+            'a discriminated union needs at least one option, and this one has none — no tag reaches a variant, so nothing can be written or read. If a codec that admits no value is what you meant, that is \`never\`',
+        )
     }
     // **The term is a `union`, and the tag table is the index of the one builder over it.** A
     // dissection is a certified union: its members are objects that differ at a required literal key
     // with disjoint alternatives, which structural admission resolves and `Calculus.Closed.viewsDisjoint`
     // certifies. The key set is a lookup of the host for `encodePartial` and the item path, carried by
     // no term of the model
-    const built = joined(options as readonly AnyCodec[], ks)
-    const node = nodeAs(termOf(built), 'union')
-    if (node === undefined) {
-        throw new CodecError(
-            'the join of one or more objects is a union, so this branch cannot be reached',
-        )
+    const node: TermNode<'union'> = {
+        ...unionNodeOf([termOf(first), ...rest.map(termOf)]),
+        keys: ks,
     }
     // **A tag that a member reads through an unbound `ref` is indexed by the scope**, on the closed
     // copy, because the index reads the literal of each tag through the `ref`
     if (unboundRefs(node.options).size === 0)
         dissectionOf(node, ks).resolution()
-    return built as unknown as UnionCodec<
+    return joined(node, all) as unknown as UnionCodec<
         T,
         readonly AnyCodec[],
         readonly ['keys', readonly string[]]
@@ -714,7 +718,13 @@ export const discriminatedUnion = <
 export const union = <const Options extends readonly AnyCodec[]>(
     options: Options,
 ): UnionOf<Options> => {
-    return joined(options) as UnionOf<Options>
+    const [first, ...rest] = options
+    // the join of no element is the bottom, so a union of no option is `never`
+    if (first === undefined) return never as unknown as UnionOf<Options>
+    return joined(
+        unionNodeOf([termOf(first), ...rest.map(termOf)]),
+        options,
+    ) as UnionOf<Options>
 }
 
 /**
@@ -741,28 +751,16 @@ type SplicedOption<H> = TermOf<H> extends ['union', unknown]
 
 /**
  * The join of the options that the caller gave, as a codec of the type that the caller names. The
- * term is `joinOf` the terms of the options, and the pair is a function of the pairs of the options,
- * so a bundle of a union holds no switch over the kinds. `item` reads the whole-item reading of the
- * union from the term. **A key set is the index of a dissection over the join**, carried on the
- * term. The index is resolved by {@link dissect}, so a union holds no code of the index.
+ * node is `unionNodeOf` the terms of the options, and the pair is a function of the pairs of the
+ * options, so a bundle of a union holds no switch over the kinds. `item` reads the whole-item
+ * reading of the union from the term. **A key set is the index of a dissection over the join**,
+ * carried on the node that the caller gives. The index is resolved by {@link dissect}, so a union
+ * holds no code of the index.
  */
 const joined = <T, A extends AttributeValue>(
+    declared: TermNode<'union'>,
     options: readonly AnyCodec[],
-    keys?: readonly string[],
 ): AttributeCodec<T, A> => {
-    // the join of no element is the bottom, so a union of no option is `never`
-    if (options.length === 0) return never as unknown as AttributeCodec<T, A>
-    const terms = options.map(termOf)
-    const joint = joinOf(terms)
-    // the join of one or more options is a union on no cycle, or the union that a `ref` names
-    const node = flattenedUnion(joint)
-    if (node === undefined) {
-        throw new CodecError(
-            'the join of one or more options is a union on no cycle, so this branch cannot be reached',
-        )
-    }
-    const declared: TermNode<'union'> =
-        keys === undefined ? node : { ...node, keys }
     // each option of the join is an option of the caller, or an option of a union that the join spliced
     const operands = declared.options.map((term) => {
         const own = options.find((one) => termOf(one) === term)
