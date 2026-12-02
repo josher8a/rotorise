@@ -202,9 +202,10 @@ describe('what each base refuses', () => {
         expect(() => boolean(...none)).toThrow(/`boolean\(\)` names none/)
         expect(() => binary(...none)).toThrow(/`binary\(\)` names none/)
         // the route of the term: a copy, so that no cache returns the constant that `prisms` builds
-        const ofTerm = codecOfTerm({ kind: 'number' }) as unknown as (
-            ...allowed: never[]
-        ) => unknown
+        const ofTerm = codecOfTerm({
+            kind: 'prim',
+            base: 'number',
+        }) as unknown as (...allowed: never[]) => unknown
         expect(() => ofTerm(...none)).toThrow(/`dynamoNumber\(\)` names none/)
     })
 

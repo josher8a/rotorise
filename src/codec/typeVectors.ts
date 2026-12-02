@@ -73,7 +73,9 @@ import {
     componentsOf,
     type Field,
     ground,
+    isBase,
     isLeaf,
+    kindName,
     nodeOf,
     optionsOf,
     sameTerm,
@@ -166,7 +168,8 @@ const valueText = (v: unknown, at: string): string => {
 
 /* ── the literals ────────────────────────────────────────────────────────────────────────── */
 
-const isLiteral = (t: Term): t is Literal => t.kind === 'literal'
+const isLiteral = (t: Term): t is Literal =>
+    t.kind === 'prim' && t.v !== undefined
 
 /** The argument that a literal constructor takes for one literal. */
 const literalArgument = (l: Literal): string => {
@@ -487,32 +490,28 @@ const printerOf = (
      */
     const print = (t: Term, sub: (t: Term) => string): string => {
         switch (t.kind) {
-            case 'string':
-            case 'number':
-            case 'boolean':
-            case 'binary':
-            case 'null':
-                return ground[t.kind].ctor
+            case 'prim':
+                return t.v === undefined
+                    ? ground[t.base].ctor
+                    : (literalText([t]) ?? refuse(at, 'a literal'))
             case 'opaq':
                 return 'opaque'
             case 'never':
                 return 'never'
-            case 'literal':
-                return literalText([t]) ?? refuse(at, 'a literal')
             case 'set': {
                 const e = t.elem
-                if (e.kind === 'string') return 'set(string)'
-                if (e.kind === 'number') return 'set(dynamoNumber)'
-                if (e.kind === 'binary') return 'set(binary)'
+                if (isBase(e, 'string')) return 'set(string)'
+                if (isBase(e, 'number')) return 'set(dynamoNumber)'
+                if (isBase(e, 'binary')) return 'set(binary)'
                 if (
                     e.kind === 'held' &&
                     e.via === 'decimalText' &&
-                    e.inner.kind === 'number'
+                    isBase(e.inner, 'number')
                 )
                     return 'set(decimal)'
                 const call = literalCall(optionsOf(e))
                 if (call?.base === 'string') return `set(string(${call.args}))`
-                return refuse(at, `a set of ${e.kind}`)
+                return refuse(at, `a set of ${kindName(e)}`)
             }
             case 'list': {
                 if (
@@ -531,7 +530,7 @@ const printerOf = (
             }
             case 'held': {
                 if (t.via === 'decimalText') {
-                    if (t.inner.kind === 'number') return 'decimal'
+                    if (isBase(t.inner, 'number')) return 'decimal'
                     const ls = stringLiterals(t.outer)
                     return ls === undefined
                         ? refuse(at, 'a decimal over a non-literal')
@@ -541,7 +540,7 @@ const printerOf = (
                 if (t.via === 'opaqueRefuse') return "opaque('refuse')"
                 if (t.via === 'native') return 'native'
                 if (t.via === 'float') {
-                    if (t.inner.kind === 'number') return 'number'
+                    if (isBase(t.inner, 'number')) return 'number'
                     const ns = numberLiterals(t.inner)
                     return ns === undefined
                         ? refuse(at, 'a number over a non-literal')
@@ -774,8 +773,8 @@ type Root = {
 const literalsOf = (term: Term): readonly string[] => {
     const t = nodeOf(term)
     switch (t.kind) {
-        case 'literal':
-            return t.base === 'string' ? [t.v] : []
+        case 'prim':
+            return t.base === 'string' && t.v !== undefined ? [t.v] : []
         case 'union':
             return t.options.flatMap(literalsOf)
         // any other term pins no string literal, and a free `ref` is one
@@ -791,8 +790,8 @@ const literalsOf = (term: Term): readonly string[] => {
 const holdsBoolean = (term: Term): boolean => {
     const t = nodeOf(term)
     switch (t.kind) {
-        case 'boolean':
-            return true
+        case 'prim':
+            return isBase(t, 'boolean')
         case 'union':
             return t.options.some(holdsBoolean)
         // any other term is not the base `boolean`, and a free `ref` is one
@@ -938,7 +937,7 @@ const sliceRoot = (
 ): Root => {
     const def = slice.codec.def
     if (def.kind !== 'union')
-        return refuse(slice.name, `a slice root that is a ${def.kind}`)
+        return refuse(slice.name, `a slice root that is a ${kindName(def)}`)
     const options = def.options
     const keys = slice.keys ?? []
     // a union names the drawn union itself, so a `ref` whose target is the union reaches this one

@@ -240,19 +240,19 @@ describe('a set at each base', () => {
      * **`toEqual` alone stopped pinning it when the element became a term, so `toBe` says it.**
      * The element used to be a codec, whose members are functions, and `toEqual` compares a
      * function by reference — so a copied element failed the shape assertion for free. A term is
-     * plain data, and a copy of `{ kind: 'string' }` is `toEqual` to the original. The identity
+     * plain data, and a copy of `{ kind: 'prim', base: 'string' }` is `toEqual` to the original. The identity
      * claim is the one this test is for, so it is now asserted rather than obtained as a
      * side effect of comparing closures.
      */
     it('records the element term itself as the set element', () => {
         expect(set(string).def).toEqual({
             kind: 'set',
-            elem: { kind: 'string' },
+            elem: { kind: 'prim', base: 'string' },
         })
         expect((set(string).def as { elem: unknown }).elem).toBe(string.def)
         expect(set(binary).def).toEqual({
             kind: 'set',
-            elem: { kind: 'binary' },
+            elem: { kind: 'prim', base: 'binary' },
         })
         // `number` and `decimal` are adapters over the one numeric base, so each set holds the
         // adapter as its element and the conversion rides there

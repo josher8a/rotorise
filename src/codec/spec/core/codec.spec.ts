@@ -430,11 +430,15 @@ describe('a term that is equal to the term of a base denotes a codec with the ca
                 written.unsafeEncode(value as never),
             )
         writes(
-            denoted({ kind: 'string' })('REX' as never),
+            denoted({ kind: 'prim', base: 'string' })('REX' as never),
             string('REX'),
             'REX',
         )
-        writes(denoted({ kind: 'boolean' })(true as never), boolean(true), true)
+        writes(
+            denoted({ kind: 'prim', base: 'boolean' })(true as never),
+            boolean(true),
+            true,
+        )
         writes(
             denoted({ ...decimal.def })('1.5' as never),
             decimal('1.5'),
@@ -444,7 +448,7 @@ describe('a term that is equal to the term of a base denotes a codec with the ca
     })
 
     it('takes the set of the base and the set of a literal at the base, and boolean has none', () => {
-        const text = denoted({ kind: 'string' })
+        const text = denoted({ kind: 'prim', base: 'string' })
         expect(sameTerm(set(text).def, set(string).def)).toBe(true)
         expect(
             sameTerm(
@@ -452,7 +456,9 @@ describe('a term that is equal to the term of a base denotes a codec with the ca
                 set(string('REX', 'FLUFFY')).def,
             ),
         ).toBe(true)
-        expect(() => set(denoted({ kind: 'boolean' }))).toThrow(CodecError)
+        expect(() => set(denoted({ kind: 'prim', base: 'boolean' }))).toThrow(
+            CodecError,
+        )
     })
 
     it('takes the set of a refinement over any term', () => {

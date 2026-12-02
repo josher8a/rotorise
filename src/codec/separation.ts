@@ -27,6 +27,7 @@ import {
     absentBelow,
     clauseForm,
     holdsNoValue,
+    isBase,
     markField,
     nodeOf,
     sameAdapter,
@@ -839,14 +840,12 @@ export const joinParts = (t: Term): Term[] => {
     switch (t.kind) {
         case 'union':
             return t.options.flatMap(joinParts)
-        case 'boolean':
-            return [true, false].map(
-                (v): Term => ({
-                    kind: 'literal',
-                    base: 'boolean',
-                    v,
-                }),
-            )
+        case 'prim':
+            return t.base === 'boolean' && t.v === undefined
+                ? [true, false].map(
+                      (v): Term => ({ kind: 'prim', base: 'boolean', v }),
+                  )
+                : [t]
         case 'object': {
             const rows = product(
                 Object.entries(t.body.fields).map(([name, field]) => {
@@ -885,11 +884,6 @@ export const joinParts = (t: Term): Term[] => {
         }
         // a term that is its own one part: a leaf, a set, an adapter and a `ref`
         case 'ref':
-        case 'string':
-        case 'number':
-        case 'binary':
-        case 'null':
-        case 'literal':
         case 'set':
         case 'held':
         case 'refine':
@@ -998,18 +992,11 @@ export const fitsNode = (
     if (
         literal &&
         literal.adapter === undefined &&
-        literal.alts.base === P.kind
+        isBase(P, literal.alts.base)
     ) {
         return true
     }
-    if (A.kind !== P.kind) return false
-    return (
-        A.kind === 'string' ||
-        A.kind === 'number' ||
-        A.kind === 'boolean' ||
-        A.kind === 'binary' ||
-        A.kind === 'null'
-    )
+    return A.kind === 'prim' && A.v === undefined && isBase(P, A.base)
 }
 
 /** The object nodes that a term names: each summand of the term that is an object. */

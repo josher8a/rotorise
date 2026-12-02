@@ -968,24 +968,16 @@ const leanPlaced = (
  */
 const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
     switch (t.kind) {
-        case 'string':
-            return `${pre(scope)}Term.string`
-        case 'boolean':
-            return `${pre(scope)}Term.boolean`
-        case 'binary':
-            return `${pre(scope)}Term.binary`
-        case 'null':
-            return `${pre(scope)}Term.null`
         /**
          * **Emittable, and it took refusal vectors to see that.** `Term.number` is a closed term.
          * A `Value.num` is a closed term too, over a `WFNumeral`. What {@link leanValueOf} refuses
          * is a JS number, which is a float, and this row used to refuse on its behalf one level
          * too early.
          */
-        case 'number':
-            return `${pre(scope)}Term.number`
-        case 'literal':
-            return `${pre(scope)}Term.literal ${leanLiteral(t)}`
+        case 'prim':
+            return t.v === undefined
+                ? `${pre(scope)}Term.${t.base}`
+                : `${pre(scope)}Term.literal ${leanLiteral(t)}`
         /** `Term.set` takes its element term, as the host term does. */
         case 'set':
             return `${pre(scope)}Term.set (${leanTermOfTerm(t.elem, `${at}.elem`, below(scope, 'guard'))})`
@@ -2802,14 +2794,9 @@ const graphChildOf = (
             if (u.suf.length > 0) return undefined
             return [step(u.spread ?? nothingAt, `.pos ${s}`, true)]
         }
-        // a ground kind, a literal, a set and an adapter have no child in the graph walk
+        // a primitive, a set and an adapter have no child in the graph walk
         case 'ref':
-        case 'string':
-        case 'number':
-        case 'boolean':
-        case 'binary':
-        case 'null':
-        case 'literal':
+        case 'prim':
         case 'set':
         case 'held':
         case 'refine':

@@ -82,7 +82,8 @@ export type LiteralValue = string | DynamoNumber | boolean | Uint8Array
 export type NonEmpty<T> = readonly [T, ...T[]]
 
 /**
- * The rule `(literal)`: a ground base, and **one** inhabitant of that base's carrier.
+ * The rule `(literal)`: a primitive that holds **one** inhabitant of its base's carrier, the
+ * model's `Ground.literal k v`.
  *
  * **Four variants rather than one with a `base` field**, and that is the whole content. One
  * variant with `base: LiteralBase` beside `v: LiteralValue` admits
@@ -109,11 +110,26 @@ type Carrier = {
 /** The literals at the bases of `B`, one variant for each base: the base indexes the value. */
 type LiteralAt<B extends LiteralBase> = {
     [K in B]: {
-        readonly kind: 'literal'
+        readonly kind: 'prim'
         readonly base: K
         readonly v: Carrier[K]
     }
 }[B]
+
+/**
+ * **The primitive of a ground kind**, the model's `TOp.prim (g : Ground)` with `Ground = base k |
+ * literal k v`. An absent `v` is `Ground.base k`, and a present `v` is `Ground.literal k v`. The base
+ * indexes the value on both arms, as {@link LiteralAt} states it. `null` takes no `v`, so a literal
+ * of `null` has no representation. No primitive holds `undefined` at `v`: the build refuses that
+ * under `exactOptionalPropertyTypes`.
+ */
+export type Prim = {
+    [K in GroundKind]: {
+        readonly kind: 'prim'
+        readonly base: K
+        readonly v?: K extends LiteralBase ? Carrier[K] : never
+    }
+}[GroundKind]
 
 /**
  * A base and a nonempty set of that base's values — what a reader gets back from a literal or from
@@ -159,18 +175,13 @@ export const namesOnePair = (
 
 /** The terms. One variant per `Term.lean` constructor, under the model's names. */
 export type Term =
-    | { readonly kind: 'string' }
     /**
-     * The rule `(number)`, and **the one native numeric term**. Its carrier is {@link DynamoNumber},
-     * which is DynamoDB's own `N`. `number` and `decimal` are adapters over it and are no longer
-     * terms of their own: a JS float and a decimal string are two ways a caller may hold this,
-     * not two things the service stores.
+     * The rule `(prim)`. The base `number` is **the one native numeric term**. Its carrier is
+     * {@link DynamoNumber}, which is DynamoDB's own `N`. `number` and `decimal` are adapters over it
+     * and are no longer terms of their own: a JS float and a decimal string are two ways a caller may
+     * hold this, not two things the service stores.
      */
-    | { readonly kind: 'number' }
-    | { readonly kind: 'boolean' }
-    | { readonly kind: 'binary' }
-    | { readonly kind: 'null' }
-    | Literal
+    | Prim
     /**
      * The rule `(set)`: the finite-powerset lift of an element term. A lawful element gives a lawful set
      * (`lawful_setCodec`), and that law reads nothing about the element's base.
@@ -493,6 +504,20 @@ export const ground = {
     }
 }
 
+/** The primitive of a base: `baseOf('string')` is the term of `string`. */
+export const baseOf = (base: GroundKind): Prim => ({ kind: 'prim', base })
+
+/**
+ * The kind of a term, as a refusal names it: a primitive reads as its base, and a literal as
+ * `literal`. Each other term reads as its `kind`.
+ */
+export const kindName = (t: Term): string =>
+    t.kind === 'prim' ? (t.v === undefined ? t.base : 'literal') : t.kind
+
+/** Whether a term is the primitive of `base` with no value: the model's `Ground.base base`. */
+export const isBase = (t: Term, base: GroundKind): boolean =>
+    t.kind === 'prim' && t.base === base && t.v === undefined
+
 /**
  * The member a set stores, from the member its element stores: `setMember`. An element of any
  * other member has no stored set, and answers the model's `none`.
@@ -540,13 +565,7 @@ export const unanimous = (
  */
 export const member = (t: Term): AttributeName | undefined => {
     switch (t.kind) {
-        case 'string':
-        case 'number':
-        case 'boolean':
-        case 'binary':
-        case 'null':
-            return ground[t.kind].member
-        case 'literal':
+        case 'prim':
             return ground[t.base].member
         case 'set':
             return setMemberOf(member(t.elem))
@@ -666,13 +685,7 @@ export const everySlot: readonly SetSlot[] = [
 export const occV = (term: Term): readonly SetSlot[] => {
     const t = nodeOf(term)
     switch (t.kind) {
-        case 'string':
-        case 'number':
-        case 'boolean':
-        case 'binary':
-        case 'null':
-            return [t.kind]
-        case 'literal':
+        case 'prim':
             return [t.base]
         // a set writes the wire family of each scalar slot its element writes. **An element slot
         // with no family answers every family, not none.** The model's caller carrier has no
@@ -739,14 +752,10 @@ export const occV = (term: Term): readonly SetSlot[] => {
 export const ownsNullOf = (term: Term): boolean | undefined => {
     const t = nodeOf(term)
     switch (t.kind) {
-        case 'null':
         case 'opaq':
             return true
-        case 'string':
-        case 'number':
-        case 'boolean':
-        case 'binary':
-        case 'literal':
+        case 'prim':
+            return t.base === 'null'
         case 'set':
         case 'list':
         case 'object':
@@ -851,7 +860,7 @@ export const clauseForm = (
  */
 export const literalAlternatives = (t: Term): Alternatives | undefined => {
     const at = nodeOf(t)
-    return at.kind === 'literal'
+    return at.kind === 'prim' && at.v !== undefined
         ? oneAlternative(at)
         : at.kind === 'union'
           ? unionAlternatives(at.options)
@@ -1033,7 +1042,7 @@ export const throughAdapter = (pin: StoredPin, literal: unknown): unknown => {
  * included, decides no constant, as the type `ConstantOf` states.
  */
 export const pinnedValue = (pin: StoredPin): unknown => {
-    if (pin.under.kind !== 'literal') return undefined
+    if (pin.under.kind !== 'prim' || pin.under.v === undefined) return undefined
     const value = throughAdapter(pin, pin.under.v)
     return failed(value) ? undefined : value
 }
@@ -1056,7 +1065,7 @@ const isAt = <B extends LiteralBase>(
 /**
  * A union of literals at one base, as the alternatives it pins.
  *
- * `string('a', 'b')` builds this union, so a reader that stopped at `kind === 'literal'` would see
+ * `string('a', 'b')` builds this union, so a reader that stopped at one literal would see
  * a field pinned to nothing and every gate over it would answer as if the name were free. That is
  * not a fast path over a correct answer: without this the declaration gate refuses every
  * dissection the builder makes, measured.
@@ -1069,7 +1078,7 @@ export const unionAlternatives = (
     options: readonly Term[],
 ): Alternatives | undefined => {
     const [first, ...rest] = options.map(nodeOf)
-    if (first?.kind !== 'literal') return undefined
+    if (first?.kind !== 'prim' || first.v === undefined) return undefined
     return alternativesOf(first.base, first, rest)
 }
 
@@ -1081,7 +1090,12 @@ const alternativesOf = <B extends LiteralBase>(
 ): AlternativesAt<B> | undefined => {
     const ls: [Carrier[B], ...Carrier[B][]] = [first.v]
     for (const option of rest) {
-        if (option.kind !== 'literal' || !isAt(option, base)) return undefined
+        if (
+            option.kind !== 'prim' ||
+            option.v === undefined ||
+            !isAt<B>(option, base)
+        )
+            return undefined
         ls.push(option.v)
     }
     return { kind: 'alternatives', base, ls }
@@ -1296,12 +1310,7 @@ export const mapChildren = (
         case 'legacy':
             return { ...t, inner: view(t.inner) }
         // a term with no child term reads as itself in every view
-        case 'string':
-        case 'number':
-        case 'boolean':
-        case 'binary':
-        case 'null':
-        case 'literal':
+        case 'prim':
         case 'opaq':
         case 'never':
         case 'ref':
@@ -1431,11 +1440,13 @@ export const sameTerm = (x: Term, y: Term): boolean => {
                 ? one === other
                 : same(one, other)
         switch (l.kind) {
-            case 'literal':
+            case 'prim':
                 return (
-                    r.kind === 'literal' &&
+                    r.kind === 'prim' &&
                     l.base === r.base &&
-                    sameLiteral(l.v, r.v)
+                    (l.v === undefined || r.v === undefined
+                        ? l.v === r.v
+                        : sameLiteral(l.v, r.v))
                 )
             case 'set':
                 return r.kind === 'set' && same(l.elem, r.elem)
@@ -1492,11 +1503,6 @@ export const sameTerm = (x: Term, y: Term): boolean => {
             case 'ref':
                 return false
             // a kind that carries nothing is equal to the same kind
-            case 'string':
-            case 'number':
-            case 'boolean':
-            case 'binary':
-            case 'null':
             case 'opaq':
             case 'never':
                 return l.kind === r.kind
@@ -1519,17 +1525,11 @@ const samePredicate = (p: Refinement, q: Refinement): boolean =>
 /**
  * A term that the term graph and the type vectors read as a leaf. A component of the term graph never
  * holds one. The record has a row for each kind, so a new kind is a build error until the row says
- * whether the kind is a leaf. `literal` holds no term and is not a leaf: the type vectors declare each
- * literal as a constant, and a literal read as a leaf prints in place, which moves the declaration
- * lines of `.pool.types` and the rows of the type bridge.
+ * whether the kind is a leaf. A `prim` is a leaf where it holds no `v`. A literal holds no term and is
+ * not a leaf: the type vectors declare each literal as a constant, and a literal read as a leaf
+ * prints in place, which moves the declaration lines of `.pool.types` and the rows of the type bridge.
  */
 const leafRow = {
-    string: true,
-    number: true,
-    boolean: true,
-    binary: true,
-    null: true,
-    literal: false,
     opaq: true,
     never: true,
     ref: false,
@@ -1540,9 +1540,10 @@ const leafRow = {
     held: false,
     refine: false,
     legacy: false,
-} satisfies Record<Term['kind'], boolean>
+} satisfies Record<Exclude<Term['kind'], 'prim'>, boolean>
 
-export const isLeaf = (t: Term): boolean => leafRow[t.kind]
+export const isLeaf = (t: Term): boolean =>
+    t.kind === 'prim' ? t.v === undefined : leafRow[t.kind]
 
 /**
  * The terms that a term reads one step down, through a `ref` that has a target.
@@ -1581,13 +1582,8 @@ export const childrenOf = (
         case 'refine':
         case 'legacy':
             return [t.inner]
-        // a ground kind, a literal, `opaque` and `never` hold no child term
-        case 'string':
-        case 'number':
-        case 'boolean':
-        case 'binary':
-        case 'null':
-        case 'literal':
+        // a primitive, `opaque` and `never` hold no child term
+        case 'prim':
         case 'opaq':
         case 'never':
             return []
@@ -1770,10 +1766,6 @@ export const entryOrder = (component: Component): EntryOrder => {
     return { kind: 'order', entries }
 }
 
-/** The primitives: the ground bases and the literals. */
-export const isPrim = (t: Term): boolean =>
-    t.kind === 'literal' || Object.hasOwn(ground, t.kind)
-
 /** The four formers of the term language, as classes of root shapes: the model's `Former`. */
 export type Former = 'prim' | 'set' | 'list' | 'object'
 
@@ -1783,23 +1775,20 @@ export type Former = 'prim' | 'set' | 'list' | 'object'
  * former of another class shares no value.
  */
 export const formerOf = (t: Term): Former | undefined =>
-    isPrim(t)
-        ? 'prim'
-        : t.kind === 'set' || t.kind === 'list' || t.kind === 'object'
-          ? t.kind
-          : undefined
+    t.kind === 'prim' ||
+    t.kind === 'set' ||
+    t.kind === 'list' ||
+    t.kind === 'object'
+        ? t.kind
+        : undefined
 
 /**
  * **Two primitives apart**, the model's `Ground.apart`: two bases of different kinds,
  * a literal beside another base, and two literals of different values.
  */
-export const primsApart = (x: Term, y: Term): boolean => {
-    const base = (t: Term) => (t.kind === 'literal' ? t.base : t.kind)
-    if (base(x) !== base(y)) return true
-    return (
-        x.kind === 'literal' && y.kind === 'literal' && !sameLiteral(x.v, y.v)
-    )
-}
+export const primsApart = (x: Prim, y: Prim): boolean =>
+    x.base !== y.base ||
+    (x.v !== undefined && y.v !== undefined && !sameLiteral(x.v, y.v))
 
 /**
  * Type-level only: the codec that a field or a spread marks. The term at `def` carries the codec at

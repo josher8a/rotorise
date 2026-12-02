@@ -310,7 +310,14 @@ const grow = (rng: Rng, depth: number): Entry => {
 
 const kindsOf = (term: unknown, out = new Set<string>()): Set<string> => {
     if (typeof term !== 'object' || term === null) return out
-    if ('kind' in term && typeof term.kind === 'string') out.add(term.kind)
+    if ('kind' in term && typeof term.kind === 'string')
+        out.add(
+            term.kind === 'prim' && 'base' in term
+                ? 'v' in term
+                    ? 'literal'
+                    : `${term.base}`
+                : term.kind,
+        )
     for (const part of Object.values(term)) kindsOf(part, out)
     return out
 }
@@ -578,7 +585,7 @@ describe('a codec of a constructor and the codec of its term agree', () => {
         const term = refusal(() =>
             codecOfTerm({
                 kind: 'list',
-                pre: [{ kind: 'never' }, { kind: 'string' }],
+                pre: [{ kind: 'never' }, { kind: 'prim', base: 'string' }],
                 suf: [],
             }),
         )
@@ -588,7 +595,10 @@ describe('a codec of a constructor and the codec of its term agree', () => {
     it('a set of an element that writes no S, N or B is refused with one text', () => {
         const constructed = refusal(() => set(boolean as never))
         const term = refusal(() =>
-            codecOfTerm({ kind: 'set', elem: { kind: 'boolean' } }),
+            codecOfTerm({
+                kind: 'set',
+                elem: { kind: 'prim', base: 'boolean' },
+            }),
         )
         expect(constructed).toMatch(/a set holds strings, numbers or binary/)
         expect(constructed).toBe(term)

@@ -303,7 +303,7 @@ describe('a path that crosses a whole-value adapter', () => {
             mark: 'fill',
             def: {
                 kind: 'legacy',
-                inner: { kind: 'string' },
+                inner: { kind: 'prim', base: 'string' },
                 r: expect.any(Function),
             },
             v: 'none',

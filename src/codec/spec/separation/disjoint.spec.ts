@@ -259,11 +259,14 @@ describe('the verdict does not read the order of the operands', () => {
                     kind: 'refine',
                     inner: {
                         kind: 'union',
-                        options: [termOf(string('a')), { kind: 'number' }],
+                        options: [
+                            termOf(string('a')),
+                            { kind: 'prim', base: 'number' },
+                        ],
                     },
                     q: { is: () => true, what: 'any' },
                 },
-                { kind: 'number' },
+                { kind: 'prim', base: 'number' },
             ],
         }
         expect(apart(termOf(string('b')), yb)).toBe(true)

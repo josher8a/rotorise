@@ -57,10 +57,12 @@ import type {
 } from './term'
 import {
     alwaysWritten,
+    baseOf,
     cycleEntryOf,
     elementMember,
     holdsNoValue,
     isOpaqueSugar,
+    kindName,
     literalAlternatives,
     literalForm,
     nodeAs,
@@ -154,19 +156,19 @@ const literalTerm = (base: LiteralBase, value: LiteralValue): Literal => {
     switch (base) {
         case 'string':
             return typeof value === 'string'
-                ? { kind: 'literal', base, v: value }
+                ? { kind: 'prim', base, v: value }
                 : wrong()
         case 'number':
             return value instanceof DynamoNumber
-                ? { kind: 'literal', base, v: value }
+                ? { kind: 'prim', base, v: value }
                 : wrong()
         case 'boolean':
             return typeof value === 'boolean'
-                ? { kind: 'literal', base, v: value }
+                ? { kind: 'prim', base, v: value }
                 : wrong()
         case 'binary':
             return value instanceof Uint8Array
-                ? { kind: 'literal', base, v: value }
+                ? { kind: 'prim', base, v: value }
                 : wrong()
     }
 }
@@ -322,7 +324,7 @@ export const sameAssignment = (
 /**
  * The two halves a term denotes, with neither half's type known.
  *
- * A term does not carry the TypeScript type its codec has — `{ kind: 'string' }` says `S` and says
+ * A term does not carry the TypeScript type its codec has — `{ kind: 'prim', base: 'string' }` says `S` and says
  * nothing about `string` — so {@link denote} answers in the erased pair and `codecOfTerm` of `capabilities.ts`
  * puts the type back on, once, where the constructor knows it.
  */
@@ -1343,7 +1345,7 @@ export const groundOf = (
 
 /**
  * The pair of a literal of one value: the ground pair of its base, and the membership test.
- * `denote` reads it for the `literal` term, and `literalCodec` reads it for a one-value literal,
+ * `denote` reads it for a literal primitive, and `literalCodec` reads it for a one-value literal,
  * so one statement answers for both routes.
  */
 export const literalPair = (def: Literal): Pair => {
@@ -1605,11 +1607,6 @@ export const objectPair = (body: ItemPair): Pair =>
  */
 export const denote = (def: Term): Pair => {
     switch (def.kind) {
-        case 'string':
-        case 'boolean':
-        case 'binary':
-        case 'number':
-            return groundOf(def.kind)
         /**
          * The rule `(list)`: the one positional container, with the arity test before any position.
          *
@@ -1743,42 +1740,42 @@ export const denote = (def: Term): Pair => {
          */
         case 'opaq':
             return opaquePair
-        /**
-         * The rule `(literal)`, and it is **not** a sixth ground term: `literalCodec k x` is
-         * `(baseCodec k).restrict (inL k x)`, the base's pair narrowed to membership of `x`. The
-         * base is the index, so the row reaches it by denoting `{ kind: base }` — the four bases
-         * are exactly four term kinds.
-         *
-         * **What the base's own read gate buys, stated where it is now free.** The hand-written
-         * row re-checked `isNumeral` before consulting `ℓ`, because `Number` is far more permissive
-         * than an `N` — it reads `''`, whitespace, `0x10` and `0b11`, none of which DynamoDB hands
-         * back, and membership in `ℓ` does not filter them out: `number(0, 1, 2)` read `{ N: '' }`
-         * as `0`. Going through the base means that gate is the base's, asked once, and the row no
-         * longer restates it.
-         *
-         * **At `number` the predicate is on the read value and not on the stored text**, which is
-         * the model's `inL` at that base and the one place where the two literal rules part: a string
-         * literal's stored text *is* its value, a numeric literal's is not.
-         */
-        case 'literal':
-            return literalPair(def)
-        /**
-         * **The `NULL` point, and it is not a {@link groundCodec} here.** The reason is this
-         * library's and not the model's: the model has one construction for all five bases,
-         * `fiberCodec`, the identity on the data of one member.
-         *
-         * `groundCodec` is not that construction. It is a shape test and a `carrying`, which
-         * carries the *value* into the member — and `NULL`'s payload is the constant `true`, which
-         * no value supplies. Being generic over it would mean taking the prism pair as arguments
-         * rather than a shape and a member, which is a larger construction than four rows.
-         *
-         * `encode` checks, though the type already says so: the admissible set is one value and
-         * this library owns it, so an unchecked `encode` would write `NULL` for anything that
-         * reached it — a pair whose `e` is defined outside its own held set. A literal checks for
-         * the same reason.
-         */
-        case 'null':
-            return nullPair
+        case 'prim': {
+            /**
+             * The rule `(literal)`, and it is **not** a sixth ground term: `literalCodec k x` is
+             * `(baseCodec k).restrict (inL k x)`, the base's pair narrowed to membership of `x`. The
+             * base is the index, so the row reaches it by denoting the primitive of the base.
+             *
+             * **What the base's own read gate buys, stated where it is now free.** The hand-written
+             * row re-checked `isNumeral` before consulting `ℓ`, because `Number` is far more permissive
+             * than an `N` — it reads `''`, whitespace, `0x10` and `0b11`, none of which DynamoDB hands
+             * back, and membership in `ℓ` does not filter them out: `number(0, 1, 2)` read `{ N: '' }`
+             * as `0`. Going through the base means that gate is the base's, asked once, and the row no
+             * longer restates it.
+             *
+             * **At `number` the predicate is on the read value and not on the stored text**, which is
+             * the model's `inL` at that base and the one place where the two literal rules part: a string
+             * literal's stored text *is* its value, a numeric literal's is not.
+             */
+            if (def.v !== undefined) return literalPair(def)
+            /**
+             * **The `NULL` point, and it is not a {@link groundCodec} here.** The reason is this
+             * library's and not the model's: the model has one construction for all five bases,
+             * `fiberCodec`, the identity on the data of one member.
+             *
+             * `groundCodec` is not that construction. It is a shape test and a `carrying`, which
+             * carries the *value* into the member — and `NULL`'s payload is the constant `true`, which
+             * no value supplies. Being generic over it would mean taking the prism pair as arguments
+             * rather than a shape and a member, which is a larger construction than four rows.
+             *
+             * `encode` checks, though the type already says so: the admissible set is one value and
+             * this library owns it, so an unchecked `encode` would write `NULL` for anything that
+             * reached it — a pair whose `e` is defined outside its own held set. A literal checks for
+             * the same reason.
+             */
+            if (def.base === 'null') return nullPair
+            return groundOf(def.base)
+        }
     }
 }
 
@@ -2115,12 +2112,7 @@ const judge = (t: Term, declaring: boolean): CodecError | undefined => {
         case 'ref':
             return undefined
         // a kind with no construction rule of its own reaches the guard only
-        case 'string':
-        case 'number':
-        case 'boolean':
-        case 'binary':
-        case 'null':
-        case 'literal':
+        case 'prim':
         case 'refine':
         case 'opaq':
         case 'never':
@@ -2671,13 +2663,13 @@ const canonicalOpaque: Term = { kind: 'opaq' }
 const everyButNumber: Term = {
     kind: 'union',
     options: [
-        { kind: 'string' },
-        { kind: 'boolean' },
-        { kind: 'binary' },
-        { kind: 'null' },
-        { kind: 'set', elem: { kind: 'string' } },
-        { kind: 'set', elem: { kind: 'number' } },
-        { kind: 'set', elem: { kind: 'binary' } },
+        baseOf('string'),
+        baseOf('boolean'),
+        baseOf('binary'),
+        baseOf('null'),
+        { kind: 'set', elem: baseOf('string') },
+        { kind: 'set', elem: baseOf('number') },
+        { kind: 'set', elem: baseOf('binary') },
         { kind: 'list', pre: [], spread: canonicalOpaque, suf: [] },
         { kind: 'object', body: { fields: {}, rest: canonicalOpaque } },
     ],
@@ -2823,7 +2815,7 @@ const namedKind = (t: Term): string => {
           : pinned !== undefined
             ? namedLiterals(literalForm(pinned.base, undefined), pinned)
             : t.kind !== 'held' || t.outer.kind === 'opaq'
-              ? t.kind
+              ? kindName(t)
               : namedAdapter(t)
 }
 
@@ -2849,16 +2841,13 @@ const namedAdapter = (t: TermNode<'held'>): string => {
 
 /** The ground base a declared adapter carries, where it carries one. @see {@link namedKind} */
 const heldBase = (t: Term): LiteralBase | undefined =>
-    t.kind === 'literal'
-        ? t.base
-        : t.kind === 'string' ||
-            t.kind === 'number' ||
-            t.kind === 'boolean' ||
-            t.kind === 'binary'
-          ? t.kind
-          : t.kind === 'refine' || t.kind === 'legacy'
-            ? heldBase(t.inner)
-            : undefined
+    t.kind === 'prim'
+        ? t.base === 'null'
+            ? undefined
+            : t.base
+        : t.kind === 'refine' || t.kind === 'legacy'
+          ? heldBase(t.inner)
+          : undefined
 
 /**
  * Everything about an option but `item`, from the **term**. `optionOf` in `sums.ts` adds `item`, which is a
@@ -2941,7 +2930,8 @@ export const optionFrom = (
         pair,
         admits:
             !objectLike &&
-            def.kind === 'literal' &&
+            def.kind === 'prim' &&
+            def.v !== undefined &&
             (def.base === 'string' || def.base === 'boolean')
                 ? (value) => value === def.v
                 : (value) => accepts(codec, value),

@@ -154,7 +154,7 @@ const tagsOf = (variant: Variant, keys: readonly string[]) =>
         keys.map((key) => {
             const codec = variant.spec[key]
             const node = codec && nodeOf(codec.def)
-            return [key, node?.kind === 'literal' ? node.v : undefined]
+            return [key, node?.kind === 'prim' ? node.v : undefined]
         }),
     )
 

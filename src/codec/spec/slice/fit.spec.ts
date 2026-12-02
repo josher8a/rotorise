@@ -1070,15 +1070,23 @@ describe('the order of the slice is a preorder', () => {
         console.log('REFINE-CONTAINING terms by kind', JSON.stringify([...rk]))
         // the plainest refine: a refine of one term against a copy of itself, with the same predicate object
         const q = { is: (_v: never) => true, what: 'x' }
-        const one: Term = { kind: 'refine', inner: { kind: 'string' }, q }
-        const two: Term = { kind: 'refine', inner: { kind: 'string' }, q }
+        const one: Term = {
+            kind: 'refine',
+            inner: { kind: 'prim', base: 'string' },
+            q,
+        }
+        const two: Term = {
+            kind: 'refine',
+            inner: { kind: 'prim', base: 'string' },
+            q,
+        }
         console.log(
             'SAME-PREDICATE refine(string) fits its copy:',
             fits(two, one),
             '; fits(string, refine(string)):',
-            fits({ kind: 'string' }, one),
+            fits({ kind: 'prim', base: 'string' }, one),
             '; fits(refine(string), string):',
-            fits(one, { kind: 'string' }),
+            fits(one, { kind: 'prim', base: 'string' }),
             '; identical object:',
             fits(one, one),
         )
@@ -1147,8 +1155,8 @@ describe('a refinement on the side of the pattern', () => {
         inner,
         q,
     })
-    const text: Term = { kind: 'string' }
-    const flag: Term = { kind: 'boolean' }
+    const text: Term = { kind: 'prim', base: 'string' }
+    const flag: Term = { kind: 'prim', base: 'boolean' }
 
     it('holds a refinement of the same predicate over an inner term that fits, and no other refinement', () => {
         expect(
@@ -1169,8 +1177,8 @@ describe('a refinement on the side of the pattern', () => {
         const flags: Term = {
             kind: 'union',
             options: [
-                { kind: 'literal', base: 'boolean', v: true },
-                { kind: 'literal', base: 'boolean', v: false },
+                { kind: 'prim', base: 'boolean', v: true },
+                { kind: 'prim', base: 'boolean', v: false },
             ],
         }
         expect(fits(refinement(same, flag), flags)).toBe(true)

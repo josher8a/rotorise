@@ -179,12 +179,7 @@ export const childrenOf = (
         // a primitive, a literal and a set each store a member that no segment enters. A set is
         // unordered, so no document path addresses a member of one. A walk whose frontier admits no
         // codec, as an empty frontier does, throws 'no attribute is declared' with kind `vacant`
-        case 'string':
-        case 'number':
-        case 'boolean':
-        case 'binary':
-        case 'null':
-        case 'literal':
+        case 'prim':
         case 'set':
         case 'never':
             return []

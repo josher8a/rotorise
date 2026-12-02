@@ -53,7 +53,6 @@ import {
     entryOrder,
     formerOf,
     ground,
-    isPrim,
     markField,
     memoClosed,
     oneAlternative,
@@ -533,18 +532,13 @@ const row = (c: Ctx, table: Table, l: At, r: At): boolean => {
                 r,
             )
         }
-        case 'string':
-        case 'number':
-        case 'boolean':
-        case 'binary':
-        case 'null':
-        case 'literal':
+        case 'prim':
             return rightRows(
                 c,
                 restart,
                 (r1) =>
                     termOf(r1, (u) =>
-                        isPrim(u)
+                        u.kind === 'prim'
                             ? primsApart(t, u)
                             : formerOf(u) !== undefined,
                     ),
@@ -1067,12 +1061,7 @@ const agreeRow = (k: Agreement, table: Table, l: At, r: At): boolean => {
                     ),
                 r,
             )
-        case 'string':
-        case 'number':
-        case 'boolean':
-        case 'binary':
-        case 'null':
-        case 'literal':
+        case 'prim':
         case 'legacy':
         case 'opaq':
             return rightRows(k, restart, base, r)
@@ -1191,11 +1180,12 @@ export const guardAt = (
         }
         const t = at.def
         switch (t.kind) {
-            case 'literal':
-                conjuncts.push({
-                    segments,
-                    in: storedLiterals(oneAlternative(t)),
-                })
+            case 'prim':
+                conjuncts.push(
+                    t.v === undefined
+                        ? { segments, type: ground[t.base].member }
+                        : { segments, in: storedLiterals(oneAlternative(t)) },
+                )
                 return
             case 'union': {
                 const options: Term[] = []
@@ -1229,13 +1219,6 @@ export const guardAt = (
                 conjuncts.push(...pinnedByEach(each))
                 return
             }
-            case 'string':
-            case 'number':
-            case 'boolean':
-            case 'binary':
-            case 'null':
-                conjuncts.push({ segments, type: ground[t.kind].member })
-                return
             case 'opaq':
             case 'legacy':
                 conjuncts.push({ segments, exists: true })
@@ -1327,8 +1310,8 @@ export type Guard = {
 const storedLiteralAt = (side: Side, at: At): Term | undefined => {
     if (at.kind !== 'term') return undefined
     switch (at.def.kind) {
-        case 'literal':
-            return at.def
+        case 'prim':
+            return at.def.v === undefined ? undefined : at.def
         case 'held':
             return storedLiteralAt(side, closedAt(side, at.def.inner))
         default:

@@ -62,6 +62,7 @@ import type {
 import {
     closedCopy,
     isCallerPin,
+    kindName,
     nodeAs,
     nodeOf,
     openRefusal,
@@ -778,7 +779,7 @@ export const dissectionOf = (
                 const item = objectNamed(node)
                 if (node.kind !== 'object' || !item) {
                     throw new CodecError(
-                        `every option must be an object codec, and option ${at} is a \`${node.kind}\``,
+                        `every option must be an object codec, and option ${at} is a \`${kindName(node)}\``,
                     )
                 }
                 for (const name of ks) {

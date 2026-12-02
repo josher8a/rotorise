@@ -101,6 +101,7 @@ import { fits } from '../separation'
 import type { Term } from '../term'
 import {
     holdsNoValue,
+    kindName,
     openRefusal,
     RecursionRefused,
     recursionUse,
@@ -2214,7 +2215,7 @@ describe('the generated pool, against the model', () => {
         const decided = leaf && hostAt(one.codec, leaf)
         expect(
             decided?.kind === 'resolved' && !('mark' in decided.codec.def)
-                ? decided.codec.def.kind
+                ? kindName(decided.codec.def)
                 : decided?.kind,
         ).toBe('string')
         const printed = leanPath(one)

@@ -82,6 +82,7 @@ import {
 } from '../../codec'
 import { native } from '../../native'
 import { failed } from '../../result'
+import { kindName } from '../../term'
 import {
     arbitraryOf,
     checkAgainst,
@@ -633,7 +634,7 @@ describe('a definition generates what the codec generated', () => {
     // and `decimal` are `held` over it, so the two carriers that used to be two ground kinds are
     // one kind under two adapters, and `held` was already counted
     it('covers every kind a codec can be', () => {
-        const kinds = new Set(codecs.map(([, c]) => c.def?.kind))
+        const kinds = new Set(codecs.map(([, c]) => c.def && kindName(c.def)))
         expect(kinds.size).toBe(13)
         expect([...kinds].every(Boolean)).toBe(true)
     })

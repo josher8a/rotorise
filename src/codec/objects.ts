@@ -44,7 +44,14 @@ import type {
     TermNode,
     TermOf,
 } from './term'
-import { markField, nodeOf, pairSlot, pinnedValue, storedPin } from './term'
+import {
+    isBase,
+    markField,
+    nodeOf,
+    pairSlot,
+    pinnedValue,
+    storedPin,
+} from './term'
 
 /* ── the readers ──────────────────────────────────────────────────────────────────────── */
 
@@ -309,11 +316,14 @@ export type EntryRest<Entries extends readonly AnyObjectEntry[]> = [
  */
 export const entryNames = (key: AnyCodec): string[] => {
     const term = nodeOf(termOf(key))
-    if (term.kind === 'literal' && term.base === 'string') return [term.v]
+    if (term.kind === 'prim' && term.base === 'string' && term.v !== undefined)
+        return [term.v]
     if (term.kind === 'union') {
         const names = term.options.flatMap((option) => {
             const one = nodeOf(option)
-            return one.kind === 'literal' && one.base === 'string'
+            return one.kind === 'prim' &&
+                one.base === 'string' &&
+                one.v !== undefined
                 ? [one.v]
                 : []
         })
@@ -325,7 +335,7 @@ export const entryNames = (key: AnyCodec): string[] => {
             )
         }
     }
-    if (term.kind === 'string') return []
+    if (isBase(term, 'string')) return []
     throw new CodecError(
         'an object entry key must be `string` or a string literal key set',
     )

@@ -44,7 +44,7 @@ import type {
     TermNode,
     TermOf,
 } from './term'
-import { fillField, unboundRefs } from './term'
+import { baseOf, fillField, kindName, unboundRefs } from './term'
 
 export type LitsT<
     K extends string,
@@ -141,7 +141,7 @@ export type StringCodec = AttributeCodec<string, Attribute<'S'>> &
 
 /** @see {@link StringCodec} */
 export const string: StringCodec = /* @__PURE__ */ codecOfGround(
-    { kind: 'string' },
+    'string',
     /* @__PURE__ */ groundOf('string'),
 ) as StringCodec
 
@@ -178,7 +178,7 @@ export const dynamoNumber: AttributeCodec<DynamoNumber, Attribute<'N'>> &
         ): AttributeCodec<T[number], Attribute<'N'>> &
             TermMark<LitsT<'number', NumTexts<T>>>
     } = /* @__PURE__ */ codecOfPair(
-    { kind: 'number' },
+    /* @__PURE__ */ baseOf('number'),
     /* @__PURE__ */ groundOf('number'),
     literalCapability('number', 'dynamoNumber'),
 ) as never
@@ -235,7 +235,7 @@ export type DecimalCodec = AttributeCodec<string, Attribute<'N'>> &
     }
 export const decimal: DecimalCodec = /* @__PURE__ */ numericAdapter<string>(
     dynamoNumber,
-    { kind: 'string' },
+    /* @__PURE__ */ baseOf('string'),
     storedOnly,
     (held) => held.toString(),
     'decimalText',
@@ -262,7 +262,7 @@ export type NumberCodec = AttributeCodec<number, Attribute<'N'>> &
     }
 export const number: NumberCodec = /* @__PURE__ */ numericAdapter<number>(
     dynamoNumber,
-    { kind: 'number' },
+    /* @__PURE__ */ baseOf('number'),
     asFloat,
     asJsNumber,
     'float',
@@ -288,7 +288,7 @@ export type BooleanCodec = AttributeCodec<boolean, Attribute<'BOOL'>> &
 
 /** @see {@link BooleanCodec} */
 export const boolean: BooleanCodec = /* @__PURE__ */ codecOfGround(
-    { kind: 'boolean' },
+    'boolean',
     /* @__PURE__ */ groundOf('boolean'),
 ) as BooleanCodec
 
@@ -312,7 +312,7 @@ export const boolean: BooleanCodec = /* @__PURE__ */ codecOfGround(
  */
 export const nullValue: AttributeCodec<null, Attribute<'NULL'>> &
     TermMark<BaseT<'null'>> = /* @__PURE__ */ codecOfPair(
-    { kind: 'null' },
+    /* @__PURE__ */ baseOf('null'),
     nullPair,
 )
 
@@ -338,7 +338,7 @@ export type BinaryCodec = AttributeCodec<Uint8Array, Attribute<'B'>> &
 
 /** @see {@link BinaryCodec} */
 export const binary: BinaryCodec = /* @__PURE__ */ codecOfGround(
-    { kind: 'binary' },
+    'binary',
     /* @__PURE__ */ groundOf('binary'),
 ) as BinaryCodec
 
@@ -482,7 +482,7 @@ export const checkFill = (filledCodec: AnyCodec, value: unknown): void => {
     const refusal = fillRefusal(filledCodec, value)
     if (refusal) {
         throw new CodecError(
-            `The fill value of \`fill\` must be a value the codec it fills can write, and this \`${filledCodec.def.kind}\` refuses the fill value: ${refusal.message}. A row missing the attribute would read back as the fill value and then refuse on the way out`,
+            `The fill value of \`fill\` must be a value the codec it fills can write, and this \`${kindName(filledCodec.def)}\` refuses the fill value: ${refusal.message}. A row missing the attribute would read back as the fill value and then refuse on the way out`,
         )
     }
 }

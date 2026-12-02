@@ -66,7 +66,7 @@ import {
 } from './codec'
 import { accepts, holds, termOf } from './denote'
 import { asPath, Disagreement, setOwn } from './result'
-import type { Term } from './term'
+import type { GroundKind, Term } from './term'
 import {
     componentsOf,
     holdsNoValue,
@@ -1248,20 +1248,11 @@ const closesCycle = (t: Term): boolean => {
 export const arbitraryOf = (codec: AnyCodec, rng: Rng, size: number): unknown =>
     draw(codec, rng, size, { reads: 0 })
 
-const draw = (
-    codec: AnyCodec,
-    rng: Rng,
-    size: number,
-    drew: Draws,
-): unknown => {
-    const def = termOf(codec)
-    switch (def.kind) {
+/** One value of a ground base, which the caller of {@link draw} asks for where the term holds no value. */
+const drawBase = (base: GroundKind, rng: Rng): unknown => {
+    switch (base) {
         case 'string':
             return someString(rng)
-        // one value, so there is nothing to pick between; several alternatives are a union of
-        // literals and the union row picks the option
-        case 'literal':
-            return def.v
         // the base's carrier is a `DynamoNumber`, and `someDecimal` already generates the
         // stored spellings the constructor normalises to
         case 'number':
@@ -1276,6 +1267,21 @@ const draw = (
                     Math.floor(rng() * 256),
                 ),
             )
+    }
+}
+
+const draw = (
+    codec: AnyCodec,
+    rng: Rng,
+    size: number,
+    drew: Draws,
+): unknown => {
+    const def = termOf(codec)
+    switch (def.kind) {
+        case 'prim':
+            // one value, so there is nothing to pick between; several alternatives are a union of
+            // literals and the union row picks the option
+            return def.v !== undefined ? def.v : drawBase(def.base, rng)
         case 'opaq':
             return someUnknown(rng, size, 'exact')
         case 'held':
@@ -1459,33 +1465,11 @@ const someSet = (
     return new Set([...byStored.keys()].sort().map((key) => byStored.get(key)))
 }
 
-/**
- * Values simpler than this one, cheapest reduction first.
- *
- * The counterpart of {@link arbitraryOf}, dispatching on the same {@link Term}.
- */
-export const shrinkOf = (
-    codec: AnyCodec,
-    value: unknown,
-): readonly unknown[] => {
-    const def = termOf(codec)
-    const shrinkAt = (inner: AnyCodec) => (x: unknown) => shrinkOf(inner, x)
-
-    switch (def.kind) {
+/** The shrinks of a value of a ground base, which the caller of {@link shrinkOf} asks for where the term holds no value. */
+const shrinkBase = (base: GroundKind, value: unknown): readonly unknown[] => {
+    switch (base) {
         case 'string':
             return shrinkString(value as string)
-        /**
-         * Towards the first alternative, which is the smallest one the schema names.
-         *
-         * `indexOf` rather than a comparison, and at `binary` that is reference equality — which
-         * holds, because a literal's `decode` answers with the member of `ℓ` rather than with the
-         * array it read. A value that is not in `ℓ` shrinks to nothing, which is right: nothing
-         * smaller is admissible.
-         */
-        // one value, so nothing smaller is admissible; a set of alternatives is a union, and
-        // the union row shrinks towards its first option
-        case 'literal':
-            return []
         case 'number':
             return shrinkDecimal((value as DynamoNumber).toString()).map(
                 (digits) => orThrow(DynamoNumber.from(digits)),
@@ -1501,6 +1485,34 @@ export const shrinkOf = (
                 ? []
                 : [new Uint8Array(0), bytes.slice(0, bytes.length - 1)]
         }
+    }
+}
+
+/**
+ * Values simpler than this one, cheapest reduction first.
+ *
+ * The counterpart of {@link arbitraryOf}, dispatching on the same {@link Term}.
+ */
+export const shrinkOf = (
+    codec: AnyCodec,
+    value: unknown,
+): readonly unknown[] => {
+    const def = termOf(codec)
+    const shrinkAt = (inner: AnyCodec) => (x: unknown) => shrinkOf(inner, x)
+
+    switch (def.kind) {
+        /**
+         * Towards the first alternative, which is the smallest one the schema names.
+         *
+         * `indexOf` rather than a comparison, and at `binary` that is reference equality — which
+         * holds, because a literal's `decode` answers with the member of `ℓ` rather than with the
+         * array it read. A value that is not in `ℓ` shrinks to nothing, which is right: nothing
+         * smaller is admissible.
+         */
+        case 'prim':
+            // one value, so nothing smaller is admissible; a set of alternatives is a union, and
+            // the union row shrinks towards its first option
+            return def.v !== undefined ? [] : shrinkBase(def.base, value)
         case 'opaq':
             return shrinkUnknown(value)
         case 'held':

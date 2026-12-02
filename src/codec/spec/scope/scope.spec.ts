@@ -74,7 +74,11 @@ describe('a scope', () => {
             kind: 'object',
             body: {
                 fields: {
-                    v: { kind: 'field', mark: 'req', def: { kind: 'string' } },
+                    v: {
+                        kind: 'field',
+                        mark: 'req',
+                        def: { kind: 'prim', base: 'string' },
+                    },
                     b: {
                         kind: 'field',
                         mark: 'optional',
@@ -92,7 +96,11 @@ describe('a scope', () => {
                         mark: 'optional',
                         def: { kind: 'ref', slot: toA },
                     },
-                    n: { kind: 'field', mark: 'req', def: { kind: 'null' } },
+                    n: {
+                        kind: 'field',
+                        mark: 'req',
+                        def: { kind: 'prim', base: 'null' },
+                    },
                 },
             },
         }
@@ -156,7 +164,7 @@ describe('the name that a slice of a union entry holds in the type', () => {
 
     it('leaves each other name free, so a scope holds an entry at a name with a leading space', () => {
         const Shelter = scope({ ' Pet': string })
-        expect(Shelter[' Pet'].def.kind).toBe('string')
+        expect(Shelter[' Pet'].def).toEqual({ kind: 'prim', base: 'string' })
     })
 })
 

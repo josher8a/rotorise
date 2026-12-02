@@ -1026,7 +1026,7 @@ describe('two parts that neither lies below meet by their shape', () => {
         const met: AnyCodec = meet(set(string('x', 'y')), set(string('y', 'z')))
         expect(defOf(met)).toEqual({
             kind: 'set',
-            elem: { kind: 'literal', base: 'string', v: 'y' },
+            elem: { kind: 'prim', base: 'string', v: 'y' },
         })
         expect(failed(met.decode({ SS: ['y'] }))).toBe(false)
         expect(failed(met.decode({ SS: ['x'] }))).toBe(true)
@@ -1102,8 +1102,8 @@ describe('two parts that neither lies below meet by their shape', () => {
         )
         expect(defOf(met)).toMatchObject({
             kind: 'held',
-            inner: { kind: 'literal', v: 'b' },
-            outer: { kind: 'literal', v: 'b' },
+            inner: { kind: 'prim', v: 'b' },
+            outer: { kind: 'prim', v: 'b' },
         })
     })
 
@@ -1232,7 +1232,7 @@ describe('an optional name that meets at never', () => {
                         def: { kind: 'never' },
                     },
                 },
-                rest: { kind: 'literal', v: 'y' },
+                rest: { kind: 'prim', v: 'y' },
             },
         })
     })

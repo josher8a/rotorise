@@ -204,7 +204,14 @@ const kindsOf = (
 ): Set<string> => {
     if (typeof term !== 'object' || term === null || seen.has(term)) return out
     seen.add(term)
-    if ('kind' in term && typeof term.kind === 'string') out.add(term.kind)
+    if ('kind' in term && typeof term.kind === 'string')
+        out.add(
+            term.kind === 'prim' && 'base' in term
+                ? 'v' in term
+                    ? 'literal'
+                    : `${term.base}`
+                : term.kind,
+        )
     for (const part of Object.values(term)) kindsOf(part, out, seen)
     return out
 }

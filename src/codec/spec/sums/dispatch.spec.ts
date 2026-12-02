@@ -208,8 +208,8 @@ const writes = (encode: (value: never) => unknown, value: unknown): boolean => {
 
 const adapted = (): Term => ({
     kind: 'held',
-    inner: { kind: 'string' },
-    outer: { kind: 'string' },
+    inner: { kind: 'prim', base: 'string' },
+    outer: { kind: 'prim', base: 'string' },
     f: (value: never) => value,
     g: (held: never) => held,
 })

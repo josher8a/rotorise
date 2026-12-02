@@ -67,7 +67,7 @@ import { disjoint } from '../../scoped'
 import { slotRefusal } from '../../scopeSlice'
 import { fits } from '../../separation'
 import type { Term } from '../../term'
-import { clauseForm, sameTerm } from '../../term'
+import { clauseForm, kindName, sameTerm } from '../../term'
 
 type Dec = Decoded<typeof decimal>
 
@@ -788,7 +788,7 @@ describe('fits is the order of the meet, at the top and at a set', () => {
         >()
         expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<string>()
         expect(optionsOf(kept).map((one) => one.kind)).toEqual(['set'])
-        expect(optionsOf(rest).map((one) => one.kind)).toEqual(['string'])
+        expect(optionsOf(rest).map(kindName)).toEqual(['string'])
     })
 })
 

@@ -60,6 +60,7 @@ import {
     fillField,
     holdsNoValue,
     joinOf,
+    kindName,
     markField,
     nodeAs,
     nodeOf,
@@ -637,7 +638,7 @@ export const meetParts = (a: Term, b: Term, walk: MeetWalk): Term => {
         }
     }
     throw new CodecError(
-        `[meet] no rule of the meet covers a \`${A.kind}\` against a \`${B.kind}\``,
+        `[meet] no rule of the meet covers a \`${kindName(A)}\` against a \`${kindName(B)}\``,
     )
 }
 

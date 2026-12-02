@@ -281,9 +281,9 @@ describe('a term that holds no value is refused where never is', () => {
      * union with the null point that it states for `never`.
      */
     it('reads nullable over a term that holds no value as the null point, direct and through a ref', () => {
-        expect(nullable(union([])).def).toEqual({ kind: 'null' })
-        expect(nullable(EmptyAt).def).toEqual({ kind: 'null' })
-        expect(nullable(NeverAt).def).toEqual({ kind: 'null' })
+        expect(nullable(union([])).def).toEqual({ kind: 'prim', base: 'null' })
+        expect(nullable(EmptyAt).def).toEqual({ kind: 'prim', base: 'null' })
+        expect(nullable(NeverAt).def).toEqual({ kind: 'prim', base: 'null' })
         expect(nullable(EmptyAt).encode(null)).toEqual({ NULL: true })
     })
 })

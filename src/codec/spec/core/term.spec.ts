@@ -40,6 +40,7 @@ import {
     formerOf,
     holdsNoValue,
     isOpaqueSugar,
+    kindName,
     literalAlternatives,
     mapChildren,
     member,
@@ -61,20 +62,20 @@ import {
 
 const erase = (codec: unknown): AnyCodec => codec as AnyCodec
 
-const str: Term = { kind: 'string' }
+const str: Term = { kind: 'prim', base: 'string' }
 /** A `ref` whose scope binds its name to the term. */
 const refTo = (target: Term): Term => ({
     kind: 'ref',
     slot: { name: 'T', bound: { T: target } },
 })
-const bool: Term = { kind: 'boolean' }
+const bool: Term = { kind: 'prim', base: 'boolean' }
 
 type Held = TermNode<'held'>
 type Legacy = TermNode<'legacy'>
 type Refine = TermNode<'refine'>
 
 const literal = (base: 'string' | 'boolean', v: string | boolean): Term =>
-    ({ kind: 'literal', base, v }) as Term
+    ({ kind: 'prim', base, v }) as Term
 const A = literal('string', 'A')
 const flag = literal('boolean', true)
 const unionOf = (...options: Term[]): Term => ({ kind: 'union', options })
@@ -100,14 +101,17 @@ describe('the member a term stores', () => {
      */
     it('a union stores one member only where every option stores that member', () => {
         expect(
-            member({ kind: 'union', options: [str, { kind: 'number' }] }),
+            member({
+                kind: 'union',
+                options: [str, { kind: 'prim', base: 'number' }],
+            }),
         ).toBe(undefined)
         expect(
             member({
                 kind: 'union',
                 options: [
-                    { kind: 'number' },
-                    { kind: 'set', elem: { kind: 'number' } },
+                    { kind: 'prim', base: 'number' },
+                    { kind: 'set', elem: { kind: 'prim', base: 'number' } },
                 ],
             }),
         ).toBe(undefined)
@@ -132,7 +136,7 @@ describe('the member a term stores', () => {
      * index is built on.
      */
     it('a wrapper stores what it wraps, so a key survives being wrapped', () => {
-        const dec: Term = { kind: 'number' }
+        const dec: Term = { kind: 'prim', base: 'number' }
         expect(
             member({
                 kind: 'refine',
@@ -147,7 +151,7 @@ describe('the member a term stores', () => {
             member({
                 kind: 'held',
                 inner: dec,
-                outer: { kind: 'string' },
+                outer: { kind: 'prim', base: 'string' },
                 f: () => '1',
                 g: () => 1,
             }),
@@ -159,11 +163,15 @@ describe('the member a term stores', () => {
      * member has no stored set, which is the DynamoDB set obligation, and the index says `⊤`.
      */
     it("a set stores the set member of its element's member, and nothing for any other member", () => {
-        expect(member({ kind: 'set', elem: { kind: 'string' } })).toBe('SS')
-        expect(member({ kind: 'set', elem: { kind: 'binary' } })).toBe('BS')
-        expect(member({ kind: 'set', elem: { kind: 'boolean' } })).toBe(
-            undefined,
-        )
+        expect(
+            member({ kind: 'set', elem: { kind: 'prim', base: 'string' } }),
+        ).toBe('SS')
+        expect(
+            member({ kind: 'set', elem: { kind: 'prim', base: 'binary' } }),
+        ).toBe('BS')
+        expect(
+            member({ kind: 'set', elem: { kind: 'prim', base: 'boolean' } }),
+        ).toBe(undefined)
     })
 
     it('answers no member where one option stores another member', () => {
@@ -219,8 +227,8 @@ describe('the occupancy of a term', () => {
     it('an adapter writes where its held side does', () => {
         const at: Term = {
             kind: 'held',
-            inner: { kind: 'number' },
-            outer: { kind: 'string' },
+            inner: { kind: 'prim', base: 'number' },
+            outer: { kind: 'prim', base: 'string' },
             f: () => '',
             g: () => 0,
         }
@@ -234,7 +242,7 @@ describe('the occupancy of a term', () => {
     it('a read widening writes where its inner term does', () => {
         const older: Term = {
             kind: 'legacy',
-            inner: { kind: 'number' },
+            inner: { kind: 'prim', base: 'number' },
             r: () => undefined,
         }
         expect(occV(older)).toEqual(['number'])
@@ -268,7 +276,10 @@ describe('the occupancy of a term', () => {
      * the occupancy gains it through the union's own row rather than through a wrapper of its own.
      */
     it('a union carrying the null term holds the null point', () => {
-        const maybe: Term = { kind: 'union', options: [str, { kind: 'null' }] }
+        const maybe: Term = {
+            kind: 'union',
+            options: [str, { kind: 'prim', base: 'null' }],
+        }
         expect(occV(maybe)).toEqual(['string', 'null'])
     })
 
@@ -277,10 +288,13 @@ describe('the occupancy of a term', () => {
      */
     it('the set bases are disjoint on the write side', () => {
         for (const base of ['string', 'number', 'binary'] as const) {
-            const one: Term = { kind: 'set', elem: { kind: base } }
+            const one: Term = { kind: 'set', elem: { kind: 'prim', base } }
             for (const other of ['string', 'number', 'binary'] as const) {
                 if (base === other) continue
-                const two: Term = { kind: 'set', elem: { kind: other } }
+                const two: Term = {
+                    kind: 'set',
+                    elem: { kind: 'prim', base: other },
+                }
                 expect(occV(one)).not.toEqual(occV(two))
             }
         }
@@ -288,7 +302,7 @@ describe('the occupancy of a term', () => {
 })
 
 describe('the tag a variant answers to', () => {
-    const literal: Term = { kind: 'literal', base: 'string', v: 'A' }
+    const literal: Term = { kind: 'prim', base: 'string', v: 'A' }
     const variant = (field: Field) =>
         assignmentOf(['kind'], { fields: { kind: field } })
 
@@ -325,7 +339,7 @@ describe('the tag a variant answers to', () => {
                 variant({
                     kind: 'field',
                     mark: 'req',
-                    def: { kind: 'literal', base: 'boolean', v: true },
+                    def: { kind: 'prim', base: 'boolean', v: true },
                 }),
             ),
         ).toBe(true)
@@ -361,8 +375,8 @@ describe('the term `set(...)` writes', () => {
             elem: {
                 kind: 'union',
                 options: [
-                    { kind: 'literal', base: 'string', v: 'a' },
-                    { kind: 'literal', base: 'string', v: 'b' },
+                    { kind: 'prim', base: 'string', v: 'a' },
+                    { kind: 'prim', base: 'string', v: 'b' },
                 ],
             },
         })
@@ -372,7 +386,7 @@ describe('the term `set(...)` writes', () => {
     it('a set over a bare base holds the base as its element', () => {
         expect(erase(set(string)).def).toEqual({
             kind: 'set',
-            elem: { kind: 'string' },
+            elem: { kind: 'prim', base: 'string' },
         })
     })
 
@@ -383,7 +397,7 @@ describe('the term `set(...)` writes', () => {
      */
     it("a literal's value is indexed by the base that stores it", () => {
         expect(erase(string('A')).def).toEqual({
-            kind: 'literal',
+            kind: 'prim',
             base: 'string',
             v: 'A',
         })
@@ -391,7 +405,7 @@ describe('the term `set(...)` writes', () => {
         const dec = erase(decimal('1')).def
         expect(dec.kind).toBe('held')
         expect((dec as { inner: Term }).inner).toEqual({
-            kind: 'literal',
+            kind: 'prim',
             base: 'number',
             v: orThrow(DynamoNumber.from('1')),
         })
@@ -410,12 +424,12 @@ describe('the term `set(...)` writes', () => {
             kind: 'union',
             options: [
                 {
-                    kind: 'literal',
+                    kind: 'prim',
                     base: 'number',
                     v: orThrow(DynamoNumber.from('1')),
                 },
                 {
-                    kind: 'literal',
+                    kind: 'prim',
                     base: 'number',
                     v: orThrow(DynamoNumber.from('2.5')),
                 },
@@ -445,7 +459,7 @@ describe('a reader during construction reads the term, where a scope binds a nam
     it('ownsNullOf leaves undetermined a free variable, and reads the point once the name is bound', () => {
         const { t, slot } = open()
         expect(ownsNullOf(t)).toBe(undefined)
-        slot.bound = { T: { kind: 'null' } }
+        slot.bound = { T: { kind: 'prim', base: 'null' } }
         expect(ownsNullOf(t)).toBe(true)
     })
 
@@ -840,6 +854,6 @@ describe('a bound ref reads as its target at each reader of a child term', () =>
     })
 
     it('storedPin reads the term under a held as the target of its inner bound ref', () => {
-        expect(storedPin(S.H.def).under.kind).toBe('literal')
+        expect(kindName(storedPin(S.H.def).under)).toBe('literal')
     })
 })

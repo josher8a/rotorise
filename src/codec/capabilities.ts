@@ -28,6 +28,7 @@ import {
 import type { Result } from './result'
 import { CodecError, failed, orThrow } from './result'
 import type { Body, LiteralBase, LiteralValue, Term, TermNode } from './term'
+import { baseOf, isBase } from './term'
 import { describeShape, namedLiteral, sameLiteral } from './value'
 
 /**
@@ -209,9 +210,10 @@ export const codecOfPair = <T, A extends AttributeValue>(
 
 /** The codec of a ground term that has the literal call of its own kind. */
 export const codecOfGround = <T, A extends AttributeValue>(
-    def: TermNode<'string' | 'boolean' | 'binary'>,
+    base: 'string' | 'boolean' | 'binary',
     pair: Pair,
-): AttributeCodec<T, A> => codecOfPair(def, pair, literalCapability(def.kind))
+): AttributeCodec<T, A> =>
+    codecOfPair(baseOf(base), pair, literalCapability(base))
 
 /**
  * The literal call that a term has, or nothing. Each call is a function of its own: the carrier
@@ -222,15 +224,14 @@ export const literalCallOf = (
     term: Term,
 ): ((...allowed: never[]) => AnyCodec) | undefined => {
     switch (term.kind) {
-        case 'string':
-        case 'boolean':
-        case 'binary':
-            return literalCapability(term.kind)
-        case 'number':
-            return literalCapability('number', 'dynamoNumber')
+        case 'prim':
+            if (term.v !== undefined || term.base === 'null') return undefined
+            return term.base === 'number'
+                ? literalCapability('number', 'dynamoNumber')
+                : literalCapability(term.base)
         case 'held':
-            if (term.inner.kind !== 'number') return undefined
-            if (term.via === 'decimalText' && term.outer.kind === 'string')
+            if (!isBase(term.inner, 'number')) return undefined
+            if (term.via === 'decimalText' && isBase(term.outer, 'string'))
                 return (...allowed) => decimalCall(...allowed)
             return term.via === 'float'
                 ? (...allowed) => numberCall(...allowed)
@@ -377,7 +378,7 @@ export const asJsNumber = (held: DynamoNumber): Result<number> => {
 export const numberCall = (...allowed: readonly number[]) =>
     numericAdapter<number>(
         literalCapability('number')(...numericAlternatives(allowed)),
-        { kind: 'number' },
+        baseOf('number'),
         asFloat,
         asJsNumber,
         'float',
