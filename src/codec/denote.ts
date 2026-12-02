@@ -27,7 +27,7 @@ import {
     memberOf,
     tooDeeplyNested,
 } from './attribute'
-import type { AnyCodec, AttributeCodec, Codec, ObjectSlot } from './build'
+import type { AnyCodec, AttributeCodec, Codec } from './build'
 import { codec, encodeAny } from './build'
 import type { Result } from './result'
 import {
@@ -1781,6 +1781,9 @@ export const denote = (def: Term): Pair => {
     }
 }
 
+/** What a position declares: anything that holds a term at `def`, a codec and a pattern of `narrow` included, or a field. */
+type Declared = { readonly def: Term } | Field
+
 /**
  * What a declaration holds: a term, or a field that marks one.
  *
@@ -1790,7 +1793,7 @@ export const denote = (def: Term): Pair => {
  * at `def`, and a field has a `mark`. The types refuse each of these calls, so the caller is one that
  * arrived past a cast.
  */
-export const defOf = (declared: ObjectSlot): Term | Field => {
+export const defOf = (declared: Declared): Term | Field => {
     const def = declared?.def
     // a declaration with a kind of its own is a field, or a position that no name takes
     const kind: unknown =
@@ -1817,7 +1820,7 @@ export const defOf = (declared: ObjectSlot): Term | Field => {
  * the positional guards refuse in the *type* at every site that could go wrong. This is the runtime
  * half, at the one place a child is taken from a codec a caller handed over.
  */
-export const termOf = (declared: ObjectSlot): Term => {
+export const termOf = (declared: Declared): Term => {
     // a declaration and not a codec, which is what keeps the refusal below reachable: a codec's
     // definition is a term, so a parameter of `AnyCodec` would make this a branch the checker
     // says cannot be taken, and the caller it is for is the one that arrived past a cast

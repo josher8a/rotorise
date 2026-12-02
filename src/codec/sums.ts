@@ -709,16 +709,14 @@ export const discriminatedUnion = <
  * union([string('A', 'B'), string('B', 'C')]) // two restrictions of one base
  * ```
  */
-export const union = <const Options extends readonly AnyCodec[]>(
+export function union<const Options extends readonly AnyCodec[]>(
     options: Options,
-): UnionOf<Options> => {
+): UnionOf<Options>
+export function union(options: readonly AnyCodec[]): AnyCodec {
     const [first, ...rest] = options
     // the join of no element is the bottom, so a union of no option is `never`
-    if (first === undefined) return never as unknown as UnionOf<Options>
-    return joined(
-        unionNodeOf([termOf(first), ...rest.map(termOf)]),
-        options,
-    ) as UnionOf<Options>
+    if (first === undefined) return never
+    return joined(unionNodeOf([termOf(first), ...rest.map(termOf)]), options)
 }
 
 /**

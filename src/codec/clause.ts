@@ -48,7 +48,7 @@ export const opened = throughRefs((t, opened): Term => {
 
 /** The term of a clause, built one time when the path records the clause. */
 export const clauseOf = (pattern: ClausePattern): Clause => {
-    const t = opened(termOf(pattern as unknown as AnyCodec))
+    const t = opened(termOf(pattern))
     // the type admits an object codec only, so the term of the pattern is an object
     if (t.kind !== 'object')
         throw new CodecError('a pattern of `narrow` is an object codec')

@@ -88,7 +88,7 @@ export type NonEmpty<T> = readonly [T, ...T[]]
  * variant with `base: LiteralBase` beside `v: LiteralValue` admits
  * `{ base: 'string', v: 1 }` — a string literal whose value is a number, which nothing can
  * encode. The model has no such term: `v` is a `k.Carrier`, so the base *indexes* the value. This
- * is that indexing, in the one form TypeScript has for it.
+ * is that indexing: a mapped type over the bases, so a generic base states the value of its carrier.
  *
  * **One value, and several values are a `union`.** `string('a', 'b')` builds
  * `union([string('a'), string('b')])`, whose members are separated because the values differ. The
@@ -96,23 +96,24 @@ export type NonEmpty<T> = readonly [T, ...T[]]
  * alternatives where this form is flat; {@link Alternatives} is what a reader gets back from
  * either shape.
  */
-export type Literal =
-    | { readonly kind: 'literal'; readonly base: 'string'; readonly v: string }
-    | {
-          readonly kind: 'literal'
-          readonly base: 'number'
-          readonly v: DynamoNumber
-      }
-    | {
-          readonly kind: 'literal'
-          readonly base: 'boolean'
-          readonly v: boolean
-      }
-    | {
-          readonly kind: 'literal'
-          readonly base: 'binary'
-          readonly v: Uint8Array
-      }
+export type Literal = LiteralAt<LiteralBase>
+
+/** The carrier of each base. */
+type Carrier = {
+    string: string
+    number: DynamoNumber
+    boolean: boolean
+    binary: Uint8Array
+}
+
+/** The literals at the bases of `B`, one variant for each base: the base indexes the value. */
+type LiteralAt<B extends LiteralBase> = {
+    [K in B]: {
+        readonly kind: 'literal'
+        readonly base: K
+        readonly v: Carrier[K]
+    }
+}[B]
 
 /**
  * A base and a nonempty set of that base's values — what a reader gets back from a literal or from
@@ -122,27 +123,16 @@ export type Literal =
  * place the model keeps a set of alternatives too: the answer {@link literalAlternatives} gives for a
  * declared name. The model's split is the same one, `inL` against `inLs`.
  */
-export type Alternatives =
-    | {
-          readonly kind: 'alternatives'
-          readonly base: 'string'
-          readonly ls: NonEmpty<string>
-      }
-    | {
-          readonly kind: 'alternatives'
-          readonly base: 'number'
-          readonly ls: NonEmpty<DynamoNumber>
-      }
-    | {
-          readonly kind: 'alternatives'
-          readonly base: 'boolean'
-          readonly ls: NonEmpty<boolean>
-      }
-    | {
-          readonly kind: 'alternatives'
-          readonly base: 'binary'
-          readonly ls: NonEmpty<Uint8Array>
-      }
+export type Alternatives = AlternativesAt<LiteralBase>
+
+/** The alternatives at the bases of `B`, one variant for each base, as {@link LiteralAt} states the literals. */
+type AlternativesAt<B extends LiteralBase> = {
+    [K in B]: {
+        readonly kind: 'alternatives'
+        readonly base: K
+        readonly ls: NonEmpty<Carrier[K]>
+    }
+}[B]
 
 /**
  * **The two numeric policies of `opaque`**, as the `via` of the `held` that builds each one.
@@ -1053,8 +1043,15 @@ export const isCallerPin = (pin: StoredPin): boolean =>
     pin.held !== undefined && pin.held.via === undefined
 
 /** One literal, as the one-alternative set it pins. */
-export const oneAlternative = (t: Literal): Alternatives =>
-    ({ kind: 'alternatives', base: t.base, ls: [t.v] }) as Alternatives
+export const oneAlternative = <B extends LiteralBase>(
+    t: LiteralAt<B>,
+): AlternativesAt<B> => ({ kind: 'alternatives', base: t.base, ls: [t.v] })
+
+/** Whether a literal is at the base `base`, which ties the value of the literal to the carrier of the base. */
+const isAt = <B extends LiteralBase>(
+    t: Literal | LiteralAt<B>,
+    base: B,
+): t is LiteralAt<B> => t.base === base
 
 /**
  * A union of literals at one base, as the alternatives it pins.
@@ -1073,17 +1070,21 @@ export const unionAlternatives = (
 ): Alternatives | undefined => {
     const [first, ...rest] = options.map(nodeOf)
     if (first?.kind !== 'literal') return undefined
-    const ls: LiteralValue[] = [first.v]
+    return alternativesOf(first.base, first, rest)
+}
+
+/** The alternatives of the literals at `base`, indexed by the base so that each value has the carrier of the base. */
+const alternativesOf = <B extends LiteralBase>(
+    base: B,
+    first: LiteralAt<B>,
+    rest: readonly Term[],
+): AlternativesAt<B> | undefined => {
+    const ls: [Carrier[B], ...Carrier[B][]] = [first.v]
     for (const option of rest) {
-        if (option.kind !== 'literal' || option.base !== first.base)
-            return undefined
+        if (option.kind !== 'literal' || !isAt(option, base)) return undefined
         ls.push(option.v)
     }
-    return {
-        kind: 'alternatives',
-        base: first.base,
-        ls,
-    } as unknown as Alternatives
+    return { kind: 'alternatives', base, ls }
 }
 
 /* ── the declaration guard ────────────────────────────────────────────────────────────── */
