@@ -209,7 +209,7 @@ export const codecOfPair = <T, A extends AttributeValue>(
 
 /** The codec of a ground term that has the literal call of its own kind. */
 export const codecOfGround = <T, A extends AttributeValue>(
-    def: Term & { readonly kind: 'string' | 'boolean' | 'binary' },
+    def: TermNode<'string' | 'boolean' | 'binary'>,
     pair: Pair,
 ): AttributeCodec<T, A> => codecOfPair(def, pair, literalCapability(def.kind))
 

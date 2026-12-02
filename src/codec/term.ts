@@ -1117,15 +1117,14 @@ const reaches = (
  * nothing while no scope binds the name. The caller refuses, declines, or reads the `ref` as a
  * free variable.
  */
-export const targetOf = (
-    t: Term & { readonly kind: 'ref' },
-): Term | undefined => t.slot.bound?.[t.slot.name]
+export const targetOf = (t: TermNode<'ref'>): Term | undefined =>
+    t.slot.bound?.[t.slot.name]
 
 /**
  * The target of a `ref` that a use reads, where only a closed codec has a meaning. A name that no
  * scope binds throws a `ReferenceError`, and each reader that needs a term propagates the throw.
  */
-export const usedTargetOf = (t: Term & { readonly kind: 'ref' }): Term => {
+export const usedTargetOf = (t: TermNode<'ref'>): Term => {
     const target = targetOf(t)
     if (target === undefined)
         throw new ReferenceError(
@@ -1363,7 +1362,7 @@ export const throughRefs =
                 return made
             }
             const slot: RefSlot = { name: t.slot.name }
-            const made: Term = { kind: 'ref', slot }
+            const made: TermNode<'ref'> = { kind: 'ref', slot }
             views.set(t, made)
             const target = targetOf(t)
             if (target !== undefined) slot.bound = { [slot.name]: view(target) }
@@ -1685,8 +1684,7 @@ export const componentsOf = (roots: readonly Term[]): readonly Component[] => {
 export const cycleEntryOf = (roots: readonly Term[]): string | undefined =>
     componentsOf(roots)
         .flatMap(({ members }) => [...members])
-        .find((m): m is Term & { readonly kind: 'ref' } => m.kind === 'ref')
-        ?.slot.name
+        .find((m): m is TermNode<'ref'> => m.kind === 'ref')?.slot.name
 
 /**
  * **The order of the entries of one component**: an entry names an earlier entry above every
