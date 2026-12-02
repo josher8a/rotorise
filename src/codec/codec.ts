@@ -33,7 +33,6 @@ export { termOf, valueKinds } from './denote'
 export type {
     AnyObjectCodec,
     DerivedUnion,
-    DerivedVariants,
     IsUnion,
     ObjectEntry,
     SpecsOf,

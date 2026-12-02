@@ -25,7 +25,6 @@ DecimalCodec
 DecodeObject
 Decoded
 DerivedUnion
-DerivedVariants
 DynamoNumber
 ElementMark
 Encoded

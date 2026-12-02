@@ -165,30 +165,6 @@ export type Declares<Spec> =
     | Itemable<{ readonly spec: Spec }>
 
 /**
- * The entity a list of variant specs describes: one variant, or another.
- *
- * The union and not the merge, which is the same distinction {@link EncodedVariants} makes about the
- * stored side — a row is exactly one variant, so an attribute only one of them declares is not an
- * attribute the entity always has.
- */
-export type DerivedVariants<
-    Specs extends readonly unknown[],
-    Rests extends readonly unknown[] = [],
-> = {
-    [I in keyof Specs]: DerivedItem<
-        Specs[I],
-        I extends keyof Rests ? Rests[I] : undefined
-    >
-}[number]
-
-/** The rest of each option: the codec of the attributes that its spec does not declare. */
-export type RestsOf<Options extends readonly unknown[]> = {
-    [I in keyof Options]: Options[I] extends { readonly rest: infer R }
-        ? R
-        : undefined
-}
-
-/**
  * The values that a variant decodes its tag to. The table is keyed by the stored literal, and the
  * entity holds the decoded value, so a member of the entity is found by the second and not by the
  * first. The two are one value except under the adapter of a caller.

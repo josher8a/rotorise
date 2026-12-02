@@ -6035,7 +6035,6 @@ export type {
     Decoded,
     DecodeObject,
     DerivedUnion,
-    DerivedVariants,
     ElementMark,
     Encoded,
     EncodedPatch,

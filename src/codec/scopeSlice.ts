@@ -3,13 +3,7 @@ import type { AnyCodec, Closed, Marks, ObjectSlot } from './build'
 import { codecOfTerm } from './capabilities'
 import { opened } from './clause'
 import { termOf } from './denote'
-import type {
-    Declares,
-    DerivedUnion,
-    DerivedVariants,
-    RestsOf,
-    SpecsOf,
-} from './derivedItem'
+import type { Declares, DerivedUnion } from './derivedItem'
 import type { UnionKeys } from './frontier'
 import type { DecodeTerm, NodeOf, Norm, OpenT, Same } from './pathModel'
 import { never } from './prisms'
@@ -75,13 +69,7 @@ export type UnionSlice<
     Kept extends readonly unknown[],
 > = [Tm] extends [['scope', infer D, unknown]]
     ? UnionCodec<DecodeTerm<SliceTerm<D, Kept>>, Kept, Ix, SliceTerm<D, Kept>>
-    : UnionCodec<
-          Ix extends readonly ['keys', infer _Ks]
-              ? DerivedVariants<SpecsOf<Kept>, RestsOf<Kept>>
-              : DerivedUnion<Kept>,
-          Kept,
-          Ix
-      >
+    : UnionCodec<DerivedUnion<Kept>, Kept, Ix>
 export type SliceTerm<D, Kept extends readonly unknown[]> = [
     'scope',
     {

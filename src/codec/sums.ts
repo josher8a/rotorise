@@ -29,9 +29,7 @@ import type {
     AnyObjectCodec,
     DecodedTags,
     DerivedUnion,
-    DerivedVariants,
     ItemOf,
-    RestsOf,
     SpecsOf,
     TagIntersection,
 } from './derivedItem'
@@ -683,11 +681,7 @@ export const discriminatedUnion = <
 >(
     key: K,
     options: Options & MembersTagged<SpecsOf<Options>, KeysOf<K>>,
-): UnionCodec<
-    DerivedVariants<SpecsOf<Options>, RestsOf<Options>>,
-    Options,
-    readonly ['keys', KeysOf<K>]
-> =>
+): UnionCodec<DerivedUnion<Options>, Options, readonly ['keys', KeysOf<K>]> =>
     // one cast, at the one place where a runtime table meets a type computed from the specs: the
     // builder is written once over `readonly string[]`, and the return type is what that builder
     // produces read at the arity the caller wrote
