@@ -636,11 +636,11 @@ export const heldThrough = (
  * the caller's code, so a throw is a refusal of the value, as a throw of a `held` conversion is.
  */
 const ask = (
-    holds: (value: never) => boolean,
+    holds: (value: unknown) => boolean,
     value: unknown,
 ): boolean | CodecError => {
     try {
-        return holds(value as never)
+        return holds(value)
     } catch (thrown) {
         return new CodecError(
             `the predicate of this refinement threw: ${thrownReason(thrown)}`,
@@ -665,7 +665,7 @@ const ask = (
  */
 export const restrict = (
     base: Pair,
-    holds: (value: never) => boolean,
+    holds: (value: unknown) => boolean,
     refuse: (value: unknown) => CodecError,
 ): Pair => ({
     // the base writes first, so the predicate sees only a value of the base's type, and a value the
