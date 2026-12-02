@@ -404,12 +404,13 @@ def SlotMode.view : SlotMode B → SlotMode B
   | m => m
 
 /-- **The view of a graph term at an orientation**: each `held` becomes its term at the caller side
-    of the orientation, an older reader reads every attribute, and a refinement over a term with an
+    of the orientation, an older reader reads its current term at the caller side `false` and the
+    union of its current term and its stored term at the caller side `true`, and a refinement over a term with an
     adapter keeps only the predicate of the caller side. An entry stays an entry. -/
 def viewG : Graph B N → Graph B N
   | .leaf j => .leaf j
   | .node (.held s _ _) a => bif s == o.c then viewG (a false) else viewG (a true)
-  | .node (.legacy _) a => bif o.c then .node .opaq (fun p => nomatch p) else viewG (a ())
+  | .node (.legacy _) a => bif o.c then .node (.union 2) (fun (p : Fin 2) => viewG (a (decide (p = 0)))) else viewG (a false)
   | .node (.refine p pA) a =>
       if belowTop sys (a ()) then .node (.refine p pA) fun _ => viewG (a ())
       else .node (.refine (bif o.c then Mean.truth false else p) (bif o.c then pA else Mean.truth true))
@@ -2170,8 +2171,8 @@ theorem okB_viewG : ∀ t : Graph B N, (viewG sys o t).okB (TSig B) = true := by
     | legacy _ =>
       simp only [viewG]
       cases o.c <;> simp only [cond_true, cond_false]
-      · exact ih ()
-      · exact okB_node_nonwall (op := .opaq) (fun h => nomatch h) fun p => nomatch p
+      · exact ih false
+      · exact okB_node_nonwall (op := .union 2) (fun h => nomatch h) fun p => ih _
     | refine p pA =>
       simp only [viewG]
       split
@@ -2211,7 +2212,7 @@ theorem lv_viewG {j : Fin N} : ∀ t : Graph B N, (viewG sys o t).lv (TSig B) j 
       simp only [viewG] at h
       cases hs : o.c <;> rw [hs] at h <;> simp only [cond_true, cond_false] at h
       · exact hc _ (ih _ h)
-      · obtain ⟨p, -⟩ := Flat.lv_node.mp h; exact nomatch p
+      · exact hn (op' := .union 2) (fun (p : Fin 2) hp => ⟨decide (p = 0), ih _ hp⟩) h
     | refine p pA =>
       simp only [viewG] at h
       split at h
@@ -2256,7 +2257,7 @@ theorem ulv_viewG {j : Fin N} : ∀ t : Graph B N, (viewG sys o t).ulv (TSig B) 
       simp only [viewG] at h
       cases hs : o.c <;> rw [hs] at h <;> simp only [cond_true, cond_false] at h
       · exact Or.inr (wallCase rfl _ h)
-      · obtain ⟨-, p, -⟩ := Flat.ulv_node_iff.mp h; exact nomatch p
+      · obtain ⟨-, p, hp⟩ := Flat.ulv_node_iff.mp h; exact Or.inr (wallCase rfl _ hp)
     | refine p pA =>
       simp only [viewG] at h
       split at h
@@ -2288,8 +2289,8 @@ theorem adapts_viewG : ∀ t : Graph B N, Graph.adapts (fun _ => false) (viewG s
     | legacy _ =>
       simp only [viewG]
       cases o.c <;> simp only [cond_true, cond_false]
-      · exact ih ()
-      · exact hn (op' := .opaq) rfl fun p => nomatch p
+      · exact ih false
+      · exact hn (op' := .union 2) rfl fun p => ih _
     | refine p pA =>
       simp only [viewG]
       split
@@ -2466,6 +2467,45 @@ theorem extendRead_f_of_c' {V M : Type} (c : Codec V M) (r : V → Option V) :
   Orient.both (P := fun o => o.c = false → (c.extendRead r).f o = c.f o)
     (fun _ => rfl) (fun h => nomatch h)
 
+omit [Sem S] in
+/-- An older reader widens the map only at an orientation whose caller side is `true`: the extended
+    codec answers where the codec answers or where the older reader answers. -/
+theorem extendRead_isSome_of_c {V M : Type} (c : Codec V M) (r : V → Option V) :
+    ∀ o : Orient, o.c = true → ∀ a, ((c.extendRead r).f o a).isSome = true →
+      (c.f o a).isSome = true ∨ (r a).isSome = true :=
+  Orient.both (P := fun o => o.c = true → ∀ a, ((c.extendRead r).f o a).isSome = true →
+      (c.f o a).isSome = true ∨ (r a).isSome = true)
+    (fun h => nomatch h) (fun _ a h => by
+      have h' : (match c.p a with
+          | some v => some v
+          | none => (r a).filter fun v => (c.e v).isSome).isSome = true := h
+      cases hp : c.p a with
+      | some v => exact Or.inl (by show (c.p a).isSome = true; rw [hp]; rfl)
+      | none =>
+        rw [hp] at h'
+        exact Or.inr (by cases hr : r a with
+          | none => rw [hr] at h'; exact nomatch h'
+          | some w => rfl))
+
+/-- **An older reader with a stored term admits at most what its current term and its stored term
+    admit**, at the orientation whose caller side is `true`. The filter of `extendRead` only
+    removes reads, so the union of the two views over-approximates them. -/
+theorem LeK.legacy {k : Nat} (hoc : o.c = true) {c s : Mean.C S.sig} {b : Fin 2 → Mean.C S.sig}
+    {μ : Option (Mean.Mem (B := S.sig))} (r : Mean.V (B := S.sig) → Option (Mean.V (B := S.sig)))
+    (hs : LeK (o := o) k s (b 0)) (hcu : LeK (o := o) k c (b 1)) :
+    LeK (o := o) k (c.extendRead fun v => s.p v >>= r) (altCodec (List.ofFn b) μ) :=
+  fun x hx hA => by
+  have ho : o = Orient.dual :=
+    Orient.both (P := fun o => o.c = true → o = Orient.dual) (fun h => nomatch h) (fun _ => rfl) o hoc
+  rcases extendRead_isSome_of_c c _ o hoc x hA with h | h
+  · exact (select_isSome_attempt _ _ _).mpr ⟨b 1, List.mem_ofFn.mpr ⟨1, rfl⟩, hcu x hx h⟩
+  · have hS : (s.f o x).isSome = true := by
+      subst ho
+      cases hq : s.p x with
+      | none => rw [hq] at h; exact nomatch h
+      | some v => show (s.p x).isSome = true; rw [hq]; rfl
+    exact (select_isSome_attempt _ _ _).mpr ⟨b 0, List.mem_ofFn.mpr ⟨0, rfl⟩, hs x hx hS⟩
+
 /-- **A refinement over a term below the top, over a wider term below the top, admits more.** -/
 theorem LeK.refine_top {k : Nat} {c c' : Mean.C S.sig} {qV qA : Mean.V (B := S.sig) → Bool}
     (h : LeK (o := o) k c c') (hs : Sub c (Syn.top (S := S))) (hs' : Sub c' (Syn.top (S := S))) :
@@ -2598,14 +2638,16 @@ theorem node_le {op : TOp S.sig} {a : op.Pos → Graph S.sig N} {k : Nat}
     simp only [viewG]
     rcases orient_cases o with ⟨hc, -⟩ | ⟨hc, -⟩
     · rw [hc]; simp only [cond_false]
-      have h1 : ((mng τ (Closed.toG τ d) (a ())).f o v).isSome = true := by
+      have h1 : ((mng τ (Closed.toG τ d) (a false)).f o v).isSome = true := by
         have := hA
         rw [show mng τ (Closed.toG τ d) (.node (.legacy r) a) =
-          (mng τ (Closed.toG τ d) (a ())).extendRead (Mean.read r) from rfl,
+          (mng τ (Closed.toG τ d) (a false)).extendRead
+            (fun w => (mng τ (Closed.toG τ d) (a true)).p w >>= Mean.read r) from rfl,
           extendRead_f_of_c' _ _ o hc] at this
         exact this
-      exact hk (fun h => nomatch h) () v hv h1
-    · rw [hc]; rfl
+      exact hk (fun h => nomatch h) false v hv h1
+    · rw [hc]; simp only [cond_true]
+      exact LeK.legacy hc _ (hk (fun h => nomatch h) true) (hk (fun h => nomatch h) false) v hv hA
   | refine p pA =>
     simp only [viewG]
     split

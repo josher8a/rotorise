@@ -145,11 +145,11 @@ inductive TOp (B : Sig) where
   | union (m : Nat)
 
 /-- **The positions of each operation.** `held` reads `true` as the inner term and `false` as the
-    outer. -/
+    outer. `legacy` reads `true` as the stored term and `false` as the current term. -/
 def TOp.Pos {B : Sig} : TOp B → Type
   | .prim _ | .opaq | .never => Empty
-  | .set | .refine _ _ | .legacy _ => Unit
-  | .held _ _ _ => Bool
+  | .set | .refine _ _ => Unit
+  | .held _ _ _ | .legacy _ => Bool
   | .list a s b => Fin a ⊕ Fin s ⊕ Fin b
   | .union m => Fin m
   | .obj fs _ s => {x // x ∈ fs} ⊕ Fin s
@@ -157,8 +157,8 @@ def TOp.Pos {B : Sig} : TOp B → Type
 /-- The positions of each operation, enumerated by a structural list. -/
 def TOp.pos {B : Sig} : (o : TOp B) → List o.Pos
   | .prim _ | .opaq | .never => []
-  | .set | .refine _ _ | .legacy _ => [()]
-  | .held _ _ _ => [true, false]
+  | .set | .refine _ _ => [()]
+  | .held _ _ _ | .legacy _ => [true, false]
   | .list a s b => (List.finRange a).map Sum.inl ++
       ((List.finRange s).map (Sum.inr ∘ Sum.inl) ++ (List.finRange b).map (Sum.inr ∘ Sum.inr))
   | .union m => List.finRange m
@@ -167,9 +167,9 @@ def TOp.pos {B : Sig} : (o : TOp B) → List o.Pos
 /-- The enumeration of the positions of an operation holds every position. -/
 theorem TOp.pos_complete {B : Sig} : ∀ (o : TOp B) (p : o.Pos), p ∈ o.pos
   | .prim _, p | .opaq, p | .never, p => nomatch p
-  | .set, () | .refine _ _, () | .legacy _, () => List.mem_singleton_self ()
-  | .held _ _ _, true => List.mem_cons_self
-  | .held _ _ _, false => List.mem_cons_of_mem _ (List.mem_singleton_self false)
+  | .set, () | .refine _ _, () => List.mem_singleton_self ()
+  | .held _ _ _, true | .legacy _, true => List.mem_cons_self
+  | .held _ _ _, false | .legacy _, false => List.mem_cons_of_mem _ (List.mem_singleton_self false)
   | .list _ _ _, .inl p => List.mem_append_left _ (List.mem_map_of_mem (List.mem_finRange p))
   | .list _ _ _, .inr (.inl p) => List.mem_append_right _
       (List.mem_append_left _ (List.mem_map_of_mem (f := Sum.inr ∘ Sum.inl) (List.mem_finRange p)))
@@ -229,7 +229,7 @@ def TOp.run : (o : TOp B) → (o.Pos → Mean.C B) → Mean.C B
     | none => .empty
   | .refine p pA, a => refine2 (a ()) (Mean.eval false p) (Mean.eval true pA)
   | .held s k₀ ks, a => held1 s (a true) (a false) ((τ s).word (k₀ :: ks))
-  | .legacy r, a => (a ()).extendRead (Mean.read r)
+  | .legacy r, a => (a false).extendRead fun v => (a true).p v >>= Mean.read r
   | .obj fs md s, a => match Mean.map (B := B) with
     | some F => objectCodec F.toSummand ⟨fs, fun x => mkField (md x) (a (.inl x))⟩
         (restOf s fun p => a (.inr p))
@@ -242,6 +242,32 @@ def TStep : Step (TSig B) (Mean.V (B := B)) (Mean.Mem (B := B)) where
 
 /-- The algebra runs each operation by `TOp.run`. -/
 theorem TStep_run : (TStep τ).run = TOp.run τ := rfl
+
+/-- **A `legacy` over the identity is the older reader of the model.** The reader of the stored term
+    `opaq` is the reader itself, so `legacy r` with `opaq` as stored term runs as `extendRead` of
+    the current term at `Mean.read r`. -/
+theorem TOp.run_legacy_opaq (r : B.R) (c : Mean.C B) :
+    TOp.run τ (.legacy r) (fun | true => idCodec | false => c) = c.extendRead (Mean.read r) := rfl
+
+/-- **A `legacy` is apart from a codec on the read side where its current term and its stored term
+    are.** The filter of `extendRead` only removes reads, so the reads of `legacy` lie in the reads
+    of the two terms. -/
+theorem TOp.run_legacy_apart (r : B.R) (a : Bool → Mean.C B) (y : Mean.C B)
+    (hc : ∀ v, (((a false).p v).isSome && (y.p v).isSome) = false)
+    (hs : ∀ v, (((a true).p v).isSome && (y.p v).isSome) = false) :
+    ∀ v, (((TOp.run τ (.legacy r) a).p v).isSome && (y.p v).isSome) = false := by
+  intro v
+  cases hy : (y.p v).isSome
+  · exact Bool.and_false _
+  · have h1 := hc v
+    have h2 := hs v
+    rw [hy, Bool.and_true] at h1 h2
+    rw [Bool.and_true]
+    have e1 : (a false).p v = none := by simpa using h1
+    have e2 : (a true).p v = none := by simpa using h2
+    show (((a false).extendRead fun w => (a true).p w >>= Mean.read r).p v).isSome = false
+    simp only [Codec.extendRead, Codec.ofEP_p, e1, e2, Option.bind_none]
+    rfl
 
 end Step
 
@@ -365,8 +391,13 @@ variable {w k : Nat}
 @[match_pattern] abbrev Term.set (e : Fin w) : Term B w k := .down .set rfl fun _ => e
 @[match_pattern] abbrev Term.refine (t : Term B w k) (p : B.P false) (pA : B.P true) :
     Term B w k := .node (.refine p pA) rfl fun _ => t
-@[match_pattern] abbrev Term.legacy (t : Graph B 0) (r : B.R) : Term B w k :=
-  .wall (.legacy r) rfl fun _ => t
+@[match_pattern] abbrev Term.legacyFrom (t stored : Graph B 0) (r : B.R) : Term B w k :=
+  .wall (.legacy r) rfl fun
+    | true => stored
+    | false => t
+/-- `legacy` at the stored term `opaq`: the case of a reader that reads the attribute itself. -/
+abbrev Term.legacy (t : Graph B 0) (r : B.R) : Term B w k :=
+  Term.legacyFrom t (.node .opaq Empty.elim) r
 @[match_pattern] abbrev Term.ref (i : Fin k) : Term B w k := .leaf i
 
 /-- The rule `(held)`: the inner term and the outer term, closed below the wall. -/

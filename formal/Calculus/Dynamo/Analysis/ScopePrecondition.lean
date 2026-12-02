@@ -7,7 +7,7 @@ import Calculus.Dynamo.Analysis.ScopePath
 A closed clause is a `Closed`: one scope and a root entry. Its precondition reads the graph
 term of the root entry, as `Closed.spec` does, and each function below takes the row that the
 stored view of the graph term (`viewG` at the dual) takes. The rows: a literal and a union of literals at one base give `in`, a base gives `type`, `opaque` and an
-older reader give `exists`, a `held` gives the precondition of its stored side, a refinement over a
+older reader whose current or stored term is `opaque` give `exists`, a `held` gives the precondition of its stored side, a refinement over a
 term with an adapter gives the precondition of its inner term, and an open object whose slots are
 each required gives `type M` and the precondition of each name. Every other graph term refuses.
 
@@ -48,7 +48,7 @@ def storedLitsG (k : GroundKind) : List (Alg.Scoped.Graph dynSig N) → Option (
 /-- Whether the stored view of a graph term is `opaque`. -/
 def storedOpaqG : Alg.Scoped.Graph dynSig N → Bool
   | .node .opaq _ => true
-  | .node (.legacy _) _ => true
+  | .node (.legacy _) a => storedOpaqG (a true) || storedOpaqG (a false)
   | .node (.held s _ _) a => bif s then storedOpaqG (a false) else storedOpaqG (a true)
   | _ => false
 
@@ -87,7 +87,10 @@ def termPreAt (k : Fin N → List Seg → Option (List Cond)) :
           | none => none
       | [] => none
   | .node .opaq _, π => some [⟨π, .exists⟩]
-  | .node (.legacy _) _, π => some [⟨π, .exists⟩]
+  -- neither term `opaq` gives `none`: the host builds no `legacy` with a stored term yet, so no
+  -- row reads one, and a refusal is the sound answer until a host term needs the union
+  | .node (.legacy _) a, π =>
+      bif storedOpaqG (a true) || storedOpaqG (a false) then some [⟨π, .exists⟩] else none
   | .node (.held s _ _) a, π => bif s then termPreAt k (a false) π else termPreAt k (a true) π
   | .node (.refine _ _) a, π => if belowTop sys (a ()) then none else termPreAt k (a ()) π
   | .node (.obj _ md s) a, π =>
@@ -209,11 +212,31 @@ theorem storedLitG_reads : ∀ {t : Alg.Scoped.Graph dynSig N} {k : GroundKind} 
   | .node (.refine _ _) _, _, _, h, _ | .node (.legacy _) _, _, _, h, _
   | .node (.obj _ _ _) _, _, _, h, _ | .node (.union _) _, _, _, h, _ => nomatch h
 
+/-- The stored view of a union reads where the stored view of one option reads. -/
+theorem storedAt_union (m : Nat) (a : Fin m → Alg.Scoped.Graph dynSig N) (A : Attr) :
+    ((storedAt α sys e (.node (.union m) a)).p A).isSome =
+      (List.ofFn a).any fun t => ((storedAt α sys e t).p A).isSome := by
+  refine Bool.eq_iff_iff.mpr ((Alg.select_isSome_attempt _ _ _).trans ?_)
+  rw [List.any_eq_true]
+  constructor
+  · rintro ⟨c, hc, hv⟩
+    obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
+    exact ⟨a p, List.mem_ofFn.mpr ⟨p, rfl⟩, hv⟩
+  · rintro ⟨t, ht, hv⟩
+    obtain ⟨p, rfl⟩ := List.mem_ofFn.mp ht
+    exact ⟨_, List.mem_ofFn.mpr ⟨p, rfl⟩, hv⟩
+
 /-- `storedOpaqG` holds where the stored view reads each attribute. -/
 theorem storedOpaqG_reads : ∀ {t : Alg.Scoped.Graph dynSig N}, storedOpaqG t = true →
     ∀ A, ((storedAt α sys e t).p A).isSome = true
   | .node .opaq _, _, _ => rfl
-  | .node (.legacy _) _, _, _ => rfl
+  | .node (.legacy _) a, h, A => by
+      have hu := storedAt_union α sys e 2 (fun (p : Fin 2) => a (decide (p = 0))) A
+      show ((storedAt α sys e (.node (.union 2) fun (p : Fin 2) => a (decide (p = 0)))).p A).isSome = true
+      rw [hu, List.any_eq_true]
+      rcases Bool.or_eq_true_iff.mp h with h | h
+      · exact ⟨_, List.mem_ofFn.mpr ⟨0, rfl⟩, storedOpaqG_reads (t := a true) h A⟩
+      · exact ⟨_, List.mem_ofFn.mpr ⟨1, rfl⟩, storedOpaqG_reads (t := a false) h A⟩
   | .node (.held false _ _) a, h, A => storedOpaqG_reads (t := a true) h A
   | .node (.held true _ _) a, h, A => storedOpaqG_reads (t := a false) h A
   | .leaf _, h, _ | .node (.prim _) _, h, _ | .node .never _, h, _ | .node .set _, h, _
@@ -238,20 +261,6 @@ theorem storedLitsG_reads {k : GroundKind} : ∀ {ts : List (Alg.Scoped.Graph dy
             storedLitsG_reads hys A]
         · exact nomatch h
       · exact nomatch h
-
-/-- The stored view of a union reads where the stored view of one option reads. -/
-theorem storedAt_union (m : Nat) (a : Fin m → Alg.Scoped.Graph dynSig N) (A : Attr) :
-    ((storedAt α sys e (.node (.union m) a)).p A).isSome =
-      (List.ofFn a).any fun t => ((storedAt α sys e t).p A).isSome := by
-  refine Bool.eq_iff_iff.mpr ((Alg.select_isSome_attempt _ _ _).trans ?_)
-  rw [List.any_eq_true]
-  constructor
-  · rintro ⟨c, hc, hv⟩
-    obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
-    exact ⟨a p, List.mem_ofFn.mpr ⟨p, rfl⟩, hv⟩
-  · rintro ⟨t, ht, hv⟩
-    obtain ⟨p, rfl⟩ := List.mem_ofFn.mp ht
-    exact ⟨_, List.mem_ofFn.mpr ⟨p, rfl⟩, hv⟩
 
 /-- **The stored view of an open object of required slots reads a map** whose declared names are
     each present and read by the stored view of the slot. -/
@@ -371,11 +380,18 @@ theorem termPreAt_exact (hfix : ∀ j, (e j).f = ((viewG sys .dual (sys j)).inte
       unfold rowAt Cond.eval
       simp only [List.all_cons, List.all_nil, Bool.and_true]
       cases readPath π R <;> rfl
-  | .node (.legacy _) _, π, gs, h, R => by
-      simp only [termPreAt, Option.some.injEq] at h; subst h
-      unfold rowAt Cond.eval
-      simp only [List.all_cons, List.all_nil, Bool.and_true]
-      cases readPath π R <;> rfl
+  | .node (.legacy r) a, π, gs, h, R => by
+      simp only [termPreAt] at h
+      cases hq : (storedOpaqG (a true) || storedOpaqG (a false)) with
+      | false => rw [hq] at h; exact nomatch h
+      | true =>
+        rw [hq] at h
+        simp only [cond_true, Option.some.injEq] at h; subst h
+        unfold rowAt Cond.eval
+        simp only [List.all_cons, List.all_nil, Bool.and_true]
+        cases readPath π R with
+        | none => rfl
+        | some A => exact (storedOpaqG_reads α sys e (t := .node (.legacy r) a) (by simpa only [storedOpaqG] using hq) A).symm
   | .node (.held false _ _) a, π, gs, h, R => termPreAt_exact hfix hk (a true) π gs h R
   | .node (.held true _ _) a, π, gs, h, R => termPreAt_exact hfix hk (a false) π gs h R
   | .node (.refine p pA) a, π, gs, h, R => by

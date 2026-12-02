@@ -32,8 +32,13 @@ variable {N : Nat}
 @[match_pattern] abbrev Term.set (e : Term N) : Term N := .node .set fun _ => e
 @[match_pattern] abbrev Term.refine (t : Term N) (p : Pred) (pA : dynSyn.PredA) : Term N :=
   .node (.refine p pA) fun _ => t
-@[match_pattern] abbrev Term.legacy (t : Term N) (r : Attr → Option Value) : Term N :=
-  .node (.legacy r) fun _ => t
+@[match_pattern] abbrev Term.legacyFrom (t stored : Term N) (r : Attr → Option Value) : Term N :=
+  .node (.legacy r) fun
+    | true => stored
+    | false => t
+/-- `legacy` at the stored term `opaq`: the case of a reader that reads the attribute itself. -/
+abbrev Term.legacy (t : Term N) (r : Attr → Option Value) : Term N :=
+  Term.legacyFrom t (.node .opaq Empty.elim) r
 @[match_pattern] abbrev Term.opaq : Term N := .node .opaq Empty.elim
 @[match_pattern] abbrev Term.never : Term N := .node .never Empty.elim
 @[match_pattern] abbrev Term.ref (i : Fin N) : Term N := .leaf i
@@ -127,7 +132,10 @@ variable {w k : Nat}
 @[match_pattern] abbrev Term.set (e : Fin w) : Term w k := Alg.Scoped.Term.set e
 @[match_pattern] abbrev Term.refine (t : Term w k) (p : Pred) (pA : dynSyn.PredA) : Term w k :=
   Alg.Scoped.Term.refine t p pA
-@[match_pattern] abbrev Term.legacy (t : Graph.Term 0) (r : Attr → Option Value) : Term w k :=
+@[match_pattern] abbrev Term.legacyFrom (t stored : Graph.Term 0) (r : Attr → Option Value) : Term w k :=
+  Alg.Scoped.Term.legacyFrom t stored r
+/-- `legacy` at the stored term `opaq`: the case of a reader that reads the attribute itself. -/
+abbrev Term.legacy (t : Graph.Term 0) (r : Attr → Option Value) : Term w k :=
   Alg.Scoped.Term.legacy t r
 @[match_pattern] abbrev Term.opaq : Term w k := Alg.Scoped.Term.opaq
 @[match_pattern] abbrev Term.never : Term w k := Alg.Scoped.Term.never

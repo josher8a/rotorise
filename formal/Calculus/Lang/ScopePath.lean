@@ -38,7 +38,7 @@ def μG : Graph S.sig N → Option (Mean.Mem (B := S.sig))
   | .node (.list _ _ _) _ => (Mean.list (B := S.sig)).map (·.μ)
   | .node (.held _ _ _) a => μG (a true)
   | .node (.refine _ _) a => μG (a ())
-  | .node (.legacy _) a => μG (a ())
+  | .node (.legacy _) a => μG (a false)
   | .node .opaq _ => none
   | .node .never _ => none
   | .node (.obj _ _ _) _ => (Mean.map (B := S.sig)).map (·.μ)
@@ -451,7 +451,7 @@ theorem μG_sound (e : Fin N → Mean.C S.sig) :
       | some L => intro h; exact h
   | .node (.held _ _ _) a, _, h => μG_sound e (a true) h
   | .node (.refine _ _) a, _, h => μG_sound e (a ()) h
-  | .node (.legacy _) a, _, h => μG_sound e (a ()) h
+  | .node (.legacy _) a, _, h => μG_sound e (a false) h
   | .node (.obj _ _ _) a, m, h => by
       simp only [μG] at h
       show (TOp.run τ (.obj _ _ _) fun p => (a p).interp (TStep τ) e).μ = some m

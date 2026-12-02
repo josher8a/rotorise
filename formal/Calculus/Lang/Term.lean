@@ -49,7 +49,8 @@ structure Sig where
   G : Bool → Type
   decG : (s : Bool) → DecidableEq (G s)
   /-- The older readers of `legacy`. A reader is caller code, so the term carries it as data and
-      the meaning reads it; no analysis looks inside it. -/
+      the meaning reads it; no analysis looks inside it. A reader maps a value of the stored term of
+      the `legacy` to a value of the current term. -/
   R : Type
   /-- The constants a `fill` reads at an absent name. -/
   K : Type
@@ -153,7 +154,8 @@ class Mean (B : Sig) where
   list : Option (ListA V Mem mem d)
   map : Option (MapA V Mem mem d)
   set : Option (SetF V Mem mem d)
-  /-- The meaning of an older reader: an attribute to the value it reads, where it reads one. -/
+  /-- The meaning of an older reader: a value of the stored term to the value it reads, where it
+      reads one. -/
   read : B.R → V → Option V
   /-- The value of a constant. -/
   const : B.K → V
