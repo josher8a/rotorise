@@ -677,6 +677,7 @@ export const objectItem = (itemDef: TermNode<'object'>): ObjectItem => {
      */
     const body = itemSem(itemDef)
     const { spec, rest } = slotsOf(itemDef.body)
+    // `ObjectItem` types the written map from the spec of the item. The pair is erased and answers a map of attribute values, here and in `encodePartial`
     // a term that reads a name that no scope binds refuses each use
     const self: ObjectItem = {
         [itemMark]: true,

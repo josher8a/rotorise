@@ -626,6 +626,7 @@ export const heldThrough = (
             // `Result<unknown>` *is* `unknown` — the failure channel is not visible in that type,
             // so the test has to be made rather than inferred
             const read = inner.decode(attribute, enclosing)
+            // the adapter reads the held type of the inner codec, and the erased pair answers `unknown`
             return failed(read) ? read : outOf(read as never)
         },
     }
@@ -2423,6 +2424,7 @@ const wireSet = (
     texts: { readonly empty: string; readonly repeated: string },
 ): Result<AttributeValue> => {
     const fault = faultOfSet(family, stored)
+    // `family` is a value, so the checker cannot tie it to the payload type of its set. The members are those of `family`, which `faultOfSet` checked
     return fault === undefined
         ? carrying(family, [...stored].sort() as never)
         : fault.fault === 'empty'

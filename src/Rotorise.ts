@@ -4862,6 +4862,7 @@ export const tableEntry =
         const readGiven = readItem
 
         checkComponents(expanded, sep)
+        // `key` types the schema as the literal type of the caller. The run time holds the expanded record, and no type states the tie.
         const buildKey = key()(
             expanded as never,
             sep,
@@ -5923,6 +5924,7 @@ export const tableEntry =
             path: () => pathBuilder(),
         }
 
+        // The return type is `TableEntryDefinition` at the type parameters of the caller. The object that the run time builds, here and in the return below, states none of them.
         if (attributes === undefined) return definition as never
 
         const toItem = (item: Record<string, unknown>): Result<AttributeMap> =>

@@ -265,6 +265,7 @@ const resolved = <T>({
             )
         }
     }
+    // A function of the pool reads the term of its codec, so it takes the erased `AnyCodec`. A check passes its typed subject through one cast.
     const next = (subject: AnyCodec) => {
         for (;;) {
             const drawn = generated<T>(subject, rng, size, refine)
@@ -831,6 +832,7 @@ export const checkEncodePaths = <T, Spec>(
             if (attribute === undefined) continue
             const one = (value as Record<string, unknown>)[name]
 
+            // the name is read at run time, so no type ties `one` to the entity. The partial write answers the attribute type of the codec, and the check reads it as a map by name
             const alone = subject.unsafeEncodePartial({
                 [name]: one,
             } as Partial<T>) as unknown as AttributeMap
@@ -1298,6 +1300,7 @@ const draw = (
             // the derived rule: the read of the pair, over a value of the inner codec. A read that
             // refuses the value is a partial `g`, so the draw is made again
             for (let tries = 0; tries < SAMPLE_LIMIT; tries++) {
+                // `g` takes the held type of the inner codec, and `draw` answers `unknown`
                 const read = def.g(
                     draw(codecOfTerm(def.inner), rng, size, drew) as never,
                 )
@@ -1504,6 +1507,7 @@ export const shrinkOf = (
             // shrunk on the inner side, where the definition knows how, and handed back out.
             // A caller who stated a shrink owns the answer, because a partial pair cannot be
             // shrunk through: the inner side would hand back values the conversion refuses
+            // `shrink`, `f` and `g` take the held type of the inner codec, which the term does not carry. The value comes from the inner codec, so each call casts to `never`
             if (def.shrink) return def.shrink(value as never)
             if (isOpaqueSugar(def.via)) return shrinkUnknown(value)
             // `f` and `g` are partial maps: a value that `f` refuses has no shrink through the
@@ -1936,6 +1940,7 @@ export const checkIso = <C extends AnyCodec, T>(
     const { count, seed, equals, next } = resolved<T>(options)
     for (let i = 0; i < count; i++) {
         const { value: held } = next(inner)
+        // the adapter takes the held type of its codec, and `next` answers the erased value
         const back = adapt.encode(adapt.decode(held as never))
         if (!equals(back, held)) {
             throw new CodecError(

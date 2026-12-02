@@ -37,6 +37,7 @@ import { describeShape, namedLiteral, sameLiteral } from './value'
  * of it and can be built once. The freeze is what the cache rests on: a mutation fails loudly
  * instead of poisoning it.
  */
+// Each read of this cache casts `<never, AttributeValue>` to the `<T, A>` of the caller through `unknown`. No argument fixes `T` and `A`, and a single cast fails with TS2352.
 const codecs = new WeakMap<Term, AttributeCodec<never, AttributeValue>>()
 
 /**
@@ -47,8 +48,6 @@ export const codecOfTerm = <T, A extends AttributeValue>(
     def: Term,
 ): AttributeCodec<T, A> => {
     const built = codecs.get(def)
-    // the cache holds each codec at `<never, AttributeValue>`. `T` and `A` belong to the caller, and no argument fixes them.
-    // A single cast fails with TS2352, so the cast goes through `unknown`.
     if (built) return built as unknown as AttributeCodec<T, A>
     judged(def)
     const made = equip(
@@ -196,8 +195,6 @@ export const codecOfPair = <T, A extends AttributeValue>(
     call?: (...allowed: never[]) => AnyCodec,
 ): AttributeCodec<T, A> => {
     const built = codecs.get(def)
-    // the cache holds each codec at `<never, AttributeValue>`. `T` and `A` belong to the caller, and no argument fixes them.
-    // A single cast fails with TS2352, so the cast goes through `unknown`.
     if (built) return built as unknown as AttributeCodec<T, A>
     seedPair(def, pair)
     const bare = codecWithPair<never, AttributeValue>(

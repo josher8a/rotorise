@@ -3240,6 +3240,7 @@ export const readVerdictOf = (
         pin: {
             is: inner.holds,
             v: leanValueOf(read, name),
+            // the predicate of the caller takes the held type of its codec. `read` came out of that codec, and no type states the tie
             answer: inner.holds(read as never),
             fuel: fuelForValue(read),
         },
