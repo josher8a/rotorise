@@ -16,13 +16,13 @@ import type {
     Decoded,
     EncodedBy,
     EncodedPatch,
+    EncodedVariants,
     Free,
     FreeOf,
     freeMarker,
     Nestable,
     ObjectSlot,
     WritesPin,
-    WritesVariantsPin,
 } from './build'
 import { codecOfTerm, slotsOf } from './capabilities'
 import { byTagSem, guard, itemSem, judged, membersOf, termOf } from './denote'
@@ -447,7 +447,7 @@ export type ObjectCodec<
     /** The codec of an attribute the spec does not declare, or `undefined` for a closed object. */
     readonly rest: Rest
     /** The row this codec writes, pinnable with {@link Writes}. Type-level only. */
-    readonly [writesMarker]?: WritesPin<Spec, Rest>
+    readonly [writesMarker]?: WritesPin<Spec, EncodedBy<Spec, Rest>>
     /** The model's term of this codec. Type-level only. */
     readonly [termMarker]?: [Tm] extends [OfParts]
         ? ObjectTermOf<Spec, Rest>
@@ -483,7 +483,10 @@ export type UnionCodec<
      */
     readonly [itemMarker]: [UnionItem<T, Options, Ix, Tm>]
     /** The row this codec writes, pinnable with {@link Writes}. Type-level only. */
-    readonly [writesMarker]?: WritesVariantsPin<SpecsOf<Options>>
+    readonly [writesMarker]?: WritesPin<
+        SpecsOf<Options>,
+        EncodedVariants<SpecsOf<Options>>
+    >
     /** The model's term of this codec. Type-level only. */
     readonly [termMarker]?: [Tm] extends [OfParts]
         ? ['union', TermsOf<Options>]
@@ -591,7 +594,10 @@ type UnionItemMembers<
     /** What this codec is — see {@link Term}. */
     readonly def: Term
     /** The row this codec writes, pinnable with {@link Writes}. Type-level only. */
-    readonly [writesMarker]?: WritesVariantsPin<UnionItemSpec<Options, Ix>>
+    readonly [writesMarker]?: WritesPin<
+        UnionItemSpec<Options, Ix>,
+        EncodedVariants<UnionItemSpec<Options, Ix>>
+    >
 }
 
 /** The keys of the index. */
@@ -645,7 +651,7 @@ export type ItemCodec<T, Spec = unknown, Rest = undefined, Tm = OfParts> = {
     /** What this codec is — see {@link Term}. */
     readonly def: Term
     /** The row this codec writes, pinnable with {@link Writes}. Type-level only. */
-    readonly [writesMarker]?: WritesPin<Spec, Rest>
+    readonly [writesMarker]?: WritesPin<Spec, EncodedBy<Spec, Rest>>
     /** The term that {@link at} walks. Type-level only. */
     readonly [itemTermMarker]?: [Tm]
 }

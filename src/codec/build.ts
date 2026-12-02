@@ -280,21 +280,15 @@ export type Writes<Written> = {
  * started: `tableEntry` infers `CodecSpec` and `CodecRest` from the codec it is handed, and an
  * intersection is a source those inferences do not survive — `Rest` fell back to its default, and a
  * row that really does carry an open policy's attributes typed as though it did not.
- */
-export type WritesPin<Spec, Rest> = unknown extends Spec
-    ? unknown
-    : (written: EncodedBy<Spec, Rest>) => EncodedBy<Spec, Rest>
-
-/**
- * The same pin for a union, whose row is one variant's attributes or another's.
  *
- * A union has no single encoded shape to name — `encode` returns "some attribute map", because which
- * attributes are written depends on which variant the value is. So the phantom is the only place the
- * shape appears at all, which makes it the only thing a pin can be asked of.
+ * `Row` is what the codec writes, which the caller names: {@link EncodedBy} for an object, and
+ * {@link EncodedVariants} for a union, whose row is one variant's attributes or another's. A union
+ * has no single encoded shape to name, because which attributes are written depends on which variant
+ * the value is, so the phantom is the only place the shape appears.
  */
-export type WritesVariantsPin<Spec> = unknown extends Spec
+export type WritesPin<Spec, Row> = unknown extends Spec
     ? unknown
-    : (written: EncodedVariants<Spec>) => EncodedVariants<Spec>
+    : (written: Row) => Row
 
 /**
  * What a union of variants writes: one variant's attributes, or another's.
