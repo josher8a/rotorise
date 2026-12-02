@@ -1098,3 +1098,4 @@ p268_meet_splices_a_union_cell	src/codec/meet.ts	s/if \(keys\.length === 0\) ret
 p268_slice_of_none_is_never	src/codec/scopeSlice.ts	s/\): Term => joinOf\(picked\(options, pattern, keep, true\)\)/): Term => ({ kind: 'union', options: picked(options, pattern, keep, true) })/	npx vitest --run src/codec/spec/slice/extract.spec.ts	to deeply equal
 p269_a01	src/codec/meet.ts	861s/nodeOf\(left\)\.kind !== .union./true/	npx vitest --run src/codec/spec/slice	a union that wraps a union against an object as the flat union meets
 p269_c01_a_union_of_one_ref_to_a_union_reads_as_that_union	src/codec/term.ts	s/\(options\.length === 1 \? flattenedUnion\(only\) : undefined\) \?\?/undefined ??/	npx vitest --run src/codec/spec/sums/untagged.spec.ts	reads a union of one ref to a union as that union
+p271_002_flat_child_is_entry	src/codec/scoped.ts	s/index\.set\(t, bodies\.length\)/void t/	npx vitest --run src/codec/spec/scope/flat.spec.ts	flatOf missed the child

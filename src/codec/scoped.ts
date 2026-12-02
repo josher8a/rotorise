@@ -338,6 +338,11 @@ export const inPlace = (side: Side, t: Term, closed: boolean): At =>
 /**
  * **A child of a container above every wall is an entry.** {@link flatOf} holds an entry for each
  * such child, so a child with no entry is a broken invariant of the flat scope, and throws.
+ *
+ * The throw stays. A total form needs a second statement of the flat scope: either a default entry
+ * that hides a missed child, or a child that carries its own entry, which is the index again. No
+ * public builder reaches the throw, and the spec of the flat scope walks generated codecs to pin
+ * that.
  */
 const entryAt = (side: Side, t: Term): Entry | Free => {
     const j = side.index.get(t)
