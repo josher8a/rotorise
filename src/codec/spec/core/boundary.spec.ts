@@ -151,7 +151,10 @@ const named: readonly (readonly [string, AnyCodec])[] = [
         'legacy',
         legacy({
             current: string,
-            older: { decode: (attribute: unknown) => String(attribute) },
+            older: {
+                from: opaque,
+                decode: (attribute: unknown) => String(attribute),
+            },
         }),
     ],
     ['union', union([string, number])],
@@ -505,6 +508,7 @@ describe('a throw of a value that cannot render is a refusal, and never a TypeEr
         const Rate = legacy({
             current: decimal,
             older: {
+                from: opaque,
                 decode: () => {
                     throw bare()
                 },

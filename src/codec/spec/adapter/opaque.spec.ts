@@ -196,6 +196,41 @@ describe('what round-trips', () => {
     })
 })
 
+describe('an attribute that opaque reads is the attribute that opaque writes back', () => {
+    /**
+     * The emitter pins an older reader at the attribute that the stored term writes for the held
+     * value. For `opaque`, that pin is the attribute that the host read, so the write of the read
+     * must give the same attribute for each kind of attribute.
+     */
+    const attributes: [string, AttributeValue][] = [
+        ['S', { S: 'x' }],
+        ['the empty S', { S: '' }],
+        ['N', { N: '1' }],
+        ['N with the normalized text of 1.50', { N: '1.5' }],
+        ['B', { B: Uint8Array.of(0, 255) }],
+        ['BOOL true', { BOOL: true }],
+        ['BOOL false', { BOOL: false }],
+        ['NULL', { NULL: true }],
+        ['SS', { SS: ['a', 'b'] }],
+        ['NS', { NS: ['1', '2.5'] }],
+        ['BS', { BS: [Uint8Array.of(1), Uint8Array.of(2)] }],
+        ['L', { L: [{ S: 'a' }, { N: '1' }, { NULL: true }] }],
+        ['M', { M: { a: { S: 'x' }, b: { L: [{ BOOL: false }] } } }],
+    ]
+
+    it('reads no N whose text the store would not return, so the older reader is never asked one', () => {
+        expect(opaque.decode({ N: '1.50' })).toBeInstanceOf(CodecError)
+    })
+
+    for (const [name, attribute] of attributes) {
+        it(`writes ${name} back as the attribute that it read`, () => {
+            const read = opaque.decode(attribute)
+            expect(read).not.toBeInstanceOf(CodecError)
+            expect(opaque.encode(read as never)).toEqual(attribute)
+        })
+    }
+})
+
 describe('what it refuses, and what it tells you instead', () => {
     /** Refused by the canonical codec and by both numeric policies, with one text. */
     const refusedByEvery: [string, unknown, RegExp][] = [

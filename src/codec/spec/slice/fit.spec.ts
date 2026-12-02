@@ -294,7 +294,10 @@ const named: readonly (readonly [string, AnyCodec])[] = [
         'legacy',
         legacy({
             current: string,
-            older: { decode: (attribute: unknown) => String(attribute) },
+            older: {
+                from: opaque,
+                decode: (attribute: unknown) => String(attribute),
+            },
         }),
     ],
     ['union', union([string, number])],
@@ -746,6 +749,15 @@ describe('the fit of a recursive entry that a list names, at the entry itself', 
                 }),
             ),
         ).toBe(true)
+    })
+})
+
+describe('an older reading fits another older reading only where the stored terms are one term', () => {
+    it('fits a reading beside the reading of the same stored term, and not beside another stored term', () => {
+        const fromString = termOf(legacy({ current: string, older: string }))
+        const fromDecimal = termOf(legacy({ current: string, older: decimal }))
+        expect(fits(fromString, fromString)).toBe(true)
+        expect(fits(fromString, fromDecimal)).toBe(false)
     })
 })
 

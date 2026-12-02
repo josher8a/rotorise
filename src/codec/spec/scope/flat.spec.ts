@@ -16,6 +16,7 @@ import {
     nullable,
     number,
     object,
+    opaque,
     optional,
     ref,
     refine,
@@ -91,7 +92,7 @@ const generator = (seed: number) => {
             case 11:
                 return legacyOf({
                     current: next(),
-                    older: { decode: (x: unknown) => x },
+                    older: { from: opaque, decode: (x: unknown) => x },
                 })
             default:
                 return objectOf({ a: next() })

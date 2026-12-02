@@ -62,6 +62,7 @@ import {
     legacy,
     meet,
     object,
+    opaque,
     string,
     union,
 } from './codec'
@@ -558,7 +559,7 @@ const printerOf = (
                 return `refine(${sub(t.inner)}, ${predicateOf(is)})`
             }
             case 'legacy':
-                return `legacy({ current: ${sub(t.inner)}, older: { decode: (): never => { throw new Error('older') } } })`
+                return `legacy({ current: ${sub(t.inner)}, older: { from: ${sub(t.from)}, decode: (): never => { throw new Error('older') } } })`
             // a `ref` that closes no cycle prints as a `ref` under its own scope, and not as its
             // target: the type level reads a key pinned through a `ref` as unpinned, so the print of the
             // target would hand the type a codec that the run time never reads. A clause prints the
@@ -867,6 +868,7 @@ const patternsOf = (
         const read = legacy({
             current: member(first[0], stringOf(firstLiteral)),
             older: {
+                from: opaque,
                 decode: (): never => {
                     throw new Error('older')
                 },

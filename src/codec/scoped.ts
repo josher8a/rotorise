@@ -360,7 +360,8 @@ export const childAt = (side: Side, t: Term, closed: boolean): At =>
 
 /**
  * **The view of a term in place**, the model's `viewG`. A `held` reads its caller side, and a
- * `legacy` reads its inner term where it writes and `opaque` where it reads. A refinement
+ * `legacy` reads its inner term where it writes and the union of its inner term and its stored term
+ * where it reads. A refinement
  * is a position over its inner term.
  */
 const viewAt = (
@@ -376,9 +377,12 @@ const viewAt = (
             return closedAt(side, side.mode === 'caller' ? t.outer : t.inner)
         case 'legacy':
             if (side.mode === 'raw') break
-            return side.mode === 'caller'
-                ? closedAt(side, t.inner)
-                : { kind: 'term', def: opaque, side, closed: true }
+            return closedAt(
+                side,
+                side.mode === 'caller'
+                    ? t.inner
+                    : { kind: 'union', options: [t.inner, t.from] },
+            )
     }
     return { kind: 'term', def: t, side, closed }
 }
@@ -1220,8 +1224,18 @@ export const guardAt = (
                 return
             }
             case 'opaq':
-            case 'legacy':
                 conjuncts.push({ segments, exists: true })
+                return
+            // the stored view of an older reading is the union of its two terms, and it reads
+            // every attribute where one of them does. No precondition of the union of two other
+            // terms is built, so the precondition is a refusal, as the model's `termPreAt` gives `none`
+            case 'legacy':
+                if (
+                    storedOpaqueAt(side, closedAt(side, t.inner)) ||
+                    storedOpaqueAt(side, closedAt(side, t.from))
+                )
+                    conjuncts.push({ segments, exists: true })
+                else refuse('an older reading whose terms read some attributes')
                 return
             case 'held':
                 walk(closedAt(side, t.inner), segments, fuel)
@@ -1321,16 +1335,20 @@ const storedLiteralAt = (side: Side, at: At): Term | undefined => {
 
 /**
  * **Whether the stored view of a position is `opaque`**, the model's `storedOpaqG` at the body of
- * the entry that the position names. A `legacy` reads every attribute, so the stored view
- * of the older reader is `opaque`.
+ * the entry that the position names. A `legacy` reads every attribute where its inner term or its
+ * stored term does, so its stored view is the union of the two.
  */
 const storedOpaqueAt = (side: Side, at: At): boolean => {
     const here = at.kind === 'entry' ? body(side, at.j) : at
     if (here.kind !== 'term') return false
     switch (here.def.kind) {
         case 'opaq':
-        case 'legacy':
             return true
+        case 'legacy':
+            return (
+                storedOpaqueAt(side, closedAt(side, here.def.inner)) ||
+                storedOpaqueAt(side, closedAt(side, here.def.from))
+            )
         case 'held':
             return storedOpaqueAt(side, closedAt(side, here.def.inner))
         default:
@@ -1361,4 +1379,3 @@ const eachOf = <V>(
 }
 
 const never: TermNode<'never'> = { kind: 'never' }
-const opaque: TermNode<'opaq'> = { kind: 'opaq' }

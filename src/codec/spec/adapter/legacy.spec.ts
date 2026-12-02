@@ -10,16 +10,18 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AttributeMap, AttributeValue } from '../../attribute'
 import { DynamoNumber } from '../../attribute'
 import {
-    andThen,
     array,
     binary,
+    boolean,
     CodecError,
     decimal,
     fill,
     held,
     item,
     legacy,
+    number,
     object,
+    opaque,
     optional,
     ref,
     refine,
@@ -82,10 +84,8 @@ describe('an older encoding held as something else', () => {
                 older: legacy({
                     current: string,
                     older: {
-                        decode: (at: AttributeValue) =>
-                            andThen(binary.decode(at), (bytes) =>
-                                decoder.decode(bytes),
-                            ),
+                        from: binary,
+                        decode: (bytes) => decoder.decode(bytes),
                     },
                 }),
             }),
@@ -574,6 +574,7 @@ describe('an attribute written in an older encoding', () => {
         const Rate = legacy({
             current: decimal,
             older: {
+                from: opaque,
                 decode: () => {
                     throw new Error('the old format is gone')
                 },
@@ -622,7 +623,7 @@ describe('a legacy read lands on a value that writes back at the level of the le
         const wrapped = (depth: number) => {
             let codec: unknown = legacy({
                 current: array(array(string)),
-                older: { decode: older },
+                older: { from: opaque, decode: older },
             } as never)
             for (let i = 0; i < depth; i++) codec = array(codec as never)
             return codec as {
@@ -672,3 +673,51 @@ function listingWith(extra: AttributeMap): AttributeMap {
         ...extra,
     }
 }
+
+describe('an older encoding with a stored term of its own', () => {
+    const fromNumber = legacy({
+        current: string('A'),
+        older: {
+            from: number,
+            decode: (n): 'A' => (n === 1 ? 'A' : ('B' as never)),
+        },
+    })
+
+    it('reads the older attribute through its stored term, then through decode', () => {
+        expect(fromNumber.decode({ N: '1' })).toBe('A')
+    })
+
+    it('refuses an attribute that neither the current term nor the stored term reads', () => {
+        expect(fromNumber.decode({ BOOL: true })).toBeInstanceOf(CodecError)
+    })
+
+    it('refuses a decode result that the current term cannot write, at the read', () => {
+        expect(fromNumber.decode({ N: '2' })).toBeInstanceOf(CodecError)
+    })
+
+    it('builds beside a boolean, because the stored views of the two options share no datum', () => {
+        expect(() => union([fromNumber, boolean])).not.toThrow()
+    })
+
+    it('refuses a union beside a number, because a stored number reads in both options', () => {
+        expect(() => union([fromNumber, number])).toThrow(
+            'legacy and number are not shown compatible: an adapter or a `ref` is on a side, and the declaration cannot show that a value both admit is written to one attribute, or that an attribute both read is read to one value.',
+        )
+    })
+
+    it('refuses a union beside a string, because a stored string reads in both options', () => {
+        expect(() => union([fromNumber, string])).toThrow(
+            'legacy and string are not shown compatible: an adapter or a `ref` is on a side, and the declaration cannot show that a value both admit is written to one attribute, or that an attribute both read is read to one value.',
+        )
+    })
+
+    it('refuses a union beside a boolean where the stored term is opaque, because that term reads every attribute', () => {
+        const opaqueOlder = legacy({
+            current: string('A'),
+            older: { from: opaque, decode: () => 'A' as const },
+        })
+        expect(() => union([opaqueOlder, boolean])).toThrow(
+            'legacy and boolean are not shown compatible: an adapter or a `ref` is on a side, and the declaration cannot show that a value both admit is written to one attribute, or that an attribute both read is read to one value.',
+        )
+    })
+})

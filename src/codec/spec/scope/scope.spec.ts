@@ -334,7 +334,7 @@ type Same<T, U> = [T] extends [U] ? ([U] extends [T] ? true : false) : false
  * the names, and each use of an open fragment refuses, in the type and at run time, by name.
  */
 describe('the free names of a codec', () => {
-    const older = { decode: () => 'o' as never }
+    const older = { from: opaque, decode: () => 'o' as never }
     const fragments = {
         base: string,
         ref: ref('a'),
@@ -577,7 +577,7 @@ describe('a refusal inside a nested scope', () => {
  */
 describe('a wall reaches no cycle', () => {
     const same = { encode: (v: string) => v, decode: (v: unknown) => String(v) }
-    const older = { decode: () => 'o' as never }
+    const older = { from: opaque, decode: () => 'o' as never }
     const { Json } = scope({ Json: union([string, array(ref('Json'))]) })
 
     it('refuses a wall over an entry on a cycle, in the type and at construction', () => {

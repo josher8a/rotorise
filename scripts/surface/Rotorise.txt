@@ -67,7 +67,6 @@ OptionsMark
 PathOf
 PathTerminal
 Precondition
-Reader
 Refinement
 Result
 Rng

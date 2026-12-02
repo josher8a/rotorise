@@ -6067,7 +6067,6 @@ export type {
     PathOf,
     PathTerminal,
     Precondition,
-    Reader,
     Refinement,
     Result,
     Rng,

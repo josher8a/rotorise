@@ -344,7 +344,7 @@ export type Pair = {
 }
 
 /** Writes any value with an erased pair, on the reason of {@link encodeAny}: the pair checks the value. */
-const writeAny = (
+export const writeAny = (
     pair: Pair,
     value: unknown,
     enclosing: number,
@@ -1692,7 +1692,7 @@ export const denote = (def: Term): Pair => {
          * migrated row and reported at the next write instead of at this read.
          */
         case 'legacy':
-            return legacyPair(pairOf(def.inner), def.r)
+            return legacyPair(pairOf(def.inner), pairOf(def.from), def.r)
         /**
          * A `ref`: the pair of its target, read on use, because `ref` builds the pair before a
          * scope binds the name. The row recurses on the **value**, never on the term, which is
@@ -1979,6 +1979,7 @@ export const refinePair = (inner: Pair, q: TermNode<'refine'>['q']): Pair =>
  */
 export const legacyPair = (
     current: Pair,
+    from: Pair,
     older: TermNode<'legacy'>['r'],
 ): Pair => {
     return {
@@ -1988,9 +1989,9 @@ export const legacyPair = (
             if (!failed(read)) return read
             // the older reader is the caller's, so it may throw rather than return, and
             // the throw is a refusal of this read, as `held` reads a throw of the caller
-            let older_: unknown
+            let older_: unknown = from.decode(attribute, enclosing)
             try {
-                older_ = older(attribute)
+                if (!failed(older_)) older_ = older(older_)
             } catch (thrown) {
                 older_ = new CodecError(
                     `the older reader threw: ${thrownReason(thrown)}`,
@@ -2020,7 +2021,7 @@ export const legacyPair = (
 export const judgeWall = (
     t: TermNode<'held' | 'legacy'>,
 ): CodecError | undefined => {
-    const args = t.kind === 'held' ? [t.inner, t.outer] : [t.inner]
+    const args = t.kind === 'held' ? [t.inner, t.outer] : [t.inner, t.from]
     const entry = unboundRefs(args).size > 0 ? undefined : cycleEntryOf(args)
     return entry === undefined
         ? undefined
@@ -2163,7 +2164,7 @@ export const seedPair = (def: Term, pair: Pair): void => {
     pairs.set(def, pair)
 }
 
-const pairOf = (def: Term): Pair => {
+export const pairOf = (def: Term): Pair => {
     const built = pairs.get(def)
     if (built) return built
     const made = denote(Object.freeze(def))

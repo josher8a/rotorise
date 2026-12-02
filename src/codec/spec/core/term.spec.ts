@@ -32,6 +32,7 @@ import { failed, orThrow } from '../../result'
 import { flatOf } from '../../scoped'
 import type { Field, RefSlot, Term, TermNode } from '../../term'
 import {
+    childrenOf,
     clauseForm,
     closedCopy,
     componentsOf,
@@ -82,6 +83,7 @@ const unionOf = (...options: Term[]): Term => ({ kind: 'union', options })
 const legacyOf = (inner: Term): Legacy => ({
     kind: 'legacy',
     inner,
+    from: { kind: 'opaq' },
     r: () => undefined,
 })
 const heldDef = (): Held => {
@@ -144,9 +146,14 @@ describe('the member a term stores', () => {
                 q: { is: () => true, what: 'any' },
             }),
         ).toBe('N')
-        expect(member({ kind: 'legacy', inner: dec, r: () => undefined })).toBe(
-            'N',
-        )
+        expect(
+            member({
+                kind: 'legacy',
+                inner: dec,
+                from: { kind: 'opaq' },
+                r: () => undefined,
+            }),
+        ).toBe('N')
         expect(
             member({
                 kind: 'held',
@@ -243,6 +250,7 @@ describe('the occupancy of a term', () => {
         const older: Term = {
             kind: 'legacy',
             inner: { kind: 'prim', base: 'number' },
+            from: { kind: 'opaq' },
             r: () => undefined,
         }
         expect(occV(older)).toEqual(['number'])
@@ -590,6 +598,33 @@ describe('two terms of one library adapter are one term', () => {
     it('compares the reader of a legacy', () => {
         const one = legacyOf(string.def)
         expect(sameTerm(one, { ...one, r: () => 1 })).toBe(false)
+    })
+
+    it('maps the current term and the stored term of a legacy, and lists both as children', () => {
+        const one = legacyOf(string.def)
+        const never: Term = { kind: 'never' }
+        expect(mapChildren(one, () => never)).toMatchObject({
+            inner: never,
+            from: never,
+        })
+        expect(childrenOf(one)).toEqual([one.inner, one.from])
+    })
+
+    it('maps the inner term of a refine', () => {
+        const never: Term = { kind: 'never' }
+        const refined: Term = {
+            kind: 'refine',
+            inner: string.def,
+            q: { is: () => true, what: 'any' },
+        }
+        expect(mapChildren(refined, () => never)).toMatchObject({
+            inner: never,
+        })
+    })
+
+    it('compares the stored term of a legacy', () => {
+        const one = legacyOf(string.def)
+        expect(sameTerm(one, { ...one, from: string.def })).toBe(false)
     })
 
     it('compares the mark, the fill value and the open block of an object', () => {

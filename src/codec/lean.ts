@@ -71,7 +71,14 @@ import {
     type Segment,
     union,
 } from './codec'
-import { accepts, assignmentOf, defOf, readsBack } from './denote'
+import {
+    accepts,
+    assignmentOf,
+    defOf,
+    pairOf,
+    readsBack,
+    writeAny,
+} from './denote'
 import { CodecError, failed, orThrow, type Result } from './result'
 import {
     agrees,
@@ -96,6 +103,7 @@ import {
     childrenOf,
     clauseForm,
     componentsOf,
+    identityRead,
     mapChildren,
     namesOnePair,
     nodeOf,
@@ -1096,15 +1104,22 @@ const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
                       at,
                       "`Term.held` carries a word of adapter generators, and a table gives each generator two `Value → Value` functions: a quantified verdict binds an adapter that the model does not name as a generator `caller n`, and no evaluation vector prints one. An evaluation vector would have to run the adapter: a caller's closure has no name in the model, and a float adapter's content is binary64 rounding, the host axiom this development deleted. The model names one generator that this library ships, `decimalText`, whose pair is `numeralOfStoredText`/`textOfNumeral`",
                   )
-        // the older reader is caller code: a quantified verdict binds it as a variable, and an
-        // evaluation vector would have to run it
-        case 'legacy':
+        // the older reading maps a value of the stored term to a value of the current term. An
+        // older codec that holds the current type reads by the identity, which the model states
+        // without a variable. Any other map is caller code: a quantified verdict binds it as a
+        // variable, pinned at the attributes that the host asked, and an evaluation vector would
+        // have to run it. A pin tests the attribute that the stored term writes for the value that
+        // the host handed over
+        case 'legacy': {
+            const terms = `${pre(scope)}Term.legacyFrom (${leanTermOfTerm(t.inner, at, below(scope, 'wall'))}) (${leanTermOfTerm(t.from, at, below(scope, 'wall'))})`
+            if (t.r === identityRead) return `(${terms} (fun v => some v))`
             return scope.bound
-                ? `(${pre(scope)}Term.legacy (${leanTermOfTerm(t.inner, at, below(scope, 'wall'))}) ${scope.bound.standIn ? '(fun _ => none)' : pinned(scope.bound, t.r)})`
+                ? `(${terms} ${scope.bound.standIn ? '(fun _ => none)' : pinned(scope.bound, t.r)})`
                 : refuse(
                       at,
-                      '`Term.legacy` carries `r : Attr → Option Value`, a JS closure: a quantified verdict binds it as a variable, and no evaluation vector prints one',
+                      '`Term.legacyFrom` carries `r : Attr → Option Value`, a JS closure: a quantified verdict binds it as a variable, and no evaluation vector prints one',
                   )
+        }
     }
 }
 
@@ -2174,15 +2189,27 @@ const recording = (
     throughRefs((t, copy): Term => {
         switch (t.kind) {
             case 'legacy': {
+                const copied = {
+                    ...t,
+                    inner: copy(t.inner),
+                    from: copy(t.from),
+                }
+                // the identity needs no variable
+                if (t.r === identityRead) return copied
+                const written = pairOf(copied.from)
                 const answers = log.get(t.r) ?? []
                 log.set(t.r, answers)
                 const r = t.r
                 return {
-                    ...t,
-                    inner: copy(t.inner),
-                    r: (attribute) => {
+                    ...copied,
+                    // the host hands the reader the value that the stored term read. The stored
+                    // term writes that value back to the attribute that the host read, so the pin
+                    // names that attribute. A value that does not write back breaks the law of the
+                    // stored term, and the throw states that
+                    r: (held) => {
+                        const attribute = orThrow(writeAny(written, held, 0))
                         try {
-                            const out = r(attribute)
+                            const out = r(held)
                             answers.push([attribute, out])
                             return out
                         } catch (thrown) {

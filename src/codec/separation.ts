@@ -261,8 +261,8 @@ export type BelowN<
                   : 'u'
               : A extends ['refine', infer I, ...unknown[]]
                 ? BelowT<I, P, EA, EP, Seen>
-                : P extends ['legacy', infer I]
-                  ? A extends ['legacy', infer AI]
+                : P extends ['legacy', infer I, unknown]
+                  ? A extends ['legacy', infer AI, unknown]
                       ? SomeOf<
                             | ([BelowT<AI, I, EA, EP, Seen>] extends ['f']
                                   ? 'f'
@@ -927,7 +927,10 @@ export const fitsNode = (
     // they compare at their current forms
     if (P.kind === 'legacy')
         return (
-            (A.kind === 'legacy' && A.r === P.r && fits(A.inner, P.inner)) ||
+            (A.kind === 'legacy' &&
+                A.r === P.r &&
+                sameTerm(A.from, P.from) &&
+                fits(A.inner, P.inner)) ||
             fits(A, P.inner)
         )
     const pinned = clauseForm(P)

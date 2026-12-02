@@ -11,6 +11,7 @@ import {
     legacy,
     list,
     object,
+    opaque,
     optional,
     set,
     spread,
@@ -71,10 +72,18 @@ describe('two lists agree where each aligned pair of positions agrees', () => {
 })
 
 describe('a set and a list agree with a term of another kind only where the kinds part', () => {
-    const older = legacy({ current: decimal, older: string })
+    const older = legacy({
+        current: decimal,
+        older: { from: opaque, decode: () => '0' },
+    })
 
     it('does not read the element of a set against an older reader, and states nothing', () => {
         expect(agree(termOf(set(string)), termOf(older))).toBe(false)
+    })
+
+    it('agrees a set with an older reader whose stored term is a string, because the two stored views share no datum', () => {
+        const stored = legacy({ current: decimal, older: string })
+        expect(agree(termOf(set(string)), termOf(stored))).toBe(true)
     })
 
     it('does not read the positions of a list against an older reader, and states nothing', () => {

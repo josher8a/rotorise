@@ -32,6 +32,7 @@ import type {
     TermNode,
     TermOf,
 } from './term'
+import { identityRead } from './term'
 import { thrownReason } from './value'
 
 /** What {@link refine} takes beside the inner codec and the predicate. */
@@ -366,28 +367,6 @@ export const heldSide = (
 }
 
 /**
- * One direction, which is all an older encoding is ever asked for.
- *
- * `legacy` never writes through `older` — that is the whole of what makes it a migration rather than
- * a union — so asking for a whole codec there asked for a half nobody calls. It also *forced* one:
- * an older encoding whose held type differs from the current one has to be adapted, and {@link held}
- * requires both halves, so adapting a reader meant writing an encode path that is dead by
- * construction. Every `AttributeCodec<T>` is one of these, so nothing that worked stops working.
- *
- * @example
- * ```ts
- * // stored as N now; some rows still hold the digits as B, from a migration nobody finished
- * legacy({
- *     current: decimal,
- *     older: { decode: (at) => andThen(binary.decode(at), (b) => decoder.decode(b)) },
- * })
- * ```
- */
-export type Reader<T> = {
-    readonly decode: (attribute: AttributeValue) => Result<T>
-}
-
-/**
  * Reads any of several encodings, writes only `current`.
  *
  * A table holds every shape it has ever held. Reading tolerantly and writing canonically converges:
@@ -399,10 +378,13 @@ export type Reader<T> = {
  *
  * @example
  * **One older encoding.** A table that has held three needs two of these, nested — and `legacy` is
- * itself a {@link Reader}, so it nests directly:
+ * itself a codec, so it nests directly:
  *
  * ```ts
- * legacy({ current: decimal, older: legacy({ current: string, older: fromBytes }) })
+ * legacy({
+ *     current: decimal,
+ *     older: legacy({ current: string, older: { from: binary, decode: fromBytes } }),
+ * })
  * ```
  *
  * Not a union: {@link union} requires its options to read back as *different* types so that a value
@@ -414,6 +396,12 @@ export type Reader<T> = {
  * // stored as N today, and as S in rows written before that; always written as N
  * rate: legacy({ current: decimal, older: string })
  * ```
+ *
+ * **The older reading is half a {@link held}.** `older` is a codec whose held type is the current
+ * one, or `{ from, decode }`: the codec of the stored attribute, and the map from its held value to
+ * the current one. It has no encode, so it owes no round trip, and `from` is read at the stored
+ * side: a table that has held two shapes says which one this reads, and a union beside it can tell
+ * the two apart.
  *
  * **Two things the rule `(legacy)` asks of the older reader**, and only one of them is checkable.
  *
@@ -435,22 +423,60 @@ export type Reader<T> = {
  *
  * A missing object attribute is {@link fill}, and `fill(legacy({ current, older }), value)` is both.
  */
-export const legacy = <const C extends AnyCodec>(options: {
+export function legacy<
+    const C extends AnyCodec,
+    const F extends AnyCodec,
+>(options: {
     readonly current: C & WallOver<'legacy', C>
-    readonly older: Reader<Decoded<C>>
+    readonly older: {
+        readonly from: F & WallOver<'legacy', F>
+        readonly decode: (held: Decoded<F>) => Result<NoInfer<Decoded<C>>>
+    }
 }): AttributeCodec<Decoded<C>, AttributeOf<C> & AttributeValue> &
-    TermMark<['legacy', TermOf<C>]> &
-    Free<FreeOf<C>> => legacyOf(options.current, options.older.decode)
+    TermMark<['legacy', TermOf<C>, TermOf<F>]> &
+    Free<FreeOf<C> | FreeOf<F>>
+export function legacy<
+    const C extends AnyCodec,
+    const O extends AnyCodec,
+>(options: {
+    readonly current: C & WallOver<'legacy', C>
+    readonly older: O &
+        WallOver<'legacy', O> &
+        ([Decoded<O>] extends [Decoded<C>] ? unknown : never)
+}): AttributeCodec<Decoded<C>, AttributeOf<C> & AttributeValue> &
+    TermMark<['legacy', TermOf<C>, TermOf<O>]> &
+    Free<FreeOf<C> | FreeOf<O>>
+export function legacy(options: {
+    readonly current: AnyCodec
+    readonly older: AnyCodec | OlderHalf
+}): AnyCodec {
+    const { current, older } = options
+    if ('from' in older) return legacyOf(current, older.from, older.decode)
+    return legacyOf(current, older, identityRead)
+}
 
-const legacyOf = <C extends AnyCodec>(
-    current: C,
-    older: TermNode<'legacy'>['r'],
-): AttributeCodec<Decoded<C>, AttributeOf<C> & AttributeValue> => {
+/** The older reading of `legacy` as the implementation sees it. */
+type OlderHalf = {
+    readonly from: AnyCodec
+    readonly decode: ReadMap
+}
+
+type ReadMap = TermNode<'legacy'>['r']
+
+const legacyOf = (
+    current: AnyCodec,
+    from: AnyCodec,
+    read: ReadMap,
+): AnyCodec => {
     const term: TermNode<'legacy'> = {
         kind: 'legacy',
         inner: termOf(current),
-        r: older,
+        from: termOf(from),
+        r: read,
     }
     judgedBy(term, judgeWall(term))
-    return codecOfPair(term, legacyPair(pairOfCodec(current), older))
+    return codecOfPair(
+        term,
+        legacyPair(pairOfCodec(current), pairOfCodec(from), read),
+    )
 }

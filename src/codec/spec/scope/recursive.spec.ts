@@ -11,6 +11,7 @@ import {
     at,
     boolean,
     CodecError,
+    decimal,
     discriminatedUnion,
     held,
     item,
@@ -351,12 +352,7 @@ describe('a former directly over a ref', () => {
         const { Rate } = scope({
             Rate: legacy({
                 current: ref('Text'),
-                older: {
-                    decode: (attribute) =>
-                        attribute.N === undefined
-                            ? new CodecError('no older rate')
-                            : attribute.N,
-                },
+                older: decimal,
             }),
             Text: string,
         })

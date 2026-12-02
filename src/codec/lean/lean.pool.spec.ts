@@ -312,7 +312,7 @@ const draw = (depth: number): Entry => {
                 } else if (slot === 3) {
                     spec[at] = legacy({
                         current: c.codec,
-                        older: { decode: () => 'older' as never },
+                        older: { from: opaque, decode: () => 'older' as never },
                     })
                     parts.push(`${at}<older:${c.name}`)
                 } else {
@@ -446,7 +446,7 @@ const draw = (depth: number): Entry => {
                 codec: erase(
                     legacy({
                         current: c.codec,
-                        older: { decode: () => 'o' as never },
+                        older: { from: opaque, decode: () => 'o' as never },
                     }),
                 ),
             }
@@ -2426,7 +2426,7 @@ describe('the generated pool, against the model', () => {
                 ),
             }).toEqual({
                 recursiveEntry: 14,
-                meetRefuse: 5,
+                meetRefuse: 4,
                 rest: 1,
                 numberTag: 1,
                 readersOfTheNumberTag: 324,

@@ -515,14 +515,14 @@ describe('terms', () => {
     it('binds the older reader of a legacy term in a verdict, and refuses it elsewhere', () => {
         const migrated = legacy({
             current: string,
-            older: { decode: () => 'older' as string },
+            older: { from: opaque, decode: () => 'older' as string },
         })
         const module = leanSeparationRowModule([
             { name: 'migrated', left: migrated, right: number },
         ])
         expect(module).toContain('(r0 : Attr → Option Value) : Closed :=')
         expect(module).toContain(
-            '(Scoped.Term.legacy (Scoped.Graph.Term.string) r0)',
+            '(Scoped.Term.legacyFrom (Scoped.Graph.Term.string) (Scoped.Graph.Term.opaq) r0)',
         )
         expect(refusal(() => leanClosedOf(migrated)).reason).toContain(
             'no evaluation vector',
@@ -631,7 +631,7 @@ describe('what cannot be emitted', () => {
         )
         const older = legacy({
             current: string,
-            older: { decode: () => 'older' as string },
+            older: { from: opaque, decode: () => 'older' as string },
         })
         expect(refusal(() => leanClosedOf(erase(older))).reason).toContain(
             'Attr → Option Value',
@@ -1457,7 +1457,10 @@ describe('the `check` protocol', () => {
  * as a variable; the corpus pairs it with the bottom, a disjoint scalar, its own scalar, and itself.
  */
 const migratedString = erase(
-    legacy({ current: string, older: { decode: () => 'older' as string } }),
+    legacy({
+        current: string,
+        older: { from: opaque, decode: () => 'older' as string },
+    }),
 )
 /**
  * A field that reads an absent name as a fill value. The corpus pairs it with the two verdicts the
@@ -1510,7 +1513,7 @@ const legacyDecimalRestNumber = erase(
         {
             a: legacy({
                 current: decimal,
-                older: { decode: () => '1' as string },
+                older: { from: opaque, decode: () => '1' as string },
             }),
         },
         [string, optional(number)],
@@ -2199,10 +2202,12 @@ const legacyCodecs = (): readonly (readonly [string, AnyCodec])[] => {
         legacy({
             current: string('A'),
             older: {
-                decode: ((attribute: AttributeValue) =>
-                    'N' in attribute && attribute.N === '1'
+                from: opaque,
+                decode: ((held: unknown) =>
+                    held instanceof DynamoNumber && held.toString() === '1'
                         ? 'A'
-                        : 'N' in attribute && attribute.N === '2'
+                        : held instanceof DynamoNumber &&
+                            held.toString() === '2'
                           ? 'B'
                           : new CodecError('no older encoding')) as never,
             },
@@ -2217,6 +2222,7 @@ const legacyCodecs = (): readonly (readonly [string, AnyCodec])[] => {
                 legacy({
                     current: string,
                     older: {
+                        from: opaque,
                         decode: (() => {
                             throw new Error('older')
                         }) as never,
@@ -2229,7 +2235,21 @@ const legacyCodecs = (): readonly (readonly [string, AnyCodec])[] => {
             erase(
                 legacy({
                     current: string,
-                    older: { decode: (() => undefined) as never },
+                    older: { from: opaque, decode: (() => undefined) as never },
+                }),
+            ),
+        ],
+        // a stored term that is not `opaque`, with a reader that is not the identity: the pin names
+        // the attribute that the stored term writes for the value that `decode` receives
+        [
+            'literal_A_from_text',
+            erase(
+                legacy({
+                    current: string('A'),
+                    older: {
+                        from: string,
+                        decode: (text): 'A' => text.toUpperCase() as 'A',
+                    },
                 }),
             ),
         ],
@@ -2244,7 +2264,10 @@ const legacyCodecs = (): readonly (readonly [string, AnyCodec])[] => {
                         erase(
                             legacy({
                                 current: v.codec as never,
-                                older: { decode: () => 'o' as never },
+                                older: {
+                                    from: opaque,
+                                    decode: () => 'o' as never,
+                                },
                             }),
                         ),
                     ] as const,
@@ -2270,6 +2293,8 @@ const legacyReads = (): readonly LegacyRead[] => {
     }
     attributes.push(['raw_S_A', { S: 'A' } as AttributeValue])
     attributes.push(['raw_S_B', { S: 'B' } as AttributeValue])
+    attributes.push(['raw_S_a', { S: 'a' } as AttributeValue])
+    attributes.push(['raw_S_z', { S: 'z' } as AttributeValue])
     attributes.push(['raw_N_1', { N: '1' } as AttributeValue])
     attributes.push(['raw_N_2', { N: '2' } as AttributeValue])
     attributes.push(['raw_BOOL', { BOOL: true } as AttributeValue])
@@ -2318,18 +2343,31 @@ describe('the legacy read gate, against the model', () => {
         // the older reader answers `B`, which the current literal cannot write
         expect(failed(decided('lr_literal_A__raw_N_2').read)).toBe(true)
         expect(failed(decided('lr_nested_A__raw_M_f2').read)).toBe(true)
+        // a stored term that is not `opaque` pins the attribute that the stored term writes for the
+        // value that the reader receives: the read of `a` hands over `'a'`, which writes `S`
+        expect(failed(decided('lr_literal_A_from_text__raw_S_a').read)).toBe(
+            false,
+        )
+        expect(
+            [...decided('lr_literal_A_from_text__raw_S_a').pins.values()]
+                .flat()
+                .map(([key]) => key),
+        ).toEqual(['aeq 1 b (Attr.s "a") = .same'])
+        expect(failed(decided('lr_literal_A_from_text__raw_S_z').read)).toBe(
+            true,
+        )
         // a reader that throws or answers nothing pins to `none`
         expect(answers('lr_throws__raw_N_1')).toContain('none')
         expect(answers('lr_undefined_reader__raw_N_1')).toContain('none')
         // the current read answers first, and the host asks the older reader nothing
         expect(decided('lr_literal_A__raw_S_A').term).toContain(
-            '(Scoped.Term.legacy (Scoped.Graph.Term.literal GroundKind.string "A") r0)',
+            '(Scoped.Term.legacyFrom (Scoped.Graph.Term.literal GroundKind.string "A") (Scoped.Graph.Term.opaq) r0)',
         )
     })
 
-    it('the emitter drops none of the 2392 legacy reads, so the gate elaborates each', () => {
+    it('the emitter drops none of the 2538 legacy reads, so the gate elaborates each', () => {
         const reads = legacyReads()
-        expect(reads.length).toBe(2392)
+        expect(reads.length).toBe(2538)
         if (process.env.EMIT_LEAN_REFUSALS) {
             writeFileSync(
                 join(process.cwd(), 'formal', '.legacyreads.lean'),
@@ -2541,7 +2579,7 @@ describe("the declaration guard, against the model's classifier", () => {
                 scope({
                     L: legacy({
                         current: ref('L') as never,
-                        older: { decode: () => 'o' as never },
+                        older: { from: opaque, decode: () => 'o' as never },
                     }),
                 }),
             ),
@@ -2549,7 +2587,7 @@ describe("the declaration guard, against the model's classifier", () => {
         expect(quantified).toContain(
             [
                 'theorem quantified (r0 : Attr → Option Value) :',
-                '    (⟨1, fun i => match i with | ⟨0, _⟩ => ((Scoped.Graph.Term.legacy (Scoped.Graph.Term.ref 0) r0) : Scoped.Graph.Term 1)⟩ : Graph).guarded = false :=',
+                '    (⟨1, fun i => match i with | ⟨0, _⟩ => ((Scoped.Graph.Term.legacyFrom (Scoped.Graph.Term.ref 0) (Scoped.Graph.Term.opaq) r0) : Scoped.Graph.Term 1)⟩ : Graph).guarded = false :=',
                 '  kernel_rfl%',
             ].join('\n'),
         )

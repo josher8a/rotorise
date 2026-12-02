@@ -137,9 +137,9 @@ const decodes = (
     return failed(out) ? undefined : out
 }
 
-const older = { decode: () => ({ kind: 'dog' as const }) }
+const older = { from: opaque, decode: () => ({ kind: 'dog' as const }) }
 
-const olderKind = { decode: () => 'dog' as const }
+const olderKind = { from: opaque, decode: () => 'dog' as const }
 
 const dog = object({ kind: string('dog'), age: number })
 
@@ -978,13 +978,19 @@ describe('a pattern around an older reading is read as the plain pattern', () =>
     it('fits an older reading of one reader at its current form', () => {
         const wide = legacy({
             current: dog,
-            older: { decode: () => ({ kind: 'dog' as const, age: 1 }) },
+            older: {
+                from: opaque,
+                decode: () => ({ kind: 'dog' as const, age: 1 }),
+            },
         })
         expect(fits(termOf(wide), termOf(wide))).toBe(true)
     })
 
     it('keeps an option that reads older forms through the same older reading, in the type and at run time', () => {
-        const reader = { decode: () => ({ kind: 'dog' as const, age: 1 }) }
+        const reader = {
+            from: opaque,
+            decode: () => ({ kind: 'dog' as const, age: 1 }),
+        }
         const wide = legacy({ current: dog, older: reader })
         const adopted = object({ tag: string('adopted'), pet: wide })
         const options = union([adopted, object({ tag: string('stray') })])

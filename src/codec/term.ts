@@ -14,11 +14,7 @@
  * The one place this language is **wider** than the model is `ref`, and the row says why.
  */
 
-import {
-    type AttributeName,
-    type AttributeValue,
-    DynamoNumber,
-} from './attribute'
+import { type AttributeName, DynamoNumber } from './attribute'
 import { CodecError, failed } from './result'
 import type { SetSlot } from './value'
 import { asRecord, own, sameLiteral } from './value'
@@ -269,11 +265,16 @@ export type Term =
      * through it and reads no predicate. A finite set at a ground kind is a union of literals.
      */
     | { readonly kind: 'refine'; readonly inner: Term; readonly q: Refinement }
-    /** The rule `(legacy)`: `r : Attr ⇀ Value`, the older reading, which widens `p` and never `e`. */
+    /**
+     * The rule `(legacy)`: the older reading, which widens `p` and never `e`. `from` is the stored
+     * term of the older reading, and `r` maps a value of `from` to a value of `inner`, where it
+     * reads one. `from` is `opaque` for a reader of the attribute itself.
+     */
     | {
           readonly kind: 'legacy'
           readonly inner: Term
-          readonly r: (attribute: AttributeValue) => unknown
+          readonly from: Term
+          readonly r: (held: unknown) => unknown
       }
     /**
      * A `ref`: the name of an entry of the scope that binds the name, which is how this language
@@ -316,6 +317,14 @@ export type Term =
      * can build by accident, and a rule that reads it as the bottom reads that accident as intent.
      */
     | { readonly kind: 'never' }
+
+/**
+ * **The read of an older codec that holds the current type.** The held value of `from` is the value
+ * of the current term, so the map of the older reading is the identity. One function stands for
+ * every such reading, so two of them over equal stored terms are equal readings, and the emitter
+ * prints the map without a reader variable.
+ */
+export const identityRead = (held: unknown): unknown => held
 
 /** The term of one kind, or of each kind of a union of kinds. */
 export type TermNode<K extends Term['kind']> = Extract<
@@ -1307,8 +1316,9 @@ export const mapChildren = (
                 ...(side === 'wire' ? {} : { outer: view(t.outer) }),
             }
         case 'refine':
-        case 'legacy':
             return { ...t, inner: view(t.inner) }
+        case 'legacy':
+            return { ...t, inner: view(t.inner), from: view(t.from) }
         // a term with no child term reads as itself in every view
         case 'prim':
         case 'opaq':
@@ -1474,7 +1484,10 @@ export const sameTerm = (x: Term, y: Term): boolean => {
                 )
             case 'legacy':
                 return (
-                    r.kind === 'legacy' && l.r === r.r && same(l.inner, r.inner)
+                    r.kind === 'legacy' &&
+                    l.r === r.r &&
+                    same(l.inner, r.inner) &&
+                    same(l.from, r.from)
                 )
             case 'object': {
                 if (r.kind !== 'object') return false
@@ -1580,8 +1593,9 @@ export const childrenOf = (
         case 'held':
             return side === 'wire' ? [t.inner] : [t.inner, t.outer]
         case 'refine':
-        case 'legacy':
             return [t.inner]
+        case 'legacy':
+            return [t.inner, t.from]
         // a primitive, `opaque` and `never` hold no child term
         case 'prim':
         case 'opaq':

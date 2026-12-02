@@ -50,7 +50,7 @@ type StoredMember<T, Env = []> = T extends ['scope', infer D, infer K]
                 ? StoredMember<I, Env>
                 : T extends ['refine', infer I, ...unknown[]]
                   ? StoredMember<I, Env>
-                  : T extends ['legacy', infer I]
+                  : T extends ['legacy', infer I, unknown]
                     ? StoredMember<I, Env>
                     : T extends ['object', unknown]
                       ? 'M'
@@ -124,8 +124,8 @@ type WallArgsOf<T> = T extends [
     unknown,
 ]
     ? I | O
-    : T extends ['legacy', infer I]
-      ? I
+    : T extends ['legacy', infer I, infer F]
+      ? I | F
       : T extends ['scope', unknown, unknown]
         ? never
         : T extends readonly unknown[]
@@ -362,7 +362,9 @@ type ChildTerms<T> = T extends ['union', infer Os extends unknown[]]
  * apart by object identity, which no type carries. A `ref` is one entry in one scope, so a `ref`
  * holds no wall of its own. A library adapter reads through to its inner term.
  */
-type HasWall<T> = T extends ['refine', ...unknown[]] | ['legacy', unknown]
+type HasWall<T> = T extends
+    | ['refine', ...unknown[]]
+    | ['legacy', unknown, unknown]
     ? true
     : T extends [
             'held',
@@ -386,7 +388,7 @@ type HasWall<T> = T extends ['refine', ...unknown[]] | ['legacy', unknown]
  * through a `held` on both sides and through a `refine`. A `ref` is no node here: the term names an
  * entry that the type cannot read, so the answer is `false` where the run time reads the entry.
  */
-export type WidensRead<T> = T extends ['legacy', unknown]
+export type WidensRead<T> = T extends ['legacy', unknown, unknown]
     ? true
     : T extends ['scope', infer D, infer K]
       ? WidensRead<D[K & keyof D]>
@@ -419,7 +421,7 @@ export type OwnsNull<T> = T extends ['prim', ['base', 'null']] | ['opaq']
             : 'unknown'
         : T extends ['union', infer Os extends unknown[]]
           ? OwnsNullIn<Os>
-          : T extends ['legacy', unknown]
+          : T extends ['legacy', unknown, unknown]
             ? 'unknown'
             : T extends ['scope', infer D, infer K]
               ? OwnsNull<D[K & keyof D]>
@@ -550,7 +552,7 @@ type MembersAt<T, Env, Seen extends unknown[]> = T extends ['never']
             ? MembersAt<I, Env, Seen>
             : T extends ['refine', infer I, ...unknown[]]
               ? MembersAt<I, Env, Seen>
-              : T extends ['legacy', infer I]
+              : T extends ['legacy', infer I, unknown]
                 ? MembersAt<I, Env, Seen>
                 : StoredMember<T, Env> extends infer M
                   ? M extends 'none'
@@ -646,7 +648,7 @@ type DecodeT<
                       ? unknown extends N
                           ? DecodeT<I, Env, Seen>
                           : N
-                      : T extends ['legacy', infer I]
+                      : T extends ['legacy', infer I, unknown]
                         ? DecodeT<I, Env, Seen>
                         : T extends [
                                 'list',
@@ -752,7 +754,7 @@ type RowG<L, LE, R, RE, A extends unknown[]> = EntryOf<L, LE> extends [
           ? RowG<I, LE, R, RE, A>
           : L extends ['refine', infer I, ...unknown[]]
             ? RowG<I, LE, R, RE, A>
-            : L extends ['legacy', unknown] | ['opaq']
+            : L extends ['legacy', unknown, unknown] | ['opaq']
               ? RightG<L, LE, R, RE, A, ['none']>
               : L extends ['union', infer Os extends unknown[]]
                 ? false extends {
@@ -952,8 +954,8 @@ export type OpenT<T> = T extends ['object', ['mk', infer F, infer W]]
           ]
         : T extends ['held', infer S, infer I, ...infer R]
           ? ['held', S, OpenT<I>, ...R]
-          : T extends ['legacy', infer I]
-            ? ['legacy', OpenT<I>]
+          : T extends ['legacy', infer I, infer F]
+            ? ['legacy', OpenT<I>, OpenT<F>]
             : T extends ['scope', infer D, infer K]
               ? ['scope', { [N in keyof D]: OpenT<D[N]> }, K]
               : T

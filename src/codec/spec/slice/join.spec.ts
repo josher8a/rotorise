@@ -26,6 +26,7 @@ import {
     nullable,
     number,
     object,
+    opaque,
     optional,
     ref,
     refine,
@@ -517,7 +518,10 @@ describe('a union refuses a thunk it must read at its own input, because the mod
                     kids: array(
                         legacy({
                             current: ref('Kids'),
-                            older: { decode: () => ({ kids: [] }) as never },
+                            older: {
+                                from: opaque,
+                                decode: () => ({ kids: [] }) as never,
+                            },
                         }),
                     ),
                 }),
@@ -581,7 +585,7 @@ describe('a union refuses a thunk it must read at its own input, because the mod
      */
     it('builds an adapter over a free ref as an open fragment, and refuses an adapter on a recursive path at the scope', () => {
         const same = { encode: (v: unknown) => v, decode: (v: unknown) => v }
-        const older = { decode: () => 'o' as never }
+        const older = { from: opaque, decode: () => 'o' as never }
         const unbound = ref('Unbound')
         const h = (c: unknown) =>
             held(
@@ -796,6 +800,7 @@ describe("an accepted union's options never write one value, or read one attribu
     const migrated = legacy({
         current: string,
         older: {
+            from: opaque,
             decode: (attribute: AttributeValue) =>
                 'N' in attribute ? attribute.N : new CodecError('not an N'),
         },

@@ -446,11 +446,13 @@ export type CallerView<N, T> = N extends [
     ...unknown[],
 ]
     ? O
-    : N extends ['legacy', infer Current]
+    : N extends ['legacy', infer Current, unknown]
       ? Current
       : T
 /** Whether a node is a part that no meet reads: a `held` or an older reading. */
-export type IsPart<N> = N extends ['held', ...unknown[]] | ['legacy', unknown]
+export type IsPart<N> = N extends
+    | ['held', ...unknown[]]
+    | ['legacy', unknown, unknown]
     ? true
     : false
 /**

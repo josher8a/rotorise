@@ -1,4 +1,4 @@
-export type { MissingCodec, Reader } from './adapters'
+export type { MissingCodec } from './adapters'
 export { held, legacy } from './adapters'
 /**
  * The types that the entries publish. A lower file declares a type where its readers need the

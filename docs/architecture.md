@@ -679,10 +679,13 @@ shape recurs: *no syntactic set names this* is a reason to stop being syntactic,
 give up. The denotation of a numeric literal **is** the literal codec by reduction, so the row
 that asks is the domain of the read half exactly.
 
-An alternate reader is `Term.legacy`, and its codec is `Codec.extendRead`. `Codec.extendRead` tries
-the current reader first and then the alternate reader, and it passes only what the current codec
-writes. No structural analysis reads the alternate reader: each row reads `legacy` from its own
-codec, as it reads an opaque leaf.
+An alternate reader is `Term.legacyFrom`, and its codec is `Codec.extendRead`. The term holds a
+current term, a stored term, and a read map from a value of the stored term to a value of the
+current term. `Codec.extendRead` tries the current reader first, then the stored term and the read
+map, and it passes only what the current codec writes. The read view of `legacy` is the union of
+the views of its two terms, so an option of a union beside a `legacy` is decided against both terms.
+A bare older codec is a stored term with the identity map, and `Term.legacy` is the case where the
+stored term is `opaq`.
 
 ### One codec, stated once for both sides of the pair
 

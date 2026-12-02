@@ -31,6 +31,7 @@ import {
     nullable,
     number,
     object,
+    opaque,
     optional,
     ref,
     refine,
@@ -219,7 +220,7 @@ describe('the obligations a caller owes', () => {
     it('legacy: a disagreeing older reader is never consulted, so nothing can see it', () => {
         const disagreeing = legacy({
             current: string,
-            older: { decode: () => 'DISAGREE' as string },
+            older: { from: opaque, decode: () => 'DISAGREE' as string },
         })
         expect(disagreeing.unsafeDecode({ S: 'hi' })).toBe('hi')
         // and it is consulted only where the current encoding refuses
@@ -230,7 +231,7 @@ describe('the obligations a caller owes', () => {
     it('legacy: an older reading the current encoding cannot write is refused', () => {
         const migrating = legacy({
             current: string('A'),
-            older: { decode: () => 'B' as 'A' },
+            older: { from: opaque, decode: () => 'B' as 'A' },
         })
         expect(() => migrating.unsafeDecode({ N: '1' })).toThrow(CodecError)
         expect(() => migrating.unsafeDecode({ N: '1' })).toThrow(CodecError)
@@ -362,12 +363,7 @@ describe('a union of two options that share a node', () => {
     const legacyNumber = () =>
         legacy({
             current: number,
-            older: {
-                decode: (attribute) =>
-                    attribute.S === undefined
-                        ? new CodecError('no older number')
-                        : Number(attribute.S),
-            },
+            older: { from: string, decode: (text) => Number(text) },
         })
     // a switch that the caller holds as `'on'` or `'off'`, and that the table stores as `BOOL`
     const onOff = () =>

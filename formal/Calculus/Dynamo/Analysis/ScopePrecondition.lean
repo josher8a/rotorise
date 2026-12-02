@@ -87,8 +87,8 @@ def termPreAt (k : Fin N → List Seg → Option (List Cond)) :
           | none => none
       | [] => none
   | .node .opaq _, π => some [⟨π, .exists⟩]
-  -- neither term `opaq` gives `none`: the host builds no `legacy` with a stored term yet, so no
-  -- row reads one, and a refusal is the sound answer until a host term needs the union
+  -- where neither term is `opaq`, the answer is `none`: no precondition of the union of the two
+  -- terms is built, and a refusal is the sound answer
   | .node (.legacy _) a, π =>
       bif storedOpaqG (a true) || storedOpaqG (a false) then some [⟨π, .exists⟩] else none
   | .node (.held s _ _) a, π => bif s then termPreAt k (a false) π else termPreAt k (a true) π
