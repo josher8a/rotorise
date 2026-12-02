@@ -1018,8 +1018,7 @@ export function at(
     // the slot is a symbol property and not a registry entry, so a spread copy of a located codec
     // keeps its location. The read casts, because no type names the slot
     const prior = locatedOf(codec)
-    // the walk reads the item codec as one codec among those it carries, which it is at run time
-    const root = prior?.root ?? (codec as AnyCodec)
+    const { root } = prior
     // the tuple carries each name as it is, so the rule of the empty name is read here
     const empty = path.findIndex(
         (segment) => typeof segment === 'string' && isEmptyName(segment),
@@ -1039,7 +1038,7 @@ export function at(
             `the segment ${position} of the path is no position: a position is a non-negative safe integer, because DynamoDB reads no other position`,
         )
     }
-    return locate(root, [...(prior?.steps ?? []), ...path], prior)
+    return locate(root, [...prior.steps, ...path], prior)
 }
 
 /**
@@ -1060,8 +1059,7 @@ export function narrow(
 ): unknown {
     // read through a cast, for the reason at {@link at}: a spread copy must keep its location
     const prior = locatedOf(located)
-    const root = prior?.root ?? (located as AnyCodec)
-    return locate(root, [...(prior?.steps ?? []), clauseOf(pattern)], prior)
+    return locate(prior.root, [...prior.steps, clauseOf(pattern)], prior)
 }
 
 /**
@@ -1128,11 +1126,11 @@ type Walked =
 const walkSteps = (
     root: AnyCodec,
     steps: readonly Step[],
-    prior: Located | undefined,
+    prior: Located,
     located: string,
 ): Walked => {
     const refused = (error: CodecError): Walked => ({ kind: 'refused', error })
-    const from: Reached | undefined = prior?.reached
+    const from: Reached | undefined = prior.reached
     let frontier: readonly AnyCodec[] = from?.frontier ?? [root]
     let cycles = from?.cycles
     if (cycles === undefined) {
@@ -1145,7 +1143,7 @@ const walkSteps = (
         if (flat.kind === 'refused') return refused(new CodecError(flat.reason))
         cycles = flat.cycles
     }
-    for (const step of from ? steps.slice(prior?.steps.length) : steps) {
+    for (const step of from ? steps.slice(prior.steps.length) : steps) {
         const next =
             typeof step === 'object'
                 ? narrowAcross(frontier, step)
@@ -1178,7 +1176,12 @@ export const reachAt = (
             `the path is empty: a name has a character, because ${emptyNameReason}`,
         )
     }
-    const walked = walkSteps(root, segments, undefined, path)
+    const walked = walkSteps(
+        root,
+        segments,
+        { root, steps: [], reached: undefined },
+        path,
+    )
     return walked.kind === 'reached' ? walked.reached : walked.error
 }
 
@@ -1186,7 +1189,7 @@ export const reachAt = (
 export const locate = (
     root: AnyCodec,
     steps: readonly Step[],
-    prior: Located | undefined,
+    prior: Located,
 ): unknown => {
     // a whole-item reading writes no map, and only such a reading carries the item mark. An object
     // codec holds a `spec` as well, so `spec` is no test
@@ -1248,11 +1251,23 @@ export const locate = (
 }
 
 /**
- * The location that a codec carries in {@link locatedSlot}, or `undefined`. The one reader of the
+ * The location that a codec carries in {@link locatedSlot}, or `undefined`. The one raw read of the
  * slot. A slot is a symbol that no published type declares, and {@link locate} writes it.
  */
-const locatedOf = (carrier: object): Located | undefined =>
+const slotOf = (carrier: object): Located | undefined =>
     (carrier as { readonly [locatedSlot]?: Located })[locatedSlot]
+
+/**
+ * The location of a codec. A codec that no {@link at} located stands at its own root, and the walk
+ * has taken no step. The walk reads the item codec as one codec among those it carries, which it is
+ * at run time.
+ */
+const locatedOf = (carrier: object): Located =>
+    slotOf(carrier) ?? {
+        root: carrier as AnyCodec,
+        steps: [],
+        reached: undefined,
+    }
 
 export type Located = {
     readonly root: AnyCodec
@@ -1285,8 +1300,10 @@ export function path(codec: { readonly def: Term }): string | readonly Segment[]
 export function path(codec: {
     readonly def: Term
 }): string | readonly Segment[] {
-    // read through a cast, for the reason at {@link at}: a spread copy must keep its location
-    const located = locatedOf(codec)
+    // the raw slot, and not the location: the type of `path` reads a codec that no `at` located as
+    // an item, so its path is ''. From a root that is not an item, `at(c, [])` has the path [], and
+    // no field of a location tells the two apart
+    const located = slotOf(codec)
     if (located === undefined) return ''
     // only an item writes the top-level attributes of a row, so only a path from an item is a
     // document path; any other root gives its segments, which no expression takes for a path
@@ -1307,7 +1324,7 @@ export const preconditions = (located: {
     readonly def: Term
 }): Result<readonly Precondition[]> =>
     // read through a cast, for the reason at {@link at}: a spread copy must keep its location
-    preconditionsOf(locatedOf(located)?.steps ?? [])
+    preconditionsOf(locatedOf(located).steps)
 
 /**
  * The readers that an item codec and a tagged codec carry in {@link readSlot}. A table entry reads
