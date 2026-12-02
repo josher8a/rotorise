@@ -62,11 +62,11 @@ import type {
 import {
     flattenedUnion,
     holdsNoValue,
+    joinOf,
     nodeAs,
     nodeOf,
     openRefusal,
     ownsNullOf,
-    pairSlot,
     unboundRefs,
 } from './term'
 import { itemRefusal, namesOf } from './value'
@@ -310,35 +310,23 @@ export const dissect = <T extends Record<string, unknown>>(
             )
         }
     }
-    /**
-     * **The term is a `union`, and the tag table is this builder's index over it.**
-     *
-     * A dissection is a certified union: its members are objects that differ at a required literal
-     * key with disjoint alternatives, which is exactly what structural admission resolves and what
-     * `Calculus.Closed.viewsDisjoint` certifies. So there is one sum in the term language, and the key set below
-     * is a lookup this builder keeps for `encodePartial` and the item path — a host
-     * index, carried by no term.
-     */
-    const memberTerms = options.map((option) => termOf(option as AnyCodec))
-    const unionDef: TermNode<'union'> = {
-        kind: 'union',
-        options: memberTerms,
-        keys: ks,
+    // **The term is a `union`, and the tag table is the index of the one builder over it.** A
+    // dissection is a certified union: its members are objects that differ at a required literal key
+    // with disjoint alternatives, which structural admission resolves and `Calculus.Closed.viewsDisjoint`
+    // certifies. The key set is a lookup of the host for `encodePartial` and the item path, carried by
+    // no term of the model
+    const built = joined(options as readonly AnyCodec[], ks)
+    const node = nodeAs(termOf(built), 'union')
+    if (node === undefined) {
+        throw new CodecError(
+            'the join of one or more objects is a union, so this branch cannot be reached',
+        )
     }
     // **A tag that a member reads through an unbound `ref` is indexed by the scope**, on the closed
     // copy, because the index reads the literal of each tag through the `ref`
-    if (unboundRefs(memberTerms).size === 0)
-        dissectionOf(unionDef, ks).resolution()
-    const nested = codecOfTerm<T, Attribute<'M'>>(unionDef)
-    return {
-        encode: nested.encode,
-        decode: nested.decode,
-        unsafeEncode: nested.unsafeEncode,
-        unsafeDecode: nested.unsafeDecode,
-        def: nested.def,
-        // a container reads the pair of its element here
-        [pairSlot]: pairOfCodec(nested),
-    } as unknown as UnionCodec<
+    if (unboundRefs(node.options).size === 0)
+        dissectionOf(node, ks).resolution()
+    return built as unknown as UnionCodec<
         T,
         readonly AnyCodec[],
         readonly ['keys', readonly string[]]
@@ -753,43 +741,38 @@ type SplicedOption<H> = TermOf<H> extends ['union', unknown]
 
 /**
  * The join of the options that the caller gave, as a codec of the type that the caller names. The
- * pair is a function of the pairs of the options, so a bundle of a union holds no switch over the
- * kinds. `item` reads the whole-item reading of the union from the term.
+ * term is `joinOf` the terms of the options, and the pair is a function of the pairs of the options,
+ * so a bundle of a union holds no switch over the kinds. `item` reads the whole-item reading of the
+ * union from the term. **A key set is the index of a dissection over the join**, carried on the
+ * term. The index is resolved by {@link dissect}, so a union holds no code of the index.
  */
 const joined = <T, A extends AttributeValue>(
     options: readonly AnyCodec[],
+    keys?: readonly string[],
 ): AttributeCodec<T, A> => {
     // the join of no element is the bottom, so a union of no option is `never`
     if (options.length === 0) return never as unknown as AttributeCodec<T, A>
-    // a union of one union is that union: the splice gives its options, so the two are one term, and
-    // the option keeps the tag table of a dissection, which the term of the model does not carry
-    const [only] = options
-    if (
-        options.length === 1 &&
-        only !== undefined &&
-        termOf(only).kind === 'union' &&
-        flattenedUnion(termOf(only)) !== undefined
-    )
-        return only as unknown as AttributeCodec<T, A>
-    // a union among the options gives its options in its place, so the term holds the flat join
-    const operands = options.flatMap((o): AnyCodec[] => {
-        const inner = flattenedUnion(termOf(o))
-        return inner === undefined
-            ? [o]
-            : inner.options.map((one) => codecOfTerm(one))
-    })
-    const declared: TermNode<'union'> = {
-        kind: 'union',
-        options: operands.map(termOf),
+    const terms = options.map(termOf)
+    const joint = joinOf(terms)
+    // the join of one or more options is a union on no cycle, or the union that a `ref` names
+    const node = flattenedUnion(joint)
+    if (node === undefined) {
+        throw new CodecError(
+            'the join of one or more options is a union on no cycle, so this branch cannot be reached',
+        )
     }
+    const declared: TermNode<'union'> =
+        keys === undefined ? node : { ...node, keys }
+    // each option of the join is an option of the caller, or an option of a union that the join spliced
+    const operands = declared.options.map((term) => {
+        const own = options.find((one) => termOf(one) === term)
+        return own ?? codecOfTerm(term)
+    })
     judgedBy(declared, judgeUnion(declared))
-    return Object.assign(
-        codecOfPair<T, A>(
-            declared,
-            altSem(
-                operands.map((o) => optionFrom(termOf(o), o, pairOfCodec(o))),
-            ).pair,
-        ),
+    return codecOfPair<T, A>(
+        declared,
+        altSem(operands.map((o) => optionFrom(termOf(o), o, pairOfCodec(o))))
+            .pair,
     )
 }
 

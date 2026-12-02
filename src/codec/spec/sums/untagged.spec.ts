@@ -904,6 +904,25 @@ describe('a union of unions is the flat union, because a union is associative', 
         expect(storedAlternatives(termOf(outer))?.ls).toEqual(['A', 'B', 'C'])
     })
 
+    it('reads a union of one ref to a union as that union', () => {
+        const { At } = scope({ At: ref('It'), It: union([string, boolean]) })
+        const alone = union([At])
+        const direct = union([string, boolean])
+        for (const value of ['A', true, false]) {
+            expect(alone.decode(alone.unsafeEncode(value))).toEqual(
+                direct.decode(direct.unsafeEncode(value)),
+            )
+        }
+        const { Pair } = scope({
+            Pair: ref('Letters'),
+            Letters: string('A', 'B'),
+        })
+        const letters = union([Pair])
+        expect(storedAlternatives(termOf(letters))?.ls).toEqual(['A', 'B'])
+        expect(failed(letters.decode(letters.unsafeEncode('B')))).toBe(false)
+        expect(failed(letters.decode({ S: 'C' }))).toBe(true)
+    })
+
     it('keeps a union on a cycle as one option, because the emitter prints it as an entry', () => {
         const { Tree } = scope({
             Tree: union([string, object({ kids: array(ref('Tree')) })]),
