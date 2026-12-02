@@ -20,6 +20,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { B, BOOL, N, S } from '../../attribute'
+import { codecOfTerm } from '../../capabilities'
 import {
     binary,
     boolean,
@@ -200,6 +201,11 @@ describe('what each base refuses', () => {
         )
         expect(() => boolean(...none)).toThrow(/`boolean\(\)` names none/)
         expect(() => binary(...none)).toThrow(/`binary\(\)` names none/)
+        // the route of the term: a copy, so that no cache returns the constant that `prisms` builds
+        const ofTerm = codecOfTerm({ kind: 'number' }) as unknown as (
+            ...allowed: never[]
+        ) => unknown
+        expect(() => ofTerm(...none)).toThrow(/`dynamoNumber\(\)` names none/)
     })
 
     it('refuses the empty call of each former at the type, and takes a literal', () => {

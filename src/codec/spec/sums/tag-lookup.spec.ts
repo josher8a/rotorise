@@ -529,10 +529,16 @@ describe('a tag that is a union of literals at an adapter', () => {
     })
 
     it('counts each literal of each option, where an option holds several', () => {
+        // `union([string('a', 'b'), number(1)])` splices into one literal for each option, so the
+        // option of several literals is the one that an adapter keeps whole
+        const Either = held(string('a', 'b'), string, {
+            encode: (text): 'a' | 'b' => (text === 'a' ? 'a' : 'b'),
+            decode: (stored) => stored,
+        })
         expect(() =>
             declare('k', [
                 object({
-                    k: union([string('a', 'b'), number(1)]),
+                    k: union([Either, number(1)]),
                     a: string,
                 }),
                 object({ k: number(3), b: string }),
