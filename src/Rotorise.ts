@@ -4255,15 +4255,15 @@ const carriedReads = (codec: object): PathReads | undefined =>
     // a slot is a symbol that no published type declares, and the codec layer writes it
     (codec as { readonly [readSlot]?: PathReads })[readSlot]
 
-/** The readers of a path of a codec that the entry accepted. The entry refuses a codec with none at construction. */
-const pathReadsOf = (codec: object): PathReads => {
-    const reads = carriedReads(codec)
-    if (reads === undefined) {
-        throw new RotoriseError(
-            'a codec of the entry carries no reader of paths. The entry refuses such a codec at construction',
-        )
-    }
-    return reads
+/**
+ * The codec that the entry accepted, with the readers of a path that the construction read from its
+ * slot. The readers belong to the codec layer and not to one codec: each takes the codec as an
+ * argument, and the slot only carries them here, so a bundle that builds no codec holds no
+ * interpreter. A variant of a tagged codec walks with the readers of the tagged codec.
+ */
+type Accepted = {
+    readonly codec: ItemCodecRuntime | TaggedRuntime
+    readonly reads: PathReads
 }
 
 /** A codec that decides its variant from the item, rather than having one set of attributes. */
@@ -4880,26 +4880,27 @@ export const tableEntry =
          * use, a codec it cannot, or a spec. The probes used to run twice — once to reject and once
          * to choose — which is two chances for the two lists to disagree about what a codec is.
          */
-        const attributes: ItemCodecRuntime | TaggedRuntime | undefined =
-            (() => {
-                if (codecSpec === undefined) return undefined
-                if (isItemCodec(codecSpec) || isTagged(codecSpec)) {
-                    if (carriedReads(codecSpec) === undefined) {
-                        throw new RotoriseError(
-                            'the codec passed here carries no reader of paths, and a key component is read by path. Build the codec with `item` or `tagged`, and pass that codec',
-                        )
-                    }
-                    return codecSpec
-                }
-                if (isCodecLike(codecSpec)) {
+        const accepted: Accepted | undefined = (() => {
+            if (codecSpec === undefined) return undefined
+            if (isItemCodec(codecSpec) || isTagged(codecSpec)) {
+                const reads = carriedReads(codecSpec)
+                if (reads === undefined) {
                     throw new RotoriseError(
-                        'the codec passed here is neither an item codec nor a tagged one. A union of maps only knows which attributes an item has once it knows which variant the item is, so it has to be able to say — which is what `tagged` adds and a bare union codec does not.',
+                        'the codec passed here carries no reader of paths, and a key component is read by path. Build the codec with `item` or `tagged`, and pass that codec',
                     )
                 }
+                return { codec: codecSpec, reads }
+            }
+            if (isCodecLike(codecSpec)) {
                 throw new RotoriseError(
-                    'the codec passed here is no codec. A record of attributes is no codec: wrap the record, as `item(object({ ... }))`, and pass that',
+                    'the codec passed here is neither an item codec nor a tagged one. A union of maps only knows which attributes an item has once it knows which variant the item is, so it has to be able to say — which is what `tagged` adds and a bare union codec does not.',
                 )
-            })()
+            }
+            throw new RotoriseError(
+                'the codec passed here is no codec. A record of attributes is no codec: wrap the record, as `item(object({ ... }))`, and pass that',
+            )
+        })()
+        const attributes = accepted?.codec
 
         /**
          * The value a component is already decided to have, or `undefined` if it is not.
@@ -5112,15 +5113,15 @@ export const tableEntry =
          */
         const pathAt = (path: Path): Field | CodecError | undefined => {
             // an entry without a codec states no slot
-            if (attributes === undefined) return undefined
+            if (accepted === undefined) return undefined
             if (pathSlots.has(path)) return pathSlots.get(path)
             const refused = (error: CodecError) => pathRefusal(path, error)
             const segments = path
             let found: AnyCodec
             try {
                 // the checks of `at` read the type of the codec, and a codec of `never` states none, so the segments cast with the codec
-                found = pathReadsOf(attributes).at(
-                    attributes as never,
+                found = accepted.reads.at(
+                    accepted.codec as never,
                     segments as never,
                 )
             } catch (error) {
@@ -5485,24 +5486,19 @@ export const tableEntry =
         ):
             | readonly (readonly [string, readonly Segment[], Reached])[]
             | CodecError => {
+            if (accepted === undefined) return []
+            const { codec, reads } = accepted
             const root =
-                attributes !== undefined &&
-                isTagged(attributes) &&
-                Object.hasOwn(changed, attributes.discriminator)
-                    ? attributes.variantOf(changed)
-                    : attributes
+                isTagged(codec) && Object.hasOwn(changed, codec.discriminator)
+                    ? codec.variantOf(changed)
+                    : codec
             if (root instanceof CodecError) return root
             const landed: (readonly [string, readonly Segment[], Reached])[] =
                 []
             for (const name of Object.keys(changed)) {
                 const read: readonly Segment[] = [name]
-                if (root === undefined) continue
                 // the erased TaggedRuntime states no `def`, and each codec that the library builds holds one, as for `at` above
-                const reached = pathReadsOf(root).reachAt(
-                    root as never,
-                    read,
-                    name,
-                )
+                const reached = reads.reachAt(root as never, read, name)
                 if (reached instanceof CodecError) return reached
                 landed.push([name, read, reached])
             }

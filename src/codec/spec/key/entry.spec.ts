@@ -222,7 +222,45 @@ describe('the codec option is a codec that carries the readers of a path', () =>
                 { PK: ['petId'] },
                 { codec: handBuilt as never },
             ),
-        ).toThrow('carries no reader of paths')
+        ).toThrow('the codec passed here carries no reader of paths')
+    })
+
+    it('reads a change of a variant with the readers of the tagged codec, so a variant that carries no slot still walks', () => {
+        type Dog = { kind: 'dog'; petId: string; bark: string }
+        type Cat = { kind: 'cat'; petId: string; lives: number }
+        // the erased form states `variantOf`, which the typed codec does not
+        const tagged = itemOf(
+            discriminatedUnion('kind', [
+                object({ kind: string('dog'), petId: string, bark: string }),
+                object({ kind: string('cat'), petId: string, lives: number }),
+            ]),
+        ) as unknown as {
+            readonly variantOf: (
+                item: Partial<Dog | Cat>,
+            ) => object | CodecError
+        }
+        // a spread keeps the symbol slots, so the variant that carries no slot is built by deleting the slot
+        const bare = <V extends object>(variant: V): V => {
+            const copy = { ...variant }
+            for (const symbol of Object.getOwnPropertySymbols(copy))
+                if (symbol.description === 'read')
+                    delete (copy as Record<symbol, unknown>)[symbol]
+            return copy
+        }
+        const wrapped = {
+            ...tagged,
+            variantOf: (item: Partial<Dog | Cat>) => {
+                const variant = tagged.variantOf(item)
+                return variant instanceof CodecError ? variant : bare(variant)
+            },
+        }
+        const Pets = tableEntry<Dog | Cat>()(
+            { PK: ['petId'] },
+            { codec: wrapped as never },
+        )
+        expect(
+            Pets.keyUpdates({ kind: 'dog', bark: 'woof' } as never),
+        ).not.toBeInstanceOf(CodecError)
     })
 })
 
