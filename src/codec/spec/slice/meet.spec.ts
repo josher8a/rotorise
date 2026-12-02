@@ -1261,3 +1261,35 @@ describe('a cell of the distribution that is a union', () => {
         ])
     })
 })
+// a scope that the types refuse to bind by name, so the test reads each bound `ref` through an erased call
+const bind = scope as unknown as <K extends string>(
+    spec: Record<K, unknown>,
+) => Record<K, AnyCodec>
+
+describe('a bound ref reads as its target at the meet of two held codecs', () => {
+    it('two held codecs whose inner is a bound ref to one held meet as a held', () => {
+        const toCat = {
+            encode: (_: 'cat') => 'dog' as const,
+            decode: (_: 'dog') => 'cat' as const,
+        }
+        const toDog = {
+            encode: (_: 'dog') => 'a' as const,
+            decode: (_: 'a') => 'dog' as const,
+        }
+        const S = bind({
+            Inner: held(string('a'), string('dog'), toDog),
+            Left: held(
+                ref('Inner') as never,
+                string('cat') as never,
+                toCat as never,
+            ),
+            Right: held(
+                ref('Inner') as never,
+                string('cat') as never,
+                toCat as never,
+            ),
+        })
+        const met = meet(S.Left as never, S.Right as never) as AnyCodec
+        expect(termOf(met).kind).toBe('held')
+    })
+})

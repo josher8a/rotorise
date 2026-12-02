@@ -40,16 +40,19 @@ import {
     formerOf,
     holdsNoValue,
     isOpaqueSugar,
+    literalAlternatives,
     mapChildren,
     member,
     namesOnePair,
     occV,
     openRefusal,
+    optionsOf,
     ownsNullOf,
     readMember,
     recursionUse,
     sameOrigin,
     sameTerm,
+    storedPin,
     unanimous,
     unboundRefs,
     unionAlternatives,
@@ -791,5 +794,52 @@ describe('the former class of a term is the class of its root shape', () => {
         expect(formerOf(list)).toBe('list')
         expect(formerOf(string.def)).toBe('prim')
         expect(formerOf(never)).toBeUndefined()
+    })
+})
+// a scope that the types refuse to bind by name, so the test reads each bound `ref` through an erased call
+const bind = scope as unknown as <K extends string>(
+    spec: Record<K, unknown>,
+) => Record<K, AnyCodec>
+
+/**
+ * **A bound `ref` reads as its target.** A reader that takes a node from a child term calls
+ * `nodeOf` first. A `ref` that a scope binds then gives the reader the term that the `ref` names,
+ * and the answer equals the answer for the target.
+ */
+describe('a bound ref reads as its target at each reader of a child term', () => {
+    const adapter = {
+        encode: (_: 'dog') => 'a' as const,
+        decode: (_: 'a') => 'dog' as const,
+    }
+    const S = bind({
+        L: string('a'),
+        L2: string('b'),
+        U: union([string('a'), string('b')]),
+        RL: ref('L'),
+        RU: ref('U'),
+        H: held(ref('L') as never, string('dog') as never, adapter as never),
+    })
+
+    it('literalAlternatives pins the alternative of a literal behind a bound ref', () => {
+        expect(literalAlternatives(S.RL.def)).toBeDefined()
+        expect(literalAlternatives(S.RL.def)).toEqual(
+            literalAlternatives(S.L.def),
+        )
+    })
+
+    it('optionsOf gives the options of a union behind a bound ref', () => {
+        expect(optionsOf(S.RU.def)).toHaveLength(2)
+        expect(optionsOf(S.RU.def)).toEqual(optionsOf(S.U.def))
+    })
+
+    it('unionAlternatives pins an alternative that is a bound ref to a literal', () => {
+        expect(unionAlternatives([S.RL.def, S.L2.def])).toBeDefined()
+        expect(unionAlternatives([S.RL.def, S.L2.def])).toEqual(
+            unionAlternatives([S.L.def, S.L2.def]),
+        )
+    })
+
+    it('storedPin reads the term under a held as the target of its inner bound ref', () => {
+        expect(storedPin(S.H.def).under.kind).toBe('literal')
     })
 })

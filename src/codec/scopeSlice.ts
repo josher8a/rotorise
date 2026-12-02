@@ -989,7 +989,8 @@ export const patternRefusal = (
     seen: Set<Term> = new Set(),
 ): string | undefined => {
     // **A node that the walk entered has no refusal that the walk did not return**, so a walk
-    // through a recursive `ref` ends where it meets the node again
+    // through a recursive `ref` ends where it meets the node again. The call also prunes a revisit
+    // through two refs to one node, and the result is the same without the call
     const node = nodeOf(pattern)
     if (seen.has(node)) return undefined
     seen.add(node)

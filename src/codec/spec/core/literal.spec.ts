@@ -21,6 +21,7 @@
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { N, NS, S, SS } from '../../attribute'
+import type { AnyCodec } from '../../codec'
 import {
     at,
     CodecError,
@@ -42,6 +43,8 @@ import {
     valueKinds,
 } from '../../codec'
 import { accepts, readsBack } from '../../denote'
+import { fieldOf } from '../../derivedItem'
+import { constantOf } from '../../objects'
 import {
     arbitraryOf,
     checkEncodePaths,
@@ -748,5 +751,23 @@ describe('a literal of bytes is compared and named by what it holds', () => {
 
     it('names each byte as two hex digits behind 0x', () => {
         expect(namedLiteral(new Uint8Array([1, 171]))).toBe('0x01ab')
+    })
+})
+
+describe('a bound ref reads as its target at the reader of a constant', () => {
+    it('a field that names a refinement through a ref has no constant', () => {
+        const refinement = refine(
+            string('a') as never,
+            ((v: string): v is 'a' => v === 'a') as never,
+        )
+        const S = (
+            scope as unknown as <K extends string>(
+                spec: Record<K, unknown>,
+            ) => Record<K, AnyCodec>
+        )({ G: refinement, RG: ref('G') })
+        const holder = object({ k: S.RG as never }) as unknown as {
+            readonly spec: { readonly k: Parameters<typeof fieldOf>[0] }
+        }
+        expect(constantOf(fieldOf(holder.spec.k))).toBeUndefined()
     })
 })

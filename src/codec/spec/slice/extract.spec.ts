@@ -1498,3 +1498,57 @@ describe('the slice reads a fill slot as a required slot, at each place where it
         )
     })
 })
+// a scope that the types refuse to bind by name, so the test reads each bound `ref` through an erased call
+const bind = scope as unknown as <K extends string>(
+    spec: Record<K, unknown>,
+) => Record<K, AnyCodec>
+
+/**
+ * **A bound `ref` reads as its target when a pattern splits a field by position.** Two unions that
+ * differ only in a `ref` to the list of the field must split the same, as the one list codec.
+ */
+describe('a bound ref reads as its target at the split of a list field', () => {
+    const inner = union([
+        object({ t: string('a') }),
+        object({ t: string('b') }),
+    ])
+    const S = bind({
+        Route: list(inner),
+        RRoute: ref('Route'),
+        Pat: list(object({ t: string('a') })),
+        RPat: ref('Pat'),
+    })
+    const tagged = (route: AnyCodec) =>
+        union([
+            object({ k: string('x'), route: route as never }),
+            object({ k: string('y'), route: route as never }),
+        ]) as AnyCodec
+    const encode = (codec: AnyCodec, t: 'a' | 'b') =>
+        (
+            codec as unknown as { unsafeEncode(v: unknown): unknown }
+        ).unsafeEncode({ k: 'x', route: [{ t }] })
+
+    it('a field that is a bound ref to a list splits like the list', () => {
+        const pattern = object({ route: list(object({ t: string('a') })) })
+        const viaRef = extract(tagged(S.RRoute) as never, pattern as never)
+        const viaList = extract(tagged(S.Route) as never, pattern as never)
+        expect(optionsOf(viaRef as AnyCodec)).toHaveLength(
+            optionsOf(viaList as AnyCodec).length,
+        )
+        expect(encode(viaRef as AnyCodec, 'a')).toEqual(
+            encode(viaList as AnyCodec, 'a'),
+        )
+        expect(() => encode(viaRef as AnyCodec, 'b')).toThrow()
+        expect(() => encode(viaList as AnyCodec, 'b')).toThrow()
+    })
+
+    it('a pattern field that is a bound ref to a list splits by position', () => {
+        const sliced = extract(
+            tagged(S.Route) as never,
+            object({ route: S.RPat as never }) as never,
+        ) as AnyCodec
+        expect(optionsOf(sliced)).toHaveLength(2)
+        expect(() => encode(sliced, 'b')).toThrow()
+        expect(encode(sliced, 'a')).toBeDefined()
+    })
+})

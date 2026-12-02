@@ -219,6 +219,23 @@ describe('tagged', () => {
         },
     )
 
+    it('refuses a string behind a bound ref, because a ref reads as its target', () => {
+        const S = (
+            scope as unknown as <K extends string>(
+                spec: Record<K, unknown>,
+            ) => Record<K, unknown>
+        )({ Str: string, RStr: ref('Str') })
+        const run = () =>
+            discriminatedUnion(
+                'type',
+                past([S.RStr, object({ type: string('b') })]),
+            )
+        expect(run).toThrow(CodecError)
+        expect(run).toThrow(
+            'every option must be an object codec, and one of them is not',
+        )
+    })
+
     it('refuses a string beside a ref at the declaration, with no scope to read the ref', () => {
         const run = () =>
             discriminatedUnion('type', past([string, ref('Other')]))

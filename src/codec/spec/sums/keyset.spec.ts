@@ -20,6 +20,7 @@ import {
     string,
     union,
 } from '../../codec'
+import { entryNames } from '../../objects'
 import { nodeOf } from '../../term'
 
 const one = () =>
@@ -225,5 +226,16 @@ describe('a meet keeps the key set where each option of the dissection gives one
     it('keeps the key set of a meet with itself', () => {
         const d = one()
         expect(keysOf(meet(d as never, d as never) as AnyCodec)).toEqual(['t'])
+    })
+})
+// a scope that the types refuse to bind by name, so the test reads each bound `ref` through an erased call
+const bind = scope as unknown as <K extends string>(
+    spec: Record<K, unknown>,
+) => Record<K, AnyCodec>
+
+describe('a bound ref reads as its target at the reader of the key names', () => {
+    it('a union that holds a bound ref to a literal names the literal as a key', () => {
+        const S = bind({ L: string('a'), Keys: union([ref('L'), string('b')]) })
+        expect(entryNames(S.Keys)).toEqual(['a', 'b'])
     })
 })

@@ -52,7 +52,9 @@ import {
     object,
     opaque,
     optional,
+    ref,
     refine,
+    scope,
     set,
     spread,
     string,
@@ -62,6 +64,7 @@ import {
 import { dynamoNumber } from '../../prisms'
 import { failed, orThrow } from '../../result'
 import { disjoint } from '../../scoped'
+import { slotRefusal } from '../../scopeSlice'
 import { fits } from '../../separation'
 import type { Term } from '../../term'
 import { clauseForm, sameTerm } from '../../term'
@@ -1183,5 +1186,25 @@ describe('A literal that is not one value pins nothing that the type can decide,
                 Decoded<typeof kept>
             >()
         })
+    })
+})
+// a scope that the types refuse to bind by name, so the test reads each bound `ref` through an erased call
+const bind = scope as unknown as <K extends string>(
+    spec: Record<K, unknown>,
+) => Record<K, AnyCodec>
+
+describe('a bound ref reads as its target at the check of a slot', () => {
+    it('a refinement behind a bound ref is the refusal of the refinement at the slot', () => {
+        const S = bind({
+            G: refine(
+                string('a') as never,
+                ((v: string): v is 'a' => v === 'a') as never,
+            ),
+            RG: ref('G'),
+        })
+        expect(slotRefusal('k', S.RG.def, new Set())).toBeDefined()
+        expect(slotRefusal('k', S.RG.def, new Set())).toBe(
+            slotRefusal('k', S.G.def, new Set()),
+        )
     })
 })
