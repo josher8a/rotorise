@@ -37,6 +37,7 @@ import {
     componentsOf,
     elementMember,
     fillEquals,
+    formerOf,
     holdsNoValue,
     isOpaqueSugar,
     mapChildren,
@@ -44,7 +45,6 @@ import {
     namesOnePair,
     occV,
     openRefusal,
-    otherShape,
     ownsNullOf,
     readMember,
     recursionUse,
@@ -784,11 +784,12 @@ describe('a copy of a term keeps each part that it does not view', () => {
     })
 })
 
-describe('a term is of another shape than the classes that a rule names', () => {
-    it('reads a container as of its own class only', () => {
+describe('the former class of a term is the class of its root shape', () => {
+    it('reads a container as its own class, a primitive as prim, and any other term as no former', () => {
         const list: Term = { kind: 'list', pre: [], suf: [] }
-        expect(otherShape(list, ['prim', 'set'])).toBe(false)
-        expect(otherShape(list, ['list'])).toBe(true)
-        expect(otherShape(string.def, ['prim'])).toBe(true)
+        const never: Term = { kind: 'never' }
+        expect(formerOf(list)).toBe('list')
+        expect(formerOf(string.def)).toBe('prim')
+        expect(formerOf(never)).toBeUndefined()
     })
 })

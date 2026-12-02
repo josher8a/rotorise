@@ -1774,17 +1774,20 @@ export const entryOrder = (component: Component): EntryOrder => {
 export const isPrim = (t: Term): boolean =>
     t.kind === 'literal' || Object.hasOwn(ground, t.kind)
 
+/** The four formers of the term language, as classes of root shapes: the model's `Former`. */
+export type Former = 'prim' | 'set' | 'list' | 'object'
+
 /**
- * **A constructor of another shape class**, which shares no value with the left former: the
- * classes of two formers are disjoint, because the carrier is a coproduct (`Shapes`).
+ * **The former class of a term**, or `undefined` for a term that is no former. The classes of two
+ * formers are disjoint, because the carrier is a coproduct (`Shapes`), so a former beside a
+ * former of another class shares no value.
  */
-export const otherShape = (
-    t: Term,
-    classes: readonly ('prim' | 'set' | 'list' | 'object')[],
-): boolean =>
-    (isPrim(t) && classes.includes('prim')) ||
-    ((t.kind === 'set' || t.kind === 'list' || t.kind === 'object') &&
-        classes.includes(t.kind))
+export const formerOf = (t: Term): Former | undefined =>
+    isPrim(t)
+        ? 'prim'
+        : t.kind === 'set' || t.kind === 'list' || t.kind === 'object'
+          ? t.kind
+          : undefined
 
 /**
  * **Two primitives apart**, the model's `Ground.apart`: two bases of different kinds,

@@ -51,12 +51,12 @@ import {
     childrenOf,
     componentsOf,
     entryOrder,
+    formerOf,
     ground,
     isPrim,
     markField,
     memoClosed,
     oneAlternative,
-    otherShape,
     primsApart,
     sameAdapter,
     targetOf,
@@ -446,7 +446,7 @@ const row = (c: Ctx, table: Table, l: At, r: At): boolean => {
                     termOf(r1, (u, closed) =>
                         u.kind === 'set'
                             ? pair(elem)(childAt(c.right, u.elem, closed))
-                            : otherShape(u, ['prim', 'list', 'object']),
+                            : formerOf(u) !== undefined,
                     ),
                 r,
             )
@@ -470,8 +470,7 @@ const row = (c: Ctx, table: Table, l: At, r: At): boolean => {
                 restart,
                 (r1) =>
                     termOf(r1, (u, closed) => {
-                        if (u.kind !== 'list')
-                            return otherShape(u, ['prim', 'set', 'object'])
+                        if (u.kind !== 'list') return formerOf(u) !== undefined
                         const theirs = parts(u, c.right, closed)
                         return listRows(
                             mine.pre.map(pair),
@@ -529,7 +528,7 @@ const row = (c: Ctx, table: Table, l: At, r: At): boolean => {
                                           childAt(c.right, field.def, closed),
                                       ),
                               )
-                            : otherShape(u, ['prim', 'set', 'list']),
+                            : formerOf(u) !== undefined,
                     ),
                 r,
             )
@@ -547,7 +546,7 @@ const row = (c: Ctx, table: Table, l: At, r: At): boolean => {
                     termOf(r1, (u) =>
                         isPrim(u)
                             ? primsApart(t, u)
-                            : otherShape(u, ['set', 'list', 'object']),
+                            : formerOf(u) !== undefined,
                     ),
                 r,
             )
