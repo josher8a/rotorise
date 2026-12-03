@@ -1023,30 +1023,56 @@ const codecOfMeet = (factors: readonly AnyCodec[], met: Term): AnyCodec =>
     (met === bottom ? never : codecOfTerm(met))
 
 /**
- * The fold of the meet over the factors, with a refusal as a value. `meet` throws the refusal at its
- * one exit, and a caller that reads a refusal as data reads this function.
+ * The meet of the factors, with a refusal as a value. `meet` throws the refusal at its one exit, and
+ * a caller that reads a refusal as data reads this function.
+ *
+ * **The emptiness of an intersection is a strong conjunction over all its factors.** A refusal of
+ * one pair is the unknown value, and a pair that meets at `never` decides over it. The walk replaces
+ * the first pair that does not refuse by its meet, and ends at `never` or at one term. The
+ * intersection refuses only where each pair refuses, so each order of the factors gives one answer.
+ * Where no pair refuses, the first pair is the first two factors, and the walk is the fold from the
+ * left.
  */
 export const meetResult = (factors: readonly AnyCodec[]): Result<AnyCodec> => {
-    const [head, ...rest] = factors
+    const [head, ...rest] = factors.map(termOf)
     if (head === undefined) {
         return new CodecError(
             'a meet is taken of one factor or more, and none was given',
         )
     }
-    return andThen(
-        rest.reduce<Result<Term>>(
-            (met, factor) =>
-                andThen(met, (term) =>
-                    meetOfTwo(
-                        term,
-                        termOf(factor),
-                        walkAt(asComposed, 'relation'),
-                    ),
-                ),
-            termOf(head),
-        ),
-        (met) => codecOfMeet(factors, met),
-    )
+    const terms: [Term, ...Term[]] = [head, ...rest]
+    while (terms.length > 1) {
+        let refusal: CodecError | undefined
+        let merged = false
+        scan: for (const [at, left] of terms.entries()) {
+            for (const [to, right] of terms.entries()) {
+                if (to <= at) continue
+                const met = meetOfTwo(
+                    left,
+                    right,
+                    walkAt(asComposed, 'relation'),
+                )
+                if (failed(met)) {
+                    refusal ??= met
+                    continue
+                }
+                if (holdsNoValue(met)) return codecOfMeet(factors, met)
+                terms[at] = met
+                terms.splice(to, 1)
+                merged = true
+                break scan
+            }
+        }
+        // a branch that the code cannot reach with no refusal: two terms or more hold a pair, and a
+        // pair that does not merge refuses
+        if (!merged) {
+            return (
+                refusal ??
+                new CodecError('[meet] two terms or more hold no pair')
+            )
+        }
+    }
+    return codecOfMeet(factors, terms[0])
 }
 
 /**
@@ -1064,7 +1090,9 @@ export const meetResult = (factors: readonly AnyCodec[]): Result<AnyCodec> => {
  * meets position by position. A union distributes, outer over the first factor's options and inner
  * over the second: the `flatMap` order. `never` absorbs.
  *
- * **More than two factors fold left.** `meet(a, b, c)` is `meet(meet(a, b), c)`, and `meet(a)` is `a`.
+ * **More than two factors meet as one intersection.** Each order of the factors gives one answer: a
+ * pair that holds no common value empties the meet, whatever another pair refuses ({@link meetResult}),
+ * and `meet(a)` is `a`. The type folds left ({@link FoldMeet}).
  *
  * @example
  * ```ts

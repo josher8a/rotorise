@@ -2837,4 +2837,122 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             skipped: 476,
         })
     })
+
+    /**
+     * **The meet of three factors is one intersection**, so each order of the factors gives one
+     * answer: one refusal, or one term, or two terms that agree on a sample. A triple holds a pair
+     * that the meet refuses in the cases that the law is about, because a refusal of one pair
+     * decides nothing where another pair holds no common value. The triples are the pairs that
+     * refuse, each with drawn third factors, and drawn triples of the pool. The law pins the number
+     * of triples with a pair that refuses, so a run that draws none fails.
+     */
+    it('the meet of three factors gives one answer in each order, where a pair of them refuses', () => {
+        const { pairs } = poolOf()
+        const all = [...new Set(pairs.flatMap((p) => [p.left, p.right]))]
+        const meetAll = meet as unknown as (...factors: AnyCodec[]) => unknown
+        const built = (factors: readonly AnyCodec[]): AnyCodec | undefined => {
+            try {
+                return erase(meetAll(...factors))
+            } catch (error) {
+                if (error instanceof CodecError) return undefined
+                throw error
+            }
+        }
+        const orders = (factors: readonly AnyCodec[]): AnyCodec[][] =>
+            factors.length < 2
+                ? [[...factors]]
+                : factors.flatMap((one, at) =>
+                      orders([
+                          ...factors.slice(0, at),
+                          ...factors.slice(at + 1),
+                      ]).map((rest) => [one, ...rest]),
+                  )
+        const draw = rngFrom(20261204)
+        const third = (): AnyCodec | undefined =>
+            all[Math.floor(draw() * all.length)]
+        const triples: [AnyCodec, AnyCodec, AnyCodec][] = []
+        const addTriple = (
+            a: AnyCodec,
+            b: AnyCodec,
+            c: AnyCodec | undefined,
+        ) => (c === undefined ? undefined : triples.push([a, b, c]))
+        for (const p of pairs) {
+            if (built([p.left, p.right]) !== undefined) continue
+            for (let i = 0; i < 40; i++) addTriple(p.left, p.right, third())
+        }
+        for (let i = 0; i < 300; i++) {
+            const [a, b] = [third(), third()]
+            if (a !== undefined && b !== undefined) addTriple(a, b, third())
+        }
+        const count = {
+            triples: 0,
+            pairRefused: 0,
+            allRefused: 0,
+            sameTerm: 0,
+            sameAccepts: 0,
+            undecided: 0,
+            skipped: 0,
+        }
+        const broken: string[] = []
+        for (const [at, [a, b, c]] of triples.entries()) {
+            count.triples++
+            if (
+                built([a, b]) === undefined ||
+                built([a, c]) === undefined ||
+                built([b, c]) === undefined
+            )
+                count.pairRefused++
+            const answers = orders([a, b, c]).map(built)
+            const [head, ...rest] = answers
+            if (head === undefined) {
+                if (rest.some((one) => one !== undefined))
+                    broken.push(`triple ${at} refused in one order only`)
+                else count.allRefused++
+                continue
+            }
+            if (rest.some((one) => one === undefined)) {
+                broken.push(`triple ${at} refused in one order only`)
+                continue
+            }
+            if (!stated(head)) {
+                count.skipped++
+                continue
+            }
+            if (
+                rest.every(
+                    (one) =>
+                        one !== undefined &&
+                        sameTerm(termOf(head), termOf(one)),
+                )
+            ) {
+                count.sameTerm++
+                continue
+            }
+            try {
+                for (const one of rest)
+                    if (one !== undefined)
+                        checkEquivalent(head as never, one as never, {
+                            count: 20,
+                        })
+                count.sameAccepts++
+            } catch (error) {
+                if (error instanceof Disagreement) {
+                    broken.push(
+                        `triple ${at} ${(error as Error).message.slice(0, 160)}`,
+                    )
+                } else count.undecided++
+            }
+        }
+        expect(count.pairRefused).toBeGreaterThan(0)
+        expect(broken).toEqual([])
+        expect(count).toEqual({
+            triples: 620,
+            pairRefused: 320,
+            allRefused: 19,
+            sameTerm: 579,
+            sameAccepts: 0,
+            undecided: 0,
+            skipped: 22,
+        })
+    })
 })

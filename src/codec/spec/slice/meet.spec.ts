@@ -1299,19 +1299,20 @@ describe('a bound ref reads as its target at the meet of two held codecs', () =>
 describe('a factor of a product that holds no common value', () => {
     const inner = optional(object({ a: optional(string) }))
     /** A part that the meet refuses: the older reader decides which common rows relate one value. */
-    const stored = legacy({
-        current: object({
-            a: undefinable(string('a', 'b')),
-            b: undefinable(decimal),
-            c: fill(binary, new Uint8Array([6, 197])),
-        }),
-        older: {
-            from: binary,
-            decode: () => {
-                throw new Error('the old format is gone')
+    const stored = () =>
+        legacy({
+            current: object({
+                a: undefinable(string('a', 'b')),
+                b: undefinable(decimal),
+                c: fill(binary, new Uint8Array([6, 197])),
+            }),
+            older: {
+                from: binary,
+                decode: () => {
+                    throw new Error('the old format is gone')
+                },
             },
-        },
-    })
+        })
     const meetAt = (a: AnyCodec, b: AnyCodec): AnyCodec =>
         (meet as (a: AnyCodec, b: AnyCodec) => AnyCodec)(a, b)
     /** The meet is `never` at both orders of the factors. */
@@ -1330,7 +1331,7 @@ describe('a factor of a product that holds no common value', () => {
     it('meets two objects at never where one required name holds no common value, whatever name the walk reaches first', () => {
         const vFirst: AnyCodec = object({ v: dynamoNumber, b: inner })
         const bFirst: AnyCodec = object({ b: inner, v: dynamoNumber })
-        const right: AnyCodec = object({ b: stored }, [
+        const right: AnyCodec = object({ b: stored() }, [
             string,
             optional(string),
         ])
@@ -1342,7 +1343,7 @@ describe('a factor of a product that holds no common value', () => {
                 string,
                 blockOf(object({ a: optional(string) })),
             ]),
-            object({}, [string, blockOf(stored)]),
+            object({}, [string, blockOf(stored())]),
         )
     })
 
@@ -1352,7 +1353,42 @@ describe('a factor of a product that holds no common value', () => {
      */
     it('meets two lists at never where one position of the row holds no common value, whatever position refuses', () => {
         const x0 = object({ a: optional(string) })
-        expectNever(list(x0, dynamoNumber), list(stored, string))
-        expectNever(list(dynamoNumber, x0), list(string, stored))
+        expectNever(list(x0, dynamoNumber), list(stored(), string))
+        expectNever(list(dynamoNumber, x0), list(string, stored()))
+    })
+
+    /**
+     * Three factors hold no common value where one pair of them holds none, and the refusal of
+     * another pair decides nothing. The meet of the three is the intersection of the three, so each
+     * order of the factors gives one answer, also where the first factor refuses against each other
+     * factor and the other two meet at `never`.
+     */
+    it('meets three factors at never where one pair of them holds no common value, whatever order the factors come in', () => {
+        const meetAll = (...factors: AnyCodec[]): AnyCodec =>
+            (meet as (...factors: AnyCodec[]) => AnyCodec)(...factors)
+        const orders = (factors: AnyCodec[]): AnyCodec[][] =>
+            factors.length < 2
+                ? [factors]
+                : factors.flatMap((one, at) =>
+                      orders([
+                          ...factors.slice(0, at),
+                          ...factors.slice(at + 1),
+                      ]).map((rest) => [one, ...rest]),
+                  )
+        const cases: AnyCodec[][] = [
+            [
+                object({ b: stored() }),
+                object({ b: inner }),
+                object({ b: string('x') }),
+            ],
+            [
+                object({ b: stored() }),
+                object({ v: dynamoNumber, b: inner }),
+                object({ b: stored() }, [string, optional(string)]),
+            ],
+        ]
+        for (const factors of cases)
+            for (const order of orders(factors))
+                expect(defOf(meetAll(...order))).toEqual(defOf(never))
     })
 })
