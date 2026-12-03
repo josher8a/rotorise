@@ -105,6 +105,21 @@ theorem disjointOk_iff (p : Closed × Closed × Bool × Bool) : disjointOk p = t
     p.1.disjoint p.2.1 = p.2.2.1 ∧ p.1.viewsDisjoint p.2.1 = p.2.2.2 := by
   rw [disjointOk, Bool.and_eq_true, beq_iff_eq, beq_iff_eq]
 
+/-! ## Legacy construction -/
+
+/-- A row of a legacy construction: the current term, the stored term, the reader (`none` is the
+    identity), and the answer of `src/`: whether the declaration builds. The model reads
+    `Closed.legacyOk`, so a row that states `true` states a pair where, at each attribute that both
+    terms read, the reader is the identity and the two terms read one value
+    (`Closed.legacyOk_sound`). -/
+def legacyOkOk (p : Closed × Closed × Option (Attr → Option Value) × Bool) : Bool :=
+  p.1.legacyOk p.2.2.1 p.2.1 == p.2.2.2
+
+/-- The law of `legacyOkOk`: the decision of the model equals the answer of `src/`. -/
+theorem legacyOkOk_iff (p : Closed × Closed × Option (Attr → Option Value) × Bool) :
+    legacyOkOk p = true ↔ p.1.legacyOk p.2.2.1 p.2.1 = p.2.2.2 :=
+  beq_iff_eq
+
 /-! ## Separations -/
 
 /-- An accepted pair: the decision accepts the two closed codecs. -/

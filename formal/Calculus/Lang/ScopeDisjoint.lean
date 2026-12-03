@@ -355,7 +355,7 @@ theorem rowG_held (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A :
 
 /-- The case of `rowG` at a `legacy`. -/
 theorem rowG_legacy (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A : Tbl NL NR)
-    {r : B.R} (a : (TSig B).Pos (TOp.legacy r) → Graph B NL) (y : Graph B NR) :
+    {r : Option B.R} (a : (TSig B).Pos (TOp.legacy r) → Graph B NL) (y : Graph B NR) :
     rowG sL sR prev A (.node (.legacy r) a) y =
       rightC sR (prev A (.node (.legacy r) a)) (fun _ => false) y := rfl
 
@@ -437,6 +437,12 @@ def viewsDisjoint [Mean B] [Leaf B] {NL NR : Nat} (dL : Closed B NL) (rL : Fin N
       (.leaf rL) (.leaf rR) &&
     decG (viewSys dL.graph .dual) (viewSys dR.graph .dual) (fuel NL NR) []
       (.leaf rL) (.leaf rR)
+
+/-- **Whether the stored views are disjoint**: the dual half of `viewsDisjoint` alone. The stored
+    views of two closed codecs share no attribute, whatever the caller views share. -/
+def storedDisjoint [Mean B] [Leaf B] {NL NR : Nat} (dL : Closed B NL) (rL : Fin NL) (dR : Closed B NR)
+    (rR : Fin NR) : Bool :=
+  decG (viewSys dL.graph .dual) (viewSys dR.graph .dual) (fuel NL NR) [] (.leaf rL) (.leaf rR)
 
 end Calculus.Alg.Scoped
 
@@ -2642,7 +2648,7 @@ theorem node_le {op : TOp S.sig} {a : op.Pos → Graph S.sig N} {k : Nat}
         have := hA
         rw [show mng τ (Closed.toG τ d) (.node (.legacy r) a) =
           (mng τ (Closed.toG τ d) (a false)).extendRead
-            (fun w => (mng τ (Closed.toG τ d) (a true)).p w >>= Mean.read r) from rfl,
+            (fun w => (mng τ (Closed.toG τ d) (a true)).p w >>= Mean.readOpt r) from rfl,
           extendRead_f_of_c' _ _ o hc] at this
         exact this
       exact hk (fun h => nomatch h) false v hv h1

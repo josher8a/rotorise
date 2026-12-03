@@ -30,7 +30,7 @@
 import { describe, expect, it } from 'vitest'
 import { isNumeral, isStoredNumeral } from '../attribute'
 import type { AnyCodec, AttributeCodec } from '../codec'
-import { array, decimal, held, legacy, opaque, refine, string } from '../codec'
+import { array, binary, decimal, held, legacy, refine, string } from '../codec'
 import { LeanUnemittable, leanClosedOf, leanVector } from '../lean'
 
 /** The emitter takes the erased codec; the library's types are richer than it needs. */
@@ -198,7 +198,7 @@ describe('what is still refused', () => {
     it('refuses `legacy` outside a verdict, whose reader is a closure', () => {
         const older = legacy({
             current: string,
-            older: { from: opaque, decode: () => 'older' as string },
+            older: { from: binary, decode: () => 'older' as string },
         })
         expect(refusal(() => leanClosedOf(erase(older))).reason).toContain(
             'no evaluation vector prints one',

@@ -37,6 +37,35 @@ theorem Closed.compat_of_compatPair {x y : Closed} (h : x.compatPair y = true) (
   have hxy := (Alg.compat_iff_agree hx hy).mpr (x.compatPair_sound h α)
   exact ⟨hxy, Alg.compat_symm hx hy hxy⟩
 
+/-- **Whether the stored views of two closed codecs share no attribute.** -/
+def Closed.storedDisjoint (x y : Closed) : Bool :=
+  Alg.Scoped.storedDisjoint x.scope x.root y.scope y.root
+
+/-- **Whether a `legacy` reads one value at each attribute that its two terms read.** The current
+    term answers first, so a reader is a reader only where the current term reads no attribute that
+    the stored term reads. The decision admits a pair whose stored views are disjoint, and a pair
+    that reads one value at each shared attribute where the reader is the identity. A reader that
+    is not the identity is caller code, so only disjoint stored views admit it. -/
+def Closed.legacyOk (r : Option (Attr → Option Value)) (current stored : Closed) : Bool :=
+  current.storedDisjoint stored || (r.isNone && current.compat .dual stored)
+
+/-- **The decision is sound**: at an attribute that both terms read, the reader is the identity and
+    the two terms read one value. Where the decision admits a reader that is not the identity, the
+    two terms share no attribute. -/
+theorem Closed.legacyOk_sound {r : Option (Attr → Option Value)} {c s : Closed}
+    (h : c.legacyOk r s = true) (α : Table) (a w z : Value)
+    (hw : (c.meaning α).p a = some w) (hz : (s.meaning α).p a = some z) : r = none ∧ w = z := by
+  simp only [Closed.legacyOk, Bool.or_eq_true, Bool.and_eq_true] at h
+  rcases h with h | ⟨hr, hc⟩
+  · have := Alg.Scoped.views_apart (S := dynSyn) (τ := Alg.tables dynSyn.o α dynTableA) (dynLaws .dual) h a
+    rw [show (Alg.Scoped.Closed.meaning (Alg.tables dynSyn.o α dynTableA) c.scope c.root).f .dual a
+        = some w from hw,
+      show (Alg.Scoped.Closed.meaning (Alg.tables dynSyn.o α dynTableA) s.scope s.root).f .dual a
+        = some z from hz] at this
+    exact nomatch this
+  · exact ⟨by cases r <;> simp_all, (Alg.Scoped.compat_sound (S := dynSyn) (dynLaws .dual)
+      (Alg.Scoped.identSound_twoScopes _ _) hc) a w z hw hz⟩
+
 /-- **Two options of one scope**: two roots of one table of bodies. An entry that both roots reach
     is one entry, so the decision identifies it with itself. A closed codec with itself is the pair
     of one root twice. -/

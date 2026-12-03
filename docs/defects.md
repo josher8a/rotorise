@@ -439,7 +439,10 @@ opening builds a term directly. For such a term, the function in `src/codec/capa
 gives the codec of a term judges the top node. In `src/codec/denote.ts`, the `union` row judges each
 option, and the `set` row judges the element. No row judges a field of an object, the open block,
 an element of a list, or the inner term of `held`, `refine` or `legacy`. Measured 2026-11-10 with
-`npx vitest --run`, where `u` is a union of two adapters over `string`, which the judgment refuses:
+`npx vitest --run`, where `u` is a union of two adapters over `string`, which the judgment refuses,
+and `b` is the term of `binary`. A `legacy` with a reader needs a stored term that shares no attribute
+with its inner term, so the `legacy` row below names `b` as the stored term. With `opaque` as the
+stored term, the `legacy` throws by its own rule:
 
     codecOfTerm(u)                                                                    throws, not shown compatible
     codecOfTerm({ kind: 'union', options: [u] })                                      throws
@@ -450,7 +453,7 @@ an element of a list, or the inner term of `held`, `refine` or `legacy`. Measure
     codecOfTerm({ kind: 'list', pre: [], spread: u, suf: [] })                        builds
     codecOfTerm({ kind: 'held', inner: u, outer, f, g })                              builds
     codecOfTerm({ kind: 'refine', inner: u, q })                                      builds
-    codecOfTerm({ kind: 'legacy', inner: u, r })                                      builds
+    codecOfTerm({ kind: 'legacy', inner: u, from: b, r })                             builds
 
 **Effect.** Not established. The seven terms that build are written by hand, and no call of `src/`
 is shown to build such a term. An opening reaches the `union` row: `lean.pool.spec.ts` opens a

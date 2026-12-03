@@ -137,9 +137,9 @@ const decodes = (
     return failed(out) ? undefined : out
 }
 
-const older = { from: opaque, decode: () => ({ kind: 'dog' as const }) }
+const older = { from: binary, decode: () => ({ kind: 'dog' as const }) }
 
-const olderKind = { from: opaque, decode: () => 'dog' as const }
+const olderKind = { from: binary, decode: () => 'dog' as const }
 
 const dog = object({ kind: string('dog'), age: number })
 
@@ -979,7 +979,7 @@ describe('a pattern around an older reading is read as the plain pattern', () =>
         const wide = legacy({
             current: dog,
             older: {
-                from: opaque,
+                from: binary,
                 decode: () => ({ kind: 'dog' as const, age: 1 }),
             },
         })
@@ -988,7 +988,7 @@ describe('a pattern around an older reading is read as the plain pattern', () =>
 
     it('keeps an option that reads older forms through the same older reading, in the type and at run time', () => {
         const reader = {
-            from: opaque,
+            from: binary,
             decode: () => ({ kind: 'dog' as const, age: 1 }),
         }
         const wide = legacy({ current: dog, older: reader })

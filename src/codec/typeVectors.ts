@@ -57,12 +57,12 @@ import { DynamoNumber, isNumeral, isStoredNumeral, memberOf } from './attribute'
 import { codecOfTerm } from './capabilities'
 import type { AnyCodec } from './codec'
 import {
+    binary,
     boolean,
     encodeAny,
     legacy,
     meet,
     object,
-    opaque,
     string,
     union,
 } from './codec'
@@ -559,7 +559,9 @@ const printerOf = (
                 return `refine(${sub(t.inner)}, ${predicateOf(is)})`
             }
             case 'legacy':
-                return `legacy({ current: ${sub(t.inner)}, older: { from: ${sub(t.from)}, decode: (): never => { throw new Error('older') } } })`
+                return t.r === undefined
+                    ? `legacy({ current: ${sub(t.inner)}, older: ${sub(t.from)} })`
+                    : `legacy({ current: ${sub(t.inner)}, older: { from: ${sub(t.from)}, decode: (): never => { throw new Error('older') } } })`
             // a `ref` that closes no cycle prints as a `ref` under its own scope, and not as its
             // target: the type level reads a key pinned through a `ref` as unpinned, so the print of the
             // target would hand the type a codec that the run time never reads. A clause prints the
@@ -868,7 +870,7 @@ const patternsOf = (
         const read = legacy({
             current: member(first[0], stringOf(firstLiteral)),
             older: {
-                from: opaque,
+                from: binary,
                 decode: (): never => {
                     throw new Error('older')
                 },

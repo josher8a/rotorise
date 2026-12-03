@@ -268,13 +268,21 @@ export type Term =
     /**
      * The rule `(legacy)`: the older reading, which widens `p` and never `e`. `from` is the stored
      * term of the older reading, and `r` maps a value of `from` to a value of `inner`, where it
-     * reads one. `from` is `opaque` for a reader of the attribute itself.
+     * reads one. An absent `r` is the identity: the older codec holds the current type. The model
+     * states the same fact as `none`, the reader of `TOp.legacy`.
      */
     | {
           readonly kind: 'legacy'
           readonly inner: Term
           readonly from: Term
-          readonly r: (held: unknown) => unknown
+          readonly r?: (held: unknown) => unknown
+          /**
+           * The declaration rule of `legacy`, which the constructor of `legacy` brings in. A scope
+           * judges a closed copy of the node through this field, so a bundle that builds no
+           * `legacy` holds neither the rule nor its text. The field is required, so a node with
+           * no judge has no representation, and `sameTerm` ignores it.
+           */
+          readonly judged: LegacyJudge
       }
     /**
      * A `ref`: the name of an entry of the scope that binds the name, which is how this language
@@ -318,13 +326,12 @@ export type Term =
      */
     | { readonly kind: 'never' }
 
-/**
- * **The read of an older codec that holds the current type.** The held value of `from` is the value
- * of the current term, so the map of the older reading is the identity. One function stands for
- * every such reading, so two of them over equal stored terms are equal readings, and the emitter
- * prints the map without a reader variable.
- */
-export const identityRead = (held: unknown): unknown => held
+/** The declaration rule of `legacy`, which a node of `legacy` carries. `identity` is true where `r` is absent. */
+export type LegacyJudge = (
+    inner: Term,
+    from: Term,
+    identity: boolean,
+) => CodecError | undefined
 
 /** The term of one kind, or of each kind of a union of kinds. */
 export type TermNode<K extends Term['kind']> = Extract<

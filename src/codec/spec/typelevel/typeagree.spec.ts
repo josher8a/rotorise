@@ -24,7 +24,6 @@ import {
     narrow,
     number,
     object,
-    opaque,
     refine,
     set,
     string,
@@ -91,7 +90,7 @@ describe('a set of a refinement is refused at the type where the term reaches a 
     it('refuses refine over legacy, as construction refuses', () => {
         const widened = legacy({
             current: string,
-            older: { from: opaque, decode: () => 'x' },
+            older: { from: binary, decode: () => 'x' },
         })
         const isText = (value: string): value is string => value.length > 0
         // @ts-expect-error a read widening has no set in the model

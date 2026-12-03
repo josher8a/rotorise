@@ -71,14 +71,7 @@ import {
     type Segment,
     union,
 } from './codec'
-import {
-    accepts,
-    assignmentOf,
-    defOf,
-    pairOf,
-    readsBack,
-    writeAny,
-} from './denote'
+import { accepts, assignmentOf, defOf, readsBack } from './denote'
 import { CodecError, failed, orThrow, type Result } from './result'
 import {
     agrees,
@@ -103,7 +96,6 @@ import {
     childrenOf,
     clauseForm,
     componentsOf,
-    identityRead,
     mapChildren,
     namesOnePair,
     nodeOf,
@@ -1108,13 +1100,13 @@ const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
         // older codec that holds the current type reads by the identity, which the model states
         // without a variable. Any other map is caller code: a quantified verdict binds it as a
         // variable, pinned at the attributes that the host asked, and an evaluation vector would
-        // have to run it. A pin tests the attribute that the stored term writes for the value that
-        // the host handed over
+        // have to run it. A pin tests the value that the stored term reads and the host hands over
         case 'legacy': {
             const terms = `${pre(scope)}Term.legacyFrom (${leanTermOfTerm(t.inner, at, below(scope, 'wall'))}) (${leanTermOfTerm(t.from, at, below(scope, 'wall'))})`
-            if (t.r === identityRead) return `(${terms} (fun v => some v))`
+            // an absent reader is the identity, which the model states as `none`
+            if (t.r === undefined) return `(${terms} none)`
             return scope.bound
-                ? `(${terms} ${scope.bound.standIn ? '(fun _ => none)' : pinned(scope.bound, t.r)})`
+                ? `(${terms} (some ${scope.bound.standIn ? '(fun _ => none)' : pinned(scope.bound, t.r)}))`
                 : refuse(
                       at,
                       '`Term.legacyFrom` carries `r : Attr → Option Value`, a JS closure: a quantified verdict binds it as a variable, and no evaluation vector prints one',
@@ -2182,10 +2174,7 @@ const pinText = (
  * **A copy of the term whose older readers record each answer.** The copy denotes what the term
  * denotes: each reader answers as before. A `ref` copies to one `ref`, so a cycle stays a cycle.
  */
-const recording = (
-    t: Term,
-    log: Map<unknown, [AttributeValue, unknown][]>,
-): Term =>
+const recording = (t: Term, log: Map<unknown, [unknown, unknown][]>): Term =>
     throughRefs((t, copy): Term => {
         switch (t.kind) {
             case 'legacy': {
@@ -2195,25 +2184,23 @@ const recording = (
                     from: copy(t.from),
                 }
                 // the identity needs no variable
-                if (t.r === identityRead) return copied
-                const written = pairOf(copied.from)
+                if (t.r === undefined) return copied
                 const answers = log.get(t.r) ?? []
                 log.set(t.r, answers)
                 const r = t.r
                 return {
                     ...copied,
-                    // the host hands the reader the value that the stored term read. The stored
-                    // term writes that value back to the attribute that the host read, so the pin
-                    // names that attribute. A value that does not write back breaks the law of the
-                    // stored term, and the throw states that
+                    // the model hands the reader the value that the stored term reads, and the host
+                    // hands the reader the same value: `held`. The pin names that value. For an
+                    // `opaque` stored term the value is the attribute, and for an adapter such as
+                    // `decimal` it is the value of the adapter, which differs from the attribute
                     r: (held) => {
-                        const attribute = orThrow(writeAny(written, held, 0))
                         try {
                             const out = r(held)
-                            answers.push([attribute, out])
+                            answers.push([held, out])
                             return out
                         } catch (thrown) {
-                            answers.push([attribute, undefined])
+                            answers.push([held, undefined])
                             throw thrown
                         }
                     },
@@ -2229,6 +2216,19 @@ export type LegacyRead = {
     readonly name: string
     readonly codec: AnyCodec
     readonly attribute: AttributeValue
+}
+
+/**
+ * **One construction of a `legacy`, as the host answered it**: the current term, the stored term, the
+ * reader (`identity` is a bare older codec, and a closure otherwise), and whether the declaration
+ * built. The model reads the decision `Closed.legacyOk` at the two terms.
+ */
+export type LegacyConstruction = {
+    readonly name: string
+    readonly current: AnyCodec
+    readonly from: AnyCodec
+    readonly identity: boolean
+    readonly built: boolean
 }
 
 /**
@@ -2252,7 +2252,7 @@ export const legacyReadOf = (
             'a *field*, not a term — `optional`/`fill` denote `Field`, and no `Term` position accepts one',
         )
     }
-    const log = new Map<unknown, [AttributeValue, unknown][]>()
+    const log = new Map<unknown, [unknown, unknown][]>()
     let read: unknown
     try {
         read = codecOfTerm(recording(def, log)).decode(attribute)
@@ -2265,7 +2265,7 @@ export const legacyReadOf = (
             answers.map(
                 ([asked, answer]) =>
                     [
-                        `aeq ${fuelFor(asked)} b (${leanAttrOf(asked, name)}) = .same`,
+                        `aeq ${fuelForValue(asked)} b (${leanValueOf(asked, name)}) = .same`,
                         failed(answer) || answer === undefined
                             ? 'none'
                             : `some (${leanValueOf(answer, name)})`,
@@ -3691,6 +3691,10 @@ const evaluationForms = {
         type: '(Closed × Attr × Bool)',
         ok: 'admitsOk',
     },
+    legacyOk: {
+        type: '(Closed × Closed × Option (Attr → Option Value) × Bool)',
+        ok: 'legacyOkOk',
+    },
 } as const satisfies Record<string, RowForm>
 
 /** The equivalence that turns the checker of a list into the former statement of each row. */
@@ -3903,13 +3907,28 @@ export const leanReadRowModule = (verdicts: readonly ReadVerdict[]): string =>
  */
 export const legacyReadRows = (
     reads: readonly LegacyRead[],
-): RowFile<'reads' | 'readsNothing'> => ({
+    constructions: readonly LegacyConstruction[] = [],
+): RowFile<'reads' | 'readsNothing' | 'legacyOk'> => ({
     forms: {
         reads: evaluationForms.reads,
         readsNothing: evaluationForms.readsNothing,
+        legacyOk: evaluationForms.legacyOk,
     },
-    rows: (shapes) =>
-        reads.map((one) => {
+    rows: (shapes) => [
+        ...constructions.map((one) => {
+            const { l, r } = shapes.pair(
+                one.current,
+                one.from,
+                one.name,
+                'closed',
+            )
+            return {
+                name: leanIdent(`lc_${one.name}`),
+                form: 'legacyOk' as const,
+                row: `(${l}, ${r}, ${one.identity ? 'none' : '(some (fun _ => none))'}, ${one.built})`,
+            }
+        }),
+        ...reads.map((one) => {
             const { read, pins } = legacyReadOf(one)
             const t = shapes.row(
                 (fn, made) => pinText(pins.get(fn), made),
@@ -3928,20 +3947,25 @@ export const legacyReadRows = (
                       row: `(${fuelForValue(read)}, ${t}, ${a}, ${leanValueOf(read, one.name)})`,
                   }
         }),
+    ],
 })
 
 /** The legacy reads in the row form. Generated at gate time, never committed. */
-export const leanLegacyReadRowModule = (reads: readonly LegacyRead[]): string =>
+export const leanLegacyReadRowModule = (
+    reads: readonly LegacyRead[],
+    constructions: readonly LegacyConstruction[] = [],
+): string =>
     leanRowModule({
         title: 'The legacy read gate, model against library',
         states: `One row per (codec, attribute) pair, ${reads.length} in all. Each older
 reader is \`ρ k\`, pinned at each attribute that \`src/\` asked it. \`aeq_pin\` proves that a reader
 with those answers equals its own pin, so the row at \`ρ k := r\` states the read at each such \`r\`.
 The model reads the older answer only where the current term writes the answer, and \`src/\` checks
-the same.`,
+the same. One row per construction of a \`legacy\`, ${constructions.length} in all: the two terms, the
+reader, and whether \`src/\` builds the declaration. \`Closed.legacyOk\` gives the same answer.`,
         checks: rowChecks,
         subject: 'corpus',
-        file: legacyReadRows(reads),
+        file: legacyReadRows(reads, constructions),
     })
 
 /* ── the key rows ─────────────────────────────────────────────────────────────────────────── */

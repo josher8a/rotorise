@@ -32,7 +32,7 @@
     "Calculus/Dynamo/Alg/Products.lean": 57,
     "Calculus/Dynamo/Alg/Recursion.lean": 15,
     "Calculus/Dynamo/Alg/Sums.lean": 0,
-    "Calculus/Dynamo/Analysis/ScopeCompat.lean": 0,
+    "Calculus/Dynamo/Analysis/ScopeCompat.lean": 3,
     "Calculus/Dynamo/Analysis/ScopeCompatWitness.lean": 60,
     "Calculus/Dynamo/Analysis/ScopeConfluence.lean": 0,
     "Calculus/Dynamo/Analysis/ScopeDisjoint.lean": 1,
@@ -81,7 +81,7 @@
     "Calculus/Lang/ScopeHeldFree.lean": 0,
     "Calculus/Lang/ScopePath.lean": 269,
     "Calculus/Lang/ScopeSound.lean": 86,
-    "Calculus/Lang/Term.lean": 27,
+    "Calculus/Lang/Term.lean": 29,
     "Calculus/Lang/Universe.lean": 43
   },
   "retirement_marks": {
@@ -291,7 +291,7 @@
     "Calculus/Dynamo/Alg/Products.lean": 1,
     "Calculus/Dynamo/Alg/Recursion.lean": 0,
     "Calculus/Dynamo/Alg/Sums.lean": 0,
-    "Calculus/Dynamo/Analysis/ScopeCompat.lean": 0,
+    "Calculus/Dynamo/Analysis/ScopeCompat.lean": 1,
     "Calculus/Dynamo/Analysis/ScopeCompatWitness.lean": 1,
     "Calculus/Dynamo/Analysis/ScopeConfluence.lean": 0,
     "Calculus/Dynamo/Analysis/ScopeDisjoint.lean": 1,

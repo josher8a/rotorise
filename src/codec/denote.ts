@@ -42,7 +42,7 @@ import {
     restated,
     setOwn,
 } from './result'
-import { agrees, guardAt, sideOf } from './scoped'
+import { agrees, agreesRead, guardAt, sideOf, storedApart } from './scoped'
 import type {
     Alternatives,
     Body,
@@ -344,7 +344,7 @@ export type Pair = {
 }
 
 /** Writes any value with an erased pair, on the reason of {@link encodeAny}: the pair checks the value. */
-export const writeAny = (
+const writeAny = (
     pair: Pair,
     value: unknown,
     enclosing: number,
@@ -1935,6 +1935,35 @@ export const judgeUnion = (t: TermNode<'union'>): CodecError | undefined => {
     return undefined
 }
 
+/**
+ * **A `legacy` reads one value at each attribute that its two terms read**, the model's
+ * `Closed.legacyOk`. The older reader runs only where the current term reads nothing, so an
+ * attribute that both terms read is read through the current term and `decode` never sees it. The
+ * declaration is refused unless the two terms read no attribute in common, or the older codec holds
+ * the current type (no `decode`) and the two terms read one value at each shared attribute. The
+ * test runs where the two terms reach no unbound `ref`, or on the closed copy that a scope judges.
+ */
+export const judgeLegacy = (
+    inner: Term,
+    from: Term,
+    identity: boolean,
+): CodecError | undefined => {
+    if (unboundRefs([inner, from]).size > 0) return undefined
+    if (storedApart(inner, from)) return undefined
+    if (identity && agreesRead(inner, from)) return undefined
+    const named = `${describeOf(inner)} and ${describeOf(from)}`
+    // a list reads the empty list, so two lists share that attribute whatever their elements are
+    const cure =
+        inner.kind === 'list' || from.kind === 'list'
+            ? '. A list stored term reads the empty list too: give the older list a first element, as in `list(x, spread(x))`, so that an old empty row reads through the current term'
+            : ''
+    return new CodecError(
+        identity
+            ? `\`legacy\` reads ${named}, and an attribute that both read is not shown to be read to one value. The older codec holds the current type, so the two terms must read one value at each attribute that they share. Name the older format by a codec that reads other attributes, or make the two terms agree`
+            : `\`legacy\` reads ${named}, and both can read one attribute. The current term answers first, so \`decode\` never runs at an attribute that the current term reads. A reader that is not the identity needs a stored term that shares no attribute with the current term: name the older format by a codec that reads other attributes${cure}`,
+    )
+}
+
 /** The pair of `opaque`: the recursion over the input, which a policy and the marshaller read through. */
 export const opaquePair: Pair = {
     encode: (value: unknown, enclosing) => encodeUnknown(value, enclosing),
@@ -1991,7 +2020,8 @@ export const legacyPair = (
             // the throw is a refusal of this read, as `held` reads a throw of the caller
             let older_: unknown = from.decode(attribute, enclosing)
             try {
-                if (!failed(older_)) older_ = older(older_)
+                if (!failed(older_) && older !== undefined)
+                    older_ = older(older_)
             } catch (thrown) {
                 older_ = new CodecError(
                     `the older reader threw: ${thrownReason(thrown)}`,
@@ -2086,9 +2116,20 @@ const judge = (t: Term, declaring: boolean): CodecError | undefined => {
         // below the wall counts, so the rule passes a wall that reads a `ref` that no scope binds,
         // and the scope judges the closed copy. The scope runs its guard first, so a wall on a cycle
         // that the guard refuses keeps the refusal of the guard
-        case 'held':
-        case 'legacy': {
+        case 'held': {
             const refusal = judgeWall(t)
+            if (refusal) return refusal
+            break
+        }
+        // **A `legacy` reads one value at each attribute that its two terms read**, the model's
+        // `Closed.legacyOk`. The current term answers first, so at an attribute that the current
+        // term reads the older reader never runs. A reader that is not the identity is caller code,
+        // so the declaration shows no agreement for it and admits it only where the two terms read
+        // no attribute in common. The test runs where the two terms reach no unbound `ref`, or on
+        // the closed copy that a scope judges
+        case 'legacy': {
+            const refusal =
+                judgeWall(t) ?? t.judged(t.inner, t.from, t.r === undefined)
             if (refusal) return refusal
             break
         }

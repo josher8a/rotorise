@@ -214,7 +214,7 @@ const constructed: readonly Entry[] = [
         legacy({
             current: string,
             older: {
-                from: opaque,
+                from: number,
                 decode: (attribute: unknown) => String(attribute),
             },
         }),

@@ -168,6 +168,12 @@ abbrev Mean.C (B : Sig) [Mean B] : Type :=
 
 instance Mean.instDecM {B : Sig} [Mean B] : DecidableEq (Mean.Mem (B := B)) := Mean.decM
 
+/-- **The older reader, or the identity.** An absent reader hands the value over as it is, so a
+    `legacy` with no reader reads a value of the stored term as that value of the current term. -/
+def Mean.readOpt {B : Sig} [Mean B] : Option B.R → Mean.V (B := B) → Option (Mean.V (B := B))
+  | none, v => some v
+  | some r, v => Mean.read r v
+
 /-- The predicate of each absolute side is the predicate at that side of a pair. -/
 theorem Mean.eval_half {B : Sig} [Mean B] (p : B.P false) (pA : B.P true) :
     ∀ s, Side.elim (Mean.eval false p) (Mean.eval true pA) s = Mean.eval s (half s p pA)

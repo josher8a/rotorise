@@ -295,7 +295,7 @@ const named: readonly (readonly [string, AnyCodec])[] = [
         legacy({
             current: string,
             older: {
-                from: opaque,
+                from: number,
                 decode: (attribute: unknown) => String(attribute),
             },
         }),

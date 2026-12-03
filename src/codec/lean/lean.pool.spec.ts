@@ -96,7 +96,7 @@ import {
 import { meetOrdered } from '../meet'
 import { dynamoNumber } from '../prisms'
 import { Disagreement, failed, orThrow } from '../result'
-import { agrees, disjoint, viewsDisjoint } from '../scoped'
+import { agrees, disjoint, storedApart, viewsDisjoint } from '../scoped'
 import { fits } from '../separation'
 import type { Term } from '../term'
 import {
@@ -312,8 +312,8 @@ const draw = (depth: number): Entry => {
                 } else if (slot === 3) {
                     spec[at] = legacy({
                         current: c.codec,
-                        older: { from: opaque, decode: () => 'older' as never },
-                    })
+                        older: olderOf(c.codec, 'older'),
+                    } as never)
                     parts.push(`${at}<older:${c.name}`)
                 } else {
                     spec[at] = undefinable(c.codec)
@@ -446,8 +446,8 @@ const draw = (depth: number): Entry => {
                 codec: erase(
                     legacy({
                         current: c.codec,
-                        older: { from: opaque, decode: () => 'o' as never },
-                    }),
+                        older: olderOf(c.codec, 'o'),
+                    } as never),
                 ),
             }
         }
@@ -594,6 +594,18 @@ type PoolPair = {
 }
 
 const bit = (b: boolean): string => (b ? '1' : '0')
+
+/**
+ * The older reading of a drawn current term: the old format `binary` with a reader, where the
+ * current term reads no `B`, and `never` otherwise. A reader needs a stored term that shares no
+ * attribute with the current term, and a drawn term can read each kind of attribute. The identity
+ * over a term and itself would print one term for two verdicts, because the verdict of `agrees`
+ * reads the sharing of a node.
+ */
+const olderOf = (current: AnyCodec, answer: string) =>
+    storedApart(current.def, binary.def)
+        ? { from: binary, decode: () => answer }
+        : never
 
 /** Where a draw or a pair left the pool, by reason. */
 const dropped = new Map<string, number>()
@@ -2062,52 +2074,52 @@ describe('the generated pool, against the model', () => {
         }).toMatchInlineSnapshot(`
           {
             "dropped": {
-              "a constructor refused the draw": 67,
+              "a constructor refused the draw": 60,
               "path: a wall reaches a cycle: a wall reads its term at any depth, so the term has no scoped form": 1,
-              "path: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 71,
-              "slice term: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 19,
-              "slice: the clause is a \`number\` literal: the host reads the literal under the float adapter of \`number\`, and the model names no float adapter": 2494,
-              "term: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 609,
+              "path: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 65,
+              "slice term: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 17,
+              "slice: the clause is a \`number\` literal: the host reads the literal under the float adapter of \`number\`, and the model names no float adapter": 2886,
+              "term: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 596,
             },
             "seeds": [
               {
                 "assignments": 32,
-                "clauses": 7845,
-                "codecsPathed": 225,
-                "disjoints": 1179,
+                "clauses": 7350,
+                "codecsPathed": 228,
+                "disjoints": 1191,
                 "guards": 0,
-                "pairs": 1179,
-                "paths": 1863,
+                "pairs": 1191,
+                "paths": 1870,
                 "seed": 20261004,
-                "separations": 1179,
-                "slices": 153,
-                "whenPaths": 5762,
+                "separations": 1191,
+                "slices": 146,
+                "whenPaths": 5606,
               },
               {
                 "assignments": 24,
-                "clauses": 4695,
+                "clauses": 5535,
                 "codecsPathed": 154,
-                "disjoints": 1007,
+                "disjoints": 1026,
                 "guards": 0,
-                "pairs": 1007,
+                "pairs": 1026,
                 "paths": 1729,
                 "seed": 1,
-                "separations": 1007,
-                "slices": 91,
-                "whenPaths": 4759,
+                "separations": 1026,
+                "slices": 103,
+                "whenPaths": 4655,
               },
               {
-                "assignments": 39,
-                "clauses": 6165,
-                "codecsPathed": 158,
-                "disjoints": 1078,
+                "assignments": 43,
+                "clauses": 8760,
+                "codecsPathed": 171,
+                "disjoints": 1127,
                 "guards": 0,
-                "pairs": 1078,
-                "paths": 1977,
+                "pairs": 1127,
+                "paths": 2152,
                 "seed": 4,
-                "separations": 1078,
-                "slices": 120,
-                "whenPaths": 9002,
+                "separations": 1127,
+                "slices": 161,
+                "whenPaths": 9514,
               },
             ],
           }
@@ -2468,10 +2480,10 @@ describe('the generated pool, against the model', () => {
             foreignRows: rowsOf('decoded', 'refuse') - pathForeign,
             pathForeignRows: pathForeign,
         }).toEqual({
-            resolvedPathRows: 6801,
-            decodedRows: 6660,
+            resolvedPathRows: 6414,
+            decodedRows: 6273,
             foreignRows: 7,
-            pathForeignRows: 6255,
+            pathForeignRows: 5801,
         })
         expect(files.map(([file]) => file)).toEqual([
             'codecs.ts',
@@ -2588,31 +2600,28 @@ describe('fits is the order of the meet', () => {
         // only where one side holds no value
         expect(sampledNo).toBeGreaterThan(0)
         expect(disagree).toEqual([
-            '20261004.609 rl',
-            '20261004.987 rl',
-            '1.23 lr',
-            '1.147 lr',
-            '1.273 lr',
-            '1.436 lr',
-            '1.449 rl',
-            '1.450 rl',
-            '1.451 rl',
-            '1.453 rl',
-            '1.454 rl',
-            '1.455 rl',
-            '1.476 lr',
-            '1.478 lr',
-            '1.743 lr',
-            '1.856 lr',
-            '1.885 lr',
-            '1.918 lr',
+            '1.45 lr',
+            '1.97 lr',
+            '1.121 lr',
+            '1.140 lr',
+            '1.256 lr',
+            '1.286 lr',
+            '1.434 lr',
+            '1.469 rl',
+            '1.470 rl',
+            '1.471 rl',
+            '1.472 rl',
+            '1.473 rl',
+            '1.474 rl',
+            '1.475 rl',
+            '1.595 rl',
+            '1.623 lr',
+            '1.895 lr',
+            '1.937 lr',
+            '4.242 lr',
+            '4.425 lr',
             '4.590 rl',
-            '4.604 lr',
-            '4.605 lr',
-            '4.720 lr',
-            '4.848 rl',
-            '4.901 lr',
-            '4.928 rl',
+            '4.775 lr',
         ])
         // each disagreement has one of the three stated causes, and a disagreement of a new class
         // fails here. A refinement in the pattern comes first. The sampler miss is a stored row that
@@ -2762,10 +2771,10 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         }
         expect(broken).toEqual([])
         expect(count).toEqual({
-            slices: 18705,
+            slices: 21645,
             unrooted: 0,
-            values: 105480,
-            wider: 5644,
+            values: 124740,
+            wider: 5751,
         })
     })
 
@@ -2820,12 +2829,12 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         }
         expect(broken).toEqual([])
         expect(count).toEqual({
-            pairs: 2768,
-            sameTerm: 2761,
+            pairs: 2858,
+            sameTerm: 2851,
             sameAccepts: 5,
             undecided: 2,
-            bothRefused: 26,
-            skipped: 470,
+            bothRefused: 10,
+            skipped: 476,
         })
     })
 })

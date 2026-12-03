@@ -26,6 +26,7 @@ import {
     array,
     at,
     at as atOf,
+    binary,
     CodecError,
     decimal,
     discriminatedUnion,
@@ -233,7 +234,7 @@ describe('a path that crosses a whole-value adapter', () => {
             object({
                 a: legacy({
                     current: object({ x: decimal }),
-                    older: { from: opaque, decode: () => ({ x: '0' }) },
+                    older: { from: binary, decode: () => ({ x: '0' }) },
                 }),
             }),
         )
@@ -282,7 +283,7 @@ describe('a path that crosses a whole-value adapter', () => {
                 a: fill(
                     legacy({
                         current: object({ x: decimal }),
-                        older: { from: opaque, decode: () => ({ x: '0' }) },
+                        older: { from: binary, decode: () => ({ x: '0' }) },
                     }),
                     { x: '0' },
                 ),
@@ -305,7 +306,7 @@ describe('a path that crosses a whole-value adapter', () => {
                 kind: 'legacy',
                 inner: { kind: 'prim', base: 'string' },
                 from: expect.objectContaining({ kind: 'held' }),
-                r: expect.any(Function),
+                judged: expect.any(Function),
             },
             v: 'none',
         })

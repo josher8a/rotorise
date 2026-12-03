@@ -19,6 +19,7 @@ import {
     held,
     item,
     legacy,
+    list,
     number,
     object,
     opaque,
@@ -26,6 +27,7 @@ import {
     ref,
     refine,
     scope,
+    spread,
     string,
     union,
 } from '../../codec'
@@ -574,13 +576,13 @@ describe('an attribute written in an older encoding', () => {
         const Rate = legacy({
             current: decimal,
             older: {
-                from: opaque,
+                from: binary,
                 decode: () => {
                     throw new Error('the old format is gone')
                 },
             },
         })
-        const read = Rate.decode({ BOOL: true })
+        const read = Rate.decode({ B: Uint8Array.of(1) })
         expect(read).toBeInstanceOf(CodecError)
         expect((read as CodecError).reason).toMatch(
             /no encoding could read this attribute; tried the current one and one older: .*the older reader threw: the old format is gone/,
@@ -623,7 +625,7 @@ describe('a legacy read lands on a value that writes back at the level of the le
         const wrapped = (depth: number) => {
             let codec: unknown = legacy({
                 current: array(array(string)),
-                older: { from: opaque, decode: older },
+                older: { from: binary, decode: older },
             } as never)
             for (let i = 0; i < depth; i++) codec = array(codec as never)
             return codec as {
@@ -711,13 +713,161 @@ describe('an older encoding with a stored term of its own', () => {
         )
     })
 
+    it('refuses a reader over an opaque stored term, because that term reads each attribute that the current term reads', () => {
+        expect(() =>
+            legacy({
+                current: string('A'),
+                // @ts-expect-error `opaque` reads each attribute that `string('A')` reads, so no reader is admitted
+                older: { from: opaque, decode: () => 'A' as const },
+            }),
+        ).toThrow(
+            "`legacy` reads string('A') and opaque, and both can read one attribute. The current term answers first, so `decode` never runs at an attribute that the current term reads. A reader that is not the identity needs a stored term that shares no attribute with the current term: name the older format by a codec that reads other attributes",
+        )
+    })
+
     it('refuses a union beside a boolean where the stored term is opaque, because that term reads every attribute', () => {
-        const opaqueOlder = legacy({
-            current: string('A'),
-            older: { from: opaque, decode: () => 'A' as const },
-        })
+        const opaqueOlder = legacy({ current: opaque, older: opaque })
         expect(() => union([opaqueOlder, boolean])).toThrow(
             'legacy and boolean are not shown compatible: an adapter or a `ref` is on a side, and the declaration cannot show that a value both admit is written to one attribute, or that an attribute both read is read to one value.',
+        )
+    })
+})
+
+/**
+ * **An older reader needs a stored term that reads no attribute that the current term reads.** The
+ * current encoding is tried first, so at a shared attribute `decode` never runs, and a row there
+ * reads through the current term in silence. The model states the decision as `Closed.legacyOk`.
+ */
+describe('a reader beside a current term that reads the same attribute', () => {
+    const refusedWithReader = (named: string) =>
+        `\`legacy\` reads ${named}, and both can read one attribute. The current term answers first, so \`decode\` never runs at an attribute that the current term reads. A reader that is not the identity needs a stored term that shares no attribute with the current term: name the older format by a codec that reads other attributes`
+
+    it('refuses a number read through a number, where decode would scale the old row and never run', () => {
+        expect(() =>
+            legacy({
+                current: number,
+                // @ts-expect-error `number` reads each attribute that `number` reads, so no reader is admitted
+                older: { from: number, decode: (d: number) => d * 100 },
+            }),
+        ).toThrow(refusedWithReader('number and number'))
+    })
+
+    it('refuses a string read through a string, where decode would fold the old row and never run', () => {
+        expect(() =>
+            legacy({
+                current: string,
+                // @ts-expect-error `string` reads each attribute that `string` reads, so no reader is admitted
+                older: { from: string, decode: (s: string) => s.toUpperCase() },
+            }),
+        ).toThrow(refusedWithReader('string and string'))
+    })
+
+    it('builds a reader over an old format that the current term does not read', () => {
+        const Rate = legacy({
+            current: decimal,
+            older: {
+                from: binary,
+                decode: (bytes: Uint8Array) => new TextDecoder().decode(bytes),
+            },
+        })
+        expect(Rate.decode({ B: new TextEncoder().encode('1.5') })).toBe('1.5')
+        expect(Rate.decode({ N: '2' })).toBe('2')
+    })
+
+    it('builds a bare older codec that reads one value at each attribute that it shares', () => {
+        expect(() => legacy({ current: string, older: string })).not.toThrow()
+    })
+
+    it('refuses a bare older codec that reads two values at one attribute', () => {
+        expect(() =>
+            legacy({ current: decimal, older: number as never }),
+        ).toThrow(
+            '`legacy` reads decimal and number, and an attribute that both read is not shown to be read to one value. The older codec holds the current type, so the two terms must read one value at each attribute that they share. Name the older format by a codec that reads other attributes, or make the two terms agree',
+        )
+    })
+
+    it('defers the check through a ref, and refuses where the scope closes over a shared attribute', () => {
+        const older = { from: string, decode: (s: string) => s }
+        expect(() =>
+            scope({ A: legacy({ current: ref('B'), older }), B: string }),
+        ).toThrow(refusedWithReader('ref and string'))
+        expect(() =>
+            scope({
+                A: legacy({
+                    current: ref('B'),
+                    older: { from: binary, decode: () => 'x' },
+                }),
+                B: string,
+            }),
+        ).not.toThrow()
+    })
+})
+
+/**
+ * **A container can share no attribute, or share one that a field does not show.** A map reads the
+ * attributes that its fields name, so two maps with disjoint required names share none. A list
+ * reads the empty list whatever its elements are, so a stored list needs a first element to leave
+ * the empty list to the current term.
+ */
+describe('a reader beside a container that the current term reads', () => {
+    const listCure =
+        'A list stored term reads the empty list too: give the older list a first element, as in `list(x, spread(x))`, so that an old empty row reads through the current term'
+
+    it('refuses an array migrated from an array, because both read the empty list', () => {
+        expect(() =>
+            legacy({
+                current: array(number),
+                older: {
+                    from: array(string),
+                    decode: (texts: readonly string[]) => texts.map(Number),
+                },
+            }),
+        ).toThrow(
+            `\`legacy\` reads list and list, and both can read one attribute. The current term answers first, so \`decode\` never runs at an attribute that the current term reads. A reader that is not the identity needs a stored term that shares no attribute with the current term: name the older format by a codec that reads other attributes. ${listCure}`,
+        )
+    })
+
+    it('builds the same array migration from a stored list with a first element', () => {
+        const Scores = legacy({
+            current: array(number),
+            older: {
+                from: list(string, spread(string)),
+                decode: (texts: readonly [string, ...string[]]) =>
+                    texts.map(Number),
+            },
+        })
+        expect(Scores.decode({ L: [{ S: '1' }, { S: '2' }] })).toEqual([1, 2])
+        expect(Scores.decode({ L: [] })).toEqual([])
+    })
+
+    it('builds a map migrated to a map of other required names', () => {
+        const Person = legacy({
+            current: object({ first: string, last: string }),
+            older: {
+                from: object({ name: string }),
+                decode: ({ name }: { name: string }) => {
+                    const [first = '', last = ''] = name.split(' ')
+                    return { first, last }
+                },
+            },
+        })
+        expect(Person.decode({ M: { name: { S: 'Ada Lovelace' } } })).toEqual({
+            first: 'Ada',
+            last: 'Lovelace',
+        })
+    })
+
+    it('refuses a map migrated to a map that keeps the required name, because a row can hold both', () => {
+        expect(() =>
+            legacy({
+                current: object({ a: string, b: optional(string) }),
+                older: {
+                    from: object({ a: string }),
+                    decode: ({ a }: { a: string }) => ({ a }),
+                },
+            }),
+        ).toThrow(
+            '`legacy` reads { a, b? } and { a }, and both can read one attribute. The current term answers first, so `decode` never runs at an attribute that the current term reads. A reader that is not the identity needs a stored term that shares no attribute with the current term: name the older format by a codec that reads other attributes',
         )
     })
 })

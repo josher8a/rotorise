@@ -31,7 +31,6 @@ import {
     nullable,
     number,
     object,
-    opaque,
     optional,
     ref,
     refine,
@@ -217,21 +216,29 @@ describe('the obligations a caller owes', () => {
      * its failure, so where both could read an attribute the older one is never consulted. A
      * reader that disagrees outright is invisible.
      */
-    it('legacy: a disagreeing older reader is never consulted, so nothing can see it', () => {
-        const disagreeing = legacy({
+    it('legacy: a reader over an attribute that the current term reads is refused, so no reader hides', () => {
+        expect(() =>
+            legacy({
+                current: string,
+                // @ts-expect-error `string` reads each attribute that `string` reads, so no reader is admitted
+                older: { from: string, decode: () => 'DISAGREE' as string },
+            }),
+        ).toThrow(/both can read one attribute/)
+        // a reader is consulted only where the current encoding refuses, and the two read no
+        // attribute in common
+        const migrating = legacy({
             current: string,
-            older: { from: opaque, decode: () => 'DISAGREE' as string },
+            older: { from: number, decode: () => 'DISAGREE' as string },
         })
-        expect(disagreeing.unsafeDecode({ S: 'hi' })).toBe('hi')
-        // and it is consulted only where the current encoding refuses
-        expect(disagreeing.unsafeDecode({ N: '1' })).toBe('DISAGREE')
+        expect(migrating.unsafeDecode({ S: 'hi' })).toBe('hi')
+        expect(migrating.unsafeDecode({ N: '1' })).toBe('DISAGREE')
     })
 
     /** `legacy`'s first half, refused at the read that produces the unwritable value. */
     it('legacy: an older reading the current encoding cannot write is refused', () => {
         const migrating = legacy({
             current: string('A'),
-            older: { from: opaque, decode: () => 'B' as 'A' },
+            older: { from: number, decode: () => 'B' as 'A' },
         })
         expect(() => migrating.unsafeDecode({ N: '1' })).toThrow(CodecError)
         expect(() => migrating.unsafeDecode({ N: '1' })).toThrow(CodecError)
@@ -307,13 +314,21 @@ describe('legacy', () => {
      * are tried in is the order they are nested, and the outermost `current` is the only one written.
      */
     it('nests, and the outermost current is what is written', () => {
+        // the three encodings read three kinds of attribute, so no two read one attribute
+        const bytesText = held(binary, string, {
+            encode: (text: string) => new TextEncoder().encode(text),
+            decode: (bytes: Uint8Array) => new TextDecoder().decode(bytes),
+        })
         const three = legacy({
             current: decimal,
-            older: legacy({ current: string, older: decimal }),
+            older: legacy({ current: string, older: bytesText }),
         })
         expect(three.unsafeEncode('1.5')).toEqual({ N: '1.5' })
         expect(three.unsafeDecode({ N: '1.5' })).toBe('1.5')
         expect(three.unsafeDecode({ S: '1.5' })).toBe('1.5')
+        expect(three.unsafeDecode({ B: new TextEncoder().encode('1.5') })).toBe(
+            '1.5',
+        )
     })
 })
 

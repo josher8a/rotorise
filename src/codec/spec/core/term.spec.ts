@@ -16,6 +16,7 @@ import {
     at,
     decimal,
     held,
+    legacy,
     object,
     opaque,
     optional,
@@ -27,7 +28,8 @@ import {
     termOf,
     union,
 } from '../../codec'
-import { assignmentOf } from '../../denote'
+import { assignmentOf, judgeLegacy } from '../../denote'
+import { leanClosedOf } from '../../lean'
 import { failed, orThrow } from '../../result'
 import { flatOf } from '../../scoped'
 import type { Field, RefSlot, Term, TermNode } from '../../term'
@@ -85,6 +87,7 @@ const legacyOf = (inner: Term): Legacy => ({
     inner,
     from: { kind: 'opaq' },
     r: () => undefined,
+    judged: judgeLegacy,
 })
 const heldDef = (): Held => {
     const codec = held(string, string, {
@@ -152,6 +155,7 @@ describe('the member a term stores', () => {
                 inner: dec,
                 from: { kind: 'opaq' },
                 r: () => undefined,
+                judged: judgeLegacy,
             }),
         ).toBe('N')
         expect(
@@ -252,6 +256,7 @@ describe('the occupancy of a term', () => {
             inner: { kind: 'prim', base: 'number' },
             from: { kind: 'opaq' },
             r: () => undefined,
+            judged: judgeLegacy,
         }
         expect(occV(older)).toEqual(['number'])
     })
@@ -562,6 +567,23 @@ describe('two terms of one library adapter are one term', () => {
     it('equates two calls of decimal at one literal, and separates two literals', () => {
         expect(sameTerm(termOf(decimal('1')), termOf(decimal('1')))).toBe(true)
         expect(sameTerm(termOf(decimal('1')), termOf(decimal('2')))).toBe(false)
+    })
+
+    /**
+     * The judge of a `legacy` node is the rule of the declaration, and it carries no meaning. Two
+     * codecs over equal terms are one term, whichever closure carries the judge.
+     */
+    it('equates two identity legacy codecs over equal terms and prints one text, because the judge carries no meaning', () => {
+        const x = legacy({ current: string, older: string })
+        const y = legacy({ current: string, older: string })
+        expect(sameTerm(termOf(x), termOf(y))).toBe(true)
+        expect(leanClosedOf(x)).toBe(leanClosedOf(y))
+        expect(
+            sameTerm(termOf(x), {
+                ...termOf(x),
+                judged: () => undefined,
+            } as Term),
+        ).toBe(true)
     })
 
     it('lets a path reach a name that two variants declare through one adapter', () => {

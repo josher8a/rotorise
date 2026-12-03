@@ -140,7 +140,7 @@ inductive TOp (B : Sig) where
   | list (a : Nat) (s : Fin 2) (b : Nat)
   | refine (p : B.P false) (pA : B.P true)
   | held (s : Bool) (k₀ : B.G s × Bool) (ks : List (B.G s × Bool))
-  | legacy (r : B.R)
+  | legacy (r : Option B.R)
   | obj (fs : Finset String) (md : {x // x ∈ fs} → SlotMode B) (s : Fin 2)
   | union (m : Nat)
 
@@ -229,7 +229,7 @@ def TOp.run : (o : TOp B) → (o.Pos → Mean.C B) → Mean.C B
     | none => .empty
   | .refine p pA, a => refine2 (a ()) (Mean.eval false p) (Mean.eval true pA)
   | .held s k₀ ks, a => held1 s (a true) (a false) ((τ s).word (k₀ :: ks))
-  | .legacy r, a => (a false).extendRead fun v => (a true).p v >>= Mean.read r
+  | .legacy r, a => (a false).extendRead fun v => (a true).p v >>= Mean.readOpt r
   | .obj fs md s, a => match Mean.map (B := B) with
     | some F => objectCodec F.toSummand ⟨fs, fun x => mkField (md x) (a (.inl x))⟩
         (restOf s fun p => a (.inr p))
@@ -247,12 +247,17 @@ theorem TStep_run : (TStep τ).run = TOp.run τ := rfl
     `opaq` is the reader itself, so `legacy r` with `opaq` as stored term runs as `extendRead` of
     the current term at `Mean.read r`. -/
 theorem TOp.run_legacy_opaq (r : B.R) (c : Mean.C B) :
-    TOp.run τ (.legacy r) (fun | true => idCodec | false => c) = c.extendRead (Mean.read r) := rfl
+    TOp.run τ (.legacy (some r)) (fun | true => idCodec | false => c) = c.extendRead (Mean.read r) := rfl
+
+/-- **A `legacy` with no reader reads the stored term as it is.** The absent reader is the identity,
+    so the stored term of `opaq` adds no read of its own to the current term. -/
+theorem TOp.run_legacy_none (c : Mean.C B) :
+    TOp.run τ (.legacy none) (fun | true => idCodec | false => c) = c.extendRead some := rfl
 
 /-- **A `legacy` is apart from a codec on the read side where its current term and its stored term
     are.** The filter of `extendRead` only removes reads, so the reads of `legacy` lie in the reads
     of the two terms. -/
-theorem TOp.run_legacy_apart (r : B.R) (a : Bool → Mean.C B) (y : Mean.C B)
+theorem TOp.run_legacy_apart (r : Option B.R) (a : Bool → Mean.C B) (y : Mean.C B)
     (hc : ∀ v, (((a false).p v).isSome && (y.p v).isSome) = false)
     (hs : ∀ v, (((a true).p v).isSome && (y.p v).isSome) = false) :
     ∀ v, (((TOp.run τ (.legacy r) a).p v).isSome && (y.p v).isSome) = false := by
@@ -265,8 +270,8 @@ theorem TOp.run_legacy_apart (r : B.R) (a : Bool → Mean.C B) (y : Mean.C B)
     rw [Bool.and_true]
     have e1 : (a false).p v = none := by simpa using h1
     have e2 : (a true).p v = none := by simpa using h2
-    show (((a false).extendRead fun w => (a true).p w >>= Mean.read r).p v).isSome = false
-    simp only [Codec.extendRead, Codec.ofEP_p, e1, e2, Option.bind_none]
+    show (((a false).extendRead fun w => (a true).p w >>= Mean.readOpt r).p v).isSome = false
+    simp only [Codec.extendRead, Codec.ofEP_p, e1, e2]
     rfl
 
 end Step
@@ -391,13 +396,13 @@ variable {w k : Nat}
 @[match_pattern] abbrev Term.set (e : Fin w) : Term B w k := .down .set rfl fun _ => e
 @[match_pattern] abbrev Term.refine (t : Term B w k) (p : B.P false) (pA : B.P true) :
     Term B w k := .node (.refine p pA) rfl fun _ => t
-@[match_pattern] abbrev Term.legacyFrom (t stored : Graph B 0) (r : B.R) : Term B w k :=
+@[match_pattern] abbrev Term.legacyFrom (t stored : Graph B 0) (r : Option B.R) : Term B w k :=
   .wall (.legacy r) rfl fun
     | true => stored
     | false => t
 /-- `legacy` at the stored term `opaq`: the case of a reader that reads the attribute itself. -/
 abbrev Term.legacy (t : Graph B 0) (r : B.R) : Term B w k :=
-  Term.legacyFrom t (.node .opaq Empty.elim) r
+  Term.legacyFrom t (.node .opaq Empty.elim) (some r)
 @[match_pattern] abbrev Term.ref (i : Fin k) : Term B w k := .leaf i
 
 /-- The rule `(held)`: the inner term and the outer term, closed below the wall. -/

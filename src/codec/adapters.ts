@@ -13,6 +13,7 @@ import { codecOfPair } from './capabilities'
 import {
     heldPair,
     judgedBy,
+    judgeLegacy,
     judgeWall,
     legacyPair,
     pairOfCodec,
@@ -32,7 +33,6 @@ import type {
     TermNode,
     TermOf,
 } from './term'
-import { identityRead } from './term'
 import { thrownReason } from './value'
 
 /** What {@link refine} takes beside the inner codec and the predicate. */
@@ -366,6 +366,32 @@ export const heldSide = (
     }
 }
 
+/** The attribute kinds that hold one value: a scalar. A map, a list and a set can share a kind and no attribute. */
+type ScalarAttribute =
+    | { readonly S: unknown }
+    | { readonly N: unknown }
+    | { readonly B: unknown }
+    | { readonly BOOL: unknown }
+    | { readonly NULL: unknown }
+
+/**
+ * **A reader needs a stored term that shares no attribute with the current term**, as the host
+ * judges at the declaration. The type refuses where it is sure: the two attribute types share a
+ * scalar kind, such as two `N` or an `S` and a codec that reads each attribute. A map, a list or a
+ * set of one kind may still read no attribute in common (`{ name }` beside `{ first, last }`), so
+ * the type states nothing there and the host judges the two terms. A name that no scope binds yet
+ * has no attribute type to read, so the scope that binds the name judges the closed copy.
+ */
+type NoSharedAttribute<C extends AnyCodec, F extends AnyCodec> = [
+    FreeOf<C> | FreeOf<F>,
+] extends [never]
+    ? [AttributeOf<C> & AttributeOf<F>] extends [never]
+        ? unknown
+        : [AttributeOf<C> & AttributeOf<F>] extends [ScalarAttribute]
+          ? never
+          : unknown
+    : unknown
+
 /**
  * Reads any of several encodings, writes only `current`.
  *
@@ -403,7 +429,7 @@ export const heldSide = (
  * side: a table that has held two shapes says which one this reads, and a union beside it can tell
  * the two apart.
  *
- * **Two things the rule `(legacy)` asks of the older reader**, and only one of them is checkable.
+ * **Two things the rule `(legacy)` asks of the older reader.**
  *
  * `ran(r) ⊆ dom(e)` — a migration lands on values the current encoding can *write*. This is
  * checked, per read, as soon as the older reader has answered, because that is the earliest
@@ -411,15 +437,15 @@ export const heldSide = (
  * the containment is the construction and not a premise. Unchecked it read a row and refused on
  * the way out, which is **(C)** broken at the migrated row and reported at some later write.
  *
- * Coherence (`ReadsCoherently`) — where both readers read an attribute, and the current encoding
- * can write the older answer, they agree — is **not**
- * checkable, and the reason is sharper than that. The current encoding is tried first and the older one only on its
- * failure, here and in the model (`Codec.extendRead`), so on `dom(p_current)` the older reader is
- * never consulted and a disagreement has no observable consequence at all. What the premise buys
- * is that the *ordering does not matter*: with it, and only with it, this presentation equals the order-free
- * union of `p` and the checked older reading. Without it the reading depends on declaration
- * order, which is the one thing that resolution never does. So it is a written obligation, and the thing to check is that two
- * readers of one attribute agree — nothing in this library will tell you they do not.
+ * Coherence — at an attribute that both terms read, the older reading equals the current one — is
+ * checked at the declaration, as the model's `Closed.legacyOk`. The current encoding is tried first
+ * and the older one only on its failure, so at an attribute that both terms read the older reader
+ * never runs, and a `decode` there would be a reading that nothing ever applies. A `decode` is
+ * caller code, so the declaration shows no agreement for it: it is refused unless `current` and
+ * `from` read no attribute in common (`decimal` over `binary`, `number` over `string`). A bare older
+ * codec has no `decode`, so it is also admitted where the two terms read one value at each
+ * attribute that they share. Where `current` or `from` holds a name that no scope binds yet, the
+ * scope that binds the name judges the closed copy.
  *
  * A missing object attribute is {@link fill}, and `fill(legacy({ current, older }), value)` is both.
  */
@@ -429,7 +455,7 @@ export function legacy<
 >(options: {
     readonly current: C & WallOver<'legacy', C>
     readonly older: {
-        readonly from: F & WallOver<'legacy', F>
+        readonly from: F & WallOver<'legacy', F> & NoSharedAttribute<C, F>
         readonly decode: (held: Decoded<F>) => Result<NoInfer<Decoded<C>>>
     }
 }): AttributeCodec<Decoded<C>, AttributeOf<C> & AttributeValue> &
@@ -452,7 +478,7 @@ export function legacy(options: {
 }): AnyCodec {
     const { current, older } = options
     if ('from' in older) return legacyOf(current, older.from, older.decode)
-    return legacyOf(current, older, identityRead)
+    return legacyOf(current, older, undefined)
 }
 
 /** The older reading of `legacy` as the implementation sees it. */
@@ -461,20 +487,25 @@ type OlderHalf = {
     readonly decode: ReadMap
 }
 
-type ReadMap = TermNode<'legacy'>['r']
+type ReadMap = NonNullable<TermNode<'legacy'>['r']>
 
 const legacyOf = (
     current: AnyCodec,
     from: AnyCodec,
-    read: ReadMap,
+    read: ReadMap | undefined,
 ): AnyCodec => {
     const term: TermNode<'legacy'> = {
         kind: 'legacy',
         inner: termOf(current),
         from: termOf(from),
-        r: read,
+        ...(read === undefined ? {} : { r: read }),
+        judged: judgeLegacy,
     }
-    judgedBy(term, judgeWall(term))
+    judgedBy(
+        term,
+        judgeWall(term) ??
+            judgeLegacy(term.inner, term.from, read === undefined),
+    )
     return codecOfPair(
         term,
         legacyPair(pairOfCodec(current), pairOfCodec(from), read),

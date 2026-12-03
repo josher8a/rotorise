@@ -685,7 +685,11 @@ current term. `Codec.extendRead` tries the current reader first, then the stored
 map, and it passes only what the current codec writes. The read view of `legacy` is the union of
 the views of its two terms, so an option of a union beside a `legacy` is decided against both terms.
 A bare older codec is a stored term with the identity map, and `Term.legacy` is the case where the
-stored term is `opaq`.
+stored term is `opaq`. A `legacy` is built only where its declaration shows one pipe at each stored
+attribute: the stored term reads no attribute that the current term reads, or the map is the
+identity and the two terms read one value at each attribute that both read. The current term
+answers first, so a map that is not the identity never runs at a shared attribute.
+`Closed.legacyOk` decides the rule, and `Closed.legacyOk_sound` states what the rule guarantees.
 
 ### One codec, stated once for both sides of the pair
 

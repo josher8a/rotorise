@@ -131,10 +131,7 @@ describe('the preconditions of a path are the stored admission of each clause', 
                 u: union([object({ a: string }), object({ b: number })]),
             }),
         )
-        const older = legacy({
-            current: string,
-            older: { from: opaque, decode: () => '' },
-        })
+        const older = legacy({ current: opaque, older: opaque })
         expect(
             preconditionsOf(
                 atOf(narrow(atOf(Untagged, ['u']), object({ a: older })), [

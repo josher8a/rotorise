@@ -72,10 +72,8 @@ describe('two lists agree where each aligned pair of positions agrees', () => {
 })
 
 describe('a set and a list agree with a term of another kind only where the kinds part', () => {
-    const older = legacy({
-        current: decimal,
-        older: { from: opaque, decode: () => '0' },
-    })
+    // an opaque stored term reads every attribute, so the older reading states nothing about a kind
+    const older = legacy({ current: opaque, older: opaque })
 
     it('does not read the element of a set against an older reader, and states nothing', () => {
         expect(agree(termOf(set(string)), termOf(older))).toBe(false)

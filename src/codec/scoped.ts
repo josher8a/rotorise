@@ -872,6 +872,15 @@ export const agreesApart = (x: Term, y: Term): boolean =>
     agreesAt('write', x, y, false) && agreesAt('read', x, y, false)
 
 /**
+ * **Whether two terms agree on the read half**, the model's `Scoped.compat` at the stored view: an
+ * attribute that both terms read is read to one value. A write half is not asked, so a term that
+ * is only read (the stored term of a `legacy`) is judged by this half alone. The two terms sit in
+ * one scope, as in {@link agrees}.
+ */
+export const agreesRead = (x: Term, y: Term): boolean =>
+    agreesAt('read', x, y, true)
+
+/**
  * **One half of agreement**, the model's `Scoped.compat` at the orientation of the half. `scoped`
  * says whether the two options are two roots of one flat scope.
  */
