@@ -69,9 +69,8 @@ import {
     optional,
     preconditions as preconditionsOf,
     type Segment,
-    union,
 } from './codec'
-import { accepts, assignmentOf, defOf, readsBack } from './denote'
+import { accepts, assignmentOf, defOf, judge, readsBack } from './denote'
 import { CodecError, failed, orThrow, type Result } from './result'
 import {
     agrees,
@@ -107,6 +106,7 @@ import {
     storedPin,
     targetOf,
     throughRefs,
+    unionNodeOf,
 } from './term'
 import { own, shapeOf } from './value'
 
@@ -1367,15 +1367,12 @@ export const separationForm = ({
     const guarded = [left, right].every(
         (option) => recursionUse(option.def) < 2,
     )
-    let declared: AnyCodec | undefined
-    try {
-        declared = union([left, right])
-    } catch {
-        declared = undefined
-    }
+    // `union` throws the judgment of its node, so the judgment of the node is the refusal of the pair
+    const joined = unionNodeOf([left.def, right.def])
+    const declared = judge(joined, true) === undefined ? joined : undefined
     // the union of an open fragment decides at the scope that binds each name, so the pair holds
     // no decision of the host
-    if (declared !== undefined && openRefusal(declared.def) !== undefined) {
+    if (declared !== undefined && openRefusal(declared) !== undefined) {
         return refuse(
             name,
             'the union reads a `ref` that no scope binds, so the host decides the pair at the scope',

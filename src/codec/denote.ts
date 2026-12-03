@@ -2080,7 +2080,7 @@ export const judgedBy = (t: Term, own: CodecError | undefined): void => {
  * declaration. A scope runs the guard on each entry, then the judgment of each copy. Each case
  * states its reason.
  */
-const judge = (t: Term, declaring: boolean): CodecError | undefined => {
+export const judge = (t: Term, declaring: boolean): CodecError | undefined => {
     switch (t.kind) {
         // **A declared position that nothing fills makes the whole list unconstructible.** The
         // model types such a list and gives it an empty held set, which is correct as a model. The

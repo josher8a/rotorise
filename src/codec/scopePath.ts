@@ -58,7 +58,14 @@ import type {
 } from './pathModel'
 import type { LibraryInner } from './prisms'
 import type { Result } from './result'
-import { asPath, CodecError, emptyNameReason, isEmptyName } from './result'
+import {
+    asPath,
+    CodecError,
+    emptyNameReason,
+    failed,
+    isEmptyName,
+    orThrow,
+} from './result'
 import type { Marked } from './scope'
 import { itemMark } from './scope'
 import type { Precondition } from './scoped'
@@ -1008,6 +1015,17 @@ export function at(
     codec: { readonly def: Term },
     path: readonly Segment[],
 ): unknown {
+    return orThrow(atResult(codec, path))
+}
+
+/**
+ * **{@link at} as a value.** Each refusal of `at` is the value, so a caller inside the boundary reads
+ * the codec that `at` gives, or the refusal that `at` throws, with no catch.
+ */
+export const atResult = (
+    codec: { readonly def: Term },
+    path: readonly Segment[],
+): Result<WalkedCodec> => {
     // a located codec continues its own path from its own root, so `at(at(c, p), q)` walks
     // `p ++ q` from the root of `c`: the segments join, and the preconditions conjoin
     // the slot is a symbol property and not a registry entry, so a spread copy of a located codec
@@ -1019,7 +1037,7 @@ export function at(
         (segment) => typeof segment === 'string' && isEmptyName(segment),
     )
     if (empty >= 0) {
-        throw new CodecError(
+        return new CodecError(
             `the segment ${empty} of the path is no name: a name has a character, because ${emptyNameReason}`,
         )
     }
@@ -1029,11 +1047,11 @@ export function at(
             !(Number.isSafeInteger(segment) && segment >= 0),
     )
     if (position >= 0) {
-        throw new CodecError(
+        return new CodecError(
             `the segment ${position} of the path is no position: a position is a non-negative safe integer, because DynamoDB reads no other position`,
         )
     }
-    return locate(root, [...prior.steps, ...path], prior)
+    return locateResult(root, [...prior.steps, ...path], prior)
 }
 
 /**
@@ -1185,7 +1203,17 @@ export const locate = (
     root: AnyCodec,
     steps: readonly Step[],
     prior: Located,
-): unknown => {
+): unknown => orThrow(locateResult(root, steps, prior))
+
+/** The codec that a walk gives, with the location that the walk reached. */
+type WalkedCodec = AnyCodec & { readonly [locatedSlot]: Located }
+
+/** {@link locate} with the refusal of a name that no codec declares as a value. */
+const locateResult = (
+    root: AnyCodec,
+    steps: readonly Step[],
+    prior: Located,
+): Result<WalkedCodec> => {
     // a whole-item reading writes no map, and only such a reading carries the item mark. An object
     // codec holds a `spec` as well, so `spec` is no test
     const whole = isItemReading(root)
@@ -1202,9 +1230,9 @@ export const locate = (
      * encoding with a codec nobody declared.
      */
     let reached: Reached | undefined
-    const walk = (): AnyCodec => {
+    const walk = (): Result<AnyCodec> => {
         const walked = walkSteps(root, steps, prior, located)
-        if (walked.kind === 'vacant') throw walked.error
+        if (walked.kind === 'vacant') return walked.error
         if (walked.kind === 'refused') return refusedAt(walked.error)
         const { frontier } = walked.reached
         reached = walked.reached
@@ -1240,6 +1268,7 @@ export const locate = (
             : unresolvedAt(String(located), frontier.some(admitsNothing))
     }
     const here = walk()
+    if (failed(here)) return here
 
     const made: Located = { root, steps, reached }
     return { ...here, [locatedSlot]: made }
@@ -1325,7 +1354,7 @@ export const preconditions = (located: {
  * The readers that an item codec and a tagged codec carry in {@link readSlot}. A table entry reads
  * the path of a key component through the codec, and the codec carries these two.
  */
-export const pathReads = { at, reachAt }
+export const pathReads = { at, atResult, reachAt }
 export type PathReads = typeof pathReads
 
 /**

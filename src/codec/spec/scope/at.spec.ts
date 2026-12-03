@@ -54,6 +54,7 @@ import {
 } from '../../codec'
 import { dynamoNumber } from '../../prisms'
 import type { CompleteAt, StartOf } from '../../scopePath'
+import { atResult } from '../../scopePath'
 
 /** The codec that `at` answers where the path cannot continue: it refuses on use, and never throws. */
 type Refusing = { readonly encode: (value: never) => unknown }
@@ -776,5 +777,33 @@ describe('**A located codec is a codec again, and `at` continues the path of the
             // the message gives the position of the segment, and not the name
             expect(() => textOf(flat)).not.toThrow(/owner\.name/)
         })
+    })
+})
+
+describe('at as a value', () => {
+    // a caller inside the boundary reads the refusal as a value, so the value and the throw are one refusal
+    it('gives each refusal of at as the value that at throws', () => {
+        const refused: readonly (readonly [
+            readonly (string | number)[],
+            RegExp,
+        ])[] = [
+            [['nonsense'], /no attribute is declared at 'nonsense'/],
+            [[''], /the segment 0 of the path is no name/],
+            [['id', -1], /the segment 1 of the path is no position/],
+        ]
+        for (const [segments, why] of refused) {
+            const value = atResult(Delivery, segments)
+            expect(value).toBeInstanceOf(CodecError)
+            expect((value as CodecError).message).toMatch(why)
+            expect(() => atOf(Delivery, segments as never)).toThrow(
+                (value as CodecError).message,
+            )
+        }
+    })
+
+    it('gives the codec that at gives where the path is declared', () => {
+        const value = atResult(Delivery, ['id'])
+        expect(value).not.toBeInstanceOf(CodecError)
+        expect(path(value as never)).toEqual(path(atOf(Delivery, ['id'])))
     })
 })

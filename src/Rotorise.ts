@@ -5118,17 +5118,12 @@ export const tableEntry =
             if (pathSlots.has(path)) return pathSlots.get(path)
             const refused = (error: CodecError) => pathRefusal(path, error)
             const segments = path
-            let found: AnyCodec
-            try {
-                // the checks of `at` read the type of the codec, and a codec of `never` states none, so the segments cast with the codec
-                found = accepted.reads.at(
-                    accepted.codec as never,
-                    segments as never,
-                )
-            } catch (error) {
-                if (!(error instanceof CodecError)) throw error
-                return refused(error)
-            }
+            // the checks of `at` read the type of the codec, and a codec of `never` states none, so the segments cast with the codec
+            const found = accepted.reads.atResult(
+                accepted.codec as never,
+                segments as never,
+            )
+            if (found instanceof CodecError) return refused(found)
             // a path that the codec cannot address is a codec of the term `never`, and the one
             // refusal sits in its closures, so `encode` gives it back for any value. The key refuses
             // such a path on every item, so the refusal moves to the schema, and a slot is a field
