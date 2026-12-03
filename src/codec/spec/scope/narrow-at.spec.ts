@@ -30,6 +30,7 @@ import {
     valueKinds,
 } from '../../codec'
 import { dynamoNumber } from '../../prisms'
+import { narrowResult } from '../../scopePath'
 
 const OpCodec = discriminatedUnion('type', [
     object({ type: string('SHIPMENT'), amount: decimal, note: string }),
@@ -633,5 +634,27 @@ describe('a path keeps every item that the codec reads readable', () => {
         // @ts-expect-error the type keeps the summand that the clause keeps, as the run time does
         const cat: Decoded<typeof dogs> = { kind: 'CAT', tag: 1 }
         expect(dogs.encode(cat)).toBeInstanceOf(CodecError)
+    })
+})
+
+describe('narrow as a value', () => {
+    // a pattern that is no object codec is a refusal that a caller inside the boundary reads with no catch
+    it('gives the refusal of a pattern that is no object codec as the value that narrow throws', () => {
+        const value = narrowResult(atOf(Entity, ['op']), string as never)
+        expect(value).toBeInstanceOf(CodecError)
+        expect((value as CodecError).message).toMatch(
+            /a pattern of `narrow` is an object codec/,
+        )
+        expect(() => narrow(atOf(Entity, ['op']), string as never)).toThrow(
+            (value as CodecError).message,
+        )
+    })
+
+    it('gives the narrowed codec where the pattern is an object codec', () => {
+        const value = narrowResult(
+            atOf(Entity, ['op']),
+            object({ type: string('COUNTER') }),
+        )
+        expect(value).not.toBeInstanceOf(CodecError)
     })
 })

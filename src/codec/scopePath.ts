@@ -1070,9 +1070,23 @@ export function narrow(
     located: { readonly def: Term },
     pattern: ClausePattern,
 ): unknown {
+    return orThrow(narrowResult(located, pattern))
+}
+
+/**
+ * **{@link narrow} as a value.** The refusal of a pattern that is no object codec, and the refusal
+ * of a path that no codec declares, are the value. A pattern that is a field mark is no codec, and
+ * `termOf` throws it: that is a defect of the program text.
+ */
+export const narrowResult = (
+    located: { readonly def: Term },
+    pattern: ClausePattern,
+): Result<WalkedCodec> => {
     // read through a cast, for the reason at {@link at}: a spread copy must keep its location
     const prior = locatedOf(located)
-    return locate(prior.root, [...prior.steps, clauseOf(pattern)], prior)
+    const clause = clauseOf(pattern)
+    if (failed(clause)) return clause
+    return locateResult(prior.root, [...prior.steps, clause], prior)
 }
 
 /**
@@ -1198,17 +1212,10 @@ export const reachAt = (
     return walked.kind === 'reached' ? walked.reached : walked.error
 }
 
-/** The codec at the steps of a path from a root, with its place. */
-export const locate = (
-    root: AnyCodec,
-    steps: readonly Step[],
-    prior: Located,
-): unknown => orThrow(locateResult(root, steps, prior))
-
 /** The codec that a walk gives, with the location that the walk reached. */
 type WalkedCodec = AnyCodec & { readonly [locatedSlot]: Located }
 
-/** {@link locate} with the refusal of a name that no codec declares as a value. */
+/** The codec at the steps of a path from a root, with its place, or the refusal of a name that no codec declares. */
 const locateResult = (
     root: AnyCodec,
     steps: readonly Step[],

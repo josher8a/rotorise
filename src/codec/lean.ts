@@ -59,19 +59,17 @@ import type { ClausePattern } from './clause'
 import { clauseOf } from './clause'
 import type { AnyCodec, ObjectSlot, Precondition, Refinement } from './codec'
 import {
-    at,
     encodeAny,
     exclude,
     extract,
     item as itemOf,
-    narrow,
     object,
     optional,
     preconditions as preconditionsOf,
     type Segment,
 } from './codec'
 import { accepts, assignmentOf, defOf, judge, readsBack } from './denote'
-import { CodecError, failed, orThrow, type Result } from './result'
+import { andThen, CodecError, failed, orThrow, type Result } from './result'
 import {
     agrees,
     agreesApart,
@@ -82,6 +80,7 @@ import {
     storedApart,
     viewsDisjoint,
 } from './scoped'
+import { atResult, narrowResult } from './scopePath'
 import type {
     Alternatives,
     Body,
@@ -2568,19 +2567,24 @@ export const reachable = (root: Term): ReadonlySet<Term> => {
 const reach = (
     item: ReturnType<typeof wrapperOf>,
     steps: readonly PathStep[],
-): AnyCodec => {
+): Result<AnyCodec> => {
     let run: Segment[] = [wrapped]
-    let reached = at(item, run)
+    let reached: Result<AnyCodec> = atResult(item, run)
     run = []
     for (const step of steps) {
         if (typeof step !== 'object') {
             run.push(step)
             continue
         }
-        reached = narrow(at(reached, run), step.narrow)
+        const segments = run
+        reached = andThen(
+            andThen(reached, (codec) => atResult(codec, segments)),
+            (codec) => narrowResult(codec, step.narrow),
+        )
         run = []
     }
-    return at(reached, run)
+    const segments = run
+    return andThen(reached, (codec) => atResult(codec, segments))
 }
 
 /** The kind of a decision of `at`. The three kinds of a key refusal are no decision, so they are `refused`. */
@@ -2595,19 +2599,16 @@ const decision = (
         : kind
 
 /**
- * **The decision of `at` at a path under {@link wrapped}.** A throw of the call is a refusal at the
+ * **The decision of `at` at a path under {@link wrapped}.** A refusal of the walk is a refusal at the
  * call. A codec whose term the root does not reach is a refusal on use, and its message names the
- * reading. Any other codec is the resolved codec. A throw that is no `CodecError` propagates.
+ * reading. Any other codec is the resolved codec. A pattern that is a field mark throws, because that
+ * is a defect of the program text.
  */
 export const hostAt = (codec: AnyCodec, steps: readonly PathStep[]): HostAt => {
     const item = wrapperOf(codec)
-    let reached: AnyCodec
-    try {
-        reached = reach(item, steps)
-    } catch (error) {
-        if (!(error instanceof CodecError)) throw error
-        return { kind: error.kind === 'vacant' ? 'vacant' : 'refused' }
-    }
+    const reached = reach(item, steps)
+    if (failed(reached))
+        return { kind: reached.kind === 'vacant' ? 'vacant' : 'refused' }
     if (reachable(item.def).has(reached.def))
         return {
             kind: 'resolved',
@@ -3007,7 +3008,7 @@ export const leanPath = (
         )
         const names = printed.map((one) => closedNamed(one.text))
         const os = `[${names.join(', ')}]`
-        const phiTerm = clauseOf(clause)
+        const phiTerm = orThrow(clauseOf(clause))
         const phi = closedNamed(
             closedPrint(phiTerm, `${at}.clause`, bound).text,
         )
