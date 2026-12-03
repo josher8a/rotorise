@@ -2778,7 +2778,7 @@ export const valueKinds = (t: Term): readonly Shape[] => {
 /**
  * **Admission is "encode succeeds"**, and that is the law rather than a shortcut.
  *
- * `accepts(c, v)` is `!failed(c.encode(v))`, with a throw read as a refusal. The reader this replaces
+ * `accepts(c, v)` is `!failed(c.encode(v))`. A value outside the type of the codec gives a refusal, never a throw. The reader this replaces
  * existed only because encoding did not validate — a codec's input is typed, so `string.encode(5)`
  * once wrote `{ S: 5 }`. Every row validates now, so
  * the description and the thing described are one question and asking it is the only honest form.
@@ -2791,40 +2791,18 @@ export const valueKinds = (t: Term): readonly Shape[] => {
  * not is an `encode` that consults admission, which is why `opaque` and `custom` always asked their
  * pair instead of describing it.
  */
-export const accepts = (codec: AnyCodec, value: unknown): boolean => {
-    try {
-        return !failed(encodeAny(codec, value))
-    } catch {
-        // **The catch is what makes this equal to the reader it replaces**, and it was found by
-        // running the law's own table: `admits` classified the value's shape *before* dispatching,
-        // so it answered `false` for a `null` handed to an object codec. `encode` is typed to its
-        // held set and reaches for `value.a`, which throws. A `TypeError` here is a value outside
-        // the codec's type arriving past that type, which is exactly "not admitted". A throw from
-        // code that assumes its input becomes a value at the boundary of the code that does not.
-        return false
-    }
-}
+export const accepts = (codec: AnyCodec, value: unknown): boolean =>
+    !failed(encodeAny(codec, value))
 
-/** Whether a pair writes a value at a level, with a throw read as a refusal, as {@link accepts} reads it. */
-const writesAt = (pair: Pair, value: unknown, enclosing: number): boolean => {
-    try {
-        return !failed(writeAny(pair, value, enclosing))
-    } catch {
-        return false
-    }
-}
+/** Whether a pair writes a value at a level, as {@link accepts} reads it. */
+const writesAt = (pair: Pair, value: unknown, enclosing: number): boolean =>
+    !failed(writeAny(pair, value, enclosing))
 
 /** …and the read side, which the deleted reader asked of the definition and this asks of the pair. */
 export const readsBack = (
     codec: AnyCodec,
     attribute: AttributeValue,
-): boolean => {
-    try {
-        return !failed(codec.decode(attribute))
-    } catch {
-        return false
-    }
-}
+): boolean => !failed(codec.decode(attribute))
 
 /**
  * A term's kind, as the **constructor the caller wrote**.

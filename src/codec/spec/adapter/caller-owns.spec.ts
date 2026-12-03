@@ -260,3 +260,23 @@ describe('a held tag of a discriminated union whose decoded value has no text fo
         expect(() => build(decoded)).toThrow(CodecError)
     })
 })
+
+describe('a value that an adapter of the caller returns', () => {
+    // the held side reads the value through its getters, which are code of the caller, so the throw is a refusal of the read
+    it('is refused with the text of the throw where a getter of the value throws', () => {
+        const Pet = object({ name: string })
+        const Named = held(string, Pet, {
+            encode: (pet) => pet.name,
+            decode: () =>
+                ({
+                    get name(): string {
+                        throw new Error('the getter read the returned value')
+                    },
+                }) as { name: string },
+        })
+        const read = Named.decode({ S: 'rex' })
+        expect(failed(read) && read.message).toContain(
+            'the getter read the returned value',
+        )
+    })
+})

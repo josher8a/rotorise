@@ -3314,13 +3314,9 @@ export const leanReadVector = ({ name, codec, value }: Vector): string => {
 export const readVectorIsUnstatable = (
     one: Vector,
 ): 'no round trip' | undefined => {
-    try {
-        const attribute = orThrow(encodeAny(one.codec, one.value))
-        const out = one.codec.decode(attribute)
-        return failed(out) ? 'no round trip' : undefined
-    } catch {
-        return 'no round trip'
-    }
+    const attribute = encodeAny(one.codec, one.value)
+    if (failed(attribute)) return 'no round trip'
+    return failed(one.codec.decode(attribute)) ? 'no round trip' : undefined
 }
 
 /**
@@ -3403,12 +3399,8 @@ const writeOf = (
 ):
     | { readonly wrote: true; readonly written: AttributeValue }
     | { readonly wrote: false; readonly written?: undefined } => {
-    try {
-        const out = encodeAny(u, value)
-        return failed(out) ? { wrote: false } : { wrote: true, written: out }
-    } catch {
-        return { wrote: false }
-    }
+    const out = encodeAny(u, value)
+    return failed(out) ? { wrote: false } : { wrote: true, written: out }
 }
 
 /** One read-side resolution, addressed by the attribute rather than the value. */
@@ -3440,12 +3432,8 @@ export type ItemRead = {
 export const readOf = (
     decode: () => unknown,
 ): { readonly did: boolean; readonly read: unknown } => {
-    try {
-        const out = decode()
-        return { did: !failed(out), read: out }
-    } catch {
-        return { did: false, read: undefined }
-    }
+    const out = decode()
+    return { did: !failed(out), read: out }
 }
 
 /**

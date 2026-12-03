@@ -80,7 +80,7 @@ export const fillRefusal = (
         const written = encodeAny(filledCodec, value)
         return failed(written) ? written : undefined
     } catch (thrown) {
-        // a value outside the codec's type, which the codec reached past that type: as `accepts` reads it
+        // the value is the caller's, and a getter of it that throws is what `encode` reads and throws
         return new CodecError(thrownReason(thrown))
     }
 }
@@ -307,15 +307,10 @@ export const heldSide = (
     if (!('~standard' in outer)) {
         return {
             term: termOf(outer),
-            // the admission `accepts` asks, encoded once so the refusal keeps the codec's reason.
-            // `accepts` catches a throw for the same reason: an object codec reaches for `value.a`
+            // the admission `accepts` asks, encoded once so the refusal keeps the codec's reason
             admit: (value, at) => {
-                let written: unknown
-                try {
-                    written = encodeAny(outer, value)
-                } catch (thrown) {
-                    written = new CodecError(thrownReason(thrown))
-                }
+                // the held side runs inside the conversion of `held`, which turns a throw of a getter of the value into a refusal
+                const written = encodeAny(outer, value)
                 return failed(written)
                     ? refused(at, 'a codec of this library', written.reason)
                     : undefined

@@ -2956,3 +2956,140 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         })
     })
 })
+
+/**
+ * **A refusal of `encode` and of `decode` is a value, never a throw.** A codec is typed to its own
+ * held set, and a value outside that set arrives from outside the type. The law feeds each codec of
+ * the pool each value that each other codec of the pool draws, and the values that break a carrier,
+ * and asks that no call throws. The pinned counts keep the run from being vacuous.
+ *
+ * One input is outside the law. A value whose getter throws is caller code that `encode` reads, so
+ * `encode` throws what the getter throws. A boundary that receives a caller value keeps its catch.
+ */
+describe('encode and decode give a refusal as a value, for every value that arrives', () => {
+    const cyclic: Record<string, unknown> = {}
+    cyclic.self = cyclic
+    const carriers: readonly unknown[] = [
+        null,
+        undefined,
+        Number.NaN,
+        -0,
+        '',
+        [],
+        {},
+        Object.create(null),
+        cyclic,
+        10n,
+        Symbol('carrier'),
+        () => 1,
+    ]
+    const malformed: readonly unknown[] = [
+        { S: 5 },
+        { N: 'x' },
+        { N: null },
+        { L: null },
+        { L: [null] },
+        { M: 5 },
+        { M: { a: null } },
+        { SS: 'x' },
+        { B: 5 },
+        { BOOL: 'x' },
+        { NULL: false },
+        { S: 'a', N: '1' },
+    ]
+
+    it('never throws, over the cross-fed values and the carriers', () => {
+        const codecs = [
+            ...new Set(
+                buildPool().flatMap((one) =>
+                    one.pairs.flatMap((p) => [p.left, p.right]),
+                ),
+            ),
+        ]
+        const threw: string[] = []
+        const attempt = <T>(label: string, run: () => T): T | undefined => {
+            try {
+                return run()
+            } catch (error) {
+                threw.push(`${label}: ${String(error).slice(0, 80)}`)
+                return undefined
+            }
+        }
+        const drawn = codecs.flatMap((codec) => {
+            try {
+                return [arbitraryOf(codec, rngFrom(1), 2)]
+            } catch (error) {
+                if (error instanceof CodecError || error instanceof RangeError)
+                    return []
+                throw error
+            }
+        })
+        const values = [...carriers, ...drawn]
+        let encodes = 0
+        let refusedEncodes = 0
+        let decodes = 0
+        let refusedDecodes = 0
+        const written: unknown[] = []
+        codecs.forEach((codec, c) => {
+            for (const value of values) {
+                encodes++
+                const out = attempt(`codec ${c} encode`, () =>
+                    codec.encode(value as never),
+                )
+                if (failed(out)) refusedEncodes++
+                else if (out !== undefined) written.push(out)
+            }
+        })
+        // each tenth attribute that a codec wrote for a value of the pool: the reads see what the writes give
+        const attributes = [
+            ...carriers,
+            ...malformed,
+            ...written.filter((_, i) => i % 10 === 0),
+        ]
+        codecs.forEach((codec, c) => {
+            for (const attribute of attributes) {
+                decodes++
+                const out = attempt(`codec ${c} decode`, () =>
+                    codec.decode(attribute as never),
+                )
+                if (failed(out)) refusedDecodes++
+            }
+        })
+        console.log(
+            'P289',
+            codecs.length,
+            values.length,
+            attributes.length,
+            encodes,
+            refusedEncodes,
+            decodes,
+            refusedDecodes,
+        )
+        expect(threw.slice(0, 10)).toEqual([])
+        // the run is no vacuous run: most pairs refuse, and each count pins the draw
+        expect({
+            codecs: codecs.length,
+            encodes,
+            refusedEncodes,
+            decodes,
+            refusedDecodes,
+        }).toEqual({
+            codecs: 866,
+            encodes: 729172,
+            refusedEncodes: 709282,
+            decodes: 1743258,
+            refusedDecodes: 1649305,
+        })
+    })
+
+    it('throws what a getter throws, so a caller value keeps its catch', () => {
+        const hostile = {
+            get a(): never {
+                throw new Error('getter')
+            },
+        }
+        expect(() => object({ a: string }).encode(hostile as never)).toThrow(
+            'getter',
+        )
+    })
+})
