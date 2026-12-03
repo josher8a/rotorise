@@ -69,11 +69,11 @@ import { asPath, Disagreement, setOwn } from './result'
 import type { GroundKind, Term } from './term'
 import {
     componentsOf,
-    holdsNoValue,
     isOpaqueSugar,
     nodeOf,
     member as termMember,
     usedTargetOf,
+    writesAValue,
 } from './term'
 
 /** mulberry32 — small, fast, and good enough to search a value space. */
@@ -1245,8 +1245,15 @@ const closesCycle = (t: Term): boolean => {
  * Dispatches on {@link Term}, so a codec kind that grows an arbitrary grows it here rather than
  * in the codec itself. `size` bounds recursion.
  */
-export const arbitraryOf = (codec: AnyCodec, rng: Rng, size: number): unknown =>
-    draw(codec, rng, size, { reads: 0 })
+export const arbitraryOf = (
+    codec: AnyCodec,
+    rng: Rng,
+    size: number,
+): unknown => {
+    // a codec that holds no finite value has no draw, and a recursion through a `ref` would not end
+    if (!writesAValue(termOf(codec))) throw new CodecError(noValueToGenerate)
+    return draw(codec, rng, size, { reads: 0 })
+}
 
 /** One value of a ground base, which the caller of {@link draw} asks for where the term holds no value. */
 const drawBase = (base: GroundKind, rng: Rng): unknown => {
@@ -1347,7 +1354,7 @@ const draw = (
                     : Array.from(
                           {
                               length:
-                                  size <= 0 || holdsNoValue(spread)
+                                  size <= 0 || !writesAValue(spread)
                                       ? 0
                                       : length,
                           },
@@ -1383,7 +1390,7 @@ const draw = (
                 if (field === undefined) continue
                 // a term with no value leaves no draw: the field is always sparse
                 const sparse =
-                    size <= 0 || rng() < 0.5 || holdsNoValue(field.def)
+                    size <= 0 || rng() < 0.5 || !writesAValue(field.def)
                 if (field.mark === 'optional' && sparse) continue
                 // the key is always emitted; what varies is whether it holds a value
                 if (field.mark === 'undefinable' && sparse) {
@@ -1397,7 +1404,7 @@ const draw = (
         case 'union': {
             // an option that holds no value has nothing to draw, as a field of the object row; a
             // union of no inhabited option draws through its options, and the `never` row refuses
-            const inhabited = def.options.filter((one) => !holdsNoValue(one))
+            const inhabited = def.options.filter(writesAValue)
             const pool = inhabited.length > 0 ? inhabited : def.options
             // a union of no option admits no value, as `never` does, and `pickFrom` reads a list with a member
             if (pool.length === 0) throw new CodecError(noValueToGenerate)

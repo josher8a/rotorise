@@ -103,10 +103,12 @@ import {
     holdsNoValue,
     kindName,
     openRefusal,
+    optionsOf,
     RecursionRefused,
     recursionUse,
     sameTerm,
     targetOf,
+    writesAValue,
 } from '../term'
 import {
     arbitraryOf,
@@ -2481,9 +2483,9 @@ describe('the generated pool, against the model', () => {
             pathForeignRows: pathForeign,
         }).toEqual({
             resolvedPathRows: 6414,
-            decodedRows: 6273,
+            decodedRows: 6284,
             foreignRows: 7,
-            pathForeignRows: 5801,
+            pathForeignRows: 5812,
         })
         expect(files.map(([file]) => file)).toEqual([
             'codecs.ts',
@@ -3075,10 +3077,10 @@ describe('encode and decode give a refusal as a value, for every value that arri
             refusedDecodes,
         }).toEqual({
             codecs: 866,
-            encodes: 729172,
-            refusedEncodes: 709282,
-            decodes: 1743258,
-            refusedDecodes: 1649305,
+            encodes: 730038,
+            refusedEncodes: 710140,
+            decodes: 1744124,
+            refusedDecodes: 1649605,
         })
     })
 
@@ -3091,5 +3093,181 @@ describe('encode and decode give a refusal as a value, for every value that arri
         expect(() => object({ a: string }).encode(hostile as never)).toThrow(
             'getter',
         )
+    })
+})
+
+/**
+ * **A codec that holds no finite value has no draw, and the draw never overflows the stack.** The
+ * term of a recursive codec can hold no finite value where each cycle needs a required part: a
+ * 1-tuple of the entry that holds it. The construction does not refuse such a codec, and a draw
+ * that took a position of it recursed without end. `writesAValue` reads the cycle, and `draw` skips
+ * each position that holds none. The law runs over every codec that the pool builds, and over the
+ * shapes that reach an empty cycle through a choice point of the draw.
+ */
+describe('arbitraryOf refuses a recursive codec that holds no finite value, and does not overflow', () => {
+    const emptyEntry = () =>
+        (
+            scope({
+                Mother: object({
+                    tag: string('mother'),
+                    kits: list(ref('Mother')),
+                }),
+            }) as unknown as { Mother: AnyCodec }
+        ).Mother
+    const shapes = (): readonly (readonly [string, AnyCodec])[] => {
+        const empty = emptyEntry()
+        const leaf = erase(object({ k: string('leaf') }))
+        return [
+            ['the empty entry', empty],
+            [
+                'a union of a leaf and the empty entry',
+                erase(union([leaf, empty] as never)),
+            ],
+            [
+                'an optional field of the empty entry',
+                erase(object({ n: optional(empty as never) })),
+            ],
+            ['an array of the empty entry', erase(array(empty as never))],
+            [
+                'a field that is an array of the empty entry',
+                erase(object({ xs: array(empty as never) })),
+            ],
+            ['the empty entry or null', erase(nullable(empty as never))],
+            [
+                'two entries that each require the other',
+                (
+                    scope({
+                        A: object({ b: ref('B') }),
+                        B: object({ a: ref('A') }),
+                    }) as unknown as { A: AnyCodec }
+                ).A,
+            ],
+            [
+                'a refinement over the empty entry in a 1-tuple',
+                erase(
+                    object({
+                        c: list(
+                            refine(empty as never, callerPredicate as never),
+                        ),
+                    }),
+                ),
+            ],
+        ]
+    }
+    const sourcesOf = () => {
+        const sources = new Map<AnyCodec, string>()
+        const add = (c: AnyCodec, why: string) => {
+            if (!sources.has(c)) sources.set(c, why)
+        }
+        for (const one of buildPool()) {
+            for (const p of one.pairs) {
+                add(p.left, 'pair')
+                add(p.right, 'pair')
+                try {
+                    add(erase(meet(p.left, p.right)), 'meet')
+                } catch {
+                    // a refused meet builds no codec
+                }
+            }
+            for (const s of one.slices) {
+                add(erase(s.codec), 'slice')
+                for (const o of optionsOf(termOf(erase(s.codec))))
+                    add(codecOfTerm(o), 'slice option')
+            }
+        }
+        for (const s of [...typeOnlySlices, presenceAndHolds, ...refObjects]) {
+            add(erase(s.codec), 'type-only')
+            for (const o of optionsOf(termOf(erase(s.codec))))
+                add(codecOfTerm(o), 'type-only option')
+        }
+        for (const [label, codec] of shapes()) add(codec, label)
+        return sources
+    }
+
+    it('writes no value at each term that the pool reaches and that holds no value', () => {
+        let terms = 0
+        let shallowEmpty = 0
+        let deepEmpty = 0
+        for (const codec of sourcesOf().keys())
+            for (const t of reachable(codec.def)) {
+                terms++
+                if (holdsNoValue(t)) {
+                    shallowEmpty++
+                    expect(writesAValue(t)).toBe(false)
+                }
+                if (!writesAValue(t)) deepEmpty++
+            }
+        // the pinned counts keep the run from being vacuous: the read of one level is a strict part of the read of the cycle
+        expect({ terms, shallowEmpty, deepEmpty }).toEqual({
+            terms: 23179,
+            shallowEmpty: 190,
+            deepEmpty: 239,
+        })
+    })
+
+    it('draws a value where the codec holds one, and refuses where it holds none, over the pool and the shapes', () => {
+        const classes = { empty: 0, drawn: 0, refused: 0 }
+        let codecs = 0
+        for (const codec of sourcesOf().keys()) {
+            codecs++
+            let drew = 0
+            for (const size of [2, 3])
+                for (let seed = 1; seed <= 40; seed++) {
+                    try {
+                        arbitraryOf(codec, rngFrom(seed), size)
+                        drew++
+                    } catch (error) {
+                        // a RangeError is no refusal: it fails the run here
+                        if (!(error instanceof CodecError)) throw error
+                    }
+                }
+            const holds = writesAValue(codec.def)
+            if (!holds) {
+                expect(drew).toBe(0)
+                classes.empty++
+            } else if (drew > 0) classes.drawn++
+            else classes.refused++
+        }
+        expect({ codecs, ...classes }).toEqual({
+            codecs: 1947,
+            empty: 10,
+            drawn: 1890,
+            refused: 47,
+        })
+    })
+})
+
+describe('a choice point of the draw that holds no finite value is skipped', () => {
+    const { Mother } = scope({
+        Mother: object({ tag: string('mother'), kits: list(ref('Mother')) }),
+    }) as unknown as { Mother: AnyCodec }
+    const leaf = erase(object({ k: string('leaf') }))
+    const draws = (codec: AnyCodec) => {
+        let drew = 0
+        for (const size of [2, 3])
+            for (let seed = 1; seed <= 40; seed++) {
+                // a RangeError fails the run: it is no CodecError
+                try {
+                    arbitraryOf(codec, rngFrom(seed), size)
+                    drew++
+                } catch (error) {
+                    if (!(error instanceof CodecError)) throw error
+                }
+            }
+        return drew
+    }
+
+    it.each([
+        ['a union option', erase(union([leaf, Mother] as never))],
+        ['an optional field', erase(object({ n: optional(Mother as never) }))],
+        ['the spread of a list', erase(array(Mother as never))],
+        ['a nullable codec', erase(nullable(Mother as never))],
+    ] as const)('draws a value where %s holds none', (_, codec) => {
+        expect(draws(codec)).toBe(80)
+    })
+
+    it('refuses the root where the root holds none', () => {
+        expect(draws(Mother)).toBe(0)
+        expect(() => arbitraryOf(Mother, rngFrom(1), 2)).toThrow(CodecError)
     })
 })

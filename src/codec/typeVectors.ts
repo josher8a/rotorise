@@ -696,13 +696,9 @@ const drawn = (option: Term, root: string) => {
             seen.add(text)
             draws.push({ value, text })
         } catch (error) {
-            // a codec that cannot draw (an adapter that refuses its inner values), or a recursive option that
-            // has no finite draw (the draw overflows the stack), has no value to state
-            if (
-                error instanceof CodecError ||
-                error instanceof TypeUnemittable ||
-                error instanceof RangeError
-            )
+            // a codec that cannot draw (an adapter that refuses its inner values, or a recursive option that
+            // holds no finite value) has no value to state
+            if (error instanceof CodecError || error instanceof TypeUnemittable)
                 continue
             throw error
         }
@@ -1350,7 +1346,6 @@ const meetSamples = (result: AnyCodec, at: string): readonly string[] => {
             if (
                 !(
                     error instanceof CodecError ||
-                    error instanceof RangeError ||
                     error instanceof TypeUnemittable
                 )
             )
@@ -1424,8 +1419,7 @@ const writtenKeys = (codec: AnyCodec): readonly string[] => {
         try {
             value = arbitraryOf(codec, rngFrom(seed), 3)
         } catch (error) {
-            if (!(error instanceof CodecError || error instanceof RangeError))
-                throw error
+            if (!(error instanceof CodecError)) throw error
             continue
         }
         const written = encodeAny(codec, value)
