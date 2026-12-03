@@ -8,7 +8,7 @@ import type { UnionKeys } from './frontier'
 import type { DecodeTerm, NodeOf, Norm, OpenT, Same } from './pathModel'
 import { never } from './prisms'
 import type { FixedElements, LeadingElements, ListCodec } from './products'
-import { CodecError, setOwn } from './result'
+import { CodecError, orThrow, setOwn } from './result'
 import type { MarkLike, ObjectCodec, UnionCodec, UnionIx } from './scope'
 import { dissectionOf } from './scope'
 import type {
@@ -113,7 +113,8 @@ export const slicedDissection = (
     // the index of the slice, on the term: a slice keeps each key, and the members that stay still
     // answer to one assignment each, as `dissect` reads it. A tag behind an unbound `ref` is
     // indexed where a scope binds it
-    if (unboundRefs(kept).size === 0) dissectionOf(keyed, ks).resolution()
+    if (unboundRefs(kept).size === 0)
+        orThrow(dissectionOf(keyed, ks).resolution())
     return keyed
 }
 

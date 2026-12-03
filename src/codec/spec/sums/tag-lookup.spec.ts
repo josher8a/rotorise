@@ -57,7 +57,12 @@ import {
     string,
     union,
 } from '../../codec'
+import { termOf } from '../../denote'
+import { meetOfTwo } from '../../meet'
+import { slicedDissection } from '../../scopeSlice'
+import { asComposed, walkAt } from '../../separation'
 import type { SharedAssignments } from '../../sums'
+import { dissect } from '../../sums'
 import type { Itemable, Term } from '../../term'
 
 /** The constructor with its declaration-time constraint forgotten, so the runtime can be asked. */
@@ -677,5 +682,55 @@ describe('a slice of a tag under a caller adapter', () => {
         const row = { M: { kind: { S: 'D' }, bark: { S: 'woof' } } }
         expect(NotCats.unsafeDecode(row)).toEqual({ kind: 'dog', bark: 'woof' })
         expect(NotCats.unsafeEncode({ kind: 'dog', bark: 'woof' })).toEqual(row)
+    })
+})
+
+describe('a keyed union with two options under one assignment', () => {
+    const left = object({ k: string('a'), a: string })
+    const right = object({ k: string('a'), b: number })
+    const refusal = /two options answer to 'k' = 'a' \(options 0 and 1\)/
+    const dissected = dissect as unknown as (
+        keys: readonly string[],
+        options: readonly unknown[],
+    ) => unknown
+
+    /**
+     * A keyed union builds its index where it is built, so the caller that declares two options
+     * under one assignment finds the refusal at the declaration, and no later `encode`, `decode`,
+     * or key operation reads a refusal of the index.
+     */
+    it('is refused at construction, through dissect and through a scope', () => {
+        expect(() => dissected(['k'], [left, right])).toThrow(refusal)
+        expect(() =>
+            scope({
+                A: left,
+                B: right,
+                U: dissected(['k'], [ref('A'), ref('B')]),
+            } as never),
+        ).toThrow(refusal)
+    })
+
+    /**
+     * The slice of a keyed union and the meet of a keyed union build the index of the result. The
+     * slice throws the refusal, where it builds a codec. The meet at the term gives the refusal as a
+     * value, so no throw crosses the walk of the meet.
+     */
+    it('is refused at construction, through the slice and through the meet', () => {
+        const options = [left, right].map(termOf)
+        expect(() =>
+            slicedDissection(['k'], options, object({}), true),
+        ).toThrow(refusal)
+        const keyed = Object.freeze({
+            kind: 'union' as const,
+            options,
+            keys: ['k'],
+        })
+        const met = meetOfTwo(
+            keyed,
+            termOf(object({ a: string })),
+            walkAt(asComposed, 'relation'),
+        )
+        expect(met).toBeInstanceOf(CodecError)
+        expect(String(met)).toMatch(refusal)
     })
 })

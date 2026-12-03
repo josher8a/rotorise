@@ -35,6 +35,7 @@ import { andThen, CodecError, failed, orThrow, setOwn } from './result'
 import { pathReads } from './scopePath'
 import type { ByTag } from './sums'
 import type {
+    Body,
     DefOf,
     ElementMark,
     ElementsMark,
@@ -364,7 +365,7 @@ export function scope(defs: Readonly<Record<string, AnyCodec>>): unknown {
             for (const f of Object.values(copy.body.fields))
                 if (f.mark === 'fill') checkFill(codecOfTerm(f.def), f.v)
         if (copy.kind === 'union' && copy.keys !== undefined)
-            dissectionOf(copy, copy.keys).resolution()
+            orThrow(dissectionOf(copy, copy.keys).resolution())
     }
     // **An entry is the codec of its closed term.** An entry that reaches no free name is the
     // codec that the caller declared. An object entry reads its spec and its open block from the
@@ -732,7 +733,7 @@ export const objectNamed = (t: Term): ObjectItem | undefined => {
 /** The whole-item reading of a dissection, a function of the term and the key set. */
 export type Dissecting = {
     readonly self: Reading
-    readonly resolution: () => unknown
+    readonly resolution: () => Result<unknown>
 }
 export const dissections = new WeakMap<Term, Dissecting>()
 
@@ -772,28 +773,30 @@ export const dissectionOf = (
                 ? variant.encodePartial(patch)
                 : undefined
         }
+        const parts: (readonly [Body, ItemCodec<T, unknown>])[] = []
+        for (const [at, term] of memberTerms.entries()) {
+            const node = nodeOf(term)
+            const item = objectNamed(node)
+            if (node.kind !== 'object' || !item) {
+                return new CodecError(
+                    `every option must be an object codec, and option ${at} is a \`${kindName(node)}\``,
+                )
+            }
+            for (const name of ks) {
+                const field = own(node.body.fields, name)
+                if (field && isCallerPin(storedPin(field.def))) {
+                    const names = callerMembers.get(item) ?? new Set()
+                    callerMembers.set(item, names.add(name))
+                }
+            }
+            parts.push([node.body, item as ItemCodec<T, unknown>] as const)
+        }
         const members = membersOf(
             ks,
-            memberTerms.map((term, at) => {
-                const node = nodeOf(term)
-                const item = objectNamed(node)
-                if (node.kind !== 'object' || !item) {
-                    throw new CodecError(
-                        `every option must be an object codec, and option ${at} is a \`${kindName(node)}\``,
-                    )
-                }
-                for (const name of ks) {
-                    const field = own(node.body.fields, name)
-                    if (field && isCallerPin(storedPin(field.def))) {
-                        const names = callerMembers.get(item) ?? new Set()
-                        callerMembers.set(item, names.add(name))
-                    }
-                }
-                return [node.body, item as ItemCodec<T, unknown>] as const
-            }),
+            parts,
             callerMembers.size > 0 ? written : undefined,
         )
-        if (failed(members)) throw members
+        if (failed(members)) return members
         const { pick, tagOf } = byTagSem(
             ks,
             members,
@@ -801,14 +804,22 @@ export const dissectionOf = (
         )
         return { members, pick, tagOf }
     }
-    let indexed: ReturnType<typeof index> | undefined
-    const resolution = (): ReturnType<typeof index> => {
-        indexed ??= index()
-        return indexed
+    type Index = Exclude<ReturnType<typeof index>, CodecError>
+    let indexed: Index | undefined
+    const resolution = (): Result<Index> => {
+        if (indexed !== undefined) return indexed
+        const built = index()
+        if (!failed(built)) indexed = built
+        return built
     }
+    // **A refusal of the index is a refusal at construction.** `dissect`, `scope`, a slice, and a meet
+    // read `resolution` where the union has no unbound `ref`, and each throws the refusal there. The
+    // readers below run after that construction, so the index is built and a refusal here is a
+    // broken invariant: it throws
+    const resolved = () => orThrow(resolution())
     const pick = (assignment: Readonly<Record<string, string>>) =>
-        resolution().pick(assignment)
-    const tagOf = (item: Partial<T>) => resolution().tagOf(item)
+        resolved().pick(assignment)
+    const tagOf = (item: Partial<T>) => resolved().tagOf(item)
 
     // **the published one-key surface carries `discriminator`, and this is that name.** Where the
     // key set has one element, that element *is* the discriminator: it is the whole set, not the
@@ -844,7 +855,7 @@ export const dissectionOf = (
         variantOf: (item: Partial<T>) =>
             openRefusal(unionDef) ?? andThen(tagOf(item), pick),
         // each variant, in the order of the options, for a key that no item names the variant of
-        variants: () => resolution().members.map(([, variant]) => variant),
+        variants: () => resolved().members.map(([, variant]) => variant),
         unsafeEncode: (item: T) => orThrow(self.encode(item)),
         unsafeEncodePartial: (patch: Partial<T>) =>
             orThrow(self.encodePartial(patch)),
@@ -855,7 +866,7 @@ export const dissectionOf = (
         // reads today; at several there is no one string to key it by, so it is the members' specs
         // in the order the caller declared them
         get spec() {
-            const { members } = resolution()
+            const { members } = resolved()
             return oneKey === undefined
                 ? members.map(([, variant]) => variant.spec)
                 : Object.fromEntries(

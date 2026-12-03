@@ -327,7 +327,7 @@ export const dissect = <T extends Record<string, unknown>>(
     // **A tag that a member reads through an unbound `ref` is indexed by the scope**, on the closed
     // copy, because the index reads the literal of each tag through the `ref`
     if (unboundRefs(node.options).size === 0)
-        dissectionOf(node, ks).resolution()
+        orThrow(dissectionOf(node, ks).resolution())
     // the keyed union type comes from the specs of the options. The run time holds a term, so this is the one place that types the codec
     return joined(node, all) as unknown as UnionCodec<
         T,

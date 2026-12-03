@@ -983,15 +983,9 @@ export const meetFactors = (
     const keyed: TermNode<'union'> = { kind: 'union', options: meets, keys }
     // the index of a dissection, on the term: an assignment that two options share is refused here,
     // as `dissect` refuses it. A tag behind an unbound `ref` is indexed where a scope binds it
-    // the index refuses by throw, and the scope owns that carrier: the throw becomes a value here, at
-    // the one call that reaches the index
     if (unboundRefs(meets).size === 0) {
-        try {
-            dissectionOf(keyed, keys).resolution()
-        } catch (error) {
-            if (error instanceof CodecError) return error
-            throw error
-        }
+        const index = dissectionOf(keyed, keys).resolution()
+        if (failed(index)) return index
     }
     return keyed
 }
