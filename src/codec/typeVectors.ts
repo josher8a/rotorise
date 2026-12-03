@@ -61,13 +61,13 @@ import {
     boolean,
     encodeAny,
     legacy,
-    meet,
     object,
     string,
     union,
 } from './codec'
 import type { PathStep, PathVectors, Slice } from './lean'
 import { hostAt, LeanUnemittable, leanClosedOf, reachable } from './lean'
+import { meetResult } from './meet'
 import { CodecError, failed } from './result'
 import type { Literal, Term, TermNode } from './term'
 import {
@@ -1328,16 +1328,10 @@ const foreignRoot = (
     return { root, declarations: p.declarations, checks: b }
 }
 
-const meetOfCodecs = meet
-
 /** The run-time meet, or nothing where the run time refuses the factors. */
 const met = (pair: MeetPair): AnyCodec | undefined => {
-    try {
-        return meetOfCodecs(pair.left, pair.right)
-    } catch (error) {
-        if (!(error instanceof CodecError)) throw error
-        return undefined
-    }
+    const result = meetResult([pair.left, pair.right])
+    return failed(result) ? undefined : result
 }
 
 /**

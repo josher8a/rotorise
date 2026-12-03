@@ -18,7 +18,8 @@ import type { AnyOpen, FactorOptions, Inexact, StoredMembers } from './objects'
 import type { ApartG, DecodeTerm, NodeOf, OpenT, Same } from './pathModel'
 import { never } from './prisms'
 import type { ArrayOver } from './products'
-import { CodecError, setOwn } from './result'
+import type { Result } from './result'
+import { andThen, CodecError, failed, orThrow, setOwn } from './result'
 import type {
     ObjectCodec,
     OptionalCodec,
@@ -485,12 +486,12 @@ export type HeldTag<N> = N extends [
  * The options of a factor: each option of the union node it names, or the factor itself. A factor
  * that names a free name at any depth of its unions is refused here, the one place that reads it.
  */
-export const meetOptions = (factor: Term): readonly Term[] => {
+export const meetOptions = (factor: Term): Result<readonly Term[]> => {
     const free = summandsOf(factor).find(
         (one): one is TermNode<'ref'> => one.kind === 'ref',
     )
     if (free !== undefined) {
-        throw new CodecError(
+        return new CodecError(
             `a factor of a meet names ref('${free.slot.name}'), which no scope binds yet — a meet reads the declared names at its declaration, so take the meet where the scope binds the name`,
         )
     }
@@ -600,7 +601,7 @@ const bottom: Term = /* @__PURE__ */ termOf(never)
  * adapter the other side holds. A `held` or an older reading meets only a part that it lies below,
  * because an opaque function decides which common rows relate one value.
  */
-export const meetParts = (a: Term, b: Term, walk: MeetWalk): Term => {
+export const meetParts = (a: Term, b: Term, walk: MeetWalk): Result<Term> => {
     const A = nodeOf(a)
     const B = nodeOf(b)
     const readA = readAs(A, walk.readings[0])
@@ -620,6 +621,7 @@ export const meetParts = (a: Term, b: Term, walk: MeetWalk): Term => {
     if (A.kind === 'list' && B.kind === 'list') return meetLists(A, B, walk)
     if (A.kind === 'set' && B.kind === 'set') {
         const elem = meetOfTwo(A.elem, B.elem, walk)
+        if (failed(elem)) return elem
         return nodeOf(elem).kind === 'never' ? bottom : { kind: 'set', elem }
     }
     // two parts apart in the stored view or in the caller view share no pair, whatever adapter sits
@@ -634,11 +636,13 @@ export const meetParts = (a: Term, b: Term, walk: MeetWalk): Term => {
     }
     for (const one of [A, B]) {
         if (one.kind === 'held' || one.kind === 'legacy') {
-            throw new CodecError(
+            return new CodecError(
                 `[meet] a factor holds a \`${one.kind}\` part that fits neither side, and the two parts are apart in neither view. An opaque function decides which common rows relate one value: ${one.kind === 'held' ? 'the adapter of the part, a caller adapter or a library adapter such as `decimalText`' : 'the older reader of the part'}. The host cannot read the function. Meet only a part that one side fits`,
             )
         }
     }
+    // a branch that the code cannot reach: each pair of kinds that no rule above meets is apart in a
+    // view, and a refusal here is a broken invariant, so it throws
     throw new CodecError(
         `[meet] no rule of the meet covers a \`${kindName(A)}\` against a \`${kindName(B)}\``,
     )
@@ -648,8 +652,12 @@ export const meetParts = (a: Term, b: Term, walk: MeetWalk): Term => {
  * The refinement `r` over the meet `inner` of its inner term with the other side, by the predicate
  * of `r`. `never` where the inner meet holds no value.
  */
-export const refined = (r: TermNode<'refine'>, inner: () => Term): Term => {
+export const refined = (
+    r: TermNode<'refine'>,
+    inner: () => Result<Term>,
+): Result<Term> => {
     const met = inner()
+    if (failed(met)) return met
     return holdsNoValue(met) ? bottom : { kind: 'refine', inner: met, q: r.q }
 }
 
@@ -658,50 +666,84 @@ export const readAs = (t: Term, reading: MeetReading): Term =>
     reading === 'open' ? opened(t) : t
 
 /**
+ * **The emptiness of a product is a strong conjunction.** A factor that holds no common value empties
+ * the product, whatever another factor does. A refusal of the meet is the unknown value, so it
+ * decides only where no factor of the product is empty. Each factor gives its meet, `undefined` where
+ * the factor is empty, or a refusal. The product is `undefined` at the first empty factor, else the
+ * first refusal in the order of the factors, else the meets.
+ */
+const conjoin = <T>(
+    factors: Iterable<() => Result<T | undefined>>,
+): Result<readonly T[]> | undefined => {
+    const met: T[] = []
+    let refusal: CodecError | undefined
+    for (const factor of factors) {
+        const one = factor()
+        if (one === undefined) return undefined
+        if (failed(one)) refusal ??= one
+        else met.push(one)
+    }
+    return refusal ?? met
+}
+
+/**
  * **Two lists meet on their aligned rows**, the model's `alignedRows`. A side with no spread fixes
  * one length, and the meet is the row of each side at that length, met position by position. Two
  * spreading sides share each length from the longer declared part up. Below `hi`, the sum of the
  * longer prefix and the longer suffix, each common length is one fixed row. From `hi` up, each row
  * holds the meets of the row at `hi` at its ends and the meet of the two spreads between them: one
  * list term, the tail. A row with a position at `never` holds no value and drops. The meet is the
- * union of the rows that stay, and `never` where none stays.
+ * union of the rows that stay, and `never` where none stays. The positions of a row are the factors
+ * of one product, so a position at `never` drops the row, even where another position refuses.
  */
 export const meetLists = (
     A: TermNode<'list'>,
     B: TermNode<'list'>,
     walk: MeetWalk,
-): Term => {
-    const meetAt = (x: Term, y: Term): Term => meetOfTwo(x, y, walk)
+): Result<Term> => {
+    const meetAt = (x: Term, y: Term): Result<Term> => meetOfTwo(x, y, walk)
     const positions = (
         ls: readonly Term[],
         rs: readonly Term[],
-    ): readonly Term[] | undefined => {
-        const met = ls.flatMap((one, at) => {
-            const there = rs[at]
-            return there === undefined ? [] : [meetAt(one, there)]
-        })
-        return met.some((one) => holdsNoValue(one)) ? undefined : met
-    }
+    ): Result<readonly Term[]> | undefined =>
+        conjoin(
+            ls.flatMap((one, at) => {
+                const there = rs[at]
+                return there === undefined
+                    ? []
+                    : [
+                          () =>
+                              andThen(meetAt(one, there), (met) =>
+                                  holdsNoValue(met) ? undefined : met,
+                              ),
+                      ]
+            }),
+        )
     const rows = alignedRows(A.pre, A.spread, A.suf, B.pre, B.spread, B.suf)
     const spread = A.spread !== undefined && B.spread !== undefined
     const hi = spread
         ? Math.max(A.pre.length, B.pre.length) +
           Math.max(A.suf.length, B.suf.length)
         : Number.POSITIVE_INFINITY
-    const terms: Term[] = rows.flatMap(([ls, rs]): Term[] => {
-        if (ls.length >= hi) return []
+    const terms: Term[] = []
+    for (const [ls, rs] of rows) {
+        if (ls.length >= hi) continue
         const pre = positions(ls, rs)
-        return pre === undefined ? [] : [{ kind: 'list', pre, suf: [] }]
-    })
+        if (failed(pre)) return pre
+        if (pre !== undefined) terms.push({ kind: 'list', pre, suf: [] })
+    }
     if (spread) {
         const at = rows.find(([ls]) => ls.length === hi)
         const ends = at && positions(at[0], at[1])
         const split = Math.max(A.pre.length, B.pre.length)
+        if (failed(ends)) return ends
         if (ends !== undefined) {
+            const tail = meetAt(A.spread, B.spread)
+            if (failed(tail)) return tail
             terms.push({
                 kind: 'list',
                 pre: ends.slice(0, split),
-                spread: meetAt(A.spread, B.spread),
+                spread: tail,
                 suf: ends.slice(split),
             })
         }
@@ -732,9 +774,10 @@ export const meetLists = (
 export const meetSlots = (
     [mine, theirs]: readonly [Field, Field],
     walk: MeetWalk,
-): Field | undefined => {
+): Result<Field | undefined> => {
     if (mine === theirs) return mine
     const t = meetOfTwo(mine.def, theirs.def, walk)
+    if (failed(t)) return t
     const lower = absentBelow(mine, theirs, walk.order)
         ? mine
         : absentBelow(theirs, mine, walk.order)
@@ -765,12 +808,15 @@ export const meetSlots = (
  * the two open blocks meet. The result is closed where both objects are closed, and where the two
  * blocks meet at `never`. A closed result holds no undeclared name, so a name that one side leaves
  * undeclared and that meets at `never` is no name of the result.
+ *
+ * The names and the open blocks are the factors of one product, so a required name that holds no
+ * common value empties the meet, and the order of the names decides nothing.
  */
 export const meetObjects = (
     A: TermNode<'object'>,
     B: TermNode<'object'>,
     walk: MeetWalk,
-): Term => {
+): Result<Term> => {
     const block =
         A.body.rest === undefined && B.body.rest === undefined
             ? undefined
@@ -779,15 +825,33 @@ export const meetObjects = (
                   blockOf(B.body, walk.readings[1]),
                   walk,
               )
-    const rest = block === undefined || holdsNoValue(block) ? undefined : block
+    const rest =
+        block === undefined || failed(block) || holdsNoValue(block)
+            ? undefined
+            : block
+    const named = conjoin(
+        aligned(A.body, B.body, walk.readings).map(
+            ([name, mine, theirs]) =>
+                () =>
+                    andThen(meetSlots([mine, theirs], walk), (slot) =>
+                        slot === undefined
+                            ? undefined
+                            : {
+                                  name,
+                                  slot,
+                                  declared: [
+                                      Object.hasOwn(A.body.fields, name),
+                                      Object.hasOwn(B.body.fields, name),
+                                  ] as const,
+                              },
+                    ),
+        ),
+    )
+    if (named === undefined) return bottom
+    if (failed(block)) return block
+    if (failed(named)) return named
     const fields: Record<string, Field> = {}
-    for (const [name, mine, theirs] of aligned(A.body, B.body, walk.readings)) {
-        const declared = [
-            Object.hasOwn(A.body.fields, name),
-            Object.hasOwn(B.body.fields, name),
-        ] as const
-        const slot = meetSlots([mine, theirs], walk)
-        if (slot === undefined) return bottom
+    for (const { name, slot, declared } of named) {
         // a closed result holds no name that no side declares and that holds no value. The rule reads
         // the slot and not its term: `undefinable` over `never` holds the absent row with the key set
         // to `undefined`, so the name stays, and only an `optional` slot over `never` drops
@@ -811,7 +875,11 @@ export const meetObjects = (
  * distributes, and the parts meet otherwise. Each rule reads the node behind each `ref`, as the
  * model reads the term, so a thunk changes no meet.
  */
-export const meetOfTwo = (first: Term, second: Term, walk: MeetWalk): Term => {
+export const meetOfTwo = (
+    first: Term,
+    second: Term,
+    walk: MeetWalk,
+): Result<Term> => {
     if (holdsNoValue(first) || holdsNoValue(second)) {
         return bottom
     }
@@ -827,13 +895,10 @@ export const meetOfTwo = (first: Term, second: Term, walk: MeetWalk): Term => {
     if (known !== undefined) return { kind: 'ref', slot: known }
     const slot: RefSlot = { name: 'meet' }
     walk.entered.set(A, entered.set(B, slot))
-    try {
-        const met = meetFactors(first, second, walk)
-        slot.bound = { [slot.name]: met }
-        return met
-    } finally {
-        entered.delete(B)
-    }
+    const met = meetFactors(first, second, walk)
+    entered.delete(B)
+    if (!failed(met)) slot.bound = { [slot.name]: met }
+    return met
 }
 
 /** The key set of a factor that is a dissection, read through its `ref`s. */
@@ -851,9 +916,11 @@ export const meetFactors = (
     first: Term,
     second: Term,
     walk: MeetWalk,
-): Term => {
+): Result<Term> => {
     const lefts = meetOptions(first)
+    if (failed(lefts)) return lefts
     const rights = meetOptions(second)
+    if (failed(rights)) return rights
     if (lefts.length === 1 && rights.length === 1) {
         const [left] = lefts
         const [right] = rights
@@ -873,12 +940,16 @@ export const meetFactors = (
     if (below(readSecond, readFirst, walk.order)) return second
     // the distribution as a grid: a row for each option of the first factor, a column for each option
     // of the second, and a cell holds the meet of the two options, or nothing where it is `never`
-    const grid = lefts.map((left) =>
-        rights.map((right) => {
+    const grid: (Term | undefined)[][] = []
+    for (const left of lefts) {
+        const row: (Term | undefined)[] = []
+        for (const right of rights) {
             const one = meetOfTwo(left, right, walk)
-            return nodeOf(one).kind === 'never' ? undefined : one
-        }),
-    )
+            if (failed(one)) return one
+            row.push(nodeOf(one).kind === 'never' ? undefined : one)
+        }
+        grid.push(row)
+    }
     const meets = grid.flat().filter((one) => one !== undefined)
     // one meet needs no union around it. Several are one flat union, built through `union` itself
     // so `agrees` runs over the meets
@@ -912,7 +983,16 @@ export const meetFactors = (
     const keyed: TermNode<'union'> = { kind: 'union', options: meets, keys }
     // the index of a dissection, on the term: an assignment that two options share is refused here,
     // as `dissect` refuses it. A tag behind an unbound `ref` is indexed where a scope binds it
-    if (unboundRefs(meets).size === 0) dissectionOf(keyed, keys).resolution()
+    // the index refuses by throw, and the scope owns that carrier: the throw becomes a value here, at
+    // the one call that reaches the index
+    if (unboundRefs(meets).size === 0) {
+        try {
+            dissectionOf(keyed, keys).resolution()
+        } catch (error) {
+            if (error instanceof CodecError) return error
+            throw error
+        }
+    }
     return keyed
 }
 
@@ -923,9 +1003,15 @@ export const meetFactors = (
  * a value. A pattern has no decode of its own, so the walk reads the `value` order.
  */
 export const meetOrdered = (option: AnyCodec, pattern: AnyCodec): AnyCodec =>
-    codecOfMeet(
-        [option, pattern],
-        meetOfTwo(termOf(option), termOf(pattern), walkAt(asOrdered, 'value')),
+    orThrow(
+        andThen(
+            meetOfTwo(
+                termOf(option),
+                termOf(pattern),
+                walkAt(asOrdered, 'value'),
+            ),
+            (met) => codecOfMeet([option, pattern], met),
+        ),
     )
 
 /**
@@ -935,6 +1021,33 @@ export const meetOrdered = (option: AnyCodec, pattern: AnyCodec): AnyCodec =>
 const codecOfMeet = (factors: readonly AnyCodec[], met: Term): AnyCodec =>
     factors.find((one) => termOf(one) === met) ??
     (met === bottom ? never : codecOfTerm(met))
+
+/**
+ * The fold of the meet over the factors, with a refusal as a value. `meet` throws the refusal at its
+ * one exit, and a caller that reads a refusal as data reads this function.
+ */
+export const meetResult = (factors: readonly AnyCodec[]): Result<AnyCodec> => {
+    const [head, ...rest] = factors
+    if (head === undefined) {
+        return new CodecError(
+            'a meet is taken of one factor or more, and none was given',
+        )
+    }
+    return andThen(
+        rest.reduce<Result<Term>>(
+            (met, factor) =>
+                andThen(met, (term) =>
+                    meetOfTwo(
+                        term,
+                        termOf(factor),
+                        walkAt(asComposed, 'relation'),
+                    ),
+                ),
+            termOf(head),
+        ),
+        (met) => codecOfMeet(factors, met),
+    )
+}
 
 /**
  * **The meet of codecs: the values that every factor holds**, as TypeScript reads `A & B`.
@@ -961,22 +1074,8 @@ const codecOfMeet = (factors: readonly AnyCodec[], met: Term): AnyCodec =>
  */
 export const meet = <const Fs extends readonly AnyCodec[]>(
     ...factors: Fs & ValidateMeet<Fs>
-): FoldMeet<Fs> => {
-    const [head, ...rest] = factors
-    if (head === undefined) {
-        throw new CodecError(
-            'a meet is taken of one factor or more, and none was given',
-        )
-    }
+): FoldMeet<Fs> =>
     // one cast, where the run-time fold meets a type computed from the tuple of factors: the fold
     // returns `AnyCodec`, and `FoldMeet` is the same fold on the types, which the host cannot prove
     // equal. `tsc` refuses the line without the cast: `AnyCodec` is not assignable to `FoldMeet<Fs>`
-    return codecOfMeet(
-        factors,
-        rest.reduce(
-            (met, factor) =>
-                meetOfTwo(met, termOf(factor), walkAt(asComposed, 'relation')),
-            termOf(head),
-        ),
-    ) as FoldMeet<Fs>
-}
+    orThrow(meetResult(factors)) as FoldMeet<Fs>

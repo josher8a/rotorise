@@ -15,6 +15,7 @@ import {
     fill,
     held,
     item,
+    legacy,
     list,
     meet,
     never,
@@ -34,6 +35,7 @@ import {
     union,
 } from '../../codec'
 import { meetOrdered } from '../../meet'
+import { binary, dynamoNumber } from '../../prisms'
 import { failed, orThrow } from '../../result'
 import type { StandardSchemaV1 } from '../../standard'
 import {
@@ -1291,5 +1293,66 @@ describe('a bound ref reads as its target at the meet of two held codecs', () =>
         })
         const met = meet(S.Left as never, S.Right as never) as AnyCodec
         expect(termOf(met).kind).toBe('held')
+    })
+})
+
+describe('a factor of a product that holds no common value', () => {
+    const inner = optional(object({ a: optional(string) }))
+    /** A part that the meet refuses: the older reader decides which common rows relate one value. */
+    const stored = legacy({
+        current: object({
+            a: undefinable(string('a', 'b')),
+            b: undefinable(decimal),
+            c: fill(binary, new Uint8Array([6, 197])),
+        }),
+        older: {
+            from: binary,
+            decode: () => {
+                throw new Error('the old format is gone')
+            },
+        },
+    })
+    const meetAt = (a: AnyCodec, b: AnyCodec): AnyCodec =>
+        (meet as (a: AnyCodec, b: AnyCodec) => AnyCodec)(a, b)
+    /** The meet is `never` at both orders of the factors. */
+    const expectNever = (a: AnyCodec, b: AnyCodec) => {
+        expect(defOf(meetAt(a, b))).toEqual(defOf(never))
+        expect(defOf(meetAt(b, a))).toEqual(defOf(never))
+    }
+
+    /**
+     * Two objects hold one map under two orders of the names. The `v` of the left side is required
+     * and meets the open block of the right side at no common value, and the `b` of the right side
+     * is a `legacy` part that the meet refuses. The meet is `never` at each order of the names and
+     * each order of the two factors, and no order reaches the refusal first. The same holds where
+     * the open blocks refuse.
+     */
+    it('meets two objects at never where one required name holds no common value, whatever name the walk reaches first', () => {
+        const vFirst: AnyCodec = object({ v: dynamoNumber, b: inner })
+        const bFirst: AnyCodec = object({ b: inner, v: dynamoNumber })
+        const right: AnyCodec = object({ b: stored }, [
+            string,
+            optional(string),
+        ])
+        expectNever(vFirst, right)
+        expectNever(bFirst, right)
+        const blockOf = (part: AnyCodec) => optional(object({ b: part }))
+        expectNever(
+            object({ v: dynamoNumber }, [
+                string,
+                blockOf(object({ a: optional(string) })),
+            ]),
+            object({}, [string, blockOf(stored)]),
+        )
+    })
+
+    /**
+     * The row of two fixed lists holds no value where one position meets at `never`. The position
+     * that refuses lies before or after that position, and the row drops at each order.
+     */
+    it('meets two lists at never where one position of the row holds no common value, whatever position refuses', () => {
+        const x0 = object({ a: optional(string) })
+        expectNever(list(x0, dynamoNumber), list(stored, string))
+        expectNever(list(dynamoNumber, x0), list(string, stored))
     })
 })

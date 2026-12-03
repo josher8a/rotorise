@@ -2829,11 +2829,11 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         }
         expect(broken).toEqual([])
         expect(count).toEqual({
-            pairs: 2858,
-            sameTerm: 2851,
+            pairs: 2860,
+            sameTerm: 2853,
             sameAccepts: 5,
             undecided: 2,
-            bothRefused: 10,
+            bothRefused: 8,
             skipped: 476,
         })
     })
