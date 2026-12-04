@@ -969,9 +969,15 @@ transform form, on the table key and on an index key. The refusal is a RotoriseE
 noLegacy in `src/Rotorise.ts`.
 
 **Effect.** A caller cannot build the entry, so no item splits. What remains: the type of the key
-config accepts the component, and the caller learns of the refusal at run time. No type twin of the
-refusal exists. The cost of a twin over the key path against the attest baselines is not measured
-in this entry.
+config accepts the component, and the caller learns of the refusal at run time. A type twin of the
+refusal over the key path failed the attest baseline of `src/Rotorise.spec.ts`. Measured 2026-12-04
+on 6c0fda41 with `npx vitest --run src/Rotorise.spec.ts`, with the twin in ValidateLeaf,
+RefuseComponent and ValidateComponents:
+
+    clean:     15 passed
+    the twin:  1 failed, "exceeded baseline by 15.52% (threshold is 10%)", in "path from infer then toString"
+
+So the type states nothing.
 
 **Pin.** `src/codec/spec/key/row.spec.ts`, the block "a key component that reads a legacy", pins
 the refusal for each form and a control. The rows p309b_a_refusal_off,
