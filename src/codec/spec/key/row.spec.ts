@@ -43,6 +43,7 @@ import {
 import {
     item,
     item as itemOf,
+    legacy,
     number,
     object,
     optional,
@@ -584,6 +585,60 @@ describe('the label of a key attribute that stores two members', () => {
             )
         expect(build).toThrow(/stored as more than one type \(S and N\)/)
         expect(build).not.toThrow(/another variant/)
+    })
+})
+
+describe('a key component that reads a legacy', () => {
+    // the literals are disjoint, so the declaration builds at run time
+    const status = legacy({
+        current: string('new'),
+        older: { from: string('old'), decode: () => 'new' },
+    } as never)
+    const codec = itemOf(object({ id: string, status } as never))
+    const refusal = /reads a `legacy`.*one identity splits across two items/
+
+    it('is refused, because one identity would split across two items: table PK', () => {
+        expect(() =>
+            loose({ PK: ['status'] }, { key: { partition: 'PK' }, codec }),
+        ).toThrow(refusal)
+    })
+
+    it('is refused, because one identity would split across two items: table SK', () => {
+        expect(() =>
+            loose(
+                { PK: ['id'], SK: ['status'] },
+                { key: { partition: 'PK', sort: 'SK' }, codec },
+            ),
+        ).toThrow(refusal)
+    })
+
+    it('is refused, because one identity would split across two items: index PK', () => {
+        expect(() =>
+            loose(
+                { PK: ['id'], GSI1PK: ['status'] },
+                {
+                    key: { partition: 'PK' },
+                    indexes: { GSI1: { partition: 'GSI1PK' } },
+                    codec,
+                },
+            ),
+        ).toThrow(refusal)
+    })
+
+    it('is refused where the key names the whole attribute, and where a transform prints it', () => {
+        expect(() => loose({ PK: 'status' }, { codec })).toThrow(refusal)
+        expect(() =>
+            loose(
+                { PK: [{ at: 'status', value: (v: string) => v }] },
+                { codec },
+            ),
+        ).toThrow(refusal)
+    })
+
+    it('leaves a field of the same item that is no legacy as a key', () => {
+        expect(() =>
+            loose({ PK: ['id'], GSI1PK: ['id'] }, { codec }),
+        ).not.toThrow()
     })
 })
 

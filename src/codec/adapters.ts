@@ -400,7 +400,8 @@ type NoSharedAttribute<C extends AnyCodec, F extends AnyCodec> = [
  * current encoding, does not match a row that still holds the older form.
  *
  * Deliberately breaks {@link checkMembersStable} — changing what is stored *is* the migration — so
- * an index key cannot use it: DynamoDB rejects a write whose index key has the wrong type.
+ * a key cannot use it: construction refuses a key component that reads a `legacy`, because one
+ * identity would split across two items.
  *
  * @example
  * **One older encoding.** A table that has held three needs two of these, nested — and `legacy` is

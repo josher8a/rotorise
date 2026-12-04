@@ -45,6 +45,7 @@ import {
     readSlot,
     sameTerm,
     storedPin,
+    widensRead,
 } from './codec/term'
 import { own } from './codec/value'
 import type {
@@ -5315,6 +5316,25 @@ export const tableEntry =
         }
 
         /**
+         * A key component reads no `legacy`. A key addresses one item, and a `legacy` reads two stored
+         * forms as one value, so one identity would split across two items. A lookup by the current
+         * form then misses the item that holds the older form.
+         *
+         * The refusal runs at construction only. A type twin over the key path costs more checker
+         * work than the attest baselines of the key types allow, so the type states nothing here.
+         */
+        const noLegacy = (
+            name: string,
+            field: Path,
+            slots: readonly Field[],
+        ): void => {
+            if (slots.some((slot) => widensRead(slot.def)))
+                throw new RotoriseError(
+                    `'${name}' is built from '${shown(field)}', which reads a \`legacy\`. A key addresses one item, and a \`legacy\` reads two stored forms as one value, so one identity splits across two items. A lookup by the current form misses the item that holds the older form. Migrate the attribute first, or key on a field that does not change.`,
+                )
+        }
+
+        /**
          * The one member that a key stores, decided at construction from the codec.
          *
          * A list of components prints one string, so it is `S`. A top-level attribute takes the member
@@ -5338,6 +5358,7 @@ export const tableEntry =
                     // codec writes text or a number there
                     for (const { at: field, value: transform } of value) {
                         const slots = slotsAtConstruction(field)
+                        noLegacy(name, field, slots)
                         if (typeof transform === 'function') continue
                         oneCodec(name, field, slots)
                         for (const slot of slots) {
@@ -5358,6 +5379,7 @@ export const tableEntry =
                     const field = value.at
                     const written = slotsAtConstruction(field)
                     oneCodec(name, field, written)
+                    noLegacy(name, field, written)
                     for (const [at, slot] of written.entries()) {
                         const stored = storedAt(slot)
                         if (stored.size > 1) {
