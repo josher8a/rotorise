@@ -93,6 +93,18 @@ describe('the type of a meet reads the values that the run time keeps', () => {
      * **Two literal sets meet at their common literals**, in the type as in the term. The decoded
      * type holds the literals that the term holds, and no literal of one side alone.
      */
+    it('meets a factor that holds no value, on either side or on both sides, at never', () => {
+        const none = union([] as const)
+        const one = object({ b: string })
+        expectTypeOf(meet(none, one)).toBeNever()
+        expectTypeOf(meet(one, none)).toBeNever()
+        expectTypeOf(meet(none, none)).toBeNever()
+        // the run time answers the bottom term for each of the three
+        expect(defOf(meet(none, one)).kind).toBe('never')
+        expect(defOf(meet(one, none)).kind).toBe('never')
+        expect(defOf(meet(none, none)).kind).toBe('never')
+    })
+
     it('meets two literal sets that share a literal at the common literal', () => {
         const both = meet(string('x', 'y'), string('y', 'z'))
         expectTypeOf<Decoded<typeof both>>().toEqualTypeOf<'y'>()

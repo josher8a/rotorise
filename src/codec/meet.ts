@@ -15,7 +15,14 @@ import { opened } from './clause'
 import { termOf } from './denote'
 import type { AnyObjectCodec, DerivedUnion } from './derivedItem'
 import type { AnyOpen, FactorOptions, Inexact, StoredMembers } from './objects'
-import type { ApartG, DecodeTerm, NodeOf, OpenT, Same } from './pathModel'
+import type {
+    ApartG,
+    DecodeTerm,
+    HoldsNoValue,
+    NodeOf,
+    OpenT,
+    Same,
+} from './pathModel'
 import { never } from './prisms'
 import type { ArrayOver } from './products'
 import type { Result } from './result'
@@ -334,21 +341,29 @@ export type MeetOptions<X, Y> = DropNever<
  * union. So the type tests the order first where a factor is a union, as `meetFactors` does. The
  * order is {@link BelowT} at the `value` order, and the run time reads the `relation` order, which
  * differs at a `fill` slot only.
+ *
+ * A factor that holds no value absorbs, as `meetOfTwo` answers at `holdsNoValue`. The `never`
+ * codec answers itself, and any other factor that holds no value, as a union of no option does,
+ * answers the type `never`. The test of the second reads `HoldsNoValue`.
  */
 export type MeetOfTwo<X, Y> = [TermOf<X>] extends [['never']]
     ? X
     : [TermOf<Y>] extends [['never']]
       ? Y
-      : [FactorOptions<X>, FactorOptions<Y>] extends [
-              readonly [unknown],
-              readonly [unknown],
-          ]
-        ? MeetOptions<X, Y>
-        : [MeetBelow<X, Y>] extends ['t']
-          ? X
-          : [MeetBelow<Y, X>] extends ['t']
-            ? Y
-            : MeetOptions<X, Y>
+      : HoldsNoValue<TermOf<X>> extends true
+        ? never
+        : HoldsNoValue<TermOf<Y>> extends true
+          ? never
+          : [FactorOptions<X>, FactorOptions<Y>] extends [
+                  readonly [unknown],
+                  readonly [unknown],
+              ]
+            ? MeetOptions<X, Y>
+            : [MeetBelow<X, Y>] extends ['t']
+              ? X
+              : [MeetBelow<Y, X>] extends ['t']
+                ? Y
+                : MeetOptions<X, Y>
 
 /** The order of the meet: each factor reads open, as {@link meetFactors} reads it. */
 export type MeetBelow<A, B> = BelowT<
