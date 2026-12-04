@@ -979,14 +979,6 @@ theorem mng_leaf {N : Nat} (d : GSys τ N) (i : Fin N) :
     (mng τ d (.leaf i)).f = (mng τ d (d.sys i)).f :=
   d.fix i
 
-/-- A gate that answers `true` has a map that sends the input. -/
-theorem gate_isSome {X Y : Type} {m : X → Option Y} {q : Y → Bool} {x : X}
-    (h : gate m q x = true) : (m x).isSome = true := by
-  unfold gate at h
-  cases hm : m x with
-  | none => rw [hm] at h; exact nomatch h
-  | some _ => rfl
-
 /-- A refinement accepts only what its inner codec accepts. -/
 theorem refine2_acc {c : Mean.C S.sig} {qV qA : Mean.V (B := S.sig) → Bool} {v : Mean.V (B := S.sig)}
     (h : ((refine2 c qV qA).f o v).isSome = true) : (c.f o v).isSome = true := by

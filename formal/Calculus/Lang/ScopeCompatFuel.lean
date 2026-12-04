@@ -177,10 +177,10 @@ theorem slotK_congr {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {
 
 omit [Mean B] [Leaf B] in
 /-- The test of an open block gives one answer at each pair of tests that agree at the terms with no leaf. -/
-theorem blockK_congr {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} (s : Fin 2)
+theorem blockX_congr {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} (s : Fin 2)
     {kid kid' : (TOp.obj fs md s).Pos → Graph B NR → Bool}
     (hk : ∀ p u, NoLeaf u → kid p u = kid' p u) (u : Graph B NR) (hu : NoLeaf u) :
-    blockK (md := md) s kid u = blockK (md := md) s kid' u := by
+    blockX (md := md) s kid u = blockX (md := md) s kid' u := by
   match s, kid, kid', hk with
   | ⟨0, _⟩, _, _, _ => rfl
   | ⟨1, _⟩, kid, kid', hk => exact hk _ _ hu
@@ -202,7 +202,7 @@ theorem objK_congr {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {s
           kid' (Sum.inl x) (slotAtG (md := md') b x.1).2 := fun x => hk _ _ (slotAtG_noLeaf hb x.1)
       have e2 : ∀ x : {x // x ∈ fs'}, slotK kid x.1 (b (Sum.inl x)) = slotK kid' x.1 (b (Sum.inl x)) :=
         fun x => slotK_congr hk _ _ (hb _)
-      have e3 := blockK_congr (md := md) s hk _ (blockG_noLeaf (md := md') hb)
+      have e3 := blockX_congr (md := md) s hk _ (blockG_noLeaf (md := md') hb)
       simp only [objK, e1, e2, e3]
     | _ => rfl
 
@@ -299,16 +299,6 @@ theorem slotK_mono {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {s
     | ⟨1, _⟩ => exact hk _ _ hu
 
 omit [Mean B] [Leaf B] in
-/-- The test of an open block keeps its answer `true` under tests that imply tests. -/
-theorem blockK_mono {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} (s : Fin 2)
-    {kid kid' : (TOp.obj fs md s).Pos → Graph B NR → Bool}
-    (hk : ∀ p, TestMono LeafOrNever (kid p) (kid' p)) (u : Graph B NR) (hu : LeafOrNever u) :
-    blockK (md := md) s kid u = true → blockK (md := md) s kid' u = true := by
-  match s, kid, kid', hk with
-  | ⟨0, _⟩, _, _, _ => exact fun h => h
-  | ⟨1, _⟩, kid, kid', hk => exact hk _ _ hu
-
-omit [Mean B] [Leaf B] in
 /-- The open block of an object of entries is an entry or the bottom. -/
 theorem blockG_leafOrNever {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {w : Fin 2}
     {b : (TOp.obj fs md w (B := B)).Pos → Graph B NR} (hb : ∀ q, ∃ j, b q = .leaf j) :
@@ -333,7 +323,7 @@ theorem objK_mono {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {s 
   · exact ⟨(h1 x hx).1, hk _ _ (slotAtG_leafOrNever hb x.1) (h1 x hx).2⟩
   · obtain ⟨j, hj⟩ := hb (.inl x)
     exact ⟨(h2 x hx).1, slotK_mono hk _ _ (Or.inl ⟨j, hj⟩) (h2 x hx).2⟩
-  · exact blockK_mono s hk _ (blockG_leafOrNever hb) h3
+  · exact blockX_mono s _ _ hk _ (blockG_leafOrNever hb) h3
 
 variable (sL sR)
 

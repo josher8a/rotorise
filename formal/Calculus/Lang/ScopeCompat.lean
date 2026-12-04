@@ -64,12 +64,6 @@ def blockG {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} 
   | ⟨0, _⟩, _ => Graph.never
   | ⟨1, _⟩, a => a (.inr ⟨0, Nat.one_pos⟩)
 
-/-- The test of the open block of a left object, at the position. -/
-def blockK {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} :
-    (w : Fin 2) → ((TOp.obj fs md w).Pos → Graph B NR → Bool) → Graph B NR → Bool
-  | ⟨0, _⟩, _ => fun _ => true
-  | ⟨1, _⟩, g => g (.inr ⟨0, Nat.one_pos⟩)
-
 /-- The test of the slot that a left object gives one name, at the position. -/
 def slotK {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {s : Fin 2}
     (kid : (TOp.obj fs md s).Pos → Graph B NR → Bool) (k : String) : Graph B NR → Bool :=
@@ -90,7 +84,7 @@ def objK {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {s : Fin 2}
         kid (.inl x) (slotAtG (md := md') b x.1).2) &&
       (keyPos fs').all (fun x => (!o.c || absentAgreeG (slotAtG (md := md) a x.1).1 (md' x)) &&
         slotK kid x.1 (b (.inl x))) &&
-      blockK (md := md) s kid (blockG (md := md') s' b)
+      blockX (md := md) s kid (blockG (md := md') s' b)
   | _ => false
 
 /-- **The family of a guarded left node beside a node of its class**: the inner terms of two
@@ -457,12 +451,12 @@ theorem slotK_agree {N N' : Nat} (φL : Graph S.sig N → Mean.C S.sig) (φR : G
     | ⟨1, _⟩, a, h => exact hpair _ _ h
 
 omit [Leaf S.sig] [Shapes S] [TopLaws S] in
-/-- The open block that `blockK` tests agrees: the block of a left object, against a term. -/
-theorem blockK_agree {N N' : Nat} (φL : Graph S.sig N → Mean.C S.sig) (φR : Graph S.sig N' → Mean.C S.sig)
+/-- The open block that `blockX` tests agrees: the block of a left object, against a term. -/
+theorem blockX_agree {N N' : Nat} (φL : Graph S.sig N → Mean.C S.sig) (φR : Graph S.sig N' → Mean.C S.sig)
     {Rc : Graph S.sig N → Graph S.sig N' → Bool} {fs : Finset String}
     {md : {x // x ∈ fs} → SlotMode S.sig} (s : Fin 2) (a : (TOp.obj fs md s).Pos → Graph S.sig N)
     (hpair : ∀ p u, Rc (a p) u = true → Agree o (φL (a p)) (φR u)) (hs : s.val ≠ 0) (u : Graph S.sig N')
-    (h : blockK (md := md) s (fun p => Rc (a p)) u = true) :
+    (h : blockX (md := md) s (fun p => Rc (a p)) u = true) :
     Agree o (φL (blockG (md := md) s a)) (φR u) := by
   match s, a, h, hs with
   | ⟨0, _⟩, _, _, hs => exact absurd rfl hs
@@ -498,7 +492,7 @@ theorem obj_agree {N N' : Nat} (φL : Graph S.sig N → Mean.C S.sig) (φR : Gra
       · obtain ⟨e1, hs⟩ := hb1 hn
         obtain ⟨e2, _⟩ := hb2 hn'
         rw [e1, e2]
-        exact blockK_agree φL φR s a hpair hs _ H3
+        exact blockX_agree φL φR s a hpair hs _ H3
     · rw [absentOf_slot a _ .empty n] at e1
       rw [absentOf_slot b _ .empty n] at e2
       rcases Decidable.em (n ∈ fs) with hn | hn
