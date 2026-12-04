@@ -48,6 +48,7 @@ import {
     member,
     namesOnePair,
     occV,
+    onCycle,
     openRefusal,
     optionsOf,
     ownsNullOf,
@@ -59,6 +60,7 @@ import {
     unanimous,
     unboundRefs,
     unionAlternatives,
+    unionNodeOf,
     widensRead,
 } from '../../term'
 
@@ -495,6 +497,29 @@ describe('a reader during construction reads the term, where a scope binds a nam
         expect(member(t)).toBe(undefined)
         slot.bound = { T: str }
         expect(member(t)).toBe('S')
+    })
+
+    it('a union of one union that sits on a cycle stays a union of that entry, and a union off every cycle is read through', () => {
+        const { Cycle } = scope({
+            Cycle: union([string, array(ref('Cycle'))]),
+        })
+        const flat = unionNodeOf([str, { kind: 'prim', base: 'number' }])
+        expect(unionNodeOf([flat])).toBe(flat)
+        const wrapped = unionNodeOf([Cycle.def])
+        expect(wrapped).not.toBe(Cycle.def)
+        expect(wrapped.options).toEqual([Cycle.def])
+    })
+
+    it('onCycle finds a cycle only once the name is bound, and keeps the answer of a closed term', () => {
+        const { t, slot } = open()
+        const root: Term = {
+            kind: 'object',
+            body: { fields: { next: { kind: 'field', mark: 'req', def: t } } },
+        }
+        expect(onCycle(root)).toBe(false)
+        slot.bound = { T: root }
+        expect(onCycle(root)).toBe(true)
+        expect(onCycle(str)).toBe(false)
     })
 
     it('unboundRefs finds the slot of a free name, and none once a scope binds it', () => {

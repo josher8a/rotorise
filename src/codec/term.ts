@@ -917,8 +917,7 @@ const isKind = <K extends Term['kind']>(
 export const flattenedUnion = (t: Term): TermNode<'union'> | undefined => {
     const node = nodeOf(t)
     if (node.kind !== 'union') return undefined
-    const onCycle = componentsOf([node]).some((one) => one.members.has(node))
-    return onCycle ? undefined : node
+    return onCycle(node) ? undefined : node
 }
 
 /**
@@ -1268,6 +1267,15 @@ export const memoClosed = <V>(read: (root: Term) => V): ((root: Term) => V) => {
         return value
     }
 }
+
+/**
+ * **Whether a term is on a cycle**: a child path leads back to the term. A closed term keeps its
+ * answer, because a closed term stays closed. An open term is read each time, because a scope that
+ * binds a name later can close a cycle through the term.
+ */
+export const onCycle: (t: Term) => boolean = memoClosed((t) =>
+    componentsOf([t]).some(({ members }) => members.has(t)),
+)
 
 /**
  * **A use needs a closed codec.** Nothing, or the refusal of a term that reads a name through a

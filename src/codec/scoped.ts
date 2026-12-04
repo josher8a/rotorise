@@ -55,6 +55,7 @@ import {
     ground,
     markField,
     memoClosed,
+    nodeOf,
     oneAlternative,
     primsApart,
     sameAdapter,
@@ -325,9 +326,8 @@ const place = (side: Side, t: Term): At => {
 
 /** **A term in place below a wall**: a `ref` reads its target, and the term names no entry. */
 export const closedAt = (side: Side, t: Term): At => {
-    if (t.kind !== 'ref') return viewAt(side, t, true)
-    const target = targetOf(t)
-    return target === undefined ? { kind: 'free' } : closedAt(side, target)
+    const node = nodeOf(t)
+    return node.kind === 'ref' ? { kind: 'free' } : viewAt(side, node, true)
 }
 
 /** A term in place, below a wall or above every guard. */

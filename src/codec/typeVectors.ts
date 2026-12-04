@@ -66,7 +66,7 @@ import {
     union,
 } from './codec'
 import type { PathStep, PathVectors, Slice } from './lean'
-import { hostAt, LeanUnemittable, leanClosedOf, reachable } from './lean'
+import { hostAt, LeanUnemittable, leanClosedOf } from './lean'
 import { meetResult } from './meet'
 import { CodecError, failed } from './result'
 import type { Literal, Term, TermNode } from './term'
@@ -78,6 +78,7 @@ import {
     isLeaf,
     kindName,
     nodeOf,
+    onCycle,
     optionsOf,
     sameTerm,
     targetOf,
@@ -226,19 +227,8 @@ const numberLiterals = (t: Term): readonly number[] | undefined => {
 
 type Ref = TermNode<'ref'>
 
-const binderCache = new Map<Term, boolean>()
-
 /** A `ref` that closes a cycle: its target reaches the `ref` again. */
-const isBinder = (t: Term): t is Ref => {
-    if (t.kind !== 'ref') return false
-    let hit = binderCache.get(t)
-    if (hit === undefined) {
-        const target = targetOf(t)
-        hit = target !== undefined && reachable(target).has(t)
-        binderCache.set(t, hit)
-    }
-    return hit
-}
+const isBinder = (t: Term): t is Ref => t.kind === 'ref' && onCycle(t)
 
 /* ── the printer ─────────────────────────────────────────────────────────────────────────── */
 

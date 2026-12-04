@@ -68,10 +68,10 @@ import { accepts, holds, termOf } from './denote'
 import { asPath, Disagreement, setOwn } from './result'
 import type { GroundKind, Term } from './term'
 import {
-    componentsOf,
     holdsNoValue,
     isOpaqueSugar,
     nodeOf,
+    onCycle,
     member as termMember,
     usedTargetOf,
 } from './term'
@@ -1228,17 +1228,6 @@ const generated = <T>(
     return { value, throughRead: drew.reads > 0 && value === raw }
 }
 
-/** Whether each `ref` lies on a cycle. A closed codec binds each `ref` one time. */
-const onCycle = new WeakMap<Term, boolean>()
-const closesCycle = (t: Term): boolean => {
-    let known = onCycle.get(t)
-    if (known === undefined) {
-        known = componentsOf([t]).some(({ members }) => members.has(t))
-        onCycle.set(t, known)
-    }
-    return known
-}
-
 /**
  * A value the codec can carry.
  *
@@ -1431,7 +1420,7 @@ const draw = (
             return draw(
                 codecOfTerm(usedTargetOf(def)),
                 rng,
-                closesCycle(def) ? size - 1 : size,
+                onCycle(def) ? size - 1 : size,
                 drew,
             )
         // the one term with no inhabitant, so a property quantified over it has no input. A throw
