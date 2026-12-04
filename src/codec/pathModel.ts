@@ -238,11 +238,16 @@ export type NodeOf<T> = Norm<T, []>[0]
 
 /**
  * **Whether a term holds no value**, the type of `holdsNoValue`: `never`, a union whose every
- * option holds no value, and a `held` whose inner term holds no value, each read at the node that a
- * name names. An array of options with no fixed
- * length decides nothing. A repeated entry closes a cycle with no container, which the guard
- * refuses, and holds a value. `Env` is the scope that binds the names of `T`: a term that a walk
- * reached inside a scope reads its names there.
+ * option holds no value, and a `held`, a `refine` or a `legacy` whose inner term holds no value,
+ * each read at the node that a name names. An array of options with no fixed length decides
+ * nothing. A repeated entry closes a cycle with no container, which the guard refuses, and holds a
+ * value. `Env` is the scope that binds the names of `T`: a term that a walk reached inside a scope
+ * reads its names there.
+ *
+ * **The type reads one level, and is exact at each accepted codec.** `holdsNoValue` reads the
+ * least fixed point. The two differ at a list or an object that has a part that holds no value,
+ * and the judgment refuses each such list and object where it is built. So a node that holds no
+ * value is a bottom form, and the one level reads it.
  */
 export type HoldsNoValue<T, Env = []> = EmptyAt<T, Env, []>
 type EmptyAt<T, Env, Seen extends unknown[]> = T extends ['never']
@@ -251,11 +256,15 @@ type EmptyAt<T, Env, Seen extends unknown[]> = T extends ['never']
       ? EveryEmpty<Os, Env, Seen>
       : T extends ['held', unknown, infer I, ...unknown[]]
         ? EmptyAt<I, Env, Seen>
-        : EntryOf<T, Env> extends ['some', infer E, infer M, infer ME]
-          ? Listed<E, Seen> extends true
-              ? false
-              : EmptyAt<M, ME, [E, ...Seen]>
-          : false
+        : T extends ['refine', infer I, ...unknown[]]
+          ? EmptyAt<I, Env, Seen>
+          : T extends ['legacy', infer I, ...unknown[]]
+            ? EmptyAt<I, Env, Seen>
+            : EntryOf<T, Env> extends ['some', infer E, infer M, infer ME]
+              ? Listed<E, Seen> extends true
+                  ? false
+                  : EmptyAt<M, ME, [E, ...Seen]>
+              : false
 type EveryEmpty<Os, Env, Seen extends unknown[]> = Os extends readonly []
     ? true
     : Os extends readonly [infer H, ...infer R]

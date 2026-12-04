@@ -159,20 +159,25 @@ field, and the run time refuses the union.
 
 ## Partially mitigated: a term that holds no value escapes the never rules where the term does not decide it
 
-**Observation.** The predicate in `src/codec/term.ts` that decides that a term holds no value answers `true` for `never`, for a union
-whose every option holds no value, and for a `held` whose inner term holds none. The list position
-rule, the field rule, the meet and `nullable` read it. One form holds no value in the model and
-answers `false`:
+**Observation.** The predicate in `src/codec/term.ts` that decides that a term holds no value is the
+negation of a least fixed point. It answers `true` for `never`, for a union whose every option
+holds none, for a `held`, a `refine` or a `legacy` whose inner term holds none, and for a list or
+an object with a required part that holds none, a recursive entry included. The list position rule,
+the field rule, the meet and `nullable` read it. One form holds no value in the model and answers
+`false`:
 
     list(string, refine(string, (_: string): _ is string => false))   // builds
 
-**Effect.** Such a list or object holds no value and builds. A refinement stays out because no
-function decides that a closure admits nothing.
+**Effect.** Such a list or object holds no value and builds. A refinement over a term that holds a
+value stays out, because no function decides that a closure admits nothing.
 
-**What is mitigated.** `union([])`, a union of empty options, a `held` over each of these, and each
-of these through a `ref` are refused where `never` is, in the type and at run time.
+**What is mitigated.** `union([])`, a union of empty options, a `held`, a `refine` or a `legacy`
+over each of these, and a recursive entry with a required part on each cycle are refused where
+`never` is, at run time. The type refuses the forms of one level, through a `ref` too, and a
+recursive entry is a run time refusal only.
 
-**Pin.** `src/codec/spec/scope/resolution.spec.ts` pins the refinement and the `held`.
+**Pin.** `src/codec/spec/scope/resolution.spec.ts` pins the refinement, the `held`, the `refine` and
+the `legacy` over `never`, and the recursive entry.
 
 ---
 
@@ -200,8 +205,8 @@ and a refinement built in every order.
 **Effect.** The caller who lists three factors of one meet gets a refusal or a codec by the order of
 the list.
 
-**Pin.** None. The pool of this build draws no such triple, because the pool moved with the partner
-slots. The triples test asserts the draw of this build.
+**Pin.** `src/codec/lean/lean.pool.spec.ts` lists the triple of the pool that is refused in one
+order only. A change of the pool moves the index, and the list needs the same review as the pool.
 
 ---
 

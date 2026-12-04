@@ -1088,12 +1088,12 @@ describe('an object pattern reads the object that a ref names, at the type as at
         const litter = scope({
             Mother: object({
                 tag: string('mother'),
-                kits: list(ref('Mother')),
+                kits: array(ref('Mother')),
             }),
-            Stray: object({ tag: string('stray'), kits: list(ref('Stray')) }),
+            Stray: object({ tag: string('stray'), kits: array(ref('Stray')) }),
         })
         const kits = object({
-            kits: list(object({ tag: string('mother') })),
+            kits: array(object({ tag: string('mother') })),
         })
         const kept = extract(union([litter.Mother, litter.Stray]), kits)
         expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
@@ -1103,10 +1103,10 @@ describe('an object pattern reads the object that a ref names, at the type as at
         const deeper = extract(
             union([litter.Mother, litter.Stray]),
             object({
-                kits: list(
+                kits: array(
                     object({
                         tag: string('mother'),
-                        kits: list(object({ tag: string('mother') })),
+                        kits: array(object({ tag: string('mother') })),
                     }),
                 ),
             }),

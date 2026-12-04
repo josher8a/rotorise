@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AnyCodec } from '../../codec'
 import {
+    array,
     boolean,
     CodecError,
     decimal,
@@ -17,6 +18,7 @@ import {
     extract,
     held,
     item,
+    legacy,
     list,
     meet,
     never,
@@ -241,6 +243,48 @@ describe('a term that holds no value is refused where never is', () => {
         // @ts-expect-error the type reads the node that the entry names
         expect(() => object({ a: EmptyAt })).toThrow(/declared at `never`/)
         expect(() => object({ a: optional(EmptyAt) })).not.toThrow()
+    })
+
+    it('refuses a field that the row always writes at a refine or a legacy over never, and keeps the optional one', () => {
+        const none = (_: unknown): _ is never => false
+        // @ts-expect-error the type reads through the refine to the inner term
+        expect(() => object({ a: refine(never, none) })).toThrow(
+            /declared at `never`/,
+        )
+        expect(() =>
+            // @ts-expect-error the type reads through the legacy to the current codec
+            object({ a: legacy({ current: never, older: never }) }),
+        ).toThrow(/declared at `never`/)
+        expect(() => object({ a: optional(refine(never, none)) })).not.toThrow()
+    })
+
+    it('refuses a recursive entry that has a required part on each cycle, with a plain refusal of the construction', () => {
+        // the type reads one level and accepts the entry: the cycle holds no finite value, and only a run reads it
+        const cycle = (): unknown =>
+            scope({
+                Mother: object({ tag: string, kits: list(ref('Mother')) }),
+            })
+        expect(cycle).toThrow(CodecError)
+        expect(cycle).not.toThrow(RecursionRefused)
+        expect(() =>
+            scope({
+                A: object({ b: ref('B') }),
+                B: object({ a: ref('A') }),
+            }),
+        ).toThrow(CodecError)
+        expect(() =>
+            scope({
+                Mother: object({ tag: string, kits: array(ref('Mother')) }),
+            }),
+        ).not.toThrow()
+        expect(() =>
+            scope({
+                Mother: object({
+                    tag: string,
+                    kits: optional(list(ref('Mother'))),
+                }),
+            }),
+        ).not.toThrow()
     })
 
     it('meets at never a factor at union([]), direct and through a ref', () => {

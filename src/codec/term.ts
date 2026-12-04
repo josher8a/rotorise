@@ -965,82 +965,53 @@ export const optionsOf = (t: Term): readonly Term[] => {
     return node.kind === 'union' ? node.options : [node]
 }
 
-/**
- * **Whether a term holds no value**: the model's empty held set, at each form whose emptiness the
- * term decides. The model gives `never` the held set `HNever`, and a union the union of the held
- * sets of its options. A `held` holds the values of its stored side, as the model's `held` does, so
- * a `held` over a term that holds no value holds none. So `never`, a union whose every option holds
- * no value (`union([])` among them), and a `held` whose inner term holds no value, hold no value.
- *
- * Three forms stay out. A `refine` holds no value where its predicate admits nothing, and no
- * function decides that of a closure. A `legacy` has no held set in the model, and its older
- * reader reads values that the inner term does not hold. A list, an object or a set over a term
- * that holds no value holds none either, and the judgment refuses each of them where it is built.
- *
- * **This reader looks one level and stops at a `ref`.** A `ref` holds a value for this reader, bound
- * or not, so a required part that reaches an empty cycle through a `ref` is not read as empty here,
- * and the judgment does not refuse it. {@link writesAValue} reads the cycle, for the draw.
- *
- * **This reader runs at construction, and in the judgment of a codec that no scope has closed.**
- * A scope binds its names after the fragments that name them are built, so this reader runs while a
- * `ref` has no target. The reader reads the term, because the flat scope of the root does not exist
- * yet. The read passes no list and no object. An open fragment holds no cycle, because each cycle
- * passes a bound `ref`. The guard of `scope` refuses each cycle with no list or object on it before
- * any reader runs. So the read meets no cycle and ends.
- */
-export const holdsNoValue = (t: Term): boolean => {
-    const at = nodeOf(t)
-    switch (at.kind) {
-        case 'never':
-            return true
-        case 'ref':
-            return false
-        case 'union':
-            return at.options.every(holdsNoValue)
-        case 'held':
-            return holdsNoValue(at.inner)
-        default:
-            return false
-    }
-}
-
 const valued = new WeakMap<Term, boolean>()
 
 /**
- * **Whether a term writes a finite value**: the least fixed point of the rules below, so a cycle
- * writes a value only through a part that writes one without the cycle. This is the fact of the
- * draw, which draws what `encode` writes. A `ref` reads its target. A union writes a value where an
- * option does. An object writes one where each part that the row always writes does, and a list
- * where each declared position does. A part that may be absent (`optional`, `undefinable`), a
- * spread, a set, a primitive and `opaque` write one. `never` writes none. A `refine`, a `held` and a
- * `legacy` write one where the inner term does: no function decides a predicate, so a `refine`
- * over a term that writes a value writes one here, and a `legacy` widens the read and never the
- * write. A `ref` that no scope binds writes a value.
+ * **Whether a term holds no value**: the negation of the least fixed point of the rules below. A
+ * cycle writes a value only through a part that writes one without the cycle. The draw reads the
+ * same fact, because the draw writes what `encode` writes. The model gives a `legacy` no held set.
+ * The host reads the current term of a `legacy`, because the typed reader returns only values of
+ * the current type.
  *
- * {@link holdsNoValue} is the model's empty held set, and it keeps `refine` and `legacy` out of its
- * predicate, so the two are no negations of each other: `holdsNoValue(t)` implies `!writesAValue(t)`.
- * The converse fails at a cycle through a `ref`, and at a `refine` or a `legacy` over an empty term.
- * `holdsNoValue` keeps a `refine` out because no function decides a predicate, and a `legacy` out
- * because the model gives a `legacy` no held set.
- * The value of a node depends on the nodes that it reaches and on nothing else, so one run over a
- * root fills the cache for each node that it reaches. A graph with an unbound `ref` is not cached,
- * because the answer for the `ref` can change.
+ * - `never` writes none.
+ * - A primitive, `opaque` and a set write one.
+ * - A union writes one where an option does.
+ * - An object writes one where each part that the row always writes does. A part marked `optional`
+ *   or `undefinable` may be absent.
+ * - A list writes one where each declared position does. The spread is no slot.
+ * - A `held`, a `refine` and a `legacy` write one where the inner term does. A `legacy` widens the
+ *   read and never the write. No function decides a predicate, so a `refine` over a term that
+ *   writes a value writes one.
+ * - A `ref` that no scope binds writes one.
+ *
+ * The value of a node depends on the nodes that it reaches and on nothing else. A run over a root
+ * fills the cache for each node that it reaches, and a later run stops at a cached node. A graph
+ * with an unbound `ref` is not cached, because the answer for the `ref` can change.
+ *
+ * The type `HoldsNoValue` reads one level and agrees with this reader at each accepted codec. The
+ * judgment refuses each list and each object that has a part that holds no value, and so each
+ * cycle with no finite value, so a node that holds no value is a bottom form: `never`, a union of
+ * bottom forms, or a `held`, a `refine` or a `legacy` over a bottom form.
  */
-export const writesAValue = (t: Term): boolean => {
+export const holdsNoValue = (t: Term): boolean => {
     const root = nodeOf(t)
     const known = valued.get(root)
-    if (known !== undefined) return known
+    if (known !== undefined) return !known
     const nodes: Term[] = []
     const seen = new Set<Term>()
+    const holds = new Set<Term>()
     const pending: Term[] = [root]
     for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
         const node = nodeOf(next)
         if (seen.has(node)) continue
         seen.add(node)
-        nodes.push(node)
-        pending.push(...childrenOf(node))
+        const cached = valued.get(node)
+        if (cached === undefined) {
+            nodes.push(node)
+            pending.push(...childrenOf(node))
+        } else if (cached) holds.add(node)
     }
-    const holds = new Set<Term>()
     const has = (one: Term): boolean => holds.has(nodeOf(one))
     const rule = (node: Term): boolean => {
         switch (node.kind) {
@@ -1080,9 +1051,9 @@ export const writesAValue = (t: Term): boolean => {
                 grew = true
             }
     }
-    if (nodes.every((node) => node.kind !== 'ref'))
+    if ([...seen].every((node) => node.kind !== 'ref'))
         for (const node of nodes) valued.set(node, holds.has(node))
-    return holds.has(root)
+    return !holds.has(root)
 }
 
 /**

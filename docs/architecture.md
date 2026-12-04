@@ -1322,11 +1322,19 @@ holds one case per host rule:
 - The guard refuses a recursion with no container on its path, and a recursion with an adapter on
   its path.
 
-**A term holds no value where the model gives it an empty held set, and the term decides the
-emptiness.** So `never` holds no value, and so does a union whose every option holds no value. A
-refinement stays out, because no function decides that a closure admits nothing. A `held` over such
-a term holds no value in the model, and the host admits that `held` in a declared position. The
-meet reads the same predicate for a factor and returns `never` where one factor holds no value, and `nullable` reads it for the null point.
+**A term holds no value where no finite value reaches the term.** The host reads the least fixed
+point over the term graph. `never` holds no value. A union holds none where each option holds
+none. A list holds none where a declared position holds none, and an object holds none where a
+field that the row always writes holds none. A `held`, a `refine` and a `legacy` hold none where
+the inner term holds none. A cycle holds a value only through a part that holds one without the
+cycle, so a recursive entry with no finite value holds none, and the judgment refuses the entry
+where the scope judges its closed copy. A refinement over a term that holds a value stays out,
+because no function decides that a closure admits nothing. The model gives a `legacy` no held set.
+The host reads a `legacy` through its current term, because the typed reader returns only values
+of the current type. The meet reads the same predicate for a factor and returns `never` where one
+factor holds no value, and `nullable` reads it for the null point. The type reads one level. The
+type is exact at each accepted codec, because the judgment refuses each list and each object that
+has a part that holds no value, so a node that holds no value is a bottom form.
 
 **The judgment runs where each name that it reads is bound.** Each former builds its codec through
 one function, which runs the judgment at the declaration. `union` runs the judgment on its own term.

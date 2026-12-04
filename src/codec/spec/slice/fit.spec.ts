@@ -698,7 +698,7 @@ describe('the fit of a recursive entry that a list names, at the entry itself', 
         const { Pet } = scope({
             Pet: object({
                 kind: string('pet'),
-                friends: list(ref('Pet')),
+                friends: optional(list(ref('Pet'))),
             }),
         })
         const rest = exclude(union([Pet, stray]), Pet)
