@@ -204,11 +204,11 @@ export const childrenOf = (
  * The emitter refuses a `ref` with no target, and this answers `undefined` there too.
  *
  * `cycles` also holds the root of the walk, so a root that is a `ref` answers `undefined` here, where
- * {@link elementMember} answers the member of its node.
+ * {@link memberOf} answers the member of its node.
  *
- * {@link memberOf} answers `undefined` at every `ref`, and the set constructor relies on that
- * answer. A set holds no `ref` on the path that `member` reads, so the last row reads a set
- * exactly.
+ * The last row reads a set with {@link memberOf}, which follows a `ref` in the element. The element
+ * of a set lies on no cycle, because the guard of `scope` refuses each cycle with no list or object
+ * on it, so the printed term and the reader agree on a set.
  */
 export const printedMember = (
     t: Term,

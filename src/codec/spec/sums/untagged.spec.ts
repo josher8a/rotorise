@@ -39,6 +39,7 @@ import {
     item,
     narrow,
     never,
+    nullable,
     nullValue,
     number,
     object,
@@ -152,6 +153,22 @@ describe('untagged', () => {
         expect(() => Leg.unsafeDecode(partial as AttributeMap)).toThrow(
             CodecError,
         )
+    })
+
+    it('a union reads the member of a recursive option through its target, so the read filter refuses an attribute whose member no option stores', () => {
+        const { Top } = scope({
+            Count: number,
+            Top: nullable(
+                union([ref('Count'), object({ m: optional(string) })]),
+            ),
+        })
+        // each member that an option stores reads as before
+        expect(failed(Top.decode({ N: '1' }))).toBe(false)
+        expect(failed(Top.decode({ M: {} }))).toBe(false)
+        expect(failed(Top.decode({ NULL: true }))).toBe(false)
+        // an attribute with two members reads as its first key, `S`, which no option stores. The
+        // option that the `ref` names stores `N`, so the filter drops it and no option admits
+        expect(failed(Top.decode({ S: 'a', N: '1' } as never))).toBe(true)
     })
 
     it('declares variants that can hold the same attributes, and writes a shared value to one attribute whatever the order', () => {

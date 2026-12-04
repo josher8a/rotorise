@@ -34,7 +34,7 @@ import {
     string,
     union,
 } from '../../codec'
-import { RecursionRefused } from '../../term'
+import { holdsNoValue, RecursionRefused } from '../../term'
 
 /** The definition of a codec, read through `AnyCodec` because a meet at `never` has the type `never`. */
 const defOf = (codec: AnyCodec) => codec.def
@@ -565,6 +565,19 @@ describe('an entry carries the capabilities of the node that its ref chain names
             kind: { S: 'a' },
             x: { S: 'q' },
             n: { N: '1' },
+        })
+    })
+
+    it('builds a recursive union of a leaf and a node, and the union holds a value through the leaf option', () => {
+        const { T } = scope({
+            T: union([
+                object({ leaf: string }),
+                object({ kids: array(ref('T')) }),
+            ]),
+        })
+        expect(holdsNoValue(T.def)).toBe(false)
+        expect(T.unsafeDecode(T.unsafeEncode({ leaf: 'x' }))).toEqual({
+            leaf: 'x',
         })
     })
 })

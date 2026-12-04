@@ -568,23 +568,29 @@ export const unanimous = (
 }
 
 /**
- * `μG`: the member a term stores, read off the term.
+ * `μG`: the member a term stores, read off the node that the term names.
  *
- * `undefined` is the model's `⊤`: *not determined by the term*. A `ref` answers it for a reason of
- * the host: the host does not read through a `ref` here, because a walk through a cycle of `ref`s
- * alone can loop, which is a limit of the host's carrier. A caller that needs one member, as a
- * DynamoDB set does, refuses the `ref`: a set holding one element member is a fact of the store
- * universe. `opaque` writes whatever the value turns out to be, `never` writes nothing, and a
- * `union` answers it where its options do not agree on one member. `nullable` is such a union.
+ * `undefined` is the model's `⊤`: *not determined by the term*. `opaque` writes whatever the value
+ * turns out to be, `never` writes nothing, and a `union` answers it where its options do not agree
+ * on one member. `nullable` is such a union. A set stores the wire set of the member of its
+ * element, and answers `undefined` where the element is not `S`, `N` or `B`.
  *
- * **This reader runs at construction.** A scope binds its names after the fragments that name them are built, so this reader runs while a `ref` has no target. The reader reads the term, because the flat scope of the root does not exist yet.
+ * **One reader reads each `ref`.** A `ref` that a scope binds answers the member of its target, and
+ * a free `ref` answers `undefined`. The read ends: the guard of `scope` refuses each cycle with no
+ * list or object on it, and a list or an object answers `L` or `M` without a read below.
+ *
+ * **This reader runs at construction.** A scope binds its names after the fragments that name them
+ * are built, so a `ref` has no target while the fragments are built, and the reader answers
+ * `undefined` at that `ref`. A caller that needs one member, as a DynamoDB set does, then reads the
+ * free `ref` as a name that no scope has bound.
  */
 export const member = (t: Term): AttributeName | undefined => {
-    switch (t.kind) {
+    const at = nodeOf(t)
+    switch (at.kind) {
         case 'prim':
-            return ground[t.base].member
+            return ground[at.base].member
         case 'set':
-            return setMemberOf(member(t.elem))
+            return setMemberOf(member(at.elem))
         case 'list':
             return 'L'
         case 'object':
@@ -593,18 +599,19 @@ export const member = (t: Term): AttributeName | undefined => {
         case 'held':
         case 'refine':
         case 'legacy':
-            return member(t.inner)
+            return member(at.inner)
+        // a `ref` here is free, because `nodeOf` ends a chain at a free name
         case 'ref':
         case 'opaq':
         // nothing is written, so there is no member stored
         case 'never':
             return undefined
         case 'union':
-            return unanimous(t.options.map(member))
+            return unanimous(at.options.map(member))
         // the return type allows `undefined`, so an arm left out would answer "no member" with no
         // error. This arm is the build error for a kind that has no row
         default:
-            return t satisfies never
+            return at satisfies never
     }
 }
 
@@ -612,7 +619,8 @@ export const member = (t: Term): AttributeName | undefined => {
  * **The member that a term reads**, the bound of the stored side that a union's read filter needs.
  * The model's union reads through the first option that acts (`select`), so the filter keeps each
  * option that can act. A `legacy` reads its older form through caller code, so its read is
- * not bounded by a member. Every other term reads the member that it writes.
+ * not bounded by a member. Every other term reads the member that it writes, which {@link member}
+ * answers at a bound `ref` as the member of its target.
  */
 export const readMember = (t: Term): AttributeName | undefined => {
     switch (t.kind) {
@@ -625,31 +633,6 @@ export const readMember = (t: Term): AttributeName | undefined => {
             return unanimous(t.options.map(readMember))
         default:
             return member(t)
-    }
-}
-
-/**
- * **The member that a set element stores**, read at the node that each `ref` names. The type gates
- * `set(...)` on the attribute of the element, and the attribute of a scope entry is the attribute of
- * the definition that the entry names, so the run time reads the same node. At an entry of a cycle,
- * and at a root that is a `ref`, the read gives the member where `printedMember` answers none. A set
- * refuses both answers at an entry of a cycle, because the element is then a container or a union of
- * mixed members.
- *
- * The read passes no list and no object. The guard of `scope` refuses each cycle with no list or
- * object on it, so the read meets no cycle and ends.
- */
-export const elementMember = (t: Term): AttributeName | undefined => {
-    const at = nodeOf(t)
-    switch (at.kind) {
-        case 'held':
-        case 'refine':
-        case 'legacy':
-            return elementMember(at.inner)
-        case 'union':
-            return unanimous(at.options.map(elementMember))
-        default:
-            return member(at)
     }
 }
 

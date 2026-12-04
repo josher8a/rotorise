@@ -3374,7 +3374,7 @@ describe('encode and decode give a refusal as a value, for every value that arri
             encodes: 754082,
             refusedEncodes: 727458,
             decodes: 2372621,
-            refusedDecodes: 2199764,
+            refusedDecodes: 2199765,
         })
     })
 

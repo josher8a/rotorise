@@ -59,7 +59,6 @@ import {
     alwaysWritten,
     baseOf,
     cycleEntryOf,
-    elementMember,
     holdsNoValue,
     isOpaqueSugar,
     kindName,
@@ -75,6 +74,7 @@ import {
     setMember as setMembers,
     storedAlternatives,
     storedPin,
+    member as termMember,
     throughAdapter,
     unboundRefs,
     usedTargetOf,
@@ -1501,7 +1501,7 @@ export const setPair = (
     elem: Term,
     inner: Pick<AnyCodec, 'encode' | 'decode'>,
 ): Pair => {
-    const one = elementMember(elem)
+    const one = termMember(elem)
     if (one !== 'S' && one !== 'N' && one !== 'B') {
         // `judge` refuses a set of any other member first, so this narrows `one` for `setMember`
         throw new CodecError(
@@ -1885,7 +1885,7 @@ export const judgeList = (t: TermNode<'list'>): CodecError | undefined => {
  * is not a partial bijection, and `lawful_setCodec` needs a lawful element.
  */
 export const judgeSet = (t: TermNode<'set'>): CodecError | undefined => {
-    const member = elementMember(t.elem)
+    const member = termMember(t.elem)
     if (member !== 'S' && member !== 'N' && member !== 'B')
         return new CodecError(
             `a set holds strings, numbers or binary, and this element writes ${member ? `'${member}'` : 'no single member'}`,

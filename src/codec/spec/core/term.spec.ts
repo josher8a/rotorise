@@ -38,7 +38,6 @@ import {
     clauseForm,
     closedCopy,
     componentsOf,
-    elementMember,
     fillEquals,
     formerOf,
     holdsNoValue,
@@ -125,13 +124,13 @@ describe('the member a term stores', () => {
     })
 
     /**
-     * The judgement gives two terms a `⊤` index and gives each a different reason: a `ref` could be asked but
-     * answering walks through the `ref`, and `opaque` writes whatever the value turns out to be. A term
+     * The judgement gives two terms a `⊤` index and gives each a different reason: a free `ref` names no
+     * target, and `opaque` writes whatever the value turns out to be. A term
      * with no member is one only (MP) constrains. A union of several members answers nothing for a
      * third reason, which is `unanimous` and is asked in its own test.
      */
     it('the two terms whose member the term does not determine answer nothing', () => {
-        expect(member(refTo(str))).toBe(undefined)
+        expect(member({ kind: 'ref', slot: { name: 'X' } })).toBe(undefined)
         expect(member({ kind: 'opaq' })).toBe(undefined)
     })
 
@@ -196,12 +195,20 @@ describe('the member a term stores', () => {
         expect(readMember(unionOf(string.def, flag))).toBeUndefined()
     })
 
-    it('reads an element of a set through the ref of an option, in a union', () => {
+    it('a set stores the set member of the member that the target of its element stores', () => {
+        expect(member({ kind: 'set', elem: refTo(str) })).toBe('SS')
+        expect(member({ kind: 'set', elem: refTo(refTo(str)) })).toBe('SS')
+        expect(
+            member({ kind: 'set', elem: { kind: 'ref', slot: { name: 'X' } } }),
+        ).toBe(undefined)
+    })
+
+    it('reads the member of a union through the ref of an option', () => {
         const bound: Term = {
             kind: 'ref',
             slot: { name: 'E', bound: { E: string.def } },
         }
-        expect(elementMember(unionOf(bound, A))).toBe('S')
+        expect(member(unionOf(bound, A))).toBe('S')
     })
 })
 
@@ -224,10 +231,10 @@ describe('the occupancy of a term', () => {
      * the thunk exists to allow. It does not: forcing at the declaration is what `object()`
      * already does, and `scope/recursive.spec.ts` declares such an entity and still passes.
      */
-    it('a ref answers what its target answers, and the member is what it loses', () => {
+    it('a ref answers what its target answers, the member included', () => {
         const recursive = refTo(str)
         expect(occV(recursive)).toEqual(occV(str))
-        expect(member(recursive)).toBe(undefined)
+        expect(member(recursive)).toBe(member(str))
     })
 
     /**
@@ -483,11 +490,11 @@ describe('a reader during construction reads the term, where a scope binds a nam
         expect(occV(t)).toEqual(['string'])
     })
 
-    it('member reads no ref, so a free variable and a bound name both answer nothing', () => {
+    it('member reads a bound name as its target, and a free variable answers nothing', () => {
         const { t, slot } = open()
         expect(member(t)).toBe(undefined)
         slot.bound = { T: str }
-        expect(member(t)).toBe(undefined)
+        expect(member(t)).toBe('S')
     })
 
     it('unboundRefs finds the slot of a free name, and none once a scope binds it', () => {
