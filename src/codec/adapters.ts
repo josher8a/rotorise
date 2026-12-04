@@ -394,6 +394,11 @@ type NoSharedAttribute<C extends AnyCodec, F extends AnyCodec> = [
  * old rows stay readable and every write moves one closer. `decode ∘ encode = id` survives because
  * encode only ever produces `current`.
  *
+ * **A row keeps the older form until a write moves it.** A write of the whole attribute stores
+ * `current`, and that write is the migration. An `ADD` or a `DELETE` of set elements leaves both
+ * forms in one set, and no encoding reads that set. A condition on the value, built from the
+ * current encoding, does not match a row that still holds the older form.
+ *
  * Deliberately breaks {@link checkMembersStable} — changing what is stored *is* the migration — so
  * an index key cannot use it: DynamoDB rejects a write whose index key has the wrong type.
  *
