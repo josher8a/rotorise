@@ -278,7 +278,7 @@ const sccsOf = (roots: readonly Term[]): ReadonlyMap<Term, Scc> => {
     return out
 }
 
-const shared = (roots: readonly Term[]): Shared => ({
+export const shared = (roots: readonly Term[]): Shared => ({
     names: new Map(),
     state: new Map(),
     adapters: new Map(),
@@ -294,7 +294,7 @@ const shared = (roots: readonly Term[]): Shared => ({
  * `ref('key')` at each `ref` of the component. A term outside the component names an entry as a
  * member of the constant of the scope.
  */
-const printerOf = (
+export const printerOf = (
     { names, state, adapters, predicates, sccs }: Shared,
     prefix: string,
     at: string,
