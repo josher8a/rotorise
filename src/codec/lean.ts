@@ -2868,7 +2868,12 @@ const graphChildOf = (
             if (u.suf.length > 0) return undefined
             return [step(u.spread ?? nothingAt, `.pos ${s}`, true)]
         }
-        // a primitive, a set and an adapter have no child in the graph walk
+        // A primitive and a set store a member that no segment enters, so they have no child in
+        // the graph walk. An adapter arrives here only where the printed member of the adapter is
+        // apart from the container of the segment. The host resolves the path through `childrenOf`
+        // first, and `childrenOf` refuses an adapter whose printed member is not apart, with the
+        // chart `printedNode`. Where the member is apart, the model's `childG` answers no child,
+        // so `[]` is the answer of the model.
         case 'ref':
         case 'prim':
         case 'set':
