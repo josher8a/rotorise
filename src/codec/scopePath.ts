@@ -1,10 +1,5 @@
 import type { ErrorMessage } from '../utils'
-import type {
-    AttributeMap,
-    AttributeName,
-    AttributeValue,
-    StoredItem,
-} from './attribute'
+import type { AttributeMap, AttributeValue, StoredItem } from './attribute'
 import type {
     AnyCodec,
     AttributeCodec,
@@ -86,7 +81,6 @@ import {
     member as memberOf,
     openRefusal,
     targetOf,
-    unanimous,
     usedTargetOf,
 } from './term'
 import { own } from './value'
@@ -111,7 +105,7 @@ import { own } from './value'
  * and a path into a `held`, a `refine` or a `legacy`. `at` turns it into a codec that refuses on use.
  * No segment throws, so the option order of a union never decides the channel of the answer.
  *
- * `cycles` holds the entries of the flat scope of the root of the walk, which {@link printedMember}
+ * `cycles` holds the entries of the flat scope of the root of the walk, which {@link printedNode}
  * reads.
  */
 export const childrenOf = (
@@ -123,7 +117,7 @@ export const childrenOf = (
     const container = typeof segment === 'number' ? 'L' : 'M'
     let stored = memberOf(def)
     if (def.kind === 'held' || def.kind === 'refine' || def.kind === 'legacy')
-        stored = printedMember(def.inner, cycles)
+        stored = memberOf(def.inner, printedNode(cycles))
     const apart = stored !== undefined && stored !== container
     switch (def.kind) {
         // a name the body does not declare falls in the open block, where there is one
@@ -196,42 +190,29 @@ export const childrenOf = (
     }
 }
 
+/** The leaf that the printed graph shows at an entry of a cycle: a `ref` that no scope binds. */
+const entryLeaf: Term = { kind: 'ref', slot: { name: 'entry' } }
+
 /**
- * **The member that a wrapper's inner term stores, as the model reads the printed term.** The
- * emitter prints a `ref` that closes no cycle as its target, so the walk reads the target. The
- * emitter prints an entry of a cycle as a reference, `Scoped.Term.ref`, inside a closed codec. The
- * model's `μG` answers no member at a reference, so this answers `undefined` at an entry.
- * The emitter refuses a `ref` with no target, and this answers `undefined` there too.
- *
- * `cycles` also holds the root of the walk, so a root that is a `ref` answers `undefined` here, where
- * {@link memberOf} answers the member of its node.
- *
- * The last row reads a set with {@link memberOf}, which follows a `ref` in the element. The element
- * of a set lies on no cycle, because the guard of `scope` refuses each cycle with no list or object
- * on it, so the printed term and the reader agree on a set.
+ * **The chart of the printed graph**, as the model reads the printed term. The emitter prints a
+ * `ref` that closes no cycle as its target, so the chart reads the target. The emitter prints an
+ * entry of a cycle as a reference, `Scoped.Term.ref`, inside a closed codec, so the chart answers a
+ * `ref` leaf at each term of `cycles` and at each `ref` whose target is in `cycles`. A `ref` with
+ * no target is its own node, and the emitter refuses it. `cycles` also holds the root of the
+ * walk, so a root that is a `ref` answers the leaf here, where `nodeOf` answers its node.
  */
-export const printedMember = (
-    t: Term,
-    cycles: Cycles,
-): AttributeName | undefined => {
-    if (cycles.has(t)) return undefined
-    switch (t.kind) {
-        case 'ref': {
-            const target = targetOf(t)
-            return target === undefined
-                ? undefined
-                : printedMember(target, cycles)
+export const printedNode =
+    (cycles: Cycles) =>
+    (t: Term): Term => {
+        let at = t
+        for (;;) {
+            if (cycles.has(at)) return entryLeaf
+            if (at.kind !== 'ref') return at
+            const target = targetOf(at)
+            if (target === undefined) return at
+            at = target
         }
-        case 'held':
-        case 'refine':
-        case 'legacy':
-            return printedMember(t.inner, cycles)
-        case 'union':
-            return unanimous(t.options.map((one) => printedMember(one, cycles)))
-        default:
-            return memberOf(t)
     }
-}
 
 /**
  * What the variants reach, one codec for each term ({@link sameTerm}), so the first declared wins.

@@ -568,29 +568,36 @@ export const unanimous = (
 }
 
 /**
- * `μG`: the member a term stores, read off the node that the term names.
+ * `μG`: the member a term stores, read off the node that `chart` gives for each term.
  *
  * `undefined` is the model's `⊤`: *not determined by the term*. `opaque` writes whatever the value
  * turns out to be, `never` writes nothing, and a `union` answers it where its options do not agree
  * on one member. `nullable` is such a union. A set stores the wire set of the member of its
  * element, and answers `undefined` where the element is not `S`, `N` or `B`.
  *
- * **One reader reads each `ref`.** A `ref` that a scope binds answers the member of its target, and
- * a free `ref` answers `undefined`. The read ends: the guard of `scope` refuses each cycle with no
- * list or object on it, and a list or an object answers `L` or `M` without a read below.
+ * **One reader reads each level.** The chart is the level of the read. The default chart,
+ * {@link nodeOf}, reads the closed graph: a `ref` that a scope binds answers the member of its
+ * target, and a free `ref` answers `undefined`. A caller that reads the printed graph passes a
+ * chart that answers a `ref` at an entry of a cycle, as `printedNode` of `scopePath.ts` does. Every
+ * read of a node goes through the chart, the element of a set included. The read ends: the guard
+ * of `scope` refuses each cycle with no list or object on it, and a list or an object answers `L`
+ * or `M` without a read below.
  *
  * **This reader runs at construction.** A scope binds its names after the fragments that name them
  * are built, so a `ref` has no target while the fragments are built, and the reader answers
  * `undefined` at that `ref`. A caller that needs one member, as a DynamoDB set does, then reads the
  * free `ref` as a name that no scope has bound.
  */
-export const member = (t: Term): AttributeName | undefined => {
-    const at = nodeOf(t)
+export const member = (
+    t: Term,
+    chart: (t: Term) => Term = nodeOf,
+): AttributeName | undefined => {
+    const at = chart(t)
     switch (at.kind) {
         case 'prim':
             return ground[at.base].member
         case 'set':
-            return setMemberOf(member(at.elem))
+            return setMemberOf(member(at.elem, chart))
         case 'list':
             return 'L'
         case 'object':
@@ -599,15 +606,15 @@ export const member = (t: Term): AttributeName | undefined => {
         case 'held':
         case 'refine':
         case 'legacy':
-            return member(at.inner)
-        // a `ref` here is free, because `nodeOf` ends a chain at a free name
+            return member(at.inner, chart)
+        // a `ref` here is free, because the chart ends a chain at a free name or at an entry
         case 'ref':
         case 'opaq':
         // nothing is written, so there is no member stored
         case 'never':
             return undefined
         case 'union':
-            return unanimous(at.options.map(member))
+            return unanimous(at.options.map((one) => member(one, chart)))
         // the return type allows `undefined`, so an arm left out would answer "no member" with no
         // error. This arm is the build error for a kind that has no row
         default:

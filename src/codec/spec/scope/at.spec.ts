@@ -350,6 +350,28 @@ describe('an option that the store keeps apart from the segment', () => {
             /a path cannot go into `refine` at 'x'/,
         )
     })
+
+    it('a path does not pass a refinement of a union that holds a recursive entry, because the member of the recursion is not read off the term', () => {
+        type Tree = { readonly kids: readonly Tree[] }
+        const { Tree } = scope({ Tree: object({ kids: array(ref('Tree')) }) })
+        const Shape = union([
+            object({ x: string }),
+            refine(
+                union([Tree, object({ y: string })]),
+                (v): v is typeof v => true,
+                { describe: 'any tree or leaf' },
+            ),
+        ])
+        const Drawing = itemOf(object({ shape: Shape }))
+        // the objects of the union store `M`, so a position is apart from them where the walk reads
+        // the term. The entry of the cycle prints as a reference and stores no member, so the walk
+        // reads no member for the union, and the path stops at the refinement
+        // @ts-expect-error a path cannot go into `refine`, at the type as at run time
+        const refused = atOf(Drawing, ['shape', 0]) as unknown as Refusing
+        expect((refused.encode('1' as never) as CodecError).message).toMatch(
+            /a path cannot go into `refine` at '0'/,
+        )
+    })
 })
 
 /**
