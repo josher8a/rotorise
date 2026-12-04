@@ -951,3 +951,54 @@ leading sets raised seven pins by 5 percent or more and gave 19 compile errors i
 `key/depth.spec.ts` pin the type of each call and the error value of the run time in the same
 test.
 
+---
+
+## Partially mitigated: the type of a key accepts a component that reads a legacy, where construction refuses the component
+
+**Observation.** A key addresses one item. A `legacy` reads two stored forms as one value. A key
+component that reads a `legacy` therefore prints two keys for one identity. Measured 2026-12-04 on
+a table entry with PK `['status']`, where status is a `legacy` from `string('old')` to
+`string('new')`, before the refusal existed:
+
+    fromItem of a row stored with PK STATUS#old    status 'new'
+    keyCondition({ status: 'new' })                 sends STATUS#new only
+    toEntry(fromItem(that row))                     PK STATUS#new, a second item; the first stays
+
+Construction now refuses each such component, in the list form, the whole-attribute form and the
+transform form, on the table key and on an index key. The refusal is a RotoriseError from
+noLegacy in `src/Rotorise.ts`.
+
+**Effect.** A caller cannot build the entry, so no item splits. What remains: the type of the key
+config accepts the component, and the caller learns of the refusal at run time. No type twin of the
+refusal exists. The cost of a twin over the key path against the attest baselines is not measured
+in this entry.
+
+**Pin.** `src/codec/spec/key/row.spec.ts`, the block "a key component that reads a legacy", pins
+the refusal for each form and a control. The rows p309b_a_refusal_off,
+p309b_b_list_component_unchecked and p309b_c_whole_attribute_unchecked of
+`scripts/mutants.tsv` each die. No test pins the type, because the type does not refuse.
+
+---
+
+## Suspected: an ADD or a DELETE that a caller builds on a set under a legacy leaves two forms in one set
+
+**Observation.** Rotorise builds no update expression. A caller builds an ADD with `path()` and
+the value of `at(...).unsafeEncode`, and that value holds the current form only. DynamoDB applies
+the ADD to the stored set, which can still hold the older form. decode refuses the result.
+Measured 2026-12-04 with a scratch spec under `npx vitest --run`, on an item whose `tags` is a
+`legacy` from `set(string('old', 'c'))` to `set(string('new', 'b'))`:
+
+    at(Item, ['tags']).unsafeEncode(new Set(['b']))    {"SS":["b"]}
+    unsafeDecode of a row with tags SS[old,c,b]        refused, "no encoding could read this
+                                                       attribute; tried the current one and one older"
+
+An ADD of SS[b] to a stored SS[old,c] gives SS[old,c,b], because an ADD forms the union of the two
+sets. The scratch spec did not run DynamoDB, so that step is the documented rule and no measurement.
+
+**Effect.** Not established. The row reads as a refusal until a write of the whole attribute
+replaces the set. Each read of the item fails in that interval. No caller of the repository is known
+to build such an ADD. The docstrings of `legacy` and `at` state the rule: until every row holds
+`current`, only a write of the whole attribute is safe.
+
+**Pin.** None. The scratch spec is not in the tree, and no test builds the ADD, because DynamoDB
+applies it and the repository has no DynamoDB in its tests.
