@@ -62,7 +62,7 @@ import {
     undefinable,
     union,
 } from '../codec'
-import { accepts } from '../denote'
+import { accepts, termOf } from '../denote'
 import type {
     DisjointPair,
     Dissection,
@@ -116,7 +116,7 @@ import { dynamoNumber } from '../prisms'
 import { CodecError, failed, orThrow } from '../result'
 import { storedApart } from '../scoped'
 import type { RefSlot, Term } from '../term'
-import { cycleEntryOf, fillEquals, RecursionRefused } from '../term'
+import { cycleEntryOf, fillEquals, optionsOf, RecursionRefused } from '../term'
 
 /** The emitter takes the erased codec; the constructors return precise ones. */
 const erase = (codec: unknown): AnyCodec => codec as AnyCodec
@@ -2925,6 +2925,37 @@ describe("the slice, against the model's `AltClause.admitsC`", () => {
                 clauses: [{ t: erase(string('a')) }],
             }),
         ).toContain('[[true, true]] := of_decide_eq_true kernel_rfl%')
+    })
+
+    /**
+     * **A slice that narrows an option itself has no row.** Where the clause pins a name that an
+     * option declares `optional`, the host narrows the option: the name becomes required, because
+     * the extracted values hold the name. The narrowed option is a term of its own, and the union
+     * has no such term. The model keeps whole options, and `litSubAt` reads required presence, so
+     * under a clause on the optional name the model keeps no option and has no narrowed option to
+     * keep. The host is right, as a codec: each value that it keeps holds the name. The row cannot
+     * state the narrowing, so the emitter refuses the clause and gives the reason.
+     */
+    it('refuses a clause that narrows an option, where the pinned name is optional', () => {
+        const optionalName = object({
+            t: optional(string('a', 'b')),
+            u: string,
+        })
+        const codec = sliceable([optionalName, object({ v: string })])
+        const clause = { t: erase(string('a', 'b')) }
+        const kept = codec.extract(object(clause))
+        const [narrowed, ...others] = optionsOf(termOf(erase(kept)))
+        // the host narrows: the extracted option declares `t` as required, and is no option of the union
+        expect(others).toEqual([])
+        if (narrowed?.kind !== 'object')
+            throw new Error('the extraction is no object')
+        expect(narrowed.body.fields.t?.mark).toBe('req')
+        expect(narrowed).not.toBe(termOf(erase(optionalName)))
+        expect(
+            refusal(() =>
+                leanSlice({ name: 'narrows', codec, clauses: [clause] }),
+            ).reason,
+        ).toMatch(/narrows an option itself/)
     })
 
     /**

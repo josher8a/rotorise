@@ -14,6 +14,7 @@
  * pair has two readings: the guard reads the `ref` as the root of its option, and the other tests
  * read the open term.
  */
+import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -128,7 +129,7 @@ const SEEDS = [20261004, 1, 4] as const
 const DRAWS = 150
 /** The depth of each drawn codec. */
 const DEPTH = 3
-/** The partners of each codec, drawn from the built codecs, after the codec itself. */
+/** The partners of each codec, drawn from the draw indices, after the codec itself. A slot skips a refused draw. */
 const PARTNERS = 8
 /** The values that the meet rows draw from each of the two factors. */
 const MEET_SAMPLES = 1
@@ -137,8 +138,29 @@ const FIT_SAMPLES = 1
 
 type Entry = { readonly name: string; readonly codec: AnyCodec }
 
-/** The stream of the seed that {@link pool} draws from. */
+/**
+ * **A name is a function of the content or of the draw, never of a running count.** A refused draw
+ * removes the rows that name it and moves no other id. A hash of the content names what the pool
+ * keeps once by content, and a draw index and a slot name the rest.
+ */
+const tag = (text: string): string =>
+    createHash('sha256').update(text).digest('hex').slice(0, 10)
+
+/** The stream of draw `i` of a seed: a draw reads no state that another draw wrote. */
+const streamOf = (seed: number, i: number) =>
+    rngFrom((Math.imul(seed, 0x9e3779b1) ^ Math.imul(i + 1, 0x85ebca6b)) >>> 0)
+
+/** The picks that a slot makes before it gives up on a refused draw. */
+let TRIES = 8
+
+/** The draws that a test makes refuse before the draw builds anything. Empty in the pool. */
+let refusedDraws: ReadonlySet<number> = new Set()
+
+/** The stream that {@link pool} draws from, and the seed and the draw that it is in. */
 let rng = rngFrom(SEEDS[0])
+let poolAt = ''
+let drawAt = 0
+let declaredAt = 0
 const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)] as T
 
 /**
@@ -199,13 +221,17 @@ let unions: Declared[] = []
  * still throws, and the pair is the declaration itself; where the host accepts, the thunk returns
  * the union, and the pair is the same two options declared later.
  */
-let declared: [Entry, Entry][] = []
+let declared: {
+    readonly name: string
+    readonly pair: [Entry, Entry]
+    readonly draw: number
+}[] = []
 
 /**
  * **The terms that a former of the seed under draw refused at its guard.** No union reads such a
  * term, so the pool puts each term to the model's guard alone.
  */
-let refused: Term[] = []
+let refused: { readonly draw: number; readonly term: Term }[] = []
 
 /**
  * **Each codec that the seed under draw offers to a pair**, in the order of the offer, before the
@@ -220,7 +246,11 @@ const declare = (
     keys: readonly string[] = [],
 ): AnyCodec => {
     const pair: [Entry, Entry] = [a, b]
-    declared.push(pair)
+    declared.push({
+        name: `pool_${poolAt}_d${drawAt}_${declaredAt++}`,
+        pair,
+        draw: drawAt,
+    })
     const made = erase(make())
     // **A scope closes a copy**, so a fragment of the scope stays open, and the pair reads each
     // option of the entry in place of the fragment
@@ -593,6 +623,10 @@ type PoolPair = {
     readonly r: string
     readonly closures: readonly string[]
     readonly readers: readonly string[]
+    /** The draws that the pair holds. */
+    readonly draws: readonly number[]
+    /** The refused draws that the slot of the partner picked before it landed. */
+    readonly tried: readonly number[]
 }
 
 const bit = (b: boolean): string => (b ? '1' : '0')
@@ -696,26 +730,74 @@ const fills: readonly (readonly [Entry, Entry])[] = (() => {
     ]
 })()
 
-/** The pairs of one seed. The names continue after `first`, so the seeds share one name space. */
-const pool = (seed: number, first: number): readonly PoolPair[] => {
-    rng = rngFrom(seed)
+/**
+ * **The sampler miss: an option whose block holds an older reading, against a pattern with an
+ * optional name at a recursive entry.** The random draw met this pair once in a pool, and a change
+ * of the pool must not lose it, because the check of `fits` names the pair as one of its three
+ * causes of a difference. The meet holds the name at `never`, and the option holds the name at the
+ * rest of the block, and a draw from the option shows the difference.
+ */
+const samplerMiss: readonly [Entry, Entry] = (() => {
+    const build = object as unknown as (...parts: unknown[]) => AnyCodec
+    return [
+        {
+            name: 'object{a~legacy(decimal)}[decimal]',
+            codec: build(
+                {
+                    a: legacy({
+                        current: decimal('1', '2.5'),
+                        older: { from: binary, decode: () => '1' } as never,
+                    }),
+                },
+                [string, optional(decimal('1', '2.5'))],
+            ),
+        },
+        {
+            name: 'object{m?:Q}',
+            codec: (
+                scope({
+                    Q: object({ m: optional(ref('Q')) }),
+                }) as unknown as { Q: AnyCodec }
+            ).Q,
+        },
+    ]
+})()
+
+/**
+ * The pairs of one seed, `at` its index. Draw `i` has a stream of its own, and so has the choice of
+ * its partners, so a refused draw moves no other draw and no other pair. A pair is named by its
+ * draws and its slot: the partner of slot `j` is draw `floor(u * DRAWS)`, and a partner that the
+ * draw refused leaves the slot empty.
+ */
+const pool = (seed: number, at: number): readonly PoolPair[] => {
+    poolAt = String(at)
     declared = []
     unions = []
     refused = []
     offered = []
-    const built: Entry[] = []
+    const built: (Entry | undefined)[] = []
     for (let i = 0; i < DRAWS; i++) {
+        rng = streamOf(seed, i)
+        drawAt = i
+        declaredAt = 0
+        if (refusedDraws.has(i)) continue
         try {
-            built.push(draw(DEPTH))
+            built[i] = draw(DEPTH)
         } catch (error) {
             drop('a constructor refused the draw')
-            if (error instanceof RecursionRefused) refused.push(error.term)
+            if (error instanceof RecursionRefused)
+                refused.push({ draw: i, term: error.term })
         }
     }
     const pairs: PoolPair[] = []
-    const add = (a: Entry, b: Entry) => {
+    const add = (
+        a: Entry,
+        b: Entry,
+        name: string,
+        draws: readonly number[] = [],
+        tried: readonly number[] = [],
+    ) => {
         offered.push(a.codec, b.codec)
-        const name = `pool_${first + pairs.length}`
         const bound = {
             closures: new Map<unknown, string>(),
             adapters: new Map<unknown, string>(),
@@ -762,21 +844,49 @@ const pool = (seed: number, first: number): readonly PoolPair[] => {
             r,
             closures: [...bound.closures.values()],
             readers: [...bound.readers.values()],
+            draws,
+            tried,
         })
     }
-    for (const e of built) {
-        add(e, e)
-        for (let j = 0; j < PARTNERS; j++) add(e, pick(built))
+    for (const [i, e] of built.entries()) {
+        if (e === undefined) continue
+        add(e, e, `pool_${at}_${i}_s`, [i])
+        for (let j = 0; j < PARTNERS; j++) {
+            // a slot reads a stream of its own, and picks again where it lands on a refused draw
+            const slot = streamOf(seed, DRAWS * (1 + j) + DRAWS + i)
+            const tried: number[] = []
+            for (let t = 0; t < TRIES; t++) {
+                const k = Math.floor(slot() * DRAWS)
+                const partner = built[k]
+                if (partner === undefined) {
+                    tried.push(k)
+                    continue
+                }
+                add(e, partner, `pool_${at}_${i}_${j}`, [i, k], tried)
+                break
+            }
+        }
     }
     if (seed === SEEDS[0]) {
         for (let i = 0; i < covers.length; i++) {
             for (let j = i; j < covers.length; j++) {
-                add(covers[i] as Entry, covers[j] as Entry)
+                add(
+                    covers[i] as Entry,
+                    covers[j] as Entry,
+                    `pool_${at}_c${i}_${j}`,
+                )
             }
         }
     }
-    if (seed === SEEDS[0]) for (const [a, b] of fills) add(a, b)
-    for (const [a, b] of declared) add(a, b)
+    if (seed === SEEDS[0])
+        for (const [i, [a, b]] of fills.entries()) add(a, b, `pool_${at}_f${i}`)
+    if (seed === SEEDS[0]) add(...samplerMiss, `pool_${at}_m`)
+    for (const {
+        name,
+        pair: [a, b],
+        draw: d,
+    } of declared)
+        add(a, b, name, [d])
     return pairs
 }
 
@@ -804,11 +914,14 @@ const kernelPairs = (pairs: readonly PoolPair[]) => {
     return { disjoints, separations }
 }
 
-/** The guard verdicts of one seed. The names continue after `first`, so the seeds share one name space. */
-const formerGuards = (terms: readonly Term[], first: number): FormerGuard[] => {
+/** The guard verdicts of one seed. The name holds the seed and the draw. */
+const formerGuards = (
+    refusals: readonly { readonly draw: number; readonly term: Term }[],
+    at: number,
+): FormerGuard[] => {
     const guards: FormerGuard[] = []
-    for (const term of terms) {
-        const one = { name: `former_${first + guards.length}`, term }
+    for (const { draw: d, term } of refusals) {
+        const one = { name: `former_${at}_${d}`, term }
         try {
             leanFormerGuard(one)
             guards.push(one)
@@ -839,9 +952,9 @@ const clauseVocabulary: readonly (() => AnyCodec)[] = [
 
 /**
  * The slices of one seed: each union of object options, once, with each clause that the emitter
- * states. The names continue after `first`, so the seeds share one name space.
+ * states. The name holds the seed and a hash of the union.
  */
-const slicesOf = (declared: readonly Declared[], first: number): Slice[] => {
+const slicesOf = (declared: readonly Declared[], at: number): Slice[] => {
     const seen = new Set<string>()
     const slices: Slice[] = []
     for (const { codec, keys } of declared) {
@@ -868,7 +981,7 @@ const slicesOf = (declared: readonly Declared[], first: number): Slice[] => {
         if (seen.has(id)) continue
         seen.add(id)
         const sliceable = sliceableOf(codec)
-        const name = `slice_${first + slices.length}`
+        const name = `slice_${at}_${tag(id)}`
         const clauses: Readonly<Record<string, AnyCodec>>[] = []
         for (const key of new Set(fields.flat())) {
             for (const make of clauseVocabulary) {
@@ -1289,12 +1402,11 @@ const topTerms = (t: Term): Term[] => {
 
 /**
  * The path vectors of one seed: each codec that the seed offered to a pair, once, with the paths
- * into it. The names continue after `first`, so the seeds share one name space. A codec whose
+ * into it. The name is a hash of the print, so the seeds share one name space. A codec whose
  * theorem prints as the theorem of a codec before it adds nothing, and goes.
  */
 const pathVectorsOf = (
     codecs: readonly AnyCodec[],
-    first: number,
     seen: Set<string>,
 ): PathVectors[] => {
     const vectors: PathVectors[] = []
@@ -1310,7 +1422,7 @@ const pathVectorsOf = (
         }
         if (seen.has(printed)) continue
         seen.add(printed)
-        vectors.push({ ...one, name: `path_${first + vectors.length}` })
+        vectors.push({ ...one, name: `path_${tag(printed)}` })
     }
     return vectors
 }
@@ -1473,18 +1585,14 @@ const buildPool = () => {
         paths: readonly PathVectors[]
     }[] = []
     const printedPaths = new Set<string>()
-    for (const seed of SEEDS) {
-        const first = seeds.reduce((n, one) => n + one.pairs.length, 0)
-        const pairs = pool(seed, first)
-        const sliced = seeds.reduce((n, one) => n + one.slices.length, 0)
-        const guarded = seeds.reduce((n, one) => n + one.guards.length, 0)
-        const pathed = seeds.reduce((n, one) => n + one.paths.length, 0)
+    for (const [at, seed] of SEEDS.entries()) {
+        const pairs = pool(seed, at)
         seeds.push({
             seed,
             pairs,
-            slices: slicesOf(unions, sliced),
-            guards: formerGuards(refused, guarded),
-            paths: pathVectorsOf(offered, pathed, printedPaths),
+            slices: slicesOf(unions, at),
+            guards: formerGuards(refused, at),
+            paths: pathVectorsOf(offered, printedPaths),
         })
     }
     return seeds.map(({ seed, pairs, slices, guards, paths }) => ({
@@ -1736,7 +1844,7 @@ const meetCoversOf = (pairs: readonly PoolPair[]): MeetCover[] => {
                     if (seen.has(key)) continue
                     seen.add(key)
                     covers.push({
-                        name: `${name}_${covers.length}`,
+                        name: `${name}_${tag(key)}`,
                         left,
                         right,
                         meet: met,
@@ -1841,7 +1949,7 @@ const fitRowsOf = (pairs: readonly PoolPair[]): FitRow[] => {
                 if (seen.has(key)) continue
                 seen.add(key)
                 rows.push({
-                    name: `${name}_${rows.length}`,
+                    name: `${name}_${tag(key)}`,
                     option,
                     pattern: opening,
                     value,
@@ -2076,57 +2184,228 @@ describe('the generated pool, against the model', () => {
         }).toMatchInlineSnapshot(`
           {
             "dropped": {
-              "a constructor refused the draw": 60,
-              "path: a wall reaches a cycle: a wall reads its term at any depth, so the term has no scoped form": 1,
-              "path: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 65,
-              "slice term: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 17,
-              "slice: the clause is a \`number\` literal: the host reads the literal under the float adapter of \`number\`, and the model names no float adapter": 2886,
-              "term: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 596,
+              "a constructor refused the draw": 73,
+              "path: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 63,
+              "slice term: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 25,
+              "slice: the clause is a \`number\` literal: the host reads the literal under the float adapter of \`number\`, and the model names no float adapter": 2270,
+              "slice: the slice narrows an option itself, as an optional field that the clause pins becomes required, and the row states only whole options": 2,
+              "term: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 485,
             },
             "seeds": [
               {
-                "assignments": 32,
-                "clauses": 7350,
-                "codecsPathed": 228,
-                "disjoints": 1191,
+                "assignments": 18,
+                "clauses": 5068,
+                "codecsPathed": 234,
+                "disjoints": 1102,
                 "guards": 0,
-                "pairs": 1191,
-                "paths": 1870,
+                "pairs": 1102,
+                "paths": 2021,
                 "seed": 20261004,
-                "separations": 1191,
-                "slices": 146,
-                "whenPaths": 5606,
+                "separations": 1102,
+                "slices": 109,
+                "whenPaths": 5904,
               },
               {
-                "assignments": 24,
-                "clauses": 5535,
-                "codecsPathed": 154,
-                "disjoints": 1026,
+                "assignments": 25,
+                "clauses": 5775,
+                "codecsPathed": 182,
+                "disjoints": 1143,
                 "guards": 0,
-                "pairs": 1026,
-                "paths": 1729,
+                "pairs": 1143,
+                "paths": 1778,
                 "seed": 1,
-                "separations": 1026,
-                "slices": 103,
-                "whenPaths": 4655,
+                "separations": 1143,
+                "slices": 108,
+                "whenPaths": 5975,
               },
               {
-                "assignments": 43,
-                "clauses": 8760,
-                "codecsPathed": 171,
-                "disjoints": 1127,
+                "assignments": 35,
+                "clauses": 6180,
+                "codecsPathed": 181,
+                "disjoints": 1124,
                 "guards": 0,
-                "pairs": 1127,
-                "paths": 2152,
+                "pairs": 1124,
+                "paths": 1747,
                 "seed": 4,
-                "separations": 1127,
-                "slices": 161,
-                "whenPaths": 9514,
+                "separations": 1124,
+                "slices": 119,
+                "whenPaths": 7208,
               },
             ],
           }
         `)
     })
+
+    /**
+     * **The pool is stable under a refusal.** A refused draw removes the rows that name the draw
+     * or hold a pair of it, and moves no other id. Each draw and each slot of a partner read a
+     * stream of their own, and each name is a function of the draw and the slot or of the content,
+     * so a pass that makes a constructor refuse a codec changes the pool where that codec is, and
+     * nowhere else. The law makes six draws refuse in every seed.
+     *
+     * A slot that lands on a refused draw picks again, so a refusal changes the slots that landed
+     * on the draw, and no other slot. The pairs show that. The rows are compared with no second
+     * pick, where a slot that lands on a refused draw is empty: each id of the pool with the
+     * refusal is an id of the pool without it.
+     */
+    emitOnly(
+        'moves no id outside the draws that refuse, when a draw refuses',
+        () => {
+            const kernelIds = (
+                modules: readonly (readonly [string, string])[],
+            ) =>
+                new Set(
+                    modules.flatMap(([file, text]) =>
+                        [
+                            ...text.matchAll(
+                                /^(?:theorem (\S+)|  \("([^"]+)")/gm,
+                            ),
+                        ].map(
+                            (m) =>
+                                // the path modules share one name space: a vector moves between files
+                                `${file.startsWith('.pool.paths') ? '.pool.paths' : file}|${m[1] ?? m[2]}`,
+                        ),
+                    ),
+                )
+            const typeIds = (
+                seeds: ReturnType<typeof buildPool>,
+            ): Set<string> => {
+                const files = typeVectorFiles({
+                    slices: [
+                        ...seeds.flatMap((one) => one.slices),
+                        ...typeOnlySlices,
+                        presenceAndHolds,
+                        ...refObjects,
+                    ],
+                    paths: [
+                        ...seeds.flatMap((one) => one.paths),
+                        nestedClause(),
+                        callerClause(),
+                    ],
+                    meets: [
+                        ...seeds.flatMap((one) => one.pairs),
+                        ...typeOnlyMeets,
+                    ],
+                    foreign: typeOnlyForeign,
+                    clauses: clauseVocabulary,
+                })
+                const rows: readonly { readonly id: string }[] = JSON.parse(
+                    files.find(([file]) => file === 'rows.json')?.[1] ?? '[]',
+                )
+                return new Set(rows.map((row) => row.id))
+            }
+            const idsOf = (seeds: ReturnType<typeof buildPool>) => [
+                ...kernelIds(poolModules(seeds)),
+                ...typeIds(seeds),
+            ]
+            const drawn = new Set(pairs.flatMap((pair) => pair.draws))
+            // three draws spread over the seed, and draws that declare a union, so that a slice goes too
+            const declaring = pairs
+                .filter((pair) => pair.name.includes('_d'))
+                .flatMap((pair) => pair.draws)
+            const refuse = new Set([
+                ...[10, 60, 120].map(
+                    (from) => [...drawn].find((i) => i >= from) as number,
+                ),
+                ...[0, 5, 10, 15, 20, 25, 30, 35].map(
+                    (at) => declaring[at] as number,
+                ),
+            ])
+            const held = (pair: PoolPair) =>
+                pair.draws.some((d) => refuse.has(d))
+            const build = (refusing: ReadonlySet<number>, picks: number) => {
+                refusedDraws = refusing
+                TRIES = picks
+                try {
+                    return buildPool()
+                } finally {
+                    refusedDraws = new Set()
+                    TRIES = 8
+                }
+            }
+            const plain = [...dropped]
+            try {
+                // the slots: a pair that changes holds a refused draw, and its slot picked one
+                const after = build(refuse, 8).flatMap((one) => one.pairs)
+                const named = new Map(after.map((pair) => [pair.name, pair]))
+                const slots = { kept: 0, repicked: 0, lost: 0, gained: 0 }
+                for (const before of pairs) {
+                    const now = named.get(before.name)
+                    if (now === undefined) {
+                        expect(held(before), before.name).toBe(true)
+                        slots.lost++
+                    } else if (now.draws.join() === before.draws.join())
+                        slots.kept++
+                    else {
+                        expect(held(before), before.name).toBe(true)
+                        expect(
+                            now.tried.some((d) => refuse.has(d)),
+                            before.name,
+                        ).toBe(true)
+                        slots.repicked++
+                    }
+                }
+                const known = new Set(pairs.map((pair) => pair.name))
+                for (const now of after)
+                    if (!known.has(now.name)) {
+                        expect(
+                            now.tried.some((d) => refuse.has(d)),
+                            now.name,
+                        ).toBe(true)
+                        slots.gained++
+                    }
+                // the rows, with no second pick
+                const baseSeeds = build(new Set(), 1)
+                const base = new Set(idsOf(baseSeeds))
+                const rest = new Set(idsOf(build(refuse, 1)))
+                const moved = [...rest].filter((id) => !base.has(id))
+                const removed = [...base].filter((id) => !rest.has(id))
+                const byName = new Map(
+                    baseSeeds
+                        .flatMap((one) => one.pairs)
+                        .map((pair) => [pair.name, pair]),
+                )
+                const pairOf = (id: string) => {
+                    const parts = (id.split('|')[1] ?? '').split('_')
+                    for (let n = parts.length; n >= 3; n--) {
+                        const found = byName.get(parts.slice(0, n).join('_'))
+                        if (found !== undefined) return found
+                    }
+                    return undefined
+                }
+                const named_ = removed.filter((id) => pairOf(id) !== undefined)
+                for (const id of named_) {
+                    const pair = pairOf(id)
+                    expect(pair !== undefined && held(pair), id).toBe(true)
+                }
+                // a name that holds a running count shifts under a refusal, and a refusal that
+                // removes the last vector leaves every other name in the pool: the form of the name
+                // is the witness
+                expect(
+                    [...base].filter((id) =>
+                        /\|(?:slice_\d+_\d{1,5}|path_\d{1,5})$/.test(id),
+                    ),
+                ).toEqual([])
+                expect(moved).toEqual([])
+                expect({
+                    slots,
+                    removed: removed.length,
+                    removedNamedRows: named_.length,
+                    removedSlices: removed.filter((id) =>
+                        id.startsWith('.pool.slices.lean|'),
+                    ).length,
+                }).toEqual({
+                    slots: { kept: 2948, repicked: 154, lost: 267, gained: 9 },
+                    removed: 21626,
+                    removedNamedRows: 264,
+                    removedSlices: 35,
+                })
+            } finally {
+                dropped.clear()
+                for (const [why, n] of plain) dropped.set(why, n)
+            }
+        },
+    )
 
     /**
      * **A union that the host accepts has a warrant that the model proves.** A pair reaches the
@@ -2396,9 +2675,9 @@ describe('the generated pool, against the model', () => {
                 withoutAfter: values.filter((row) => row.after === undefined)
                     .length,
             }).toEqual({
-                accept: 65,
-                refuse: 65,
-                members: 16,
+                accept: 123,
+                refuse: 123,
+                members: 20,
                 recursiveEntryAccept: 4,
                 withoutAfter: 0,
             })
@@ -2482,10 +2761,10 @@ describe('the generated pool, against the model', () => {
             foreignRows: rowsOf('decoded', 'refuse') - pathForeign,
             pathForeignRows: pathForeign,
         }).toEqual({
-            resolvedPathRows: 6414,
-            decodedRows: 6284,
+            resolvedPathRows: 6000,
+            decodedRows: 5847,
             foreignRows: 7,
-            pathForeignRows: 5812,
+            pathForeignRows: 5241,
         })
         expect(files.map(([file]) => file)).toEqual([
             'codecs.ts',
@@ -2574,9 +2853,9 @@ describe('fits is the order of the meet', () => {
      */
     it('holds fits exactly where the meet of the option as written and the pattern open is the option', () => {
         const rows = buildPool().flatMap((one) =>
-            one.pairs.flatMap((pair, at) => [
-                { key: `${one.seed}.${at} lr`, o: pair.left, p: pair.right },
-                { key: `${one.seed}.${at} rl`, o: pair.right, p: pair.left },
+            one.pairs.flatMap((pair) => [
+                { key: `${pair.name} lr`, o: pair.left, p: pair.right },
+                { key: `${pair.name} rl`, o: pair.right, p: pair.left },
             ]),
         )
         const disagree: string[] = []
@@ -2602,31 +2881,27 @@ describe('fits is the order of the meet', () => {
         // only where one side holds no value
         expect(sampledNo).toBeGreaterThan(0)
         expect(disagree).toEqual([
-            '1.45 lr',
-            '1.97 lr',
-            '1.121 lr',
-            '1.140 lr',
-            '1.256 lr',
-            '1.286 lr',
-            '1.434 lr',
-            '1.469 rl',
-            '1.470 rl',
-            '1.471 rl',
-            '1.472 rl',
-            '1.473 rl',
-            '1.474 rl',
-            '1.475 rl',
-            '1.595 rl',
-            '1.623 lr',
-            '1.895 lr',
-            '1.937 lr',
-            '4.242 lr',
-            '4.425 lr',
-            '4.590 rl',
-            '4.775 lr',
+            'pool_0_34_1 lr',
+            'pool_0_39_1 lr',
+            'pool_0_60_6 rl',
+            'pool_0_64_5 rl',
+            'pool_0_90_3 rl',
+            'pool_0_136_4 rl',
+            'pool_0_m lr',
+            'pool_0_d133_2 lr',
+            'pool_1_4_1 lr',
+            'pool_1_8_7 lr',
+            'pool_1_16_6 rl',
+            'pool_1_25_0 rl',
+            'pool_1_55_2 lr',
+            'pool_1_108_5 lr',
+            'pool_1_138_6 rl',
+            'pool_1_d8_1 lr',
+            'pool_1_d142_0 rl',
+            'pool_2_34_6 rl',
         ])
         // each disagreement has one of the three stated causes, and a disagreement of a new class
-        // fails here. A refinement in the pattern comes first. The sampler miss is a stored row that
+        // fails here. A refinement in the pattern comes first, and a refinement in the option comes after the sampler miss. The sampler miss is a stored row that
         // the option reads and the meet refuses. A legacy in the option is the closure limit
         const holds = (root: unknown, kind: string): boolean => {
             const seen = new WeakSet<object>()
@@ -2639,23 +2914,37 @@ describe('fits is the order of the meet', () => {
             }
             return walk(root)
         }
-        const stored = { M: { a: { N: '1' }, m: { N: '1' } } }
+        // a row that the option reads where the name `m` is read by the open part of the option: the
+        // second row leaves out the name `a`, which an option with a required `a` refuses
+        const stored = [
+            { M: { a: { N: '1' }, m: { N: '1' } } },
+            { M: { m: { N: '1' } } },
+            { M: { m: { S: 'a' } } },
+            { M: { m: { NULL: true } } },
+        ]
         const causeOf = (key: string): string => {
             const row = rows.find((one) => one.key === key)
             if (row === undefined) return 'no row'
             if (holds(termOf(row.p), 'refine')) return 'refinement'
             if (
-                !failed(row.o.decode(stored)) &&
-                failed(meetOrdered(row.o, row.p).decode(stored))
+                stored.some(
+                    (one) =>
+                        !failed(row.o.decode(one)) &&
+                        failed(meetOrdered(row.o, row.p).decode(one)),
+                )
             ) {
                 return 'sampler miss'
             }
+            // a refinement in the option: `fits` reads a refinement as undecidable and answers no.
+            // Where the refinement lies over a term that holds no value, the option holds nothing
+            // that the pattern lacks, and the meet and the sample agree on that
+            if (holds(termOf(row.o), 'refine')) return 'refinement'
             return holds(termOf(row.o), 'legacy') ? 'closure' : 'no cause'
         }
         const causes = disagree.map(causeOf)
         expect(causes.filter((cause) => cause.startsWith('no '))).toEqual([])
         expect(causes.filter((cause) => cause === 'sampler miss')).toHaveLength(
-            1,
+            5,
         )
     })
 })
@@ -2773,10 +3062,10 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         }
         expect(broken).toEqual([])
         expect(count).toEqual({
-            slices: 21645,
+            slices: 17023,
             unrooted: 0,
-            values: 124740,
-            wider: 5751,
+            values: 96498,
+            wider: 5422,
         })
     })
 
@@ -2831,12 +3120,12 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         }
         expect(broken).toEqual([])
         expect(count).toEqual({
-            pairs: 2860,
-            sameTerm: 2853,
+            pairs: 2762,
+            sameTerm: 2757,
             sameAccepts: 5,
-            undecided: 2,
-            bothRefused: 8,
-            skipped: 476,
+            undecided: 0,
+            bothRefused: 12,
+            skipped: 595,
         })
     })
 
@@ -2946,15 +3235,17 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             }
         }
         expect(count.pairRefused).toBeGreaterThan(0)
+        // the pool of this build draws no triple that the meet refuses in one order only. The pool that
+        // drew nine of them is gone: the defect is in the defects document, with one triple
         expect(broken).toEqual([])
         expect(count).toEqual({
-            triples: 620,
-            pairRefused: 320,
-            allRefused: 19,
-            sameTerm: 579,
+            triples: 780,
+            pairRefused: 481,
+            allRefused: 22,
+            sameTerm: 716,
             sameAccepts: 0,
             undecided: 0,
-            skipped: 22,
+            skipped: 42,
         })
     })
 })
@@ -3076,11 +3367,11 @@ describe('encode and decode give a refusal as a value, for every value that arri
             decodes,
             refusedDecodes,
         }).toEqual({
-            codecs: 866,
-            encodes: 730038,
-            refusedEncodes: 710140,
-            decodes: 1744124,
-            refusedDecodes: 1649605,
+            codecs: 890,
+            encodes: 763620,
+            refusedEncodes: 736656,
+            decodes: 2421690,
+            refusedDecodes: 2246954,
         })
     })
 
@@ -3199,9 +3490,9 @@ describe('arbitraryOf refuses a recursive codec that holds no finite value, and 
             }
         // the pinned counts keep the run from being vacuous: the read of one level is a strict part of the read of the cycle
         expect({ terms, shallowEmpty, deepEmpty }).toEqual({
-            terms: 23179,
-            shallowEmpty: 190,
-            deepEmpty: 239,
+            terms: 21994,
+            shallowEmpty: 179,
+            deepEmpty: 258,
         })
     })
 
@@ -3229,10 +3520,10 @@ describe('arbitraryOf refuses a recursive codec that holds no finite value, and 
             else classes.refused++
         }
         expect({ codecs, ...classes }).toEqual({
-            codecs: 1947,
-            empty: 10,
-            drawn: 1890,
-            refused: 47,
+            codecs: 1910,
+            empty: 12,
+            drawn: 1831,
+            refused: 67,
         })
     })
 })

@@ -19,7 +19,7 @@
  * row id.
  *
  * A meet root is a pair of the pool: the call of `meet` at two constants, and one value of the
- * result for each seed that the result codec writes. The bridge keeps the first {@link MEET_ROOTS}
+ * result for each seed that the result codec writes. The bridge keeps the pairs whose hash falls under {@link MEET_SHARE}
  * pairs in the order of the hash. A slice root also takes each literal that its options hold, a union
  * pattern that covers or part-covers a name, and a union pattern at two names.
  *
@@ -373,7 +373,11 @@ const printerOf = (
         const name = full(`sc${fresh++}`)
         declare(
             'scope',
-            [...scc.keys.keys()].map(lean).join(' | '),
+            // sorted: the keys of a scope come in the order that the walk of the roots reached them
+            [...scc.keys.keys()]
+                .map(lean)
+                .sort()
+                .join(' | '),
             `export const ${name} = scope({ ${entries.join(', ')} })`,
         )
         scc.name = name
@@ -1280,7 +1284,7 @@ const pathRoot = (
 export type MeetPair = {
     readonly left: AnyCodec
     readonly right: AnyCodec
-    /** A pinned pair keeps a root beside the first {@link MEET_ROOTS}, whatever its hash. */
+    /** A pinned pair keeps a root beside the share of {@link MEET_SHARE}, whatever its hash. */
     readonly pinned?: boolean
 }
 
@@ -1495,11 +1499,15 @@ const PATH_FILES = [
 const MEET_FILES = [['meets0.ts', 'tsconfig.meets0.json']] as const
 
 /**
- * **The meets that the bridge puts to the checker**, the first ones in the order of the hash of the
- * pair. The type of a meet over a pair of the pool costs the checker more than a slice: all 3275
- * pairs ran a program for over an hour and past 8 GB.
+ * **The meets that the bridge puts to the checker**, the pairs whose hash starts with a byte under
+ * this share of 256. The type of a meet over a pair of the pool costs the checker more than a
+ * slice: all 3275 pairs ran a program for over an hour and past 8 GB. A share of the hash and not
+ * the first pairs in the order of the hash: a pool that loses a pair loses its root and admits no
+ * other root.
  */
-const MEET_ROOTS = 100
+const MEET_SHARE = 10
+const meetShared = (root: string): boolean =>
+    Number.parseInt(root.slice(0, 2), 16) < MEET_SHARE
 
 /** Each block in a file of its own lines, with its rows placed in that file. */
 const placed = (
@@ -1619,7 +1627,7 @@ export const typeVectorFiles = ({
     )
     const meetRootsOf = [
         ...printable.filter(([, pair]) => pair.pinned),
-        ...printable.filter(([, pair]) => !pair.pinned).slice(0, MEET_ROOTS),
+        ...printable.filter(([root, pair]) => !pair.pinned && meetShared(root)),
     ]
     const constants = shared([
         ...slices.flatMap((s) => [
@@ -1634,22 +1642,22 @@ export const typeVectorFiles = ({
         slices,
         (s) =>
             `slice|${(s.keys ?? []).join(',')}|${leanClosedOf(s.codec, 'slice', freshBound())}`,
-    ).map(([root, s], i) =>
-        sliceRoot(s, printerOf(constants, `s${i}`, s.name), root, clauses),
+    ).map(([root, s]) =>
+        sliceRoot(s, printerOf(constants, `s${root}`, s.name), root, clauses),
     )
     const pathRoots = byHash(
         paths,
         // the term and not `leanPath`'s print, which holds the rows: a root keeps its id when the
         // pool draws another set of paths at it
         (v) => `path|${leanClosedOf(v.codec, 'path', freshBound())}`,
-    ).map(([root, v], i) =>
-        pathRoot(v, printerOf(constants, `p${i}`, v.name), root),
+    ).map(([root, v]) =>
+        pathRoot(v, printerOf(constants, `p${root}`, v.name), root),
     )
-    const meetRoots = meetRootsOf.map(([root, pair], i) =>
+    const meetRoots = meetRootsOf.map(([root, pair]) =>
         meetRoot(
             pair,
             met(pair),
-            printerOf(constants, `m${i}`, 'meet'),
+            printerOf(constants, `m${root}`, 'meet'),
             root,
             'meet',
         ),
@@ -1658,8 +1666,8 @@ export const typeVectorFiles = ({
         foreign,
         (v) =>
             `foreign|${valueText(v.sample, 'foreign')}|${leanClosedOf(v.codec, 'foreign', freshBound())}`,
-    ).map(([root, v], i) =>
-        foreignRoot(v, printerOf(constants, `f${i}`, 'foreign'), root),
+    ).map(([root, v]) =>
+        foreignRoot(v, printerOf(constants, `f${root}`, 'foreign'), root),
     )
     const codecs = placed(
         'codecs.ts',

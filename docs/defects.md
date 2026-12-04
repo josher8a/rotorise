@@ -176,6 +176,48 @@ of these through a `ref` are refused where `never` is, in the type and at run ti
 
 ---
 
+## Suspected: the meet of three factors refuses in one order only
+
+**Observation.** The pool drew triples of codecs and built the meet of each triple in every order. At
+nine of 540 triples the meet refused in some orders and built in the others. One triple, with the
+terms as the pool printed them (`#n` names a node that the term shares):
+
+    A = #0=union[#1=obj{a?:undefinable #2=union[binary | list[...#2]], rest: refine(held(number))} | #8=obj{m?: #0}]
+    B = #9=union[obj{k:"a", x: opaque} | obj{k:"b", y: obj{v: set, kids: list[...y]}} | obj{m?: #9}]
+    C = obj{k:"a", x: list[list[set;...binary;held(number lit)];...boolean;held(number)]}
+    meet(A, B, C)  refused: { m?, k, x } and { m?, k, x } are not shown compatible: an adapter or a `ref` is on a side ...
+    meet(B, A, C)  refused, the same text
+    meet(A, C, B)  built: obj{m?: A, k, x}
+    meet(B, C, A)  built
+    meet(C, A, B)  built
+    meet(C, B, A)  built
+
+The refusal is the one of a union of two objects that the meet of `A` and `B` builds first. Where the
+fold meets `C` before the other union, the intermediate result is one object and the refusal does not
+arise. A smaller case is not measured: a probe of six shapes with a `ref` to the entry, an `opaque`
+and a refinement built in every order.
+
+**Effect.** The caller who lists three factors of one meet gets a refusal or a codec by the order of
+the list.
+
+**Pin.** None. The pool of this build draws no such triple, because the pool moved with the partner
+slots. The triples test asserts the draw of this build.
+
+---
+
+## Known: the emitter cannot state a slice that narrows an option itself
+
+**Observation.** Where a clause pins a name that an option declares `optional`, `extract(...)` returns
+the option with the name required. The result is a term that the union does not hold. The model
+keeps whole options, and `AltClause.admitsC` reads required presence, so no row states the result.
+The host is right as a codec, because each value that it keeps holds the name.
+
+**Effect.** `leanSlice(...)` refuses the clause with the reason "the slice narrows an option itself".
+
+**Pin.** `src/codec/lean/lean.spec.ts` builds the union, shows the narrowed option, and checks the refusal.
+
+---
+
 ## Known: the type of a slice reads 63 parts of an option where the run time reads 1024
 
 **Observation.** The run time splits an option into at most 1024 parts of its normal form before it

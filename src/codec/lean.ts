@@ -1554,6 +1554,8 @@ export const leanShapes = (
     ) => (codec: AnyCodec, at: string) => string
     readonly closed: (printed: string, printer: Printer) => string
     readonly defs: () => string
+    /** A row with each shared term read as its print, so the text holds no index of the file. */
+    readonly canonical: (row: string) => string
 } => {
     const names = new Map<string, string>()
     const defs: string[] = []
@@ -1630,6 +1632,16 @@ export const leanShapes = (
         closed: (printed, printer) =>
             nameOf(printed, '', printers[printer].type),
         defs: () => defs.join('\n'),
+        canonical: (row) => {
+            const printed = new Map(
+                [...names].map(([text, name]) => [name, text]),
+            )
+            const expand = (text: string): string =>
+                text.replace(/\bt\d+\b/g, (name) =>
+                    digest(expand(printed.get(name) ?? name)),
+                )
+            return expand(row)
+        },
     }
 }
 
@@ -1733,6 +1745,27 @@ ${unitOf[subject]}, and prints nothing when each row passes.`
 /** A form of row list: the Lean type of a row, and the comparator of `Calculus.Bridge.Rows` that answers one row. */
 type RowForm = { readonly type: string; readonly ok: string }
 
+/** A 53-bit hash of a text, as 14 hex digits: the name of a row by its proposition. */
+const digest = (text: string): string => {
+    let h1 = 0xdeadbeef
+    let h2 = 0x41c6ce57
+    for (let i = 0; i < text.length; i++) {
+        const c = text.charCodeAt(i)
+        h1 = Math.imul(h1 ^ c, 2654435761)
+        h2 = Math.imul(h2 ^ c, 1597334677)
+    }
+    h1 =
+        Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^
+        Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+    h2 =
+        Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^
+        Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+    return (
+        (h2 >>> 0).toString(16).padStart(8, '0') +
+        (h1 >>> 0).toString(16).padStart(8, '0').slice(2)
+    )
+}
+
 /** One vector as a row: the name of its former theorem, its form, and the row as Lean prints it. */
 type Row<F extends string> = {
     readonly name: string
@@ -1760,13 +1793,26 @@ const rowLists = <F extends string>(
 }[] => {
     // Two functions never share an index, so two rows of one form with one text hold no function and
     // state one proposition. The kernel decides the proposition once, at the first row.
+    // A row with no caller function is a proposition of the terms alone, so its name is a hash of
+    // the proposition: a pool that loses the first pair of a proposition keeps the id of the row.
+    // A row with a caller function holds an index of its own and is never a duplicate
     const seen = new Set<string>()
-    const rows = file.rows(shapes).filter((one) => {
-        const key = `${one.form} ${one.row}`
-        if (seen.has(key)) return false
-        seen.add(key)
-        return true
-    })
+    const rows = file
+        .rows(shapes)
+        .map((one) =>
+            /[πρ]/.test(one.row)
+                ? one
+                : {
+                      ...one,
+                      name: `${one.form}_${digest(shapes.canonical(one.row))}`,
+                  },
+        )
+        .filter((one) => {
+            const key = `${one.form} ${one.row}`
+            if (seen.has(key)) return false
+            seen.add(key)
+            return true
+        })
     return (Object.keys(file.forms) as F[]).flatMap((form) =>
         listsOf(rows.filter((one) => one.form === form)).map((list, index) => ({
             form,
@@ -2375,7 +2421,10 @@ const keptBy = (
     if (def.kind === 'field') throw new Error(`${at}: a slice returned a field`)
     const kept = def.kind === 'never' ? [] : optionsOf(def)
     if (kept.some((t) => !options.includes(t))) {
-        throw new Error(`${at}: a slice returned an option the union lacks`)
+        return refuse(
+            at,
+            'the slice narrows an option itself, as an optional field that the clause pins becomes required, and the row states only whole options',
+        )
     }
     return { keeps: options.map((t) => kept.includes(t)) }
 }
