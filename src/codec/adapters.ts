@@ -24,6 +24,7 @@ import type { Result } from './result'
 import { CodecError, failed, HeldSideRefusal } from './result'
 import type { StandardInput, StandardSchemaV1 } from './standard'
 import type {
+    Alternatives,
     ErasedAdapter,
     HeldT,
     MarkedField,
@@ -33,7 +34,8 @@ import type {
     TermNode,
     TermOf,
 } from './term'
-import { thrownReason } from './value'
+import { storedAlternatives } from './term'
+import { namedLiteral, sameLiteral, thrownReason } from './value'
 
 /** What {@link refine} takes beside the inner codec and the predicate. */
 export type RefineOptions<Narrow> = {
@@ -448,6 +450,13 @@ type NoSharedAttribute<C extends AnyCodec, F extends AnyCodec> = [
  * attribute that they share. Where `current` or `from` holds a name that no scope binds yet, the
  * scope that binds the name judges the closed copy.
  *
+ * **The alias is injective where the stored domain is finite.** A migration that merges two older
+ * values loses one of them. Where the older term is a literal, or a union of literals, the
+ * declaration applies `decode` to each literal and refuses two literals that read as one value. A
+ * literal that `decode` leaves with no value adds none, and a throw of `decode` refuses the
+ * declaration. An infinite stored domain and a stored `set` are not checked. The type states
+ * nothing here: a check at the type would read the value of `decode`, which the type cannot.
+ *
  * A missing object attribute is {@link fill}, and `fill(legacy({ current, older }), value)` is both.
  */
 export function legacy<
@@ -490,6 +499,57 @@ type OlderHalf = {
 
 type ReadMap = NonNullable<TermNode<'legacy'>['r']>
 
+/** Each alternative of a literal domain, with the stored attribute that the base writes for it. */
+const storedOf = (
+    alts: Alternatives,
+): readonly (readonly [unknown, AttributeValue])[] => {
+    switch (alts.base) {
+        case 'string':
+            return alts.ls.map((v) => [v, { S: v }])
+        case 'number':
+            return alts.ls.map((v) => [v, { N: v.digits }])
+        case 'boolean':
+            return alts.ls.map((v) => [v, { BOOL: v }])
+        case 'binary':
+            return alts.ls.map((v) => [v, { B: v }])
+    }
+}
+
+/**
+ * **The alias of a `legacy` is injective where the stored domain is finite.** A stored term that is
+ * a literal, or a union of literals, has a finite domain. The declaration applies the read map to
+ * each literal that the older codec reads, and refuses two literals that read as one value. A
+ * literal with no image adds none: the map answers `undefined` or a refusal, and the read refuses
+ * that literal. A throw of the map is a refusal of the declaration, and the message names the
+ * literal. Images compare by {@link sameLiteral}, so an image that is an object compares by
+ * identity and is not shown equal. An infinite domain, and a stored `set`, are not checked.
+ */
+const judgeAlias = (from: AnyCodec, read: ReadMap): CodecError | undefined => {
+    const stored = storedAlternatives(termOf(from))
+    if (stored === undefined) return undefined
+    const images: (readonly [unknown, unknown])[] = []
+    for (const [literal, attribute] of storedOf(stored)) {
+        const held = from.decode(attribute)
+        if (failed(held)) continue
+        let image: unknown
+        try {
+            image = read(held)
+        } catch (thrown) {
+            return new CodecError(
+                `the older reader threw at the stored literal ${namedLiteral(literal)}: ${thrownReason(thrown)}`,
+            )
+        }
+        if (image === undefined || failed(image)) continue
+        const same = images.find(([, other]) => sameLiteral(other, image))
+        if (same !== undefined)
+            return new CodecError(
+                `\`legacy\` reads the stored literals ${namedLiteral(same[0])} and ${namedLiteral(literal)} as one value. A migration that merges two older values loses one of them, so the older reader must give each stored literal its own value.`,
+            )
+        images.push([literal, image])
+    }
+    return undefined
+}
+
 const legacyOf = (
     current: AnyCodec,
     from: AnyCodec,
@@ -505,7 +565,8 @@ const legacyOf = (
     judgedBy(
         term,
         judgeWall(term) ??
-            judgeLegacy(term.inner, term.from, read === undefined),
+            judgeLegacy(term.inner, term.from, read === undefined) ??
+            (read === undefined ? undefined : judgeAlias(from, read)),
     )
     return codecOfPair(
         term,

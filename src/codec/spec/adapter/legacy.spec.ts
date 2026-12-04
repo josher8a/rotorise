@@ -27,6 +27,7 @@ import {
     ref,
     refine,
     scope,
+    set,
     spread,
     string,
     union,
@@ -869,5 +870,70 @@ describe('a reader beside a container that the current term reads', () => {
         ).toThrow(
             '`legacy` reads { a, b? } and { a }, and both can read one attribute. The current term answers first, so `decode` never runs at an attribute that the current term reads. A reader that is not the identity needs a stored term that shares no attribute with the current term: name the older format by a codec that reads other attributes',
         )
+    })
+})
+
+/**
+ * **The alias of a `legacy` is injective where the stored domain is finite.**
+ *
+ * An older reader that merges two stored values loses one of them: a row that holds the value
+ * that the reader gave up cannot come back. A stored literal, or a union of literals, has a finite
+ * domain, so the declaration applies `decode` to each literal. An infinite domain and a stored
+ * set are not checked.
+ */
+describe('the alias of a legacy is injective at a finite stored domain', () => {
+    const merged = (decode: (old: string) => unknown) =>
+        legacy({
+            current: string('new', 'b'),
+            older: { from: string('old', 'c'), decode },
+        } as never)
+
+    it('refuses a non-injective alias, because a migration that merges two older values loses one', () => {
+        expect(() => merged(() => 'new')).toThrow(CodecError)
+        expect(() => merged(() => 'new')).toThrow(
+            /stored literals 'old' and 'c' as one value.*loses one of them/,
+        )
+    })
+
+    it('builds an injective alias, and reads each older value as its own value', () => {
+        const injective = merged((old) => (old === 'old' ? 'new' : 'b'))
+        expect(injective.decode({ S: 'old' })).toBe('new')
+        expect(injective.decode({ S: 'c' })).toBe('b')
+    })
+
+    it('builds an alias that gives no value for one literal, and the read of that literal refuses', () => {
+        const partial = merged((old) => (old === 'old' ? 'new' : undefined))
+        expect(partial.decode({ S: 'old' })).toBe('new')
+        expect(() => partial.unsafeDecode({ S: 'c' })).toThrow(CodecError)
+        expect(() => merged(() => undefined)).not.toThrow()
+    })
+
+    it('refuses a throw of the older reader at the literal, and names the literal and not a value of a caller', () => {
+        const refused = () =>
+            merged((old) => {
+                if (old === 'c') throw new Error('no map for this one')
+                return 'new'
+            })
+        expect(refused).toThrow(CodecError)
+        expect(refused).toThrow(/threw at the stored literal 'c'/)
+    })
+
+    it('leaves an infinite stored domain and a stored set unchecked', () => {
+        // a constant alias over an infinite domain merges every value, and the declaration does not show it
+        expect(() =>
+            legacy({
+                current: string('new'),
+                older: { from: decimal, decode: () => 'new' },
+            } as never),
+        ).not.toThrow()
+        expect(() =>
+            legacy({
+                current: set(string('new', 'b')),
+                older: {
+                    from: set(string('old', 'c')),
+                    decode: () => new Set(['new']),
+                },
+            } as never),
+        ).not.toThrow()
     })
 })
