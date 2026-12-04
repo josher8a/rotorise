@@ -343,7 +343,7 @@ type FrameSame<F, G> = (<X>() => X extends F ? 1 : 2) extends <
     : false
 
 /**
- * The child terms of a node that the walks of a caller wall and of a read widening share: the
+ * The child terms of a node that the walks of a caller function and of a read widening share: the
  * options of a union, the element of a set, the positions of a list and the fields and the rest of an
  * object. `never` where the node has no child. The run time reads the same children with `reaches`.
  */
@@ -366,12 +366,12 @@ type ChildTerms<T> = T extends ['union', infer Os extends unknown[]]
           : never
 
 /**
- * **Whether a term holds a caller wall** at any depth: a `held` of a caller's adapter, a `refine`
- * or a `legacy`. Each wall holds a function of the caller, and the run time tells two functions
- * apart by object identity, which no type carries. A `ref` is one entry in one scope, so a `ref`
- * holds no wall of its own. A library adapter reads through to its inner term.
+ * **Whether a term holds a function of the caller** at any depth: a `held` of a caller's adapter, a
+ * `refine` or a `legacy`. The run time tells two such functions apart by object identity, which no
+ * type carries. A `ref` is one entry in one scope, so a `ref` holds no function of its own. A
+ * library adapter reads through to its inner term.
  */
-type HasWall<T> = T extends
+type HoldsCallerFunction<T> = T extends
     | ['refine', ...unknown[]]
     | ['legacy', unknown, unknown]
     ? true
@@ -385,10 +385,10 @@ type HasWall<T> = T extends
         ]
       ? [G] extends [['caller']]
           ? true
-          : HasWall<I>
+          : HoldsCallerFunction<I>
       : [ChildTerms<T>] extends [never]
         ? false
-        : true extends HasWall<ChildTerms<T>[number]>
+        : true extends HoldsCallerFunction<ChildTerms<T>[number]>
           ? true
           : false
 
@@ -481,7 +481,7 @@ export type KindOfFrames<Fs> = Fs extends [infer F, ...infer R]
           ? R extends []
               ? 'resolved'
               : F extends [infer T, unknown]
-                ? HasWall<T> extends true
+                ? HoldsCallerFunction<T> extends true
                     ? 'ambiguous'
                     : 'resolved'
                 : 'resolved'
