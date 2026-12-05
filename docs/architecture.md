@@ -691,6 +691,28 @@ identity and the two terms read one value at each attribute that both read. The 
 answers first, so a map that is not the identity never runs at a shared attribute.
 `Closed.legacyOk` decides the rule, and `Closed.legacyOk_sound` states what the rule guarantees.
 
+**An alternate reader is a retraction, and no partial isomorphism.** `Lawful` is the inverse law at
+both orientations, so a lawful codec is a partial isomorphism. `LawfulCore` keeps the retraction
+`p ∘ e = id` where `e` is defined, and asks only that each value that the codec reads is writable.
+An alternate reader meets `LawfulCore` (`Closed.extendRead_lawfulCore`). The inverse law at the
+dual breaks at each attribute that the stored term reads and the current term does not write: the
+current term writes that value as another attribute, so two attributes read as one value. The
+read halves of the two terms join, and the write half is the write half of the current term. The
+composite `e ∘ p` on attributes is the migration: it sends an older attribute to the current
+attribute, and it fixes each current attribute. The retraction makes the migration idempotent.
+Where the stored term is a literal, or a union of literals, construction refuses an alias that reads
+two stored literals as one value, because that migration loses one of them.
+
+**The store holds both forms until a write moves each row.** No operation migrates the table. A
+write of the whole attribute stores the current form, and that write migrates one row. A `legacy`
+around a set reads the whole set in one form, and refuses a set that holds both forms. The two
+forms can share a carrier, as two string sets do, or use two carriers, as a number set before a
+string set does. An operation that reads or changes the stored attribute in place sees one form. A
+condition built from the current encoding misses a row in the older form. An ADD or a DELETE of set
+elements, built from the current encoding, can put both forms in one set. A key component reads no
+`legacy`, because a key addresses one item and the two forms address two items. Construction
+refuses that component.
+
 ### One codec, stated once for both sides of the pair
 
 A constructor is a prism — `Ctor`, with the laws `out_into` and `into_out` — and those two are the
