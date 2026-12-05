@@ -122,6 +122,27 @@ or a closure over a finite carrier, and where a caller needs the union.
 
 ---
 
+## A caller function over a finite domain is checked at construction
+
+**The future state.** Where the term that a caller function reads has a finite domain, construction
+enumerates the domain and decides the law of the function. A `held` whose inner term has a finite
+domain checks `encode(decode(y)) = y` at each value `y` of the domain, and refuses the adapter where
+one value fails. That is the half of `IsoCancels` that a table depends on. The adapter that
+normalises, `{ encode: v => v.toUpperCase(), decode: v => v }`, is refused over `string('a', 'A')`,
+because `'a'` reads back as `'A'`. Over an unbounded domain nothing changes, and checkIso stays the
+discharge.
+
+**What the tree carries today.** A `legacy` whose stored term is a literal, or a union of literals,
+enumerates the domain through storedAlternatives and refuses an alias that is not injective. No
+construction reads the adapter of a `held`. The docstring of `held` states that nothing in the
+library checks `IsoCancels`. The model carries `IsoCancels` as a premise, `Obl1`. Enumeration reads
+only values that the inner term describes, so a legitimate adapter does not throw during the check.
+
+**What decides it.** A `held` with a finite inner domain in a test, in a README sample or in a pool
+fixture. Without that caller the check guards no real input.
+
+---
+
 ## One decision of inhabitation settles both sides
 
 **The future state.** A declaration decides whether a term admits any value. A theorem derives
