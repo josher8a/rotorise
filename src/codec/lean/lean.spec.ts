@@ -107,6 +107,7 @@ import {
     readVectorIsUnstatable,
     readVerdictRows,
     resolutionRows,
+    type SetConstruction,
     separationForm,
     separationRows,
     sliceableOf,
@@ -2254,6 +2255,21 @@ const legacyCodecs = (): readonly (readonly [string, AnyCodec])[] => {
                 }),
             ),
         ],
+        [
+            'set_legacy_string',
+            erase(
+                set(
+                    legacy({
+                        current: string('new', 'b'),
+                        older: {
+                            from: string('old', 'c'),
+                            decode: ((old: string) =>
+                                old === 'old' ? 'new' : 'b') as never,
+                        },
+                    }),
+                ),
+            ),
+        ],
         ['migrated_string', migratedString],
         ['legacy_decimal_rest_number', legacyDecimalRestNumber],
         ...sampleVectors
@@ -2303,6 +2319,11 @@ const legacyReads = (): readonly LegacyRead[] => {
     attributes.push(['raw_N_1', { N: '1' } as AttributeValue])
     attributes.push(['raw_N_2', { N: '2' } as AttributeValue])
     attributes.push(['raw_BOOL', { BOOL: true } as AttributeValue])
+    attributes.push(['raw_SS_merge', { SS: ['old', 'new'] } as AttributeValue])
+    attributes.push(['raw_SS_add', { SS: ['old', 'c', 'b'] } as AttributeValue])
+    attributes.push(['raw_SS_older', { SS: ['old', 'c'] } as AttributeValue])
+    attributes.push(['raw_SS_current', { SS: ['b'] } as AttributeValue])
+    attributes.push(['raw_NS_12', { NS: ['1', '2'] } as AttributeValue])
     attributes.push([
         'raw_M_f1',
         { M: { f: { N: '1' }, g: { S: 'q' } } } as AttributeValue,
@@ -2332,20 +2353,50 @@ const legacyReads = (): readonly LegacyRead[] => {
  * with a closure reader, and with the older codec alone. The row states the answer of the host, and
  * the model's `Closed.legacyOk` gives the same.
  */
+const legacyTerms: readonly (readonly [string, AnyCodec])[] = [
+    ['string', erase(string)],
+    ['string_A', erase(string('A'))],
+    ['string_B', erase(string('B'))],
+    ['number', erase(number)],
+    ['decimal', erase(decimal)],
+    ['binary', erase(binary)],
+    ['boolean', erase(boolean)],
+    ['opaque', erase(opaque)],
+    ['object', erase(object({ x: string }))],
+    ['list', erase(list(string))],
+    ['set', erase(set(string))],
+]
+
+/**
+ * Each `set` over a `legacy` element of the grid, as the host answers it. The element is a `legacy`
+ * over two terms with no reader, which the host builds where the two terms read no attribute in
+ * common or read one value at each. The row states whether the host builds the set. The model
+ * builds the set where the member of the element is `S`, `N` or `B`, and a `legacy` stores the member
+ * that its two terms agree on, so a set over two carriers is a refusal on both sides.
+ */
+const legacySetConstructions = (): readonly SetConstruction[] =>
+    legacyTerms.flatMap(([cn, current]) =>
+        legacyTerms.flatMap(([fn, from]) => {
+            let element: AnyCodec
+            try {
+                element = legacy({ current, older: from } as never)
+            } catch (error) {
+                if (error instanceof CodecError) return []
+                throw error
+            }
+            let built = true
+            try {
+                set(element as never)
+            } catch (error) {
+                if (!(error instanceof CodecError)) throw error
+                built = false
+            }
+            return [{ name: `set_${cn}_over_${fn}`, element, built }]
+        }),
+    )
+
 const legacyConstructions = (): readonly LegacyConstruction[] => {
-    const terms: readonly (readonly [string, AnyCodec])[] = [
-        ['string', erase(string)],
-        ['string_A', erase(string('A'))],
-        ['string_B', erase(string('B'))],
-        ['number', erase(number)],
-        ['decimal', erase(decimal)],
-        ['binary', erase(binary)],
-        ['boolean', erase(boolean)],
-        ['opaque', erase(opaque)],
-        ['object', erase(object({ x: string }))],
-        ['list', erase(list(string))],
-        ['set', erase(set(string))],
-    ]
+    const terms = legacyTerms
     return terms.flatMap(([cn, current]) =>
         terms.flatMap(([fn, from]) =>
             [true, false].map((identity) => {
@@ -2426,13 +2477,29 @@ describe('the legacy read gate, against the model', () => {
         expect(built.get('string_over_opaque_reader')).toBe(false)
     })
 
-    it('the emitter drops none of the 2376 legacy reads, so the gate elaborates each', () => {
+    it('a set over a legacy element is built where its two terms read one carrier, as the member of the model is unanimous over the two', () => {
+        const built = new Map(
+            legacySetConstructions().map((one) => [one.name, one.built]),
+        )
+        expect(built.get('set_string_over_decimal')).toBe(false)
+        expect(built.get('set_string_over_binary')).toBe(false)
+        expect(built.get('set_decimal_over_string')).toBe(false)
+        expect(built.get('set_string_A_over_string_B')).toBe(true)
+        expect(built.get('set_string_over_string_A')).toBe(true)
+        expect(built.get('set_decimal_over_decimal')).toBe(true)
+    })
+
+    it('the emitter drops none of the 2655 legacy reads, so the gate elaborates each', () => {
         const reads = legacyReads()
-        expect(reads.length).toBe(2376)
+        expect(reads.length).toBe(2655)
         if (process.env.EMIT_LEAN_REFUSALS) {
             writeFileSync(
                 join(process.cwd(), 'formal', '.legacyreads.lean'),
-                leanLegacyReadRowModule(reads, legacyConstructions()),
+                leanLegacyReadRowModule(
+                    reads,
+                    legacyConstructions(),
+                    legacySetConstructions(),
+                ),
             )
         }
     })

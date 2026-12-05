@@ -116,8 +116,10 @@ export const childrenOf = (
     const def = codec.def
     const container = typeof segment === 'number' ? 'L' : 'M'
     let stored = memberOf(def)
-    if (def.kind === 'held' || def.kind === 'refine' || def.kind === 'legacy')
+    if (def.kind === 'held' || def.kind === 'refine')
         stored = memberOf(def.inner, printedNode(cycles))
+    // a `legacy` reads its stored term as well, so it stores the member that the two terms agree on
+    if (def.kind === 'legacy') stored = memberOf(def, printedNode(cycles))
     const apart = stored !== undefined && stored !== container
     switch (def.kind) {
         // a name the body does not declare falls in the open block, where there is one

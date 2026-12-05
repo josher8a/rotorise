@@ -12,12 +12,14 @@ import { tableEntry } from '../../../Rotorise'
 import type { Attribute } from '../../attribute'
 import { DynamoNumber } from '../../attribute'
 import {
+    binary,
     boolean,
     decimal,
     discriminatedUnion,
     fill,
     held,
     item,
+    legacy,
     nullable,
     object,
     optional,
@@ -222,6 +224,20 @@ describe('a path below a field that a wrapper blocks is refused, whatever the wr
                 { codec: item(object({ id: string, meta: noteText })) },
             ),
         ).toThrow(/cannot address/)
+    })
+
+    it('refuses a path below a legacy whose two terms read two carriers, as below a union of two carriers', () => {
+        const Mixed = legacy({
+            current: string,
+            older: { from: binary, decode: () => 'x' },
+        })
+        expect(() =>
+            tableEntry<{ id: string; meta: string }>()(
+                // @ts-expect-error the two terms read two carriers, so no member says the path is apart
+                { PK: ['id'], SK: [{ at: ['meta', 'note'] }] },
+                { codec: item(object({ id: string, meta: Mixed })) },
+            ),
+        ).toThrow(/legacy/)
     })
 
     it('refuses a boolean component at a path, which the codec writes as BOOL', () => {

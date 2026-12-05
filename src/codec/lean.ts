@@ -2261,6 +2261,16 @@ export type LegacyRead = {
 }
 
 /**
+ * **One construction of a `set` over an element, as the host answered it**: the element, and whether
+ * the declaration built. The model reads the member of the element, `SetElem`.
+ */
+export type SetConstruction = {
+    readonly name: string
+    readonly element: AnyCodec
+    readonly built: boolean
+}
+
+/**
  * **One construction of a `legacy`, as the host answered it**: the current term, the stored term, the
  * reader (`identity` is a bare older codec, and a closure otherwise), and whether the declaration
  * built. The model reads the decision `Closed.legacyOk` at the two terms.
@@ -3735,6 +3745,10 @@ const evaluationForms = {
         type: '(Closed × Closed × Option (Attr → Option Value) × Bool)',
         ok: 'legacyOkOk',
     },
+    setElem: {
+        type: '(Closed × Bool)',
+        ok: 'setElemOk',
+    },
 } as const satisfies Record<string, RowForm>
 
 /** The equivalence that turns the checker of a list into the former statement of each row. */
@@ -3948,13 +3962,20 @@ export const leanReadRowModule = (verdicts: readonly ReadVerdict[]): string =>
 export const legacyReadRows = (
     reads: readonly LegacyRead[],
     constructions: readonly LegacyConstruction[] = [],
-): RowFile<'reads' | 'readsNothing' | 'legacyOk'> => ({
+    setConstructions: readonly SetConstruction[] = [],
+): RowFile<'reads' | 'readsNothing' | 'legacyOk' | 'setElem'> => ({
     forms: {
         reads: evaluationForms.reads,
         readsNothing: evaluationForms.readsNothing,
         legacyOk: evaluationForms.legacyOk,
+        setElem: evaluationForms.setElem,
     },
     rows: (shapes) => [
+        ...setConstructions.map((one) => ({
+            name: leanIdent(`se_${one.name}`),
+            form: 'setElem' as const,
+            row: `(${shapes.row(undefined, 'closed')(one.element, one.name)}, ${one.built})`,
+        })),
         ...constructions.map((one) => {
             const { l, r } = shapes.pair(
                 one.current,
@@ -3994,6 +4015,7 @@ export const legacyReadRows = (
 export const leanLegacyReadRowModule = (
     reads: readonly LegacyRead[],
     constructions: readonly LegacyConstruction[] = [],
+    setConstructions: readonly SetConstruction[] = [],
 ): string =>
     leanRowModule({
         title: 'The legacy read gate, model against library',
@@ -4002,10 +4024,13 @@ reader is \`ρ k\`, pinned at each attribute that \`src/\` asked it. \`aeq_pin\`
 with those answers equals its own pin, so the row at \`ρ k := r\` states the read at each such \`r\`.
 The model reads the older answer only where the current term writes the answer, and \`src/\` checks
 the same. One row per construction of a \`legacy\`, ${constructions.length} in all: the two terms, the
-reader, and whether \`src/\` builds the declaration. \`Closed.legacyOk\` gives the same answer.`,
+reader, and whether \`src/\` builds the declaration. \`Closed.legacyOk\` gives the same answer.
+One row per construction of a \`set\` over an element, ${setConstructions.length} in all: the element,
+and whether \`src/\` builds the set. The model builds the set where the member of the element is
+\`S\`, \`N\` or \`B\`, and the member of a \`legacy\` is the member that its two terms agree on.`,
         checks: rowChecks,
         subject: 'corpus',
-        file: legacyReadRows(reads, constructions),
+        file: legacyReadRows(reads, constructions, setConstructions),
     })
 
 /* ── the key rows ─────────────────────────────────────────────────────────────────────────── */

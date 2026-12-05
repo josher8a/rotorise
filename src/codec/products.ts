@@ -22,7 +22,7 @@ import {
     setPair,
     termOf,
 } from './denote'
-import type { IsLegacyElement, WidensRead } from './pathModel'
+import type { IsLegacyElement, StoredMember, WidensRead } from './pathModel'
 import { CodecError } from './result'
 import type {
     ElementMark,
@@ -411,7 +411,9 @@ export type SetElement<C> = [SetAttribute<AttributeOf<C>>] extends [never]
     ? ErrorMessage<'[set] the element writes no `S`, `N` or `B`, and a stored set holds only those. Use `array(...)` for the list `L`'>
     : WidensRead<TermOf<C>> extends true
       ? IsLegacyElement<TermOf<C>> extends true
-          ? unknown
+          ? StoredMember<TermOf<C>> extends 'none'
+              ? ErrorMessage<'[set] the current term and the older term of the `legacy` element read two members, or none. A set holds elements of one carrier, as a set over a union does. Put `legacy` around the whole set'>
+              : unknown
           : ErrorMessage<'[set] the element reaches a `legacy` and is not one: a merge through the adapter of a `held` cannot be told from an adapter that breaks `IsoCancels`. Make the element the `legacy` itself, or put `legacy` around the whole set'>
       : unknown
 

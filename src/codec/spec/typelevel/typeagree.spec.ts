@@ -87,13 +87,29 @@ describe('a meet refuses at the type what it refuses at run time', () => {
 })
 
 describe('a set of a refinement of a legacy element builds, at the type as at run time', () => {
-    it('takes refine over legacy', () => {
+    const isText = (value: string): value is string => value.length > 0
+
+    it('takes refine over a legacy that reads one carrier', () => {
+        const narrowed = legacy({
+            current: string('new', 'b'),
+            older: {
+                from: string('old', 'c'),
+                decode: (old: 'old' | 'c') =>
+                    old === 'old' ? ('new' as const) : ('b' as const),
+            },
+        })
+        const isKnown = (value: 'new' | 'b'): value is 'new' | 'b' =>
+            value.length > 0
+        expect(() => set(refine(narrowed, isKnown))).not.toThrow()
+    })
+
+    it('refuses refine over a legacy whose older term reads another carrier, as a set over a union of two carriers', () => {
         const widened = legacy({
             current: string,
             older: { from: binary, decode: () => 'x' },
         })
-        const isText = (value: string): value is string => value.length > 0
-        expect(() => set(refine(widened, isText))).not.toThrow()
+        // @ts-expect-error the two terms of the legacy read two carriers, as the options of a union of two carriers do
+        expect(() => set(refine(widened, isText))).toThrow(CodecError)
     })
 })
 
@@ -200,6 +216,23 @@ describe('a narrow by a list pattern resolves at the type as at run time', () =>
             object({ k: list(string('b')), x: number }),
         ])
         const kept = narrow(at(Pets, []), object({ k: list(string('a')) }))
+        const x = at(kept, ['x'])
+        expect(x.unsafeEncode('s')).toEqual({ S: 's' })
+    })
+})
+
+describe('a narrow drops a legacy option whose two terms a clause separates', () => {
+    it('keeps the objects of a union and drops the legacy over a string with an older binary term', () => {
+        const widened = legacy({
+            current: string('a', 'b'),
+            older: { from: binary, decode: (): 'a' => 'a' },
+        })
+        const Pets = union([
+            widened,
+            object({ k: string('a'), x: string }),
+            object({ k: string('b'), x: number }),
+        ])
+        const kept = narrow(at(Pets, []), object({ k: string('a') }))
         const x = at(kept, ['x'])
         expect(x.unsafeEncode('s')).toEqual({ S: 's' })
     })

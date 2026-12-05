@@ -494,7 +494,8 @@ type NoSharedAttribute<C extends AnyCodec, F extends AnyCodec> = [
  * **A set reads the alias at the element, in one carrier.** `set(legacy({ current, older }))` reads
  * an older member and a current member that read to one value as one value, and that merge is the
  * migration. A write stores the current form only. The element reads the carrier of its current term,
- * so an older row in another set carrier needs `legacy` around the whole set. An element that only
+ * so an older row in another set carrier needs `legacy` around the whole set. A set refuses an
+ * element whose older term reads another carrier, as it refuses a union of two carriers. An element that only
  * reaches a `legacy`, as a `held` over one, is refused.
  *
  * A missing object attribute is {@link fill}, and `fill(legacy({ current, older }), value)` is both.

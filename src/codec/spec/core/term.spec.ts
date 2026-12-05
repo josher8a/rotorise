@@ -152,15 +152,6 @@ describe('the member a term stores', () => {
         ).toBe('N')
         expect(
             member({
-                kind: 'legacy',
-                inner: dec,
-                from: { kind: 'opaq' },
-                r: () => undefined,
-                judged: judgeLegacy,
-            }),
-        ).toBe('N')
-        expect(
-            member({
                 kind: 'held',
                 inner: dec,
                 outer: { kind: 'prim', base: 'string' },
@@ -168,6 +159,26 @@ describe('the member a term stores', () => {
                 g: () => 1,
             }),
         ).toBe('N')
+    })
+
+    /**
+     * A `legacy` reads its stored term as well as its current term, so it stores the member that the two
+     * agree on, as a union does. Two members, or a stored term that names none, give `⊤`.
+     */
+    it('a legacy stores the member that its two terms agree on, and nothing where they do not', () => {
+        const dec: Term = { kind: 'prim', base: 'number' }
+        const legacyOver = (from: Term): Term => ({
+            kind: 'legacy',
+            inner: dec,
+            from,
+            r: () => undefined,
+            judged: judgeLegacy,
+        })
+        expect(member(legacyOver({ kind: 'prim', base: 'number' }))).toBe('N')
+        expect(
+            member(legacyOver({ kind: 'prim', base: 'string' })),
+        ).toBeUndefined()
+        expect(member(legacyOver({ kind: 'opaq' }))).toBeUndefined()
     })
 
     /**
@@ -259,7 +270,18 @@ describe('the occupancy of a term', () => {
         )
     })
 
-    it('a read widening writes where its inner term does', () => {
+    it('a legacy occupies the slots of its current term and of its older term, as a union occupies its options', () => {
+        const older: Term = {
+            kind: 'legacy',
+            inner: { kind: 'prim', base: 'number' },
+            from: { kind: 'prim', base: 'string' },
+            r: () => undefined,
+            judged: judgeLegacy,
+        }
+        expect([...occV(older)].sort()).toEqual(['number', 'string'])
+    })
+
+    it('a legacy with an opaque older term occupies every slot, as the opaque term does', () => {
         const older: Term = {
             kind: 'legacy',
             inner: { kind: 'prim', base: 'number' },
@@ -267,7 +289,7 @@ describe('the occupancy of a term', () => {
             r: () => undefined,
             judged: judgeLegacy,
         }
-        expect(occV(older)).toEqual(['number'])
+        expect(new Set(occV(older))).toEqual(new Set(occV({ kind: 'opaq' })))
     })
 
     /**

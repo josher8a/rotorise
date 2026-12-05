@@ -439,9 +439,10 @@ describe('branding survives, and it survives through the capability', () => {
  * **What a set's element may be: the DynamoDB set rule.**
  *
  * A stored set holds elements of one member of `S`, `N` or `B`. That is the store universe's rule,
- * the model's `SetElem` obligation. The host adds no refusal of an element that is a `legacy`: the
- * set read takes the alias at the element, and a merge of an older value with a current value is the
- * migration. An element that reaches a `legacy` and is not one, as a `held` over one, stays refused.
+ * the model's `SetElem` obligation. An element that is a `legacy` is accepted where its current term
+ * and its older term read one member, as the options of a union must: the set read takes the alias
+ * at the element, and a merge of an older value with a current value is the migration. An element
+ * that reaches a `legacy` and is not one, as a `held` over one, stays refused.
  */
 describe('what a set cannot be built from', () => {
     /**
@@ -491,10 +492,20 @@ describe('what a set cannot be built from', () => {
         expect(words.unsafeDecode(words.unsafeEncode(value))).toEqual(value)
     })
 
-    it('takes a legacy element, and a refinement of one, at the type and at run time', () => {
+    it('takes a legacy element that reads one carrier, and a refinement of one, at the type and at run time', () => {
+        const narrowed = legacy({ current: string, older: string('old') })
+        expect(() => set(narrowed)).not.toThrow()
+        expect(() => set(refine(narrowed, isText))).not.toThrow()
+    })
+
+    it('refuses a legacy element whose older term reads another carrier, and a refinement of one, as a set over a union of two carriers', () => {
         const widened = legacy({ current: string, older: decimal })
-        expect(() => set(widened)).not.toThrow()
-        expect(() => set(refine(widened, isText))).not.toThrow()
+        // @ts-expect-error the two terms of the legacy read two carriers, as the options of a union of two carriers do
+        expect(() => set(widened)).toThrow(
+            /older term of this `legacy` element/,
+        )
+        // @ts-expect-error the two terms of the legacy read two carriers, as the options of a union of two carriers do
+        expect(() => set(refine(widened, isText))).toThrow(CodecError)
     })
 })
 
@@ -538,16 +549,16 @@ describe('a set of a legacy element reads the alias at the element', () => {
         )
     })
 
-    it('refuses the older carrier at the element, and a legacy around the whole set reads it', () => {
-        const across: any = set(
-            legacy({
-                current: string,
-                older: { from: number, decode: (n: number) => String(n) },
-            }),
-        )
-        expect(() => across.unsafeDecode({ NS: ['1', '2'] })).toThrow(
-            /expected attribute member 'SS', found 'NS'/,
-        )
+    it('refuses the older carrier at the element at construction, and a legacy around the whole set reads it', () => {
+        expect(() =>
+            set(
+                // @ts-expect-error the two terms of the legacy read two carriers, as the options of a union of two carriers do
+                legacy({
+                    current: string,
+                    older: { from: number, decode: (n: number) => String(n) },
+                }),
+            ),
+        ).toThrow(/Put the `legacy` around the whole set/)
         const whole: any = legacy({
             current: set(string),
             older: {

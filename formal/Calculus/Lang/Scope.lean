@@ -229,7 +229,9 @@ def TOp.run : (o : TOp B) → (o.Pos → Mean.C B) → Mean.C B
     | none => .empty
   | .refine p pA, a => refine2 (a ()) (Mean.eval false p) (Mean.eval true pA)
   | .held s k₀ ks, a => held1 s (a true) (a false) ((τ s).word (k₀ :: ks))
-  | .legacy r, a => (a false).extendRead fun v => (a true).p v >>= Mean.readOpt r
+  | .legacy r, a =>
+    { (a false).extendRead fun v => (a true).p v >>= Mean.readOpt r with
+      μ := unanimous [(a false).μ, (a true).μ] }
   | .obj fs md s, a => match Mean.map (B := B) with
     | some F => objectCodec F.toSummand ⟨fs, fun x => mkField (md x) (a (.inl x))⟩
         (restOf s fun p => a (.inr p))
@@ -243,16 +245,32 @@ def TStep : Step (TSig B) (Mean.V (B := B)) (Mean.Mem (B := B)) where
 /-- The algebra runs each operation by `TOp.run`. -/
 theorem TStep_run : (TStep τ).run = TOp.run τ := rfl
 
+/-- **The member of a `legacy` is the member that its two terms agree on.** A `legacy` stores the
+    member of its current term, and it reads the stored term, so the member is `unanimous` over
+    the two. A set refuses an element whose member is none, as it refuses a union of two members. -/
+theorem TOp.run_legacy_μ (r : Option B.R) (a : Bool → Mean.C B) :
+    (TOp.run τ (.legacy r) a).μ = unanimous [(a false).μ, (a true).μ] := rfl
+
+/-- **A `legacy` over two members stores none.** The current term stores `m` and the stored term
+    stores `n`, which is another member. -/
+theorem TOp.run_legacy_μ_split {r : Option B.R} {a : Bool → Mean.C B}
+    {m n : Mean.Mem (B := B)} (hm : (a false).μ = some m) (hn : (a true).μ = some n)
+    (hne : m ≠ n) : (TOp.run τ (.legacy r) a).μ = none := by
+  rw [TOp.run_legacy_μ, hm, hn]
+  simp [unanimous, Ne.symm hne]
+
 /-- **A `legacy` over the identity is the older reader of the model.** The reader of the stored term
     `opaq` is the reader itself, so `legacy r` with `opaq` as stored term runs as `extendRead` of
     the current term at `Mean.read r`. -/
 theorem TOp.run_legacy_opaq (r : B.R) (c : Mean.C B) :
-    TOp.run τ (.legacy (some r)) (fun | true => idCodec | false => c) = c.extendRead (Mean.read r) := rfl
+    TOp.run τ (.legacy (some r)) (fun | true => idCodec | false => c) =
+      { c.extendRead (Mean.read r) with μ := unanimous [c.μ, (idCodec : Mean.C B).μ] } := rfl
 
 /-- **A `legacy` with no reader reads the stored term as it is.** The absent reader is the identity,
     so the stored term of `opaq` adds no read of its own to the current term. -/
 theorem TOp.run_legacy_none (c : Mean.C B) :
-    TOp.run τ (.legacy none) (fun | true => idCodec | false => c) = c.extendRead some := rfl
+    TOp.run τ (.legacy none) (fun | true => idCodec | false => c) =
+      { c.extendRead some with μ := unanimous [c.μ, (idCodec : Mean.C B).μ] } := rfl
 
 /-- **A `legacy` is apart from a codec on the read side where its current term and its stored term
     are.** The filter of `extendRead` only removes reads, so the reads of `legacy` lie in the reads

@@ -1884,9 +1884,10 @@ export const judgeList = (t: TermNode<'list'>): CodecError | undefined => {
 
 /**
  * **The DynamoDB set obligation, and a law.** A stored set holds elements of one member of `S`,
- * `N` or `B`, the model's `SetElem`. The host adds no refusal of an element that is a `legacy`
- * (through `refine`): the set read takes the alias at the element, and a merge of an older value
- * with a current value is the migration. An element that reaches a `legacy` and is not one, as a
+ * `N` or `B`, the model's `SetElem`. A `legacy` element (through `refine`) is accepted where its
+ * current term and its older term read one member, as the options of a union must: the set read
+ * takes the alias at the element, and a merge of an older value with a current value is the
+ * migration. An element that reaches a `legacy` and is not one, as a
  * `held` over one, is refused. Such a set read would accept a merge through the adapter of the
  * `held`, and nothing tells that merge from an adapter that breaks `IsoCancels`, which nothing
  * checks.
@@ -1895,7 +1896,9 @@ export const judgeSet = (t: TermNode<'set'>): CodecError | undefined => {
     const member = termMember(t.elem)
     if (member !== 'S' && member !== 'N' && member !== 'B')
         return new CodecError(
-            `a set holds strings, numbers or binary, and this element writes ${member ? `'${member}'` : 'no single member'}`,
+            isLegacyElement(t.elem)
+                ? `a set holds elements of one carrier, and the current term and the older term of this \`legacy\` element do not read one member of \`S\`, \`N\` or \`B\`${member ? ` (they read '${member}')` : ''}. Put the \`legacy\` around the whole set`
+                : `a set holds strings, numbers or binary, and this element writes ${member ? `'${member}'` : 'no single member'}`,
         )
     if (widensRead(t.elem) && !isLegacyElement(t.elem))
         return new CodecError(

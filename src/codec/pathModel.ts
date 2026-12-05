@@ -30,7 +30,7 @@ type SetMember<M> = M extends keyof typeof setMember
  * elsewhere: the emitter prints an entry that closes no cycle as its body. So the member of an
  * entry is \`none\` on a cycle, and the member of the definition otherwise.
  */
-type StoredMember<T, Env = []> = T extends ['scope', infer D, infer K]
+export type StoredMember<T, Env = []> = T extends ['scope', infer D, infer K]
     ? StoredMemberEntry<D, K>
     : T extends ['ref', infer N]
       ? Lookup<Env, N> extends ['some', unknown, [['scope', infer D]]]
@@ -50,8 +50,8 @@ type StoredMember<T, Env = []> = T extends ['scope', infer D, infer K]
                 ? StoredMember<I, Env>
                 : T extends ['refine', infer I, ...unknown[]]
                   ? StoredMember<I, Env>
-                  : T extends ['legacy', infer I, unknown]
-                    ? StoredMember<I, Env>
+                  : T extends ['legacy', infer I, infer F]
+                    ? Unanimous<[StoredMember<I, Env>, StoredMember<F, Env>]>
                     : T extends ['object', unknown]
                       ? 'M'
                       : T extends ['union', infer Os]
@@ -573,8 +573,8 @@ type MembersAt<T, Env, Seen extends unknown[]> = T extends ['never']
             ? MembersAt<I, Env, Seen>
             : T extends ['refine', infer I, ...unknown[]]
               ? MembersAt<I, Env, Seen>
-              : T extends ['legacy', infer I, unknown]
-                ? MembersAt<I, Env, Seen>
+              : T extends ['legacy', infer I, infer F]
+                ? MembersAt<I, Env, Seen> | MembersAt<F, Env, Seen>
                 : StoredMember<T, Env> extends infer M
                   ? M extends 'none'
                       ? 'wide'
@@ -746,8 +746,8 @@ type OptionsOf<F> = F extends [['union', infer Os extends unknown[]], infer Env]
 /*
  * **The graph decision of `narrow`, read on the terms**: the model's `Scoped.disjoint` at the
  * stored views of the clause and of an option, as `narrowAcross` reads it. The left operand is the
- * clause, and the right operand is the option. A `held` reads its inner term, an older reader reads
- * any attribute, and a `fill` slot is optional. Below a guard a pair of entries is assumed apart
+ * clause, and the right operand is the option. A `held` reads its inner term, an older reader on
+ * the left reads any attribute, an older reader on the right is apart where both its terms are apart, as a union is, and a `fill` slot is optional. Below a guard a pair of entries is assumed apart
  * while the walk compares the two bodies: `A` holds the assumed pairs. `false` states nothing.
  * Two list shapes with no spread are ported ({@link ListApart}). A list with a spread reads as not apart.
  */
@@ -814,7 +814,13 @@ type RightG<L, LE, R, RE, A extends unknown[], Fam> = EntryOf<R, RE> extends [
                 }[number]
                   ? false
                   : true
-              : FamG<Fam, R, RE, A>
+              : R extends ['legacy', infer I, infer F]
+                ? false extends
+                      | RightG<L, LE, I, RE, A, Fam>
+                      | RightG<L, LE, F, RE, A, Fam>
+                    ? false
+                    : true
+                : FamG<Fam, R, RE, A>
 type FamG<Fam, R, RE, A extends unknown[]> = Fam extends ['prim', infer G]
     ? R extends ['prim', infer G2]
         ? PrimsApartT<G, G2>

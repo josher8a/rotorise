@@ -56,11 +56,19 @@ const born = () =>
     })
 
 describe('a set of a legacy element builds, in the type of a scope entry as in the run time', () => {
-    it('takes `set` of an entry over a `legacy`', () => {
+    it('takes `set` of an entry over a `legacy` that reads one carrier', () => {
+        const { Rate } = scope({
+            Rate: legacy({ current: string, older: string('old') }),
+        })
+        expect(() => set(Rate)).not.toThrow()
+    })
+
+    it('refuses `set` of an entry over a `legacy` whose older term reads another carrier, as a set over a union of two carriers', () => {
         const { Rate } = scope({
             Rate: legacy({ current: decimal, older: string }),
         })
-        expect(() => set(Rate)).not.toThrow()
+        // @ts-expect-error the two terms of the legacy read two carriers, as the options of a union of two carriers do
+        expect(() => set(Rate)).toThrow(CodecError)
     })
 })
 

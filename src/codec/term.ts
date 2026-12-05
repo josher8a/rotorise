@@ -605,8 +605,11 @@ export const member = (
         // a wrapper preserves the member, which is what keeps a key's attribute type stable
         case 'held':
         case 'refine':
-        case 'legacy':
             return member(at.inner, chart)
+        // a `legacy` reads the stored term as well as the current term, so its member is the member
+        // that the two agree on, as the member of a union is
+        case 'legacy':
+            return unanimous([member(at.inner, chart), member(at.from, chart)])
         // a `ref` here is free, because the chart ends a chain at a free name or at an entry
         case 'ref':
         case 'opaq':
@@ -719,14 +722,15 @@ export const occV = (term: Term): readonly SetSlot[] => {
         case 'ref':
             return everySlot
         case 'refine':
-        case 'legacy':
             return occV(t.inner)
+        // a legacy occupies the union of its two terms, as a union occupies its options. The older
+        // term is read, and its slots are known
+        case 'legacy':
+            return [...new Set([...occV(t.inner), ...occV(t.from)])]
         case 'union':
             return [...new Set(t.options.flatMap(occV))]
-        // **A closed form, not `⊤`.** Separation tells apart the two things a `⊤` covers: *unknown*, which is
-        // the read side of a `legacy`, and *everything*, which is `opaque` by design. Answering
-        // `undefined` here would say "cannot be read" about the one term whose occupancy is fully
-        // known.
+        // **A closed form, not `⊤`.** Answering `undefined` here would say "cannot be read" about the one term whose
+        // occupancy is fully known: `opaque` accepts every kind by design.
         case 'opaq':
             return everySlot
         // **Empty, not `undefined`.** `undefined` is the `⊤` that says "cannot be read", and this

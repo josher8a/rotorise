@@ -2638,10 +2638,10 @@ theorem node_le {op : TOp S.sig} {a : op.Pos → Graph S.sig N} {k : Nat}
     · rw [hc]; simp only [cond_false]
       have h1 : ((mng τ (Closed.toG τ d) (a false)).f o v).isSome = true := by
         have := hA
-        rw [show mng τ (Closed.toG τ d) (.node (.legacy r) a) =
-          (mng τ (Closed.toG τ d) (a false)).extendRead
-            (fun w => (mng τ (Closed.toG τ d) (a true)).p w >>= Mean.readOpt r) from rfl,
-          extendRead_f_of_c' _ _ o hc] at this
+        have e : (mng τ (Closed.toG τ d) (.node (.legacy r) a)).f o v =
+            ((mng τ (Closed.toG τ d) (a false)).extendRead
+              (fun w => (mng τ (Closed.toG τ d) (a true)).p w >>= Mean.readOpt r)).f o v := rfl
+        rw [e, extendRead_f_of_c' _ _ o hc] at this
         exact this
       exact hk (fun h => nomatch h) false v hv h1
     · rw [hc]; simp only [cond_true]

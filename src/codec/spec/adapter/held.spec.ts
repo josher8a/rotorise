@@ -19,7 +19,6 @@ import { DynamoNumber, memberOf } from '../../attribute'
 import type { AnyCodec, Encoded } from '../../codec'
 import {
     array,
-    binary,
     boolean,
     CodecError,
     codecOfTerm,
@@ -721,8 +720,7 @@ describe('the held side is the write occupancy of a union option', () => {
      * the inner codec reads an older form, and a set read would accept a merge through the adapter.
      */
     it('builds a set of an element whose held side carries an older reader, and refuses one whose inner codec carries it, because a merge through the adapter cannot be told from an adapter that breaks IsoCancels', () => {
-        const older = { from: binary, decode: (at: unknown) => String(at) }
-        const carried = legacy({ current: string, older })
+        const carried = legacy({ current: string, older: string })
         const asHeld = { encode: (v: string) => v, decode: (v: string) => v }
         const onOuter = held(string, carried, asHeld)
         const onInner = held(carried, string, asHeld)
