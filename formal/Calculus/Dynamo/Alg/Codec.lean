@@ -1,4 +1,5 @@
 import Calculus.Dynamo.Domain
+import Calculus.Alg.Agree
 import Calculus.Alg.Relations
 import Calculus.Alg.Maps
 

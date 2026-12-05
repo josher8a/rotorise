@@ -1,3 +1,4 @@
+import Calculus.Alg.Agree
 import Calculus.Alg.Combinators
 
 /-!
@@ -109,9 +110,9 @@ theorem Split.derive_core (hc : Lawful member c)
 /-- **The two readers agree.** Where the graph reads an item, the read that deletes the key part
     reads the same item. -/
 theorem Split.derive_coherent :
-    ReadsCoherently (s.graph c k) fun a => c.p (s.drop a) := by
-  intro a v hr _ v' hp
-  exact Option.some.inj (hr.symm.trans ((s.graph_p c k).mp hp).1)
+    ReadsCoherently (s.graph c k) fun a => c.p (s.drop a) :=
+  (readsCoherently_iff _ _).mpr fun a v hr _ v' hp =>
+    Option.some.inj (hr.symm.trans ((s.graph_p c k).mp hp).1)
 
 /-- **The read of the derived item is the order-free union of the strict read and the read that
     deletes the key part.** -/

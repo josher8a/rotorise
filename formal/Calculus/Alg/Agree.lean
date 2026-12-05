@@ -215,6 +215,82 @@ theorem altCodec_eq_join {os : List (Codec V M)} (μ : Option M)
   Orient.both (P := fun o => ∀ x y, (altCodec os μ).f o x = some y ↔ ∃ c ∈ os, c.f o x = some y)
     (select_eq_join hh) (select_eq_join hd)
 
+/-- **The older option of a `legacy`.** The option writes nothing. The option reads through `r` at
+    an attribute where `c` writes the answer. -/
+def readOnly (c : Codec V M) (r : V → Option V) : Codec V M :=
+  Codec.ofEP (fun _ => False) c.μ (fun _ => none) (fun a => (r a).filter fun v => (c.e v).isSome)
+
+/-- The coherence of the rule `(alternate reader)`: the current codec and the older option read one
+    value at each attribute that both read. The older option reads only an answer that the current
+    codec can write, so the premise asks nothing of another answer. This is the premise of
+    order-freedom. -/
+def ReadsCoherently (c : Codec V M) (r : V → Option V) : Prop := Agree .dual c (readOnly c r)
+
+/-- **The pointwise form of the coherence.** Where `r` answers a value that `c` can write, and `c`
+    reads the attribute, the two answers are one value. -/
+theorem readsCoherently_iff (c : Codec V M) (r : V → Option V) :
+    ReadsCoherently c r ↔
+      ∀ a v, r a = some v → (c.e v).isSome → ∀ v', c.p a = some v' → v = v' :=
+  ⟨fun h a v hr he v' hp => (h a v' v hp (by simp [readOnly, hr, he])).symm,
+    fun h a y z hy hz =>
+      have ⟨hr, he⟩ := Option.filter_eq_some_iff.mp hz
+      (h a z hr he y hy).symm⟩
+
+/-- Every codec agrees with itself at each orientation. -/
+theorem agree_self (o : Orient) (c : Codec V M) : Agree o c c :=
+  fun _ _ _ hy hz => Option.some.inj (hy.symm.trans hz)
+
+/-- **Agreement of a family of two** is the four agreements of the two pairs. -/
+theorem pagree_pair {o : Orient} {c d : Codec V M} (hcc : Agree o c c) (hcd : Agree o c d)
+    (hdc : Agree o d c) (hdd : Agree o d d) : PAgree o [c, d] :=
+  List.forall_mem_cons.mpr
+    ⟨List.forall_mem_cons.mpr ⟨hcc, List.forall_mem_cons.mpr ⟨hcd, fun _ h => nomatch h⟩⟩,
+      List.forall_mem_cons.mpr
+        ⟨List.forall_mem_cons.mpr ⟨hdc, List.forall_mem_cons.mpr ⟨hdd, fun _ h => nomatch h⟩⟩,
+          fun _ h => nomatch h⟩⟩
+
+/-- **A `legacy` is the union of the current codec and the older option**, at each orientation. -/
+theorem extendRead_f_eq_alt (c : Codec V M) (r : V → Option V) :
+    ∀ o x, (c.extendRead r).f o x = (altCodec [c, readOnly c r] c.μ).f o x := by
+  refine Orient.both
+    (P := fun o => ∀ x, (c.extendRead r).f o x = (altCodec [c, readOnly c r] c.μ).f o x) ?_ ?_
+  · intro x
+    simp [altCodec, select_cons, select_nil_eq, readOnly, Codec.extendRead]
+  · intro x
+    simp [altCodec, select_cons, select_nil_eq, readOnly, Codec.extendRead]
+    have hp : c.f Orient.dual x = c.p x := rfl
+    rw [hp]
+    split
+    · simp [*]
+    · simp [*]
+      intro h a ha
+      simpa [ha] using h
+
+/-- **The write half holds with no premise.** The older option writes nothing. -/
+theorem pagree_host (c : Codec V M) (r : V → Option V) : PAgree .host [c, readOnly c r] :=
+  pagree_pair (agree_self _ _) (fun _ _ _ _ hz => nomatch hz) (fun _ _ _ hy _ => nomatch hy)
+    (agree_self _ _)
+
+/-- **Under coherence, a `legacy` is the join of its two options.** The order of the options does not
+    matter. -/
+theorem legacy_isJoin (c : Codec V M) (r : V → Option V) (h : ReadsCoherently c r) :
+    IsJoin [c, readOnly c r] (altCodec [c, readOnly c r] c.μ) :=
+  altCodec_eq_join c.μ (pagree_host c r)
+    (pagree_pair (agree_self _ _) h (fun x y z hy hz => (h x z y hz hy).symm) (agree_self _ _))
+
+/-- **Coherence is exactly the condition under which the read of a `legacy` is the order-free union**
+    of the base read and the gated older read. The base does not need precedence. Without the gate
+    the union is wider, because the older reader can answer a value that `c` cannot write. -/
+theorem extendRead_p_union {c : Codec V M} {r : V → Option V} :
+    ReadsCoherently c r ↔ ∀ a v,
+      ((c.extendRead r).p a = some v ↔ c.p a = some v ∨ (r a = some v ∧ (c.e v).isSome)) :=
+  ⟨fun h a v => by
+    have hf : (c.extendRead r).p a = (c.extendRead r).f Orient.dual a := rfl
+    rw [hf, extendRead_f_eq_alt c r Orient.dual a, legacy_isJoin c r h Orient.dual a v]
+    simp [readOnly, Option.filter_eq_some_iff],
+    fun h => (readsCoherently_iff c r).mpr fun a v hr he v' hp =>
+      Option.some.inj (((h a v).mpr (.inr ⟨hr, he⟩)).symm.trans ((h a v').mpr (.inl hp)))⟩
+
 /-- A join is unique at the maps. -/
 theorem join_unique {os : List (Codec V M)} {j j' : Codec V M} (h : IsJoin os j)
     (h' : IsJoin os j') : j.f = j'.f :=
