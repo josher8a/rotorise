@@ -1865,9 +1865,13 @@ export const primsApart = (x: Prim, y: Prim): boolean =>
 
 /**
  * Type-level only: the codec that a field or a spread marks. The term at `def` carries the codec at
- * run time, so no run-time reader asks for the symbol, and no wrapper can forget to copy it.
+ * run time, so no run-time reader asks for the key, and no wrapper can forget to copy it.
+ *
+ * A string literal key, and no `unique symbol`. The declaration of a constant that holds a marked
+ * field prints the key in place, and the declaration emitter of a consumer cannot write a symbol key
+ * there.
  */
-export declare const markedCodec: unique symbol
+export declare const markedCodec: ' markedCodec'
 
 /**
  * **The field of the mark `M` over the codec `C`.** The mark is the one statement of the presence of
