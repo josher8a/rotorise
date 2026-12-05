@@ -63,19 +63,16 @@ section SetImage
 variable {V M : Type} {member : V → M}
 
 /-- **The set image.** Map a finite set through a partial function, refusing if an element
-    fails *or if two elements collide*.
+    fails. Two elements that map to one value give one element of the image.
 
-    Not `Finset.image`, for two reasons. It dedups, which is the wrong answer here — (R)
-    needs the element map injective, and collapsing two elements makes `p (e v) = v`
-    unsatisfiable — so a collision must be refused, not absorbed. And its API is classical:
-    `Finset.mem_image` and `Multiset.mem_dedup` depend on `Classical.choice`, which the
-    axiom base does not admit. A `Nodup`-guarded `Multiset.map` needs neither. -/
+    A write never merges two elements: the retraction makes the write injective, so `setImage_inv`
+    inverts the image. A read merges two stored elements where an alternate reader reads both as
+    one value, and the merge is the migration. The image is `Finset.image`, whose membership
+    reaches `Classical.choice` through the same `Finset` routes as `Finset.attach`. -/
 def setImage {α β : Type} [DecidableEq β]
     (f : α → Option β) (S : Finset α) : Option (Finset β) :=
   if h : ∀ x ∈ S, (f x).isSome then
-    if hn : (S.attach.val.map (fun x => (f x.1).get (h x.1 x.2))).Nodup then
-      some ⟨_, hn⟩
-    else none
+    some (S.attach.image fun x => (f x.1).get (h x.1 x.2))
   else none
 
 /-- Every element of the source maps. -/
@@ -93,20 +90,14 @@ theorem mem_setImage {α β : Type} [DecidableEq β] {f : α → Option β} {S :
   unfold setImage at h
   split at h
   · next hall =>
-    split at h
-    · next hn =>
-      injection h with h
-      subst h
-      constructor
-      · intro hy
-        simp only [Finset.mem_mk, Multiset.mem_map] at hy
-        obtain ⟨x, -, hxy⟩ := hy
-        exact ⟨x.1, x.2, by rw [← hxy]; exact (Option.some_get (hall x.1 x.2)).symm⟩
-      · rintro ⟨x, hx, hfx⟩
-        simp only [Finset.mem_mk, Multiset.mem_map]
-        refine ⟨⟨x, hx⟩, Multiset.mem_attach _ _, ?_⟩
-        rw [Option.get_of_mem (hall x hx) hfx]
-    · exact nomatch h
+    injection h with h
+    subst h
+    constructor
+    · intro hy
+      obtain ⟨x, -, hxy⟩ := Finset.mem_image.mp hy
+      exact ⟨x.1, x.2, by rw [← hxy]; exact (Option.some_get (hall x.1 x.2)).symm⟩
+    · rintro ⟨x, hx, hfx⟩
+      exact Finset.mem_image.mpr ⟨⟨x, hx⟩, Finset.mem_attach _ _, by rw [Option.get_of_mem (hall x hx) hfx]⟩
   · exact nomatch h
 
 /-- A non-empty set has a non-empty image. -/
@@ -116,56 +107,36 @@ theorem setImage_nonempty {α β : Type} [DecidableEq β] {f : α → Option β}
   obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (setImage_some h x hx)
   exact ⟨y, (mem_setImage h y).mpr ⟨x, hx, hy⟩⟩
 
-/-- **The constructor for `setImage`.** Given that every element maps, that the map is
-    injective on the set, and a candidate image with the right membership, the image *is*
-    that candidate. The injectivity hypothesis is what (R) supplies, and what `Finset.image`
-    would have thrown away by dedupping. -/
+/-- **The constructor for `setImage`.** Given that every element maps, and a candidate image with
+    the right membership, the image *is* that candidate. -/
 theorem setImage_eq {α β : Type} [DecidableEq β] {f : α → Option β} {S : Finset α}
     {U : Finset β}
     (hall : ∀ x ∈ S, (f x).isSome)
-    (hinj : ∀ x₁ ∈ S, ∀ x₂ ∈ S, ∀ y, f x₁ = some y → f x₂ = some y → x₁ = x₂)
     (hmem : ∀ y, y ∈ U ↔ ∃ x ∈ S, f x = some y) :
     setImage f S = some U := by
   unfold setImage
   rw [dif_pos hall]
-  have hnd : (S.attach.val.map (fun x => (f x.1).get (hall x.1 x.2))).Nodup := by
-    refine Multiset.Nodup.map_on ?_ S.attach.nodup
-    intro x hx y hy hxy
-    have hfx : f x.1 = some ((f x.1).get (hall x.1 x.2)) := (Option.some_get _).symm
-    have hfy : f y.1 = some ((f y.1).get (hall y.1 y.2)) := (Option.some_get _).symm
-    rw [hxy] at hfx
-    exact Subtype.ext (hinj x.1 x.2 y.1 y.2 _ hfx hfy)
-  rw [dif_pos hnd]
   congr 1
   apply Finset.ext
   intro y
-  simp only [Finset.mem_mk, Multiset.mem_map, hmem y]
+  rw [hmem y, Finset.mem_image]
   constructor
   · rintro ⟨x, -, hxy⟩
     exact ⟨x.1, x.2, by rw [← hxy]; exact (Option.some_get (hall x.1 x.2)).symm⟩
   · rintro ⟨x, hx, hfx⟩
-    exact ⟨⟨x, hx⟩, Multiset.mem_attach _ _, by rw [Option.get_of_mem (hall x hx) hfx]⟩
+    exact ⟨⟨x, hx⟩, Finset.mem_attach _ _, by rw [Option.get_of_mem (hall x hx) hfx]⟩
 
 /-- **Inversion.** If the element map has a left inverse on its image, the set image
-    inverts too. This is (R) lifted from elements to sets, and it is where the collision
-    guard earns its place: without injectivity the image would be smaller than the source
-    and could not invert. -/
+    inverts too. This is (R) lifted from elements to sets. The left inverse makes the map
+    injective, so no two elements merge, and the image of the image is the source. -/
 theorem setImage_inv {α β : Type} [DecidableEq α] [DecidableEq β]
     {f : α → Option β} {g : β → Option α} {S : Finset α} {T : Finset β}
     (hfg : ∀ x y, f x = some y → g y = some x)
     (h : setImage f S = some T) : setImage g T = some S := by
-  refine setImage_eq ?_ ?_ ?_
+  refine setImage_eq ?_ ?_
   · intro y hy
     obtain ⟨x, hx, hfx⟩ := (mem_setImage h y).mp hy
     rw [hfg x y hfx]; rfl
-  · intro y₁ hy₁ y₂ hy₂ x hg₁ hg₂
-    obtain ⟨x₁, hx₁, hf₁⟩ := (mem_setImage h y₁).mp hy₁
-    obtain ⟨x₂, hx₂, hf₂⟩ := (mem_setImage h y₂).mp hy₂
-    rw [hfg x₁ y₁ hf₁] at hg₁
-    rw [hfg x₂ y₂ hf₂] at hg₂
-    cases Option.some.inj hg₁
-    cases Option.some.inj hg₂
-    exact Option.some.inj (hf₁.symm.trans hf₂)
   · intro x
     constructor
     · intro hx
@@ -187,22 +158,14 @@ theorem setImage_none_of {α β : Type} [DecidableEq β] {f : α → Option β} 
   rw [hf] at this
   exact absurd this (by simp)
 
-/-- The image succeeds when every element maps and no two collide. -/
+/-- The image succeeds when every element maps. -/
 theorem setImage_isSome_of {α β : Type} [DecidableEq β] {f : α → Option β} {S : Finset α}
-    (hall : ∀ x ∈ S, (f x).isSome)
-    (hinj : ∀ x₁ ∈ S, ∀ x₂ ∈ S, ∀ y, f x₁ = some y → f x₂ = some y → x₁ = x₂) :
+    (hall : ∀ x ∈ S, (f x).isSome) :
     (setImage f S).isSome = true := by
   unfold setImage
   rw [dif_pos hall]
-  have hnd : (S.attach.val.map (fun x => (f x.1).get (hall x.1 x.2))).Nodup := by
-    refine Multiset.Nodup.map_on ?_ S.attach.nodup
-    intro x hx y hy hxy
-    have hfx : f x.1 = some ((f x.1).get (hall x.1 x.2)) := (Option.some_get _).symm
-    have hfy : f y.1 = some ((f y.1).get (hall y.1 y.2)) := (Option.some_get _).symm
-    rw [hxy] at hfx
-    exact Subtype.ext (hinj x.1 x.2 y.1 y.2 _ hfx hfy)
-  rw [dif_pos hnd]
   rfl
+
 
 /-- **The image only looks at the set.** Two element maps agreeing on `S` have the same
     image — needed because `Codec.restrict` changes `e` everywhere and the set only sees it
@@ -216,11 +179,9 @@ theorem setImage_congr {α β : Type} [DecidableEq β] {f g : α → Option β} 
   · next hf =>
     have hg := hiff.mp hf
     rw [dif_pos hg]
-    have hmap : (S.attach.val.map (fun x => (f x.1).get (hf x.1 x.2)))
-        = (S.attach.val.map (fun x => (g x.1).get (hg x.1 x.2))) := by
-      refine Multiset.map_congr rfl (fun x _ => ?_)
-      exact Option.some.inj (by rw [Option.some_get, Option.some_get, h x.1 x.2])
-    simp only [hmap]
+    congr 1
+    exact Finset.image_congr fun x _ =>
+      Option.some.inj (by rw [Option.some_get, Option.some_get, h x.1 x.2])
   · next hf =>
     rw [dif_neg (fun hg => hf (hiff.mpr hg))]
 

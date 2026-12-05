@@ -42,10 +42,10 @@ theorem set_writes {c : Codec} (h : LawfulCore c) :
     exact Option.some.inj ((k'.wire_member T).symm.trans hμ)
 
 /-- Writing a set succeeds when its elements do and the element member is ground: the member
-    fixes the kind that `setAt` takes, and (R) supplies the injectivity. -/
-theorem setAt_isSome_of {α : Type} {c : Codec} (h : LawfulCore c)
+    fixes the kind that `setAt` takes. -/
+theorem setAt_isSome_of {α : Type} {c : Codec}
     {μ₀ μS : Member} (hsm : setMember μ₀ = some μS)
-    {vinj : α → Value} (hvi : ∀ x y, vinj x = vinj y → x = y)
+    {vinj : α → Value}
     {S : NEFinset α}
     (hall : ∀ x ∈ S.1, (c.e (vinj x)).isSome = true)
     (hmem : ∀ x ∈ S.1, ∀ a', c.e (vinj x) = some a' → a'.member = μ₀) :
@@ -58,12 +58,7 @@ theorem setAt_isSome_of {α : Type} {c : Codec} (h : LawfulCore c)
     obtain ⟨y, hy⟩ := SetKind.out_of_member (hmem x hx a' ha')
     rw [ha']
     exact Option.isSome_iff_exists.mpr ⟨y, hy⟩
-  have hinj : ∀ x₁ ∈ S.1, ∀ x₂ ∈ S.1, ∀ y,
-      (c.e (vinj x₁)).bind k.elem.out = some y → (c.e (vinj x₂)).bind k.elem.out = some y →
-      x₁ = x₂ := fun x₁ _ x₂ _ y h1 h2 =>
-    hvi _ _ ((h.retract (k.elem.bind_out h1)).symm.trans (h.retract (k.elem.bind_out h2))
-      |> Option.some.inj)
-  obtain ⟨T, hT⟩ := Option.isSome_iff_exists.mp (setImage_isSome_of hb hinj)
+  obtain ⟨T, hT⟩ := Option.isSome_iff_exists.mp (setImage_isSome_of hb)
   have hK : setAtK .host c vinj S k = some (k.wire ⟨T, setImage_nonempty hT S.2⟩) :=
     setAtK_eq.mpr ⟨_, (neSetImage_eq_setImage (T := ⟨T, setImage_nonempty hT S.2⟩)).mpr hT, rfl⟩
   refine Option.isSome_iff_exists.mpr ⟨_, setAt_of hK fun k' hk' => ?_⟩
@@ -75,10 +70,11 @@ theorem setAt_isSome_of {α : Type} {c : Codec} (h : LawfulCore c)
   rw [neSetImage_none (setImage_none_of hx₀ hmiss)]
   rfl
 
-/-- **The inverse law for `set`**, at each orientation. The image inverts by `setImage_inv`
-    through the element's own inverse law, and the reverse move lands on the kind of the input,
-    because every other kind misses. -/
-theorem set_inv {c : Codec} (h : Lawful c) {o : Alg.Orient} :
+/-- **A set moves back where each element moves back**, at one orientation. The image inverts by
+    `setImage_inv` through the element's move back, and the reverse move lands on the kind of the
+    input, because every other kind misses. -/
+theorem set_back {c : Codec} {o : Alg.Orient}
+    (hb : ∀ {x y}, c.f o x = some y → c.f o.op y = some x) :
     ∀ {x y}, (setCodec c).f o x = some y → (setCodec c).f o.op y = some x := by
   -- the round trip of one kind: through `q` going out, back through `p`
   have key : ∀ {α β : Type} [DecidableEq α] [DecidableEq β] (p : Ctor α Attr) (q : Ctor β Attr)
@@ -88,7 +84,7 @@ theorem set_inv {c : Codec} (h : Lawful c) {o : Alg.Orient} :
     intro α β _ _ p q S T hI
     refine neSetImage_eq_setImage.mpr (setImage_inv (fun x y hxy => ?_)
       (neSetImage_eq_setImage.mp hI))
-    rw [h.inv (q.bind_out hxy)]; exact p.out_into x
+    rw [hb (q.bind_out hxy)]; exact p.out_into x
   -- another kind `r` misses on the way back, because the input was a `p` set
   have miss : ∀ {α β γ : Type} [DecidableEq β] [DecidableEq γ] (p : Ctor α Attr)
       (q : Ctor β Attr) (r : Ctor γ Attr), (∀ x, r.out (p.into x) = none) →
@@ -98,7 +94,7 @@ theorem set_inv {c : Codec} (h : Lawful c) {o : Alg.Orient} :
     intro α β γ _ _ p q r hr S T hI
     obtain ⟨y, hy⟩ := T.2
     obtain ⟨x, -, hxy⟩ := (mem_setImage (neSetImage_eq_setImage.mp hI) y).mp hy
-    exact neSetImage_none (setImage_none_of hy (by rw [h.inv (q.bind_out hxy)]; exact hr x))
+    exact neSetImage_none (setImage_none_of hy (by rw [hb (q.bind_out hxy)]; exact hr x))
   intro x y he
   obtain ⟨k, S, rfl, hE⟩ := setCodec_f_eq.mp he
   obtain ⟨k', hk'⟩ := setAt_some hE
@@ -109,11 +105,43 @@ theorem set_inv {c : Codec} (h : Lawful c) {o : Alg.Orient} :
   rw [miss k.elem k'.elem r.elem (SetKind.elem_out_ne (Ne.symm hr)) hT]
   rfl
 
+/-- **The inverse law for `set`**, at each orientation, from the element's inverse law. -/
+theorem set_inv {c : Codec} (h : Lawful c) {o : Alg.Orient} :
+    ∀ {x y}, (setCodec c).f o x = some y → (setCodec c).f o.op y = some x :=
+  set_back h.inv
+
 /-- **`setCodec` is lawful.** The inverse law is `set_inv`, and the member law `set_writes`;
     neither needs the element codec's index. -/
 theorem lawful_setCodec {c : Codec} (h : Lawful c) : Lawful (setCodec c) where
   inv := set_inv h
   writes := set_writes h.core
+
+/-- **The retraction for `set`**, from the element's retraction alone: `set_back` at the host. -/
+theorem set_retract {c : Codec} (h : LawfulCore c) :
+    ∀ {x y}, (setCodec c).f .host x = some y → (setCodec c).f .dual y = some x :=
+  set_back (o := .host) h.retract
+
+/-- **Each set that `set` reads is writable**, where the element names one member of `S`, `N` or
+    `B`, which is the store's set obligation `SetElem`. Two stored elements that read as one value give one element of the read set. -/
+theorem set_canon {c : Codec} (h : LawfulCore c) (hs : (c.μ.bind setMember).isSome = true) :
+    ∀ {a t}, (setCodec c).f .dual a = some t → ((setCodec c).f .host t).isSome = true := by
+  intro a t hp
+  obtain ⟨μS, hbind⟩ := Option.isSome_iff_exists.mp hs
+  obtain ⟨μ₀, hμ, hμS⟩ := Option.bind_eq_some_iff.mp hbind
+  obtain ⟨k, S, rfl, hD⟩ := setCodec_f_eq.mp hp
+  obtain ⟨k', T, rfl, hT⟩ := setAt_mem hD
+  rw [setCodec_wire_f]
+  exact setAt_isSome_of hμS (vinj := k'.elem.into)
+    (fun y hy => let ⟨_, _, hxy⟩ := hT y hy; h.canon hxy) (fun _ _ _ ha' => h.writes hμ ha')
+
+/-- **`set` keeps the retraction.** A set of a `LawfulCore` element is `LawfulCore`, under the
+    store's set obligation. An alternate reader is such an element: a set of a `legacy` reads a set
+    that holds both forms, and the write stores the current form. -/
+theorem lawfulCore_setCodec {c : Codec} (h : LawfulCore c) (hs : (c.μ.bind setMember).isSome = true) :
+    LawfulCore (setCodec c) where
+  retract := set_retract h
+  canon := set_canon h hs
+  writes := set_writes h
 
 
 /-! ### The keyed product

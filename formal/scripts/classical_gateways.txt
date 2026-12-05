@@ -92,3 +92,6 @@ String.ofList_toList
 String.startsWith
 String.toList
 String.toList_ofList
+Finset.image
+Finset.image_congr
+Finset.mem_image

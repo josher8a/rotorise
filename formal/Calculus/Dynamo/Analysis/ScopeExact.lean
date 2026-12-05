@@ -97,7 +97,6 @@ theorem setAt_single {α : Type} [DecidableEq α] {o : Orient} {c : Codec} {inj 
     intro z hz; simpa [NEFinset.of] using hz
   have himg : (setImage (fun z => (c.f o (inj z)).bind k.elem.out) (NEFinset.of x ∅).1).isSome = true :=
     setImage_isSome_of (fun z hz => by rw [hS z hz, h]; rfl)
-      (fun x₁ h₁ x₂ h₂ _ _ _ => (hS x₁ h₁).trans (hS x₂ h₂).symm)
   apply setAt_isSome_ofK k
   unfold setAtK
   obtain ⟨T, hT⟩ := Option.isSome_iff_exists.mp himg

@@ -179,8 +179,7 @@ theorem setAt_sub {α : Type} {o : Alg.Orient} {c d : Codec} (h : Sub c d) {inj 
 /-- The image of a nonempty set under `some` is the set. -/
 theorem neSetImage_id {α : Type} [DecidableEq α] (S : NEFinset α) :
     neSetImage (fun x => some x) S = some S := by
-  refine neSetImage_eq_setImage.mpr (setImage_eq (fun _ _ => rfl)
-    (fun _ _ _ _ _ h1 h2 => Option.some.inj (h1.trans h2.symm)) (fun y => ?_))
+  refine neSetImage_eq_setImage.mpr (setImage_eq (fun _ _ => rfl) (fun y => ?_))
   simp
 
 /-- **A codec that sends each element of a set to itself moves the set to itself**, at the
