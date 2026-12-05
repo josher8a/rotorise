@@ -508,15 +508,15 @@ describe('what a set cannot be built from', () => {
  * around the whole set.
  */
 describe('a set of a legacy element reads the alias at the element', () => {
-    // the two stored terms share the member `S`, with disjoint literals, so the type asks for a cast
-    const element: any = legacy({
+    const element = legacy({
         current: string('new', 'b'),
         older: {
             from: string('old', 'c'),
-            decode: (old: 'old' | 'c') => (old === 'old' ? 'new' : 'b'),
+            decode: (old: 'old' | 'c') =>
+                old === 'old' ? ('new' as const) : ('b' as const),
         },
-    } as never)
-    const tags: any = set(element)
+    })
+    const tags = set(element)
 
     it('reads a merge of an older member and a current member as the migration', () => {
         const read = tags.unsafeDecode({ SS: ['old', 'new'] })
@@ -533,7 +533,9 @@ describe('a set of a legacy element reads the alias at the element', () => {
     it('writes the current form only, whichever form it read', () => {
         const read = tags.unsafeDecode({ SS: ['old', 'c'] })
         expect(tags.unsafeEncode(read)).toEqual({ SS: ['b', 'new'] })
-        expect(() => tags.unsafeEncode(new Set(['old']))).toThrow(CodecError)
+        expect(() => tags.unsafeEncode(new Set(['old']) as never)).toThrow(
+            CodecError,
+        )
     })
 
     it('refuses the older carrier at the element, and a legacy around the whole set reads it', () => {

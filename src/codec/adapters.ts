@@ -372,12 +372,36 @@ type ScalarAttribute =
     | { readonly NULL: unknown }
 
 /**
+ * The literals of a term that is a literal or a union of literals, as `[base, value]` pairs. A term
+ * of any other shape has no such domain, and the answer is `never`.
+ */
+type LiteralDomain<T> = T extends ['prim', ['literal', infer K, infer V]]
+    ? [K, V]
+    : T extends ['union', infer Os extends readonly unknown[]]
+      ? [Os[number]] extends [['prim', ['literal', string, unknown]]]
+          ? LiteralDomain<Os[number]>
+          : never
+      : never
+
+/** Whether two terms are literal domains of one base that share no literal. */
+type DisjointLiterals<A, B> = [LiteralDomain<A>] extends [never]
+    ? false
+    : [LiteralDomain<B>] extends [never]
+      ? false
+      : [Extract<LiteralDomain<A>, LiteralDomain<B>>] extends [never]
+        ? true
+        : false
+
+/**
  * **A reader needs a stored term that shares no attribute with the current term**, as the host
  * judges at the declaration. The type refuses where it is sure: the two attribute types share a
- * scalar kind, such as two `N` or an `S` and a codec that reads each attribute. A map, a list or a
- * set of one kind may still read no attribute in common (`{ name }` beside `{ first, last }`), so
- * the type states nothing there and the host judges the two terms. A name that no scope binds yet
- * has no attribute type to read, so the scope that binds the name judges the closed copy.
+ * scalar kind, such as two `N` or an `S` and a codec that reads each attribute, and the two terms
+ * are not literal domains with no literal in common. The attribute type of `string('a')` holds no
+ * literal, so two literal domains of one scalar kind are told apart by their terms: `string('new')`
+ * over `string('old')` reads no attribute in common. A map, a list or a set of one kind may still
+ * read no attribute in common (`{ name }` beside `{ first, last }`), so the type states nothing there
+ * and the host judges the two terms. A name that no scope binds yet has no attribute type to read,
+ * so the scope that binds the name judges the closed copy.
  */
 type NoSharedAttribute<C extends AnyCodec, F extends AnyCodec> = [
     FreeOf<C> | FreeOf<F>,
@@ -385,7 +409,9 @@ type NoSharedAttribute<C extends AnyCodec, F extends AnyCodec> = [
     ? [AttributeOf<C> & AttributeOf<F>] extends [never]
         ? unknown
         : [AttributeOf<C> & AttributeOf<F>] extends [ScalarAttribute]
-          ? never
+          ? DisjointLiterals<TermOf<C>, TermOf<F>> extends true
+              ? unknown
+              : never
           : unknown
     : unknown
 

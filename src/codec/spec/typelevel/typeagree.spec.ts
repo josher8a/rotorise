@@ -97,6 +97,49 @@ describe('a set of a refinement of a legacy element builds, at the type as at ru
     })
 })
 
+describe('a legacy over a literal domain has one verdict at the type and at run time', () => {
+    const toNew = (old: string) => (old === 'old' ? 'new' : 'b')
+
+    it('takes an older literal domain that shares no literal with the current one, in one carrier', () => {
+        expect(() =>
+            legacy({
+                current: string('new', 'b'),
+                older: {
+                    from: string('old', 'c'),
+                    decode: (old: 'old' | 'c') =>
+                        old === 'old' ? ('new' as const) : ('b' as const),
+                },
+            }),
+        ).not.toThrow()
+    })
+
+    it('refuses an older literal domain that shares one literal with the current one', () => {
+        expect(() =>
+            legacy({
+                current: string('new', 'b'),
+                older: {
+                    from: string('b', 'c'),
+                    // @ts-expect-error the two domains share the literal 'b'
+                    decode: (old: 'b' | 'c') => toNew(old) as 'new' | 'b',
+                },
+            }),
+        ).toThrow(CodecError)
+    })
+
+    it('refuses a base older term over a literal current term, because the base reads each literal', () => {
+        expect(() =>
+            legacy({
+                current: string('new'),
+                older: {
+                    // @ts-expect-error the base `string` reads the literal 'new' too
+                    from: string,
+                    decode: () => 'new' as const,
+                },
+            }),
+        ).toThrow(CodecError)
+    })
+})
+
 describe('a constant is decided at the type where it is decided at run time', () => {
     it('decides a dynamoNumber literal and a binary literal', () => {
         const five = DynamoNumber.from('5') as unknown as DynamoNumber<'5'>
