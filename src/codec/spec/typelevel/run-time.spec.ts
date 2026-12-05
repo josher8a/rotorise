@@ -55,13 +55,12 @@ const born = () =>
         decode: (text: string) => new Date(text),
     })
 
-describe('a read widening has no set, in the type of a scope entry as in the run time', () => {
-    it('refuses `set` of an entry over a `legacy`', () => {
+describe('a set of a legacy element builds, in the type of a scope entry as in the run time', () => {
+    it('takes `set` of an entry over a `legacy`', () => {
         const { Rate } = scope({
             Rate: legacy({ current: decimal, older: string }),
         })
-        // @ts-expect-error a `legacy` widens a read, and a set has no such law in the model
-        expect(() => set(Rate)).toThrow(CodecError)
+        expect(() => set(Rate)).not.toThrow()
     })
 })
 

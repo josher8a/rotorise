@@ -22,7 +22,7 @@ import {
     setPair,
     termOf,
 } from './denote'
-import type { WidensRead } from './pathModel'
+import type { IsLegacyElement, WidensRead } from './pathModel'
 import { CodecError } from './result'
 import type {
     ElementMark,
@@ -385,9 +385,9 @@ export type SpreadOver<C extends AnyCodec> = SpreadCodec<
  *
  * The refusal that {@link set} decides at run time, stated at the type. Each codec type carries its
  * term `Tm`, so the gate reads two facts. The attribute is `S`, `N` or `B`, the three that a stored
- * set is built from. The term reaches no `legacy`, because a read widening has no set in the model
- * ({@link WidensRead}). A `ref` in the term names an entry that the type cannot read, and the
- * refusal in {@link set} decides there.
+ * set is built from. The term reaches no `legacy` unless the element is one, through `refine`
+ * ({@link WidensRead}, {@link IsLegacyElement}): a set reads the alias at a `legacy` element. A `ref` in
+ * the term names an entry that the type cannot read, and the refusal in {@link set} decides there.
  *
  * **One member at a time, and each test non-distributive.** Two shorter spellings were tried and
  * both admit `set(refine(union([string, number]), p))`, which is a set of an element writing two
@@ -410,7 +410,9 @@ export type SpreadOver<C extends AnyCodec> = SpreadCodec<
 export type SetElement<C> = [SetAttribute<AttributeOf<C>>] extends [never]
     ? ErrorMessage<'[set] the element writes no `S`, `N` or `B`, and a stored set holds only those. Use `array(...)` for the list `L`'>
     : WidensRead<TermOf<C>> extends true
-      ? ErrorMessage<'[set] the element widens a read, and a `legacy` term has no set'>
+      ? IsLegacyElement<TermOf<C>> extends true
+          ? unknown
+          : ErrorMessage<'[set] the element reaches a `legacy` and is not one: a merge through the adapter of a `held` cannot be told from an adapter that breaks `IsoCancels`. Make the element the `legacy` itself, or put `legacy` around the whole set'>
       : unknown
 
 /**

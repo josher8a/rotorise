@@ -704,14 +704,22 @@ Where the stored term is a literal, or a union of literals, construction refuses
 two stored literals as one value, because that migration loses one of them.
 
 **The store holds both forms until a write moves each row.** No operation migrates the table. A
-write of the whole attribute stores the current form, and that write migrates one row. A `legacy`
-around a set reads the whole set in one form, and refuses a set that holds both forms. The two
-forms can share a carrier, as two string sets do, or use two carriers, as a number set before a
-string set does. An operation that reads or changes the stored attribute in place sees one form. A
-condition built from the current encoding misses a row in the older form. An ADD or a DELETE of set
-elements, built from the current encoding, can put both forms in one set. A key component reads no
-`legacy`, because a key addresses one item and the two forms address two items. Construction
-refuses that component.
+write of the whole attribute stores the current form, and that write migrates one row. An operation
+that reads or changes the stored attribute in place sees one form. A condition built from the
+current encoding misses a row in the older form. A key component reads no `legacy`, because a key
+addresses one item and the two forms address two items. Construction refuses that component.
+
+**A set takes the alias at the element, in one carrier.** A set of a `legacy` element reads each
+member through the alias, in the carrier of the current term. An older member and a current member
+that read as one value give one element, and that merge is the migration. So the set still reads
+after an ADD puts both forms in it. A DELETE built from the current encoding misses an older member,
+and the value stays in the set. A `legacy` around a set reads the whole set in one form, and refuses
+a set that holds both forms. A change of carrier, as a number set before a string set, needs the
+`legacy` around the set.
+
+An element that reaches a `legacy` and is not one, as a `held` over one, is refused. The set read
+would merge two members through the adapter of the `held`. No check tells that merge from an
+adapter that breaks `IsoCancels`.
 
 ### One codec, stated once for both sides of the pair
 
@@ -1224,8 +1232,11 @@ the price. `Attr.Storable` counts the two nesting constructors and is a differen
 `Attr.depth`, which is a termination measure. Do not unify them.
 
 **The DynamoDB set rules, outside the set algebra.** `set` is the finite-powerset lift of any
-element term, and a lawful element gives a lawful set (`lawful_setCodec`). Three rules of a stored
-set are DynamoDB facts and not rules of the algebra. The element types `S`, `N` and `B` and the
+element term, and a lawful element gives a lawful set (`lawful_setCodec`). An element that meets
+`LawfulCore` and writes one member gives a set that meets `LawfulCore` (`lawfulCore_setCodec`). The
+set read is the image of the members, so two members that read as one value give one element. A
+write never merges two elements, because the retraction makes the write injective. Three rules of
+a stored set are DynamoDB facts and not rules of the algebra. The element types `S`, `N` and `B` and the
 absent empty set live in the carrier: `Value.strSet`, `numSet` and `binSet` over `NEFinset`. That
 the element writes one member of `S`, `N` or `B` is a rule of DynamoDB, `SetElem`, which the
 obligations of a closed codec do not carry. `SetElem` is the `elem` field of the DynamoDB set
@@ -1336,8 +1347,8 @@ holds one case per host rule:
 
 - A declared list position at a term that holds no value refuses the list.
 - A field that the row always writes, at a term that holds no value, refuses the object.
-- A set refuses an element that writes no single member of `S`, `N` and `B`, and an element with a
-  read widening.
+- A set refuses an element that writes no single member of `S`, `N` and `B`, and an element that
+  reaches a `legacy` and is not one.
 - A wall refuses an argument that reaches an entry on a cycle.
 - A union refuses an option whose spine reaches a recursion that the guard refuses, and a pair of
   options that the declaration cannot show compatible.

@@ -413,6 +413,18 @@ export type WidensRead<T> = T extends ['legacy', unknown, unknown]
 type Or<A, B> = A extends true ? true : B
 
 /**
+ * **Whether the node of a term, read through each `refine`, is a `legacy`**, the type of
+ * `isLegacyElement`. A `ref` is no node here, and the entry of a scope is read as its term.
+ */
+export type IsLegacyElement<T> = T extends ['legacy', unknown, unknown]
+    ? true
+    : T extends ['scope', infer D, infer K]
+      ? IsLegacyElement<D[K & keyof D]>
+      : T extends ['refine', infer I, ...unknown[]]
+        ? IsLegacyElement<I>
+        : false
+
+/**
  * **Whether a term owns the null point**, the type of `ownsNullOf`: `true`, `false`, or `'unknown'`
  * where no term decides it. A `legacy` and a `held` that does not exclude null on both sides are
  * unknown, because the answer lies in a function of the caller. A `ref` is no node here, so it

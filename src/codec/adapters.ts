@@ -397,9 +397,10 @@ type NoSharedAttribute<C extends AnyCodec, F extends AnyCodec> = [
  * encode only ever produces `current`.
  *
  * **A row keeps the older form until a write moves it.** A write of the whole attribute stores
- * `current`, and that write is the migration. An `ADD` or a `DELETE` of set elements leaves both
- * forms in one set, and no encoding reads that set. A condition on the value, built from the
- * current encoding, does not match a row that still holds the older form.
+ * `current`, and that write is the migration. An `ADD` of set elements can leave both forms in one
+ * set: a set of a `legacy` element reads that set, and a `legacy` around the set refuses it. A
+ * `DELETE` built from `current` misses an older member, so the value stays. A condition on the
+ * value, built from the current encoding, does not match a row that still holds the older form.
  *
  * Deliberately breaks {@link checkMembersStable} — changing what is stored *is* the migration — so
  * a key cannot use it: construction refuses a key component that reads a `legacy`, because one
@@ -456,6 +457,12 @@ type NoSharedAttribute<C extends AnyCodec, F extends AnyCodec> = [
  * literal that `decode` leaves with no value adds none, and a throw of `decode` refuses the
  * declaration. An infinite stored domain and a stored `set` are not checked. The type states
  * nothing here: a check at the type would read the value of `decode`, which the type cannot.
+ *
+ * **A set reads the alias at the element, in one carrier.** `set(legacy({ current, older }))` reads
+ * an older member and a current member that read to one value as one value, and that merge is the
+ * migration. A write stores the current form only. The element reads the carrier of its current term,
+ * so an older row in another set carrier needs `legacy` around the whole set. An element that only
+ * reaches a `legacy`, as a `held` over one, is refused.
  *
  * A missing object attribute is {@link fill}, and `fill(legacy({ current, older }), value)` is both.
  */

@@ -718,9 +718,9 @@ describe('the held side is the write occupancy of a union option', () => {
     /**
      * **An older reader runs only where the wire side holds it.** The held side of an adapter is
      * read through `encode` alone, so a `legacy` there widens no read. The same wrapper at
-     * the inner codec reads an older form, so a set of that element has no law.
+     * the inner codec reads an older form, and a set read would accept a merge through the adapter.
      */
-    it('builds a set of an element whose held side carries an older reader, and refuses one whose inner codec carries it', () => {
+    it('builds a set of an element whose held side carries an older reader, and refuses one whose inner codec carries it, because a merge through the adapter cannot be told from an adapter that breaks IsoCancels', () => {
         const older = { from: binary, decode: (at: unknown) => String(at) }
         const carried = legacy({ current: string, older })
         const asHeld = { encode: (v: string) => v, decode: (v: string) => v }
@@ -730,7 +730,7 @@ describe('the held side is the write occupancy of a union option', () => {
             codecOfTerm({ kind: 'set', elem: onOuter.def }),
         ).not.toThrow()
         expect(() => codecOfTerm({ kind: 'set', elem: onInner.def })).toThrow(
-            /cannot carry `legacy`/,
+            /reaches `legacy` and is not one.*breaks `IsoCancels`/,
         )
     })
 })

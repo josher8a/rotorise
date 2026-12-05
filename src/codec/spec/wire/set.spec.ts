@@ -436,12 +436,12 @@ describe('branding survives, and it survives through the capability', () => {
 })
 
 /**
- * **What a set's element may be: the DynamoDB set rule, and one host refusal.**
+ * **What a set's element may be: the DynamoDB set rule.**
  *
  * A stored set holds elements of one member of `S`, `N` or `B`. That is the store universe's rule,
- * the model's `SetElem` obligation, and it is the whole of the element check: the lift of a lawful
- * element is lawful whatever the element is. The host adds one refusal, a `legacy`
- * element, because a read widening is not a lawful element, so no law covers the set of it.
+ * the model's `SetElem` obligation. The host adds no refusal of an element that is a `legacy`: the
+ * set read takes the alias at the element, and a merge of an older value with a current value is the
+ * migration. An element that reaches a `legacy` and is not one, as a `held` over one, stays refused.
  */
 describe('what a set cannot be built from', () => {
     /**
@@ -452,11 +452,6 @@ describe('what a set cannot be built from', () => {
      * Mapping the conversion over the wire set is what fixes that, and it is the set-level
      * spelling the refusal said did not exist. It is needed either way now, because `set(decimal)`
      * is a set of an adapter.
-     *
-     * `legacy` is still refused and is still one the type cannot catch: it writes `S`, so
-     * the gate of `set` — which sees the attribute and never the base — accepts it.
-     * Closing that in the type needs a codec type generic in its definition, measured at 481 of
-     * 968 signatures and rejected, so the runtime refusal stays for it.
      */
     it('takes an adapter, mapping the conversion over the wire set', () => {
         const asArray = held(string, array(string), {
@@ -496,9 +491,71 @@ describe('what a set cannot be built from', () => {
         expect(words.unsafeDecode(words.unsafeEncode(value))).toEqual(value)
     })
 
-    it('refuses a read widening, because no law covers the set of an element that is not lawful', () => {
+    it('takes a legacy element, and a refinement of one, at the type and at run time', () => {
         const widened = legacy({ current: string, older: decimal })
-        // @ts-expect-error the term reaches a `legacy`, so the type gives no `set`, as construction refuses
-        expect(() => set(refine(widened, isText))).toThrow(CodecError)
+        expect(() => set(widened)).not.toThrow()
+        expect(() => set(refine(widened, isText))).not.toThrow()
+    })
+})
+
+/**
+ * **A set of a legacy element reads the alias at the element, in one carrier.**
+ *
+ * A stored set can hold the older form and the current form of one value together. The set read takes
+ * the alias at each element, so an older member and a current member that read to one value are one
+ * value, and that merge is the migration. A write stores the current form only. The element reads
+ * the carrier of its current term, so an older row in another set carrier is read by a `legacy`
+ * around the whole set.
+ */
+describe('a set of a legacy element reads the alias at the element', () => {
+    // the two stored terms share the member `S`, with disjoint literals, so the type asks for a cast
+    const element: any = legacy({
+        current: string('new', 'b'),
+        older: {
+            from: string('old', 'c'),
+            decode: (old: 'old' | 'c') => (old === 'old' ? 'new' : 'b'),
+        },
+    } as never)
+    const tags: any = set(element)
+
+    it('reads a merge of an older member and a current member as the migration', () => {
+        const read = tags.unsafeDecode({ SS: ['old', 'new'] })
+        expect(read).toEqual(new Set(['new']))
+        expect(tags.unsafeEncode(read)).toEqual({ SS: ['new'] })
+    })
+
+    it('reads a mixed set that merges nothing', () => {
+        expect(tags.unsafeDecode({ SS: ['old', 'b'] })).toEqual(
+            new Set(['new', 'b']),
+        )
+    })
+
+    it('writes the current form only, whichever form it read', () => {
+        const read = tags.unsafeDecode({ SS: ['old', 'c'] })
+        expect(tags.unsafeEncode(read)).toEqual({ SS: ['b', 'new'] })
+        expect(() => tags.unsafeEncode(new Set(['old']))).toThrow(CodecError)
+    })
+
+    it('refuses the older carrier at the element, and a legacy around the whole set reads it', () => {
+        const across: any = set(
+            legacy({
+                current: string,
+                older: { from: number, decode: (n: number) => String(n) },
+            }),
+        )
+        expect(() => across.unsafeDecode({ NS: ['1', '2'] })).toThrow(
+            /expected attribute member 'SS', found 'NS'/,
+        )
+        const whole: any = legacy({
+            current: set(string),
+            older: {
+                from: set(number),
+                decode: (older: ReadonlySet<number>) =>
+                    new Set([...older].map(String)),
+            },
+        })
+        expect(whole.unsafeDecode({ NS: ['1', '2'] })).toEqual(
+            new Set(['1', '2']),
+        )
     })
 })

@@ -984,7 +984,8 @@ export type KindOfRoot<C> = C extends Marked ? 'item' : 'relative'
  * its options, and the wide `AttributeValue` where an option has no member the type computes
  * (`opaque`). The root of the item writes a row, and keeps the wide `AttributeValue`.
  *
- * At a `legacy`, only a write of the whole attribute is safe until every row holds `current`.
+ * At a `legacy`, only a write of the whole attribute is safe until every row holds `current`. A set
+ * of a `legacy` element also reads after an `ADD`, and a `DELETE` there still misses an older member.
  *
  * A free function and not a member: a member is typed on each codec type that carries the member,
  * and a function is typed only at a call. The parameter is {@link Closed}, so a codec that reads an

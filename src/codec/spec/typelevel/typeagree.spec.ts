@@ -86,15 +86,14 @@ describe('a meet refuses at the type what it refuses at run time', () => {
     })
 })
 
-describe('a set of a refinement is refused at the type where the term reaches a legacy', () => {
-    it('refuses refine over legacy, as construction refuses', () => {
+describe('a set of a refinement of a legacy element builds, at the type as at run time', () => {
+    it('takes refine over legacy', () => {
         const widened = legacy({
             current: string,
             older: { from: binary, decode: () => 'x' },
         })
         const isText = (value: string): value is string => value.length > 0
-        // @ts-expect-error a read widening has no set in the model
-        expect(() => set(refine(widened, isText))).toThrow(CodecError)
+        expect(() => set(refine(widened, isText))).not.toThrow()
     })
 })
 

@@ -60,6 +60,7 @@ import {
     baseOf,
     cycleEntryOf,
     holdsNoValue,
+    isLegacyElement,
     isOpaqueSugar,
     kindName,
     literalAlternatives,
@@ -1547,11 +1548,13 @@ export const setPair = (
                 }),
                 (read) => {
                     // the model's `setImage` refuses an image that is not injective, and
-                    // `Set` would merge the two members into one value
+                    // `Set` would merge the two members into one value. An element that is a
+                    // `legacy` takes the merge as the migration, and any other element refuses it:
+                    // the refusal guards an `IsoCancels` that nothing checks
                     const first = new Map<unknown, number>()
                     for (const [at, one] of read.entries()) {
                         const earlier = first.get(one)
-                        if (earlier !== undefined) {
+                        if (earlier !== undefined && !isLegacyElement(elem)) {
                             return new CodecError(
                                 `members ${earlier} and ${at} of this ${setMember} read to one value, and a set holds each value one time, so the value read would not write back as this attribute`,
                             )
@@ -1881,8 +1884,12 @@ export const judgeList = (t: TermNode<'list'>): CodecError | undefined => {
 
 /**
  * **The DynamoDB set obligation, and a law.** A stored set holds elements of one member of `S`,
- * `N` or `B`, the model's `SetElem`. `TOp.rule` answers `none` at `legacy`, because a read widening
- * is not a partial bijection, and `lawful_setCodec` needs a lawful element.
+ * `N` or `B`, the model's `SetElem`. The host adds no refusal of an element that is a `legacy`
+ * (through `refine`): the set read takes the alias at the element, and a merge of an older value
+ * with a current value is the migration. An element that reaches a `legacy` and is not one, as a
+ * `held` over one, is refused. Such a set read would accept a merge through the adapter of the
+ * `held`, and nothing tells that merge from an adapter that breaks `IsoCancels`, which nothing
+ * checks.
  */
 export const judgeSet = (t: TermNode<'set'>): CodecError | undefined => {
     const member = termMember(t.elem)
@@ -1890,9 +1897,9 @@ export const judgeSet = (t: TermNode<'set'>): CodecError | undefined => {
         return new CodecError(
             `a set holds strings, numbers or binary, and this element writes ${member ? `'${member}'` : 'no single member'}`,
         )
-    if (widensRead(t.elem))
+    if (widensRead(t.elem) && !isLegacyElement(t.elem))
         return new CodecError(
-            `a set's element cannot carry \`legacy\`: a read widening is not a lawful element, so no law covers the set of it; declare the set of the current codec, and read the older form with \`legacy\` around the whole set`,
+            `a set's element reaches \`legacy\` and is not one: a merge through the adapter of a \`held\` cannot be told from an adapter that breaks \`IsoCancels\`, which nothing checks. Make the element the \`legacy\` itself, or put \`legacy\` around the whole set`,
         )
     return undefined
 }
@@ -2101,8 +2108,8 @@ export const judge = (t: Term, declaring: boolean): CodecError | undefined => {
             break
         }
         // **The DynamoDB set obligation, and a law.** A stored set holds elements of one member of
-        // `S`, `N` or `B`, the model's `SetElem`. `TOp.rule` answers `none` at `legacy`, because a
-        // read widening is not a partial bijection, and `lawful_setCodec` needs a lawful element
+        // `S`, `N` or `B`, the model's `SetElem`. An element that reaches a `legacy` and is not one
+        // is refused
         case 'set': {
             const refusal = judgeSet(t)
             if (refusal) return refusal

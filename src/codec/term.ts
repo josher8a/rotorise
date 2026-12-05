@@ -1452,10 +1452,22 @@ export const throughRefs =
 /**
  * **Whether a `legacy` occurs in the term.** The model states the read widening as
  * `Term.legacy`, and the rule `TOp.rule` of the judgement answers `none` at it, because the pair is not a partial
- * bijection. The law of `set`, `lawful_setCodec`, needs a lawful element, so no law covers a set
- * of a widened element, and `set` refuses one.
+ * bijection. `set` refuses an element that reaches a `legacy` and is not one ({@link isLegacyElement}).
  */
 export const widensRead = (t: Term): boolean => reaches(t, ['legacy'])
+
+/**
+ * **Whether the node of a term, read through each `refine`, is a `legacy`.** A set accepts such an
+ * element: the set read takes the alias at the element, and a merge of an older value with a current
+ * value is the migration. An element that only reaches a `legacy`, as a `held` over one does, is no
+ * such element.
+ */
+export const isLegacyElement = (t: Term): boolean => {
+    const node = nodeOf(t)
+    return node.kind === 'refine'
+        ? isLegacyElement(node.inner)
+        : node.kind === 'legacy'
+}
 
 /**
  * **Whether two `held` terms are one adapter**: the tag test of the held row. The tag of a

@@ -986,7 +986,7 @@ p309b_b_list_component_unchecked and p309b_c_whole_attribute_unchecked of
 
 ---
 
-## Suspected: an ADD or a DELETE that a caller builds on a set under a legacy leaves two forms in one set
+## Partially mitigated: an ADD or a DELETE that a caller builds on a set under a legacy leaves two forms in one set
 
 **Observation.** Rotorise builds no update expression. A caller builds an ADD with `path()` and
 the value of `at(...).unsafeEncode`, and that value holds the current form only. DynamoDB applies
@@ -1006,5 +1006,19 @@ replaces the set. Each read of the item fails in that interval. No caller of the
 to build such an ADD. The docstrings of `legacy` and `at` state the rule: until every row holds
 `current`, only a write of the whole attribute is safe.
 
-**Pin.** None. The scratch spec is not in the tree, and no test builds the ADD, because DynamoDB
-applies it and the repository has no DynamoDB in its tests.
+**What is mitigated.** A set of a `legacy` element reads the alias at each member, in the carrier
+of the current term. Measured 2026-12-05 with a scratch spec under `npx vitest --run`, on the
+same two literal domains declared at the element:
+
+    set(legacy element) reads SS[old,c,b]        {new, b}
+    legacy around the whole set reads SS[old,c,b] refused, "no encoding could read this attribute;
+                                                  tried the current one and one older"
+
+What remains. A legacy around the whole set still refuses the set that an ADD leaves, and a change
+of carrier needs that form. A DELETE built from the current encoding removes the current member
+only. An older member of the same value stays, and the set still reads the value. That DELETE step
+is the documented rule of DynamoDB and no measurement.
+
+**Pin.** The set spec pins the read of a mixed set at a legacy element: "reads a mixed set that
+merges nothing". No test builds the ADD or the DELETE, because DynamoDB applies them and the
+repository has no DynamoDB in its tests.
