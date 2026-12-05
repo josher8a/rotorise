@@ -383,12 +383,19 @@ type LiteralDomain<T> = T extends ['prim', ['literal', infer K, infer V]]
           : never
       : never
 
-/** Whether two terms are literal domains of one base that share no literal. */
+/**
+ * Whether two terms are literal domains of one base that share no literal. A domain that holds the
+ * widened literal `string` and a domain that holds `'old'` share `'old'`, so the test reads `Extract`
+ * in both orders.
+ */
 type DisjointLiterals<A, B> = [LiteralDomain<A>] extends [never]
     ? false
     : [LiteralDomain<B>] extends [never]
       ? false
-      : [Extract<LiteralDomain<A>, LiteralDomain<B>>] extends [never]
+      : [
+              | Extract<LiteralDomain<A>, LiteralDomain<B>>
+              | Extract<LiteralDomain<B>, LiteralDomain<A>>,
+          ] extends [never]
         ? true
         : false
 

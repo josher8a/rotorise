@@ -126,6 +126,34 @@ describe('a legacy over a literal domain has one verdict at the type and at run 
         ).toThrow(CodecError)
     })
 
+    it('refuses a widened literal at the current term over a literal older term, as at run time', () => {
+        const x: string = 'old'
+        expect(() =>
+            legacy({
+                current: string(x),
+                older: {
+                    // @ts-expect-error the widened literal reads 'old', which the older term reads too
+                    from: string('old'),
+                    decode: () => x,
+                },
+            }),
+        ).toThrow(CodecError)
+    })
+
+    it('refuses a literal current term over a widened literal older term, as at run time', () => {
+        const x: string = 'old'
+        expect(() =>
+            legacy({
+                current: string('old'),
+                older: {
+                    // @ts-expect-error the widened literal reads 'old', which the current term reads too
+                    from: string(x),
+                    decode: () => 'old' as const,
+                },
+            }),
+        ).toThrow(CodecError)
+    })
+
     it('refuses a base older term over a literal current term, because the base reads each literal', () => {
         expect(() =>
             legacy({
