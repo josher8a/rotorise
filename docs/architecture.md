@@ -717,6 +717,12 @@ and the value stays in the set. A `legacy` around a set reads the whole set in o
 a set that holds both forms. A change of carrier, as a number set before a string set, needs the
 `legacy` around the set.
 
+A set refuses a `legacy` element whose current term and older term read two carriers, as it
+refuses a union of two carriers: the member of a `legacy` is the member that its two terms agree
+on. A path into such a `legacy` is refused, as a path into a union of two carriers. A `legacy`
+occupies the slots of its two terms, as a union occupies its options, so `narrow(...)` drops a
+`legacy` option only where the clause separates both terms.
+
 An element that reaches a `legacy` and is not one, as a `held` over one, is refused. The set read
 would merge two members through the adapter of the `held`. No check tells that merge from an
 adapter that breaks `IsoCancels`.
