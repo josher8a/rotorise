@@ -9,7 +9,7 @@ type IsTuple<T extends readonly unknown[]> = number extends T['length']
     ? false
     : true
 
-/** Every key path of a type, each with its optional mark, through unions, lists, tuples and records. */
+// Bounds the recursion of a recursive type at 12 levels.
 type KeyPaths<
     T,
     P extends string = '',
@@ -56,23 +56,14 @@ type PinCheck<A, T> = [
 
 /**
  * Pins a codec to a model: the decoded type and `T` are assignable both ways, and have the same key paths.
+ * The outer call fixes `T`. The inner call infers the codec `C`.
  *
- * `satisfies AttributeCodec<T>` checks the mutual assignability only. Mutual assignability cannot see an
- * optional key: an object without `k?` is assignable to an object with it, and back. So the pin also
- * compares the key paths, where each path carries its optional mark, at each depth and in each union
- * member. The type error names each path that only one side has.
+ * `satisfies AttributeCodec<T>` checks mutual assignability only, and cannot see an optional key.
+ * So the pin also compares the key paths, each with its optional mark, at each depth and in each union member.
  *
- * The TypeScript equality idiom `(<X>() => X extends A ? 1 : 2) extends (<X>() => X extends B ? 1 : 2)`
- * is not the check. The idiom compares the spelling of a type: the idiom refuses `{ a } & { b }` against
- * `{ a; b }`, and a union that the model splits in a different place than the codec.
+ * The TypeScript equality idiom compares the spelling of a type, not its meaning, so the pin does not use it.
  *
- * The pin does not compare a `readonly` modifier on a property, because assignability ignores the
- * modifier. Assignability does compare a readonly array with a mutable array.
- *
- * @example
- * ```ts
- * const Pet = pin<PetEntry>()(object({ id: string, soldAt: optional(string) }))
- * ```
+ * Assignability ignores a `readonly` property modifier, but not a readonly array.
  */
 export const pin =
     <T, A extends AttributeValue = AttributeValue>() =>
