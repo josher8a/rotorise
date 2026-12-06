@@ -169,7 +169,7 @@ const entryLeaf: Term = { kind: 'ref', slot: { name: 'entry' } }
  * Follows the targets of the `ref` terms. A term in `cycles` answers `entryLeaf`, and a `ref` with
  * no target answers itself.
  */
-export const printedNode =
+const printedNode =
     (cycles: Cycles) =>
     (t: Term): Term => {
         let at = t
@@ -186,7 +186,7 @@ export const printedNode =
  * Codecs of one term count once, and the first declared one stays. A variant that refuses refuses
  * the whole answer, because the reach of that variant is unknown.
  */
-export const acrossVariants = (
+const acrossVariants = (
     variants: readonly AnyCodec[],
     segment: string | number,
     cycles: Cycles,
@@ -204,7 +204,7 @@ export const acrossVariants = (
  * The test reads the stored views, because a path addresses a stored attribute. A test on the terms
  * separates nothing at a `number` tag, since an adapter is apart only from the bottom.
  */
-export const narrowAcross = (
+const narrowAcross = (
     frontier: readonly AnyCodec[],
     clause: Clause,
 ): readonly AnyCodec[] | CodecError => {
@@ -282,7 +282,7 @@ export const preconditionsOf = (
  * attribute is read. A `partial` path holds a codec that admits nothing, so a write would leave an
  * item of another variant unreadable.
  */
-export const unresolvedAt = (path: string, partial: boolean): AnyCodec =>
+const unresolvedAt = (path: string, partial: boolean): AnyCodec =>
     refusedAt(
         new CodecError(
             partial
@@ -304,7 +304,7 @@ export const absent: AnyCodec = /* @__PURE__ */ codecOfTerm({ kind: 'never' })
 export type PathOf<T, F = unknown> = PathTerminal<T> &
     PathBody<NonNullable<T>, F>
 
-export type PathBody<T, F> = [T] extends [readonly unknown[]]
+type PathBody<T, F> = [T] extends [readonly unknown[]]
     ? // a list with no value offers no position, because the walk answers a position of it as vacant
       [T[number]] extends [never]
         ? Record<never, never>
@@ -322,7 +322,7 @@ export type PathBody<T, F> = [T] extends [readonly unknown[]]
 /** The members of a place that are no list. A list offers positions and no name. */
 type Unlisted<T> = Exclude<T, readonly unknown[]>
 
-export type MembersOf<C> = C extends OptionsMark<
+type MembersOf<C> = C extends OptionsMark<
     infer Options extends readonly unknown[]
 >
     ? MembersOf<Options[number]>
@@ -353,7 +353,7 @@ export type ChildAt<F, K> = unknown extends F
  * Merging every member's keys fails where the members disagree about kind, so a clause picks the
  * members first. `narrow` adds no segment to the path.
  */
-export type PathNarrowing<T, F> = IsUnion<T> extends true
+type PathNarrowing<T, F> = IsUnion<T> extends true
     ? {
           /**
            * Narrows to the members that the clause does not separate. Below a list, an adapter, a `ref`,
@@ -374,7 +374,7 @@ export type Kept<F, C> = F extends Member
     : never
 
 /** Whether a clause separates an object, on the stored side. An object with no codec at a clause key is apart. */
-export type ClauseApart<X, C> = true extends {
+type ClauseApart<X, C> = true extends {
     [K in keyof C]: [CodecAt<X, K>] extends [never]
         ? true
         : StoredApart<CodecAt<X, K>, C[K]>
@@ -386,7 +386,7 @@ export type ClauseApart<X, C> = true extends {
  * Whether two codecs store attributes that cannot meet. Coarser than the walk of `at`: two lists are
  * never apart here, and a caller's adapter over a literal pins nothing here.
  */
-export type StoredApart<X, Y> = [
+type StoredApart<X, Y> = [
     WrittenMembers<AttributeOf<X>> & WrittenMembers<AttributeOf<Y>>,
 ] extends [never]
     ? true
@@ -402,13 +402,10 @@ export type StoredApart<X, Y> = [
 
 /** The stored texts that the term of a codec pins, or `never` where the term pins no literal. */
 export type StoredPin<C> = StoredPinAt<TermOf<C>, []>
-export type StoredPinAt<T, Env> = Norm<T, Env> extends [infer N, infer E]
+type StoredPinAt<T, Env> = Norm<T, Env> extends [infer N, infer E]
     ? StoredPinOf<N, E>
     : never
-export type StoredPinOf<N, E> = N extends [
-    'prim',
-    ['literal', unknown, infer V],
-]
+type StoredPinOf<N, E> = N extends ['prim', ['literal', unknown, infer V]]
     ? StoredText<V>
     : // a union pins a text only where every option pins one, so no option escapes a clause
       N extends ['union', infer Os extends unknown[]]
@@ -425,7 +422,7 @@ export type StoredPinOf<N, E> = N extends [
           ? never
           : StoredPinAt<LibraryInner<N>, E>
 
-export type ClauseOn<T, F, C> = [Exclude<keyof C, UnionKeys<T>>] extends [never]
+type ClauseOn<T, F, C> = [Exclude<keyof C, UnionKeys<T>>] extends [never]
     ? [unknown extends F ? Narrowed<T, C> : Kept<F, C>] extends [never]
         ? ErrorMessage<'[narrow] the clause separates every member of this union'>
         : unknown
@@ -436,11 +433,11 @@ export type ClauseOn<T, F, C> = [Exclude<keyof C, UnionKeys<T>>] extends [never]
           string}'`>
 
 /** The names that a path offers as a hop on an object. An index signature and a name in digits give no hop. */
-export type HopNames<T> = T extends unknown
+type HopNames<T> = T extends unknown
     ? keyof { [K in keyof T as HopName<K>]: unknown }
     : never
 /** `Record<never, never>` is no subtype of `Record<K, unknown>`, because a declared name is a required property. */
-export type HopName<K> = K extends number
+type HopName<K> = K extends number
     ? never
     : K extends string
       ? Record<never, never> extends Record<K, unknown>
@@ -450,11 +447,11 @@ export type HopName<K> = K extends number
             : K
       : K
 
-export type MapKeys<T> = T extends unknown
+type MapKeys<T> = T extends unknown
     ? keyof { [K in keyof T as MapKey<K>]: unknown }
     : never
 /** The complement of `HopName`: an index key is a map key, not a hop. */
-export type MapKey<K> = K extends string
+type MapKey<K> = K extends string
     ? Record<never, never> extends Record<K, unknown>
         ? K
         : never
@@ -464,7 +461,7 @@ export type MapKey<K> = K extends string
  * A map of keys that are not known ahead of time. Its only access is `at(key)`, because a hop in digits
  * is a list position.
  */
-export type PathRecord<T> = [MapKeys<T>] extends [never]
+type PathRecord<T> = [MapKeys<T>] extends [never]
     ? unknown
     : { at(key: MapKeys<T>): PathOf<ValueAt<T, MapKeys<T>>> }
 
@@ -472,26 +469,20 @@ export type PathRecord<T> = [MapKeys<T>] extends [never]
  * A list, indexed by `at`. Not a mapped tuple: `Array.prototype.at` returns `| undefined` and would
  * shadow this one.
  */
-export type PathList<Element> = {
+type PathList<Element> = {
     readonly [index: number]: PathOf<Element>
     at(index: number): PathOf<Element>
 }
-export type ClauseOnFrames<K> = K extends []
+type ClauseOnFrames<K> = K extends []
     ? ErrorMessage<'[narrow] the clause separates every member of this union'>
     : unknown
 
-export type StepAt<H, S> = H extends [
-    'term',
-    infer Fs,
-    infer T,
-    infer F,
-    unknown,
-]
+type StepAt<H, S> = H extends ['term', infer Fs, infer T, infer F, unknown]
     ? StepTerm<Fs, NonNullable<T>, F, OffersAt<Fs>, S>
     : H extends ['path', infer T, infer F]
       ? StepPath<NonNullable<T>, F, S>
       : Refused
-export type StepTerm<Fs, T, F, O, S> = S extends string
+type StepTerm<Fs, T, F, O, S> = S extends string
     ? string extends S
         ? [Extract<O, ['open']>] extends [never]
             ? Refused
@@ -520,7 +511,7 @@ export type StepTerm<Fs, T, F, O, S> = S extends string
             ? ['path', ElementOf<T>, unknown]
             : ['term', StepFrames<['pos', S], Fs>, ElementOf<T>, unknown, false]
       : Refused
-export type StepPath<T, F, S> = [T] extends [readonly unknown[]]
+type StepPath<T, F, S> = [T] extends [readonly unknown[]]
     ? [T[number]] extends [never]
         ? Refused
         : S extends number
@@ -534,13 +525,7 @@ export type StepPath<T, F, S> = [T] extends [readonly unknown[]]
           : Refused
       : Refused
 
-export type OfferedAt<H> = H extends [
-    'term',
-    infer Fs,
-    unknown,
-    unknown,
-    unknown,
-]
+type OfferedAt<H> = H extends ['term', infer Fs, unknown, unknown, unknown]
     ? OffersAt<Fs> extends infer O
         ?
               | Extract<O, ['name', unknown]>[1]
@@ -555,7 +540,7 @@ export type OfferedAt<H> = H extends [
             : never
       : never
 
-export type WalkAt<H, S> = H extends Wide
+type WalkAt<H, S> = H extends Wide
     ? Wide
     : S extends readonly [infer Head, ...infer Tail]
       ? WalkAt<StepAt<H, Head>, Tail>
@@ -563,13 +548,7 @@ export type WalkAt<H, S> = H extends Wide
         ? H
         : Wide
 
-export type ResolvesAt<H> = H extends [
-    'term',
-    infer Fs,
-    unknown,
-    unknown,
-    unknown,
-]
+type ResolvesAt<H> = H extends ['term', infer Fs, unknown, unknown, unknown]
     ? [KindOfFrames<Fs>] extends ['resolved']
         ? unknown
         : ErrorMessage<`[at] the path is ${KindOfFrames<Fs> & string}: no one codec stands at the path`>
@@ -577,10 +556,9 @@ export type ResolvesAt<H> = H extends [
       ? unknown
       : ErrorMessage<'[at] no codec stands at the path'>
 
-export type NoSegment<O> =
-    ErrorMessage<'[at] the place offers no such segment'> & {
-        readonly '[at] the place offers': O
-    }
+type NoSegment<O> = ErrorMessage<'[at] the place offers no such segment'> & {
+    readonly '[at] the place offers': O
+}
 
 /**
  * A literal with a `-`, a `.` or an `e` is no position. The run time decides a wide `number`, and
@@ -598,7 +576,7 @@ type NoPosition<N> = [N] extends [number]
  * The check of a tuple path, an intersection with the parameter, so a refusal lands on the segment
  * that the place does not offer.
  */
-export type CheckPath<H, S, Done extends readonly unknown[] = []> = H extends
+type CheckPath<H, S, Done extends readonly unknown[] = []> = H extends
     | Wide
     | Refused
     ? unknown
@@ -644,7 +622,7 @@ export type CompleteAt<H, S> = S extends readonly unknown[]
         ? CompletePath<H, S>
         : never
     : never
-export type CompletePath<H, S, Done extends readonly unknown[] = []> = H extends
+type CompletePath<H, S, Done extends readonly unknown[] = []> = H extends
     | Wide
     | Refused
     ? never
@@ -663,12 +641,12 @@ export type StartOf<C> = C extends {
         ? StartOfCodec<C>
         : H
     : StartOfCodec<C>
-export type StartOfCodec<C> = C extends { readonly [itemOfMarker]?: [infer U] }
+type StartOfCodec<C> = C extends { readonly [itemOfMarker]?: [infer U] }
     ? unknown extends U
         ? StartOfItem<C>
         : ['term', [[TermOf<U>, []]], Decoded<U>, MembersOf<U>, true]
     : StartOfItem<C>
-export type StartOfItem<C> = C extends {
+type StartOfItem<C> = C extends {
     readonly encodePartial: unknown
     readonly spec: infer Spec
     readonly rest: infer Rest
@@ -696,7 +674,7 @@ export type StartOfItem<C> = C extends {
  * The codec at a place. The root of an item writes and reads a row. A place that holds no one codec
  * refuses each value on use, so a `narrow` that keeps several options can continue.
  */
-export type FocusAt<H, R extends RootKind> = H extends Wide
+type FocusAt<H, R extends RootKind> = H extends Wide
     ? AnyCodec & { readonly [locatedFrom]?: [Wide, R] }
     : H extends ['term', infer Fs, unknown, unknown, infer Root]
       ? Root extends true
@@ -717,7 +695,7 @@ export type FocusAt<H, R extends RootKind> = H extends Wide
         : // a refused place follows a refusal of the type, and keeps the codec usable after it
           LocatedCodec<unknown, AttributeValue, Refused, R>
 
-export type NarrowAt<H, C> = H extends Wide
+type NarrowAt<H, C> = H extends Wide
     ? Wide
     : H extends ['term', infer Fs, infer T, infer F, infer Root]
       ? HoldsFree<Fs> extends true
@@ -730,7 +708,7 @@ export type NarrowAt<H, C> = H extends Wide
       : H extends ['path', infer T, infer F]
         ? NarrowPath<NonNullable<T>, F, C>
         : Refused
-export type NarrowPath<T, F, C> = [T] extends [readonly unknown[]]
+type NarrowPath<T, F, C> = [T] extends [readonly unknown[]]
     ? Refused
     : [T] extends [object]
       ? IsUnion<T> extends true
@@ -740,7 +718,7 @@ export type NarrowPath<T, F, C> = [T] extends [readonly unknown[]]
           : Refused
       : Refused
 
-export type CheckNarrow<H, C> = H extends Wide
+type CheckNarrow<H, C> = H extends Wide
     ? unknown
     : H extends ['term', infer Fs, infer T, infer F, unknown]
       ? HoldsFree<Fs> extends true
@@ -749,7 +727,7 @@ export type CheckNarrow<H, C> = H extends Wide
       : H extends ['path', infer T, infer F]
         ? CheckNarrowPath<NonNullable<T>, F, C>
         : ErrorMessage<'[narrow] no codec stands at the path'>
-export type CheckNarrowPath<T, F, C> = NarrowPath<T, F, C> extends Refused
+type CheckNarrowPath<T, F, C> = NarrowPath<T, F, C> extends Refused
     ? ErrorMessage<'[narrow] the codec at the path is no union'>
     : ClauseOn<T, F, C>
 
@@ -762,7 +740,7 @@ export type LocatedCodec<
     readonly [locatedFrom]?: [P, R]
 }
 
-export type LocatedRow<T, P, R extends RootKind> = {
+type LocatedRow<T, P, R extends RootKind> = {
     readonly encode: (this: Closed, value: T) => Result<AttributeMap>
     readonly decode: (this: Closed, item: StoredItem) => Result<T>
     readonly unsafeEncode: (this: Closed, value: T) => AttributeMap
@@ -771,17 +749,17 @@ export type LocatedRow<T, P, R extends RootKind> = {
     readonly [locatedFrom]?: [P, R]
 }
 
-export type RootKind = 'item' | 'relative'
+type RootKind = 'item' | 'relative'
 
 /** An object codec holds a `spec` too, so only the item mark tests an item. */
-export type RootOf<C> = C extends {
+type RootOf<C> = C extends {
     readonly [locatedFrom]?: [unknown, infer R extends RootKind]
 }
     ? RootKind extends R
         ? KindOfRoot<C>
         : R
     : KindOfRoot<C>
-export type KindOfRoot<C> = C extends Marked ? 'item' : 'relative'
+type KindOfRoot<C> = C extends Marked ? 'item' : 'relative'
 
 /**
  * The codec at a path, with the path. Both come from one expression, so the path and the codec agree.
@@ -900,7 +878,7 @@ export const expressionPath = (segments: readonly Segment[]): string => {
     return out
 }
 
-export const isItemReading = (codec: object): boolean => itemMark in codec
+const isItemReading = (codec: object): boolean => itemMark in codec
 
 const noAttribute = (located: string): CodecError =>
     new CodecError(`no attribute is declared at '${located}'`, 'vacant')
@@ -1083,7 +1061,7 @@ export const pathBuilder = <T, F = unknown>(): PathOf<T, F> =>
  * Records the segments of a path. Each hop returns a new recorder. An in-place push would record two
  * reads off one node as one path.
  */
-export const recordPath = (steps: readonly Step[]): unknown =>
+const recordPath = (steps: readonly Step[]): unknown =>
     new Proxy(nothing, { get: (_target, prop) => hop(steps, prop) })
 
 /**
@@ -1101,7 +1079,7 @@ export const hop = (steps: readonly Step[], prop: string | symbol): unknown => {
     })
 }
 
-export const methodAt = (
+const methodAt = (
     steps: readonly Step[],
     name: string,
 ): ((arg: never) => unknown) | undefined => {

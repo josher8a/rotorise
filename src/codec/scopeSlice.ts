@@ -63,14 +63,12 @@ import { own } from './value'
  * The slice keeps the `ref`s of an entry, so it is one more entry of that scope, at a key that no
  * `ref` can name.
  */
-export type UnionSlice<
+type UnionSlice<Tm, Ix extends UnionIx, Kept extends readonly unknown[]> = [
     Tm,
-    Ix extends UnionIx,
-    Kept extends readonly unknown[],
-> = [Tm] extends [['scope', infer D, unknown]]
+] extends [['scope', infer D, unknown]]
     ? UnionCodec<DecodeTerm<SliceTerm<D, Kept>>, Kept, Ix, SliceTerm<D, Kept>>
     : UnionCodec<DerivedUnion<Kept>, Kept, Ix>
-export type SliceTerm<D, Kept extends readonly unknown[]> = [
+type SliceTerm<D, Kept extends readonly unknown[]> = [
     'scope',
     {
         [K in keyof D as K extends typeof sliceKey ? never : K]: D[K]
@@ -115,36 +113,36 @@ export const slicedDissection = (
  * An object with a union at a field is the union of the objects, one for each member. A union
  * pattern is no product of its keys, so the option splits there, and each part fits or not.
  */
-export type PatternSpecs<P> = P extends unknown
+type PatternSpecs<P> = P extends unknown
     ? [OptionsOfCodec<P>] extends [never]
         ? FieldSpecList<P>[number]
         : PatternSpecs<OptionsOfCodec<P>[number]>
     : never
-export type OptionsOfCodec<P> = P extends OptionsMark<
+type OptionsOfCodec<P> = P extends OptionsMark<
     infer Os extends readonly unknown[]
 >
     ? Os
     : never
 
-export type FieldSpecList<F> = F extends Declares<infer Sp>
+type FieldSpecList<F> = F extends Declares<infer Sp>
     ? Sp extends readonly unknown[]
         ? Sp
         : [Sp]
     : never
 
-export type ObjectOfSpec<S> = S extends Record<string, ObjectSlot>
+type ObjectOfSpec<S> = S extends Record<string, ObjectSlot>
     ? ObjectCodec<show<S>>
     : never
 
-export type SplitSpec<Spec, PU> = SplitKeys<[Spec], KeyTuple<UnionKeys<PU>>, PU>
-export type SplitKeys<
+type SplitSpec<Spec, PU> = SplitKeys<[Spec], KeyTuple<UnionKeys<PU>>, PU>
+type SplitKeys<
     States extends readonly unknown[],
     Keys extends readonly unknown[],
     PU,
 > = Keys extends readonly [infer Key, ...infer Rest extends readonly unknown[]]
     ? SplitKeys<SplitAt<States, Key, PU>, Rest, PU>
     : States
-export type SplitAt<
+type SplitAt<
     States extends readonly unknown[],
     Key,
     PU,
@@ -154,7 +152,7 @@ export type SplitAt<
 ]
     ? [...SplitState<State, Key, PU>, ...SplitAt<Rest, Key, PU>]
     : []
-export type SplitState<State, Key, PU> = Key extends keyof State
+type SplitState<State, Key, PU> = Key extends keyof State
     ? SplitsAtPresence<State[Key], PatternCodecsAt<PU, Key>> extends true
         ? ReplaceField<
               [
@@ -176,13 +174,13 @@ export type SplitState<State, Key, PU> = Key extends keyof State
           ? ReplaceField<Parts, State, Key>
           : [State]
     : [State]
-export type PatternCodecsAt<PU, Key> = PU extends unknown
+type PatternCodecsAt<PU, Key> = PU extends unknown
     ? Key extends keyof PU
         ? PU[Key]
         : never
     : never
 /** A fixed list is a product of its positions, so each position splits as a slot. */
-export type SplitSlot<C, PC> = [FixedElements<C>] extends [never]
+type SplitSlot<C, PC> = [FixedElements<C>] extends [never]
     ? [FieldSpecList<C>] extends [never]
         ? false
         : MapObjects<InnerSpecs<FieldSpecList<C>, FieldSpecList<PC>[number]>>
@@ -198,7 +196,7 @@ export type SplitSlot<C, PC> = [FixedElements<C>] extends [never]
               : Ls
           : Ls
       : false
-export type SplitPositions<
+type SplitPositions<
     Ls extends readonly unknown[],
     PC,
     N extends number,
@@ -206,7 +204,7 @@ export type SplitPositions<
 > = I['length'] extends N
     ? Ls
     : SplitPositions<SplitAtPosition<Ls, PC, N, I['length']>, PC, N, [...I, 0]>
-export type SplitAtPosition<
+type SplitAtPosition<
     Ls extends readonly unknown[],
     PC,
     N extends number,
@@ -214,7 +212,7 @@ export type SplitAtPosition<
 > = Ls extends readonly [infer L, ...infer Rest extends readonly unknown[]]
     ? [...SplitPositionState<L, PC, N, I>, ...SplitAtPosition<Rest, PC, N, I>]
     : []
-export type SplitPositionState<
+type SplitPositionState<
     L,
     PC,
     N extends number,
@@ -229,14 +227,14 @@ export type SplitPositionState<
           ? WithPosition<Parts, Es, I>
           : [L]
     : [L]
-export type PositionCodecsAt<PC, I, N> = PC extends unknown
+type PositionCodecsAt<PC, I, N> = PC extends unknown
     ? FixedElements<PC>['length'] extends N
         ? I extends keyof FixedElements<PC>
             ? FixedElements<PC>[I]
             : never
         : never
     : never
-export type WithPosition<
+type WithPosition<
     Parts extends readonly unknown[],
     Es extends readonly unknown[],
     I extends number,
@@ -251,7 +249,7 @@ export type WithPosition<
           ...WithPosition<Rest, Es, I>,
       ]
     : []
-export type InnerSpecs<
+type InnerSpecs<
     Members extends readonly unknown[],
     PU,
 > = Members extends readonly [
@@ -260,7 +258,7 @@ export type InnerSpecs<
 ]
     ? [...SplitSpec<Head, PU>, ...InnerSpecs<Rest, PU>]
     : []
-export type ReplaceField<
+type ReplaceField<
     Parts extends readonly unknown[],
     State,
     Key,
@@ -276,7 +274,7 @@ export type ReplaceField<
       ]
     : []
 
-export type SplitOptions<
+type SplitOptions<
     Options extends readonly unknown[],
     P,
 > = Options extends readonly [
@@ -294,10 +292,10 @@ export type SplitOptions<
           ...SplitOptions<Rest, P>,
       ]
     : []
-export type MapObjects<Specs extends readonly unknown[]> = {
+type MapObjects<Specs extends readonly unknown[]> = {
     [I in keyof Specs]: ObjectOfSpec<Specs[I]>
 }
-export type HasFixed<A, P> = [FixedElements<A>] extends [never]
+type HasFixed<A, P> = [FixedElements<A>] extends [never]
     ? false
     : [FixedElements<P>] extends [never]
       ? false
@@ -308,12 +306,12 @@ export type HasFixed<A, P> = [FixedElements<A>] extends [never]
  * complement cannot drift from the selection. The fit reads the parts of the normal form, so an
  * option whose parts all fit stays whole.
  */
-export type KeptSplit<
+type KeptSplit<
     Options extends readonly unknown[],
     P,
     Keep extends boolean = true,
 > = KeptBy<SplitOptions<Options, P>, P, Keep>
-export type KeptBy<
+type KeptBy<
     Options extends readonly unknown[],
     P,
     Keep extends boolean,
@@ -327,7 +325,7 @@ export type KeptBy<
       ]
     : []
 
-export type NestedKey<
+type NestedKey<
     K,
     Keep extends readonly unknown[],
     Rest extends readonly unknown[],
@@ -335,17 +333,17 @@ export type NestedKey<
     Opt = never,
 > = { key: K; keep: Keep; rest: Rest; orig: Orig; opt: Opt }
 
-export type WholeField = { readonly whole: true }
+type WholeField = { readonly whole: true }
 
 /** Whether a field splits at presence: the pattern refuses the absent row, which the marks decide. */
-export type SplitsAtPresence<A, P> = AbsentBelow<
+type SplitsAtPresence<A, P> = AbsentBelow<
     SlotMarkOf<A>,
     SlotMarkOf<P>
 > extends 'f'
     ? true
     : false
 
-export type SlicePresence<
+type SlicePresence<
     S,
     K extends keyof S,
     R extends readonly unknown[],
@@ -382,7 +380,7 @@ export type SlicePresence<
     : never
 
 /** `'u'` is a partial fit: the summand goes to `keep` and to `rest`. */
-export type SliceSummands<
+type SliceSummands<
     Summands extends readonly unknown[],
     PK extends readonly unknown[],
     Keep extends readonly unknown[] = [],
@@ -404,7 +402,7 @@ export type SliceSummands<
     : { keep: Keep; rest: Rest }
 
 /** Members cover in order: each member takes what the earlier members left. */
-export type CoverSummand<
+type CoverSummand<
     Head,
     Members extends readonly unknown[],
     Keep extends readonly unknown[] = [],
@@ -417,7 +415,7 @@ export type CoverSummand<
         ? CoverSummand<Head, Tail, [...Keep, ...K], R>
         : never
     : { keep: Keep; rest: Rest }
-export type CoverPieces<
+type CoverPieces<
     Pieces extends readonly unknown[],
     M,
     Keep extends readonly unknown[] = [],
@@ -434,7 +432,7 @@ export type CoverPieces<
         : never
     : { keep: Keep; rest: Rest }
 
-export type SliceKeys<
+type SliceKeys<
     S,
     Keys extends readonly unknown[],
     PS,
@@ -503,7 +501,7 @@ export type SliceKeys<
     : { leaf: AllOf<Leaf>; nested: Nested }
 
 /** A position that the pattern does not hold whole is one more split slot, keyed `[K, index]`. */
-export type SlicePositions<
+type SlicePositions<
     S,
     R extends readonly unknown[],
     PS,
@@ -543,7 +541,7 @@ export type SlicePositions<
             ? SlicePositions<S, R, PS, K, AE, PE, Leaf | F, Nested, [...I, 0]>
             : never
       : never
-export type SlotSlice<A, P> = FitsCodec<A, P> extends 't'
+type SlotSlice<A, P> = FitsCodec<A, P> extends 't'
     ? { fit: 't' }
     : [FieldSpecList<A>] extends [never]
       ? { fit: FitsCodec<A, P> }
@@ -551,7 +549,7 @@ export type SlotSlice<A, P> = FitsCodec<A, P> extends 't'
         ? { fit: FitsCodec<A, P> }
         : SliceSummands<FieldSpecList<A>, FieldSpecList<P>>
 
-export type ReplacePosition<
+type ReplacePosition<
     Slot,
     I,
     Head extends Replacement,
@@ -563,7 +561,7 @@ export type ReplacePosition<
       }>
     : Slot
 
-export type Replacement = {
+type Replacement = {
     key: unknown
     list: readonly unknown[]
     orig: readonly unknown[]
@@ -576,7 +574,7 @@ export type Replacement = {
  * is present, so the key is required. The rejected part keeps the mark, and holds `never` where
  * the pattern rejects no present value.
  */
-export type PresenceField<Head extends Replacement> = (
+type PresenceField<Head extends Replacement> = (
     Head['list'] extends readonly []
         ? typeof never
         : FieldOf<Head['list'], Head['orig'], Marks<Head['opt']>>
@@ -595,7 +593,7 @@ export type FieldOf<
     : L extends readonly [infer One]
       ? ObjectOfSpec<One>
       : UnionCodec<DerivedUnion<MapObjects<L>>, MapObjects<L>>
-export type ReplaceAll<S, Rs extends readonly unknown[]> = Rs extends readonly [
+type ReplaceAll<S, Rs extends readonly unknown[]> = Rs extends readonly [
     infer Head extends Replacement,
     ...infer Tail extends readonly unknown[],
 ]
@@ -616,10 +614,7 @@ export type ReplaceAll<S, Rs extends readonly unknown[]> = Rs extends readonly [
           Tail
       >
     : S
-export type Lists<
-    Nested extends readonly unknown[],
-    Of extends 'keep' | 'rest',
-> = {
+type Lists<Nested extends readonly unknown[], Of extends 'keep' | 'rest'> = {
     [I in keyof Nested]: Nested[I] extends {
         key: infer K
         keep: infer Kp
@@ -636,7 +631,7 @@ export type Lists<
           }
         : never
 }
-export type NonEmptyAll<Ls extends readonly unknown[]> = Ls extends readonly [
+type NonEmptyAll<Ls extends readonly unknown[]> = Ls extends readonly [
     infer H extends { list: readonly unknown[] },
     ...infer T extends readonly unknown[],
 ]
@@ -645,9 +640,9 @@ export type NonEmptyAll<Ls extends readonly unknown[]> = Ls extends readonly [
         : NonEmptyAll<T>
     : true
 
-export type SliceInfo = { leaf: Fit; nested: readonly unknown[] }
+type SliceInfo = { leaf: Fit; nested: readonly unknown[] }
 
-export type KeptSpecs<S, Info extends SliceInfo> = Info['leaf'] extends 'f'
+type KeptSpecs<S, Info extends SliceInfo> = Info['leaf'] extends 'f'
     ? []
     : Info['nested'] extends readonly []
       ? [S]
@@ -656,12 +651,10 @@ export type KeptSpecs<S, Info extends SliceInfo> = Info['leaf'] extends 'f'
         : []
 
 /** The complement of a product is no product, so the rejected specs form a cover: one for each split key. */
-export type RestSpecs<S, Info extends SliceInfo> = Info['leaf'] extends
-    | 'f'
-    | 'u'
+type RestSpecs<S, Info extends SliceInfo> = Info['leaf'] extends 'f' | 'u'
     ? [S]
     : RestAt<S, Info['nested'], []>
-export type RestAt<
+type RestAt<
     S,
     Nested extends readonly unknown[],
     Before extends readonly unknown[],
@@ -685,7 +678,7 @@ export type RestAt<
           ...RestAt<S, Tail, [...Before, N]>,
       ]
     : []
-export type RestOf<
+type RestOf<
     S,
     Before extends readonly unknown[],
     N extends {
@@ -712,7 +705,7 @@ export type RestOf<
       ]
     : []
 
-export type SliceSpecOf<S, PS> = SliceKeys<
+type SliceSpecOf<S, PS> = SliceKeys<
     S,
     KeyTuple<keyof PS>,
     PS,
@@ -743,7 +736,7 @@ export type KeptOptions<
           : KeptWhole<Options, P, Os, Keep>
       : never
 /** A member that is no object holds no part of an object option, so the cover reads the object members only. */
-export type ObjectMembers<Ms extends readonly unknown[]> = Ms extends readonly [
+type ObjectMembers<Ms extends readonly unknown[]> = Ms extends readonly [
     infer M,
     ...infer Rest extends readonly unknown[],
 ]
@@ -762,7 +755,7 @@ export type ObjectMembers<Ms extends readonly unknown[]> = Ms extends readonly [
  * An option against a union pattern of objects. Past the bound of `FitsCodec` the fit is unknown, so
  * the option splits as `KeptSplit` splits it. Otherwise each member covers what the earlier members left.
  */
-export type KeptWhole<
+type KeptWhole<
     Options extends readonly unknown[],
     P,
     Members extends readonly unknown[],
@@ -783,7 +776,7 @@ export type KeptWhole<
       ]
     : []
 /** Whether the parts of the option, split at the members of the union pattern, give `'over'` in `JoinParts`. */
-export type OverCap<A, P> = [
+type OverCap<A, P> = [
     Norm<TermOf<Marks<A>>, []>,
     Norm<OpenT<TermOf<Marks<P>>>, []>,
 ] extends [
@@ -795,7 +788,7 @@ export type OverCap<A, P> = [
         : false
     : false
 /** Each member takes its kept options. The next member sees what the earlier member left. */
-export type KeptFold<
+type KeptFold<
     Options extends readonly unknown[],
     Members extends readonly unknown[],
     Keep extends boolean,
@@ -809,7 +802,7 @@ export type KeptFold<
     : Keep extends true
       ? []
       : Options
-export type KeptCompact<
+type KeptCompact<
     Options extends readonly unknown[],
     P,
     Keep extends boolean,
@@ -844,7 +837,7 @@ export type KeptCompact<
           ...KeptCompact<Rest, P, Keep>,
       ]
     : []
-export type SameSpecOrObject<Specs extends readonly unknown[], Sp, Head> = {
+type SameSpecOrObject<Specs extends readonly unknown[], Sp, Head> = {
     [I in keyof Specs]: [Specs[I]] extends [Sp]
         ? [Sp] extends [Specs[I]]
             ? Head
@@ -853,7 +846,7 @@ export type SameSpecOrObject<Specs extends readonly unknown[], Sp, Head> = {
 }
 
 /** A refinement at any depth of a pattern is refused: no function decides whether a member lies inside a predicate. */
-export type BadPatternKey<
+type BadPatternKey<
     PSpec,
     Seen extends readonly unknown[] = [],
 > = PSpec extends unknown
@@ -864,7 +857,7 @@ export type BadPatternKey<
       }[keyof PSpec]
     : never
 /** `Seen` holds the terms that the walk entered, so a walk through a recursive `ref` ends. */
-export type RefinedSlot<PC, Seen extends readonly unknown[] = []> = NodeOf<
+type RefinedSlot<PC, Seen extends readonly unknown[] = []> = NodeOf<
     TermOf<PC>
 > extends ['refine', ...unknown[]]
     ? true
@@ -873,7 +866,7 @@ export type RefinedSlot<PC, Seen extends readonly unknown[] = []> = NodeOf<
           ? false
           : RefinedBelow<PC, [TermOf<PC>, ...Seen]>
       : RefinedBelow<PC, Seen>
-export type RefinedBelow<PC, Seen extends readonly unknown[]> = [
+type RefinedBelow<PC, Seen extends readonly unknown[]> = [
     LeadingElements<PC>,
 ] extends [never]
     ? [PatternSpecs<PC>] extends [never]
@@ -884,20 +877,20 @@ export type RefinedBelow<PC, Seen extends readonly unknown[]> = [
     : true extends RefinedAmong<LeadingElements<PC>[number], Seen>
       ? true
       : false
-export type RefinedAmong<
+type RefinedAmong<
     Slots,
     Seen extends readonly unknown[],
 > = Slots extends unknown ? RefinedSlot<Slots, Seen> : never
 
 /** Rejects a pattern that holds a part no meet reads, at the call rather than on the result. */
-export type ValidatePattern<P> = [PatternSpecs<P>] extends [never]
+type ValidatePattern<P> = [PatternSpecs<P>] extends [never]
     ? unknown
     : [BadPatternKey<PatternSpecs<P>>] extends [never]
       ? unknown
       : ErrorMessage<`[extract] the pattern at '${BadPatternKey<PatternSpecs<P>> & string}' holds a refinement, and the host cannot decide whether a member lies inside a predicate`>
 
 /** A pattern that no member fits is an answer: the extraction keeps nothing, and the exclusion keeps all. */
-export const patternRefusal = (
+const patternRefusal = (
     pattern: Term,
     seen: Set<Term> = new Set(),
 ): string | undefined => {
@@ -933,7 +926,7 @@ export const slotRefusal = (
 }
 
 /** Each member splits the parts that the earlier members left, so the kept parts do not overlap. */
-export const coverOf = (
+const coverOf = (
     here: Piece,
     members: readonly Term[],
     splits: boolean,
@@ -964,7 +957,7 @@ export const coverOf = (
  * changed, which the table cannot key. The dissection keeps its old answer: a member that does not fit
  * whole stays out of the extraction, and the exclusion keeps the member whole.
  */
-export const sliceSpec = (
+const sliceSpec = (
     piece: Piece,
     wantedObject: TermNode<'object'>,
     splits: boolean,
@@ -1248,7 +1241,7 @@ export const picked = (
     })
 }
 
-export const slicedUnion = (
+const slicedUnion = (
     options: readonly Term[],
     pattern: unknown,
     keep: boolean,

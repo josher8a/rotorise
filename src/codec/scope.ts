@@ -103,8 +103,8 @@ export type UndefinableCodec<
 export type Ref<N extends string> = AttributeCodec<unknown> &
     TermMark<['ref', N]> &
     Free<N>
-export type ScopeTerm<Defs, K> = ['scope', ScopeTerms<Defs>, K]
-export type ScopeOf<Defs> = {
+type ScopeTerm<Defs, K> = ['scope', ScopeTerms<Defs>, K]
+type ScopeOf<Defs> = {
     readonly [K in keyof Defs]: EntryOf<
         DefOf<Defs, Defs[K]>,
         ScopeTerm<Defs, K>,
@@ -112,13 +112,13 @@ export type ScopeOf<Defs> = {
     >
 }
 /** A reader of the term resolves the name where the run time resolves it. */
-export type ClosedRef<Defs, N extends keyof Defs> = AttributeCodec<
+type ClosedRef<Defs, N extends keyof Defs> = AttributeCodec<
     DecodeTerm<ScopeTerm<Defs, N>>,
     AttributeOf<DefOf<Defs, Defs[N]>> & AttributeValue
 > &
     TermMark<ScopeTerm<Defs, N>> &
     SpecOfEntry<Defs, DefOf<Defs, Defs[N]>>
-export type SpecOfEntry<Defs, C> = C extends {
+type SpecOfEntry<Defs, C> = C extends {
     readonly spec: infer Spec extends Record<string, ObjectSlot>
 }
     ? EntrySpec<Spec, Defs>
@@ -133,10 +133,10 @@ export interface EntrySpec<Spec extends Record<string, ObjectSlot>, Defs> {
 export interface EntryOptionSpecs<Defs, Os extends readonly unknown[]> {
     readonly spec: OptionSpecs<Defs, Os>
 }
-export type OptionSpecs<
-    Defs,
-    Os extends readonly unknown[],
-> = Os extends readonly [infer H, ...infer R extends readonly unknown[]]
+type OptionSpecs<Defs, Os extends readonly unknown[]> = Os extends readonly [
+    infer H,
+    ...infer R extends readonly unknown[],
+]
     ? OptionSpec<Defs, DefOf<Defs, H>> extends infer S extends
           readonly unknown[]
         ? OptionSpecs<Defs, R> extends infer T extends readonly unknown[]
@@ -144,14 +144,14 @@ export type OptionSpecs<
             : false
         : false
     : []
-export type OptionSpec<Defs, D> = D extends {
+type OptionSpec<Defs, D> = D extends {
     readonly spec: infer Spec extends Record<string, ObjectSlot>
 }
     ? [SpecInScope<Spec, Defs>]
     : D extends OptionsMark<infer Os extends readonly unknown[]>
       ? OptionSpecs<Defs, Os>
       : false
-export type SlotInScope<S, Defs> = [FreeOf<S>] extends [never]
+type SlotInScope<S, Defs> = [FreeOf<S>] extends [never]
     ? S
     : S extends { readonly [markedCodec]: infer C }
       ? TermOf<C> extends ['ref', infer N extends keyof Defs]
@@ -194,21 +194,21 @@ export type Deep<C, Defs> = TermOf<C> extends [
                 ? ArrayOver<D>
                 : C
             : C
-export type SpreadInScope<S, Defs> = S extends ElementMark<infer E>
+type SpreadInScope<S, Defs> = S extends ElementMark<infer E>
     ? Deep<E, Defs> extends infer D extends AnyCodec
         ? SpreadOver<D>
         : S
     : S
-export type UnionInScope<Os extends readonly unknown[]> = UnionCodec<
+type UnionInScope<Os extends readonly unknown[]> = UnionCodec<
     DecodeTerm<['union', TermsOf<Os>]>,
     Os
 >
-export type SpecInScope<Spec extends Record<string, ObjectSlot>, Defs> = {
+type SpecInScope<Spec extends Record<string, ObjectSlot>, Defs> = {
     [K in keyof Spec]: SlotInScope<Spec[K], Defs>
 } extends infer S extends Record<string, ObjectSlot>
     ? S
     : never
-export type OptionInScope<O, Defs> = O extends {
+type OptionInScope<O, Defs> = O extends {
     readonly spec: infer Spec extends Record<string, ObjectSlot>
     readonly rest: infer Rest extends AnyCodec | undefined
 }
@@ -234,7 +234,7 @@ export type EntryOf<C, Tm, Defs> = C extends {
         >
       : AttributeCodec<DecodeTerm<Tm>, AttributeOf<C> & AttributeValue> &
             TermMark<Tm>
-export type ScopeNamed<Defs> = {
+type ScopeNamed<Defs> = {
     readonly [K in keyof Defs]: K extends typeof sliceKey
         ? ErrorMessage<`[scope] the name '${typeof sliceKey}' is reserved for the slice of a union entry`>
         : [Exclude<FreeOf<Defs[K]>, keyof Defs>] extends [never]
@@ -242,7 +242,7 @@ export type ScopeNamed<Defs> = {
           : ErrorMessage<`[scope] a ref names '${Exclude<FreeOf<Defs[K]>, keyof Defs> & string}', which this scope does not declare`>
 }
 
-export type ScopeWalls<Defs> = {
+type ScopeWalls<Defs> = {
     readonly [K in keyof Defs]: [
         ScopeWallCycle<ScopeTerms<Defs>, TermOf<Defs[K]>>,
     ] extends [never]
@@ -396,12 +396,12 @@ export type UnionCodec<
     readonly [indexMarker]?: Ix
 }
 
-export type UnionWrittenBy<
+type UnionWrittenBy<
     Options extends readonly unknown[],
     Ix extends UnionIx,
 > = Ix extends 'none' ? WrittenBy<Options> : Attribute<'M'>
 
-export type UnionItem<
+type UnionItem<
     T,
     Options extends readonly unknown[],
     Ix extends UnionIx,
@@ -486,16 +486,14 @@ type UnionKeysOf<Ix extends UnionIx> = Ix extends readonly [
     ? Ks[number]
     : never
 
-export type UnionItemSpec<
+type UnionItemSpec<
     Options extends readonly unknown[],
     Ix extends UnionIx,
 > = Ix extends readonly ['keys', readonly [infer D extends string]]
     ? ByTag<SpecsOf<Options>, D>
     : SpecsOf<Options>
 
-export type UnionFree<Options extends readonly unknown[], Tm> = [Tm] extends [
-    OfParts,
-]
+type UnionFree<Options extends readonly unknown[], Tm> = [Tm] extends [OfParts]
     ? FreeOf<Options[number]>
     : never
 
@@ -521,7 +519,7 @@ export type ItemCodec<T, Spec = unknown, Rest = undefined, Tm = OfParts> = {
     readonly [itemTermMarker]?: [Tm]
 }
 
-export const objectReadings = new WeakMap<TermNode<'object'>, ObjectItem>()
+const objectReadings = new WeakMap<TermNode<'object'>, ObjectItem>()
 
 export const objectItem = (itemDef: TermNode<'object'>): ObjectItem => {
     const built = objectReadings.get(itemDef)
@@ -566,18 +564,18 @@ export type Marked = { readonly [itemMark]: true }
 
 export type Reading = Marked & { readonly spec: unknown }
 
-export type ObjectItem = ItemCodec<
+type ObjectItem = ItemCodec<
     Record<string, unknown>,
     Record<string, ObjectSlot>,
     AnyCodec | undefined
 >
 
-export const objectNamed = (t: Term): ObjectItem | undefined => {
+const objectNamed = (t: Term): ObjectItem | undefined => {
     const node = nodeAs(t, 'object')
     return node && objectItem(node)
 }
 
-export type Dissecting = {
+type Dissecting = {
     readonly self: Reading
     readonly resolution: () => Result<unknown>
 }
@@ -730,7 +728,7 @@ export type AllObjects<Options extends readonly unknown[]> =
  * A tagged codec has no record of attributes at `spec`, because that position holds the tag map.
  * So `AnyObjectCodec` does not match it. `discriminator` tells the two apart.
  */
-export type AnyTaggedCodec = Itemable<{
+type AnyTaggedCodec = Itemable<{
     readonly encode: (item: never) => unknown
     readonly decode: (item: StoredItem) => unknown
     readonly discriminator: string

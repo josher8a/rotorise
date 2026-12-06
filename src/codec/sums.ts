@@ -72,7 +72,7 @@ import { itemRefusal, namesOf } from './value'
  * The type refuses a term whose null point no term decides. A free name leaves the question open
  * until a scope binds it.
  */
-export type NullPointOver<Tm, F extends string> = [F] extends [never]
+type NullPointOver<Tm, F extends string> = [F] extends [never]
     ? [OwnsNull<Tm>] extends ['unknown']
         ? ErrorMessage<'[nullable] this term decides the null point by running a function, so whether the union would be certified is unknown. Write the wrapper inside instead, as in held(nullable(inner), outer, adapter)'>
         : unknown
@@ -132,7 +132,7 @@ export type LiteralOptions<C> = TermOf<C> extends [
       }
     : [C]
 
-export const readingOf = (t: Term): Reading | undefined => {
+const readingOf = (t: Term): Reading | undefined => {
     const node = nodeOf(t)
     if (node.kind === 'object') return objectItem(node)
     if (node.kind !== 'union') return undefined
@@ -275,7 +275,7 @@ export const dissect = <T extends Record<string, unknown>>(
     >
 }
 
-export const optionOf = (
+const optionOf = (
     t: Term,
 ): Option<ItemCodec<Record<string, unknown>, unknown>> => {
     // Test the definition, not the presence of a reading: a nested union has a reading too.
@@ -289,7 +289,7 @@ export const optionOf = (
         : base
 }
 
-export type StoredLiterals<T> = T extends ['prim', ['literal', string, infer V]]
+type StoredLiterals<T> = T extends ['prim', ['literal', string, infer V]]
     ? V extends string
         ? V
         : never
@@ -298,7 +298,7 @@ export type StoredLiterals<T> = T extends ['prim', ['literal', string, infer V]]
       : never
 
 // Reads the inner term of a `held` marker whose adapter is the caller.
-export type HeldStored<Field> = Field extends {
+type HeldStored<Field> = Field extends {
     readonly [termMarker]?: infer M
 }
     ? Unrefined<M> extends [
@@ -314,13 +314,13 @@ export type HeldStored<Field> = Field extends {
     : never
 
 // Strips the wrapper tags `refine`, `optional`, `undefinable` and `fill` from a term marker.
-export type Unrefined<M> = M extends ['refine', infer I, ...unknown[]]
+type Unrefined<M> = M extends ['refine', infer I, ...unknown[]]
     ? Unrefined<I>
     : M extends ['optional' | 'undefinable' | 'fill', infer J]
       ? Unrefined<J>
       : M
 
-export type CallerHeld<Field> = Field extends {
+type CallerHeld<Field> = Field extends {
     readonly [termMarker]?: infer M
 }
     ? Unrefined<M> extends [
@@ -351,7 +351,7 @@ export type KeyText<Value, Field> = [Field] extends [never]
 /**
  * A variant may span several tags, so {@link VariantOf} asks whether a tag is among a member's tags.
  */
-export type TagsOf<Spec, D extends PropertyKey> = Spec extends unknown
+type TagsOf<Spec, D extends PropertyKey> = Spec extends unknown
     ? // distributed over the variants: a union of specs handed in whole would answer nothing
       D extends keyof Spec
         ? [HeldStored<Spec[D]>] extends [never]
@@ -378,7 +378,7 @@ export type ByTag<Specs extends readonly unknown[], D extends PropertyKey> = {
 }
 
 /** One option at a time, not a pair: the defect lies in a single option. */
-export type MultiTagged<
+type MultiTagged<
     Specs extends readonly unknown[],
     D extends PropertyKey,
     Cursor extends readonly unknown[] = [],
@@ -399,7 +399,7 @@ export type MultiTagged<
  * Asked of each option in turn. Asked of the union of the specs, a neighbour would answer for an
  * option that names no tag.
  */
-export type UntaggedKey<
+type UntaggedKey<
     Specs extends readonly unknown[],
     Ks extends readonly PropertyKey[],
 > = Specs extends readonly [
@@ -413,7 +413,7 @@ export type UntaggedKey<
           | UntaggedKey<Rest, Ks>
     : never
 
-export type MultiTaggedAnywhere<
+type MultiTaggedAnywhere<
     Specs extends readonly unknown[],
     Ks extends readonly PropertyKey[],
 > = { [K in Ks[number]]: MultiTagged<Specs, K> }[Ks[number]]
@@ -424,11 +424,7 @@ export type MultiTaggedAnywhere<
  * A tag is its text, as the lookup keys it. The type spells a number as a template does, so a number
  * with an exponent form differs from its stored text here.
  */
-export type DiffersSomewhere<
-    A,
-    B,
-    Ks extends readonly PropertyKey[],
-> = true extends {
+type DiffersSomewhere<A, B, Ks extends readonly PropertyKey[]> = true extends {
     [K in Ks[number]]: [`${TagsOf<A, K>}` & `${TagsOf<B, K>}`] extends [never]
         ? true
         : false
@@ -443,11 +439,7 @@ export type DiffersSomewhere<
  * own literal stays a refusal at construction. An adapter with a wider decoded type overlaps every
  * tag, so the type refuses a pair that the run time admits.
  */
-export type RefusedPair<
-    A,
-    B,
-    Ks extends readonly PropertyKey[],
-> = true extends {
+type RefusedPair<A, B, Ks extends readonly PropertyKey[]> = true extends {
     [K in Ks[number]]: [DecodedTags<A, K> & DecodedTags<B, K>] extends [never]
         ? false
         : [`${TagsOf<A, K>}` & `${TagsOf<B, K>}`] extends [never]
@@ -465,7 +457,7 @@ type SharedTag<A, B, Ks extends readonly PropertyKey[]> = Ks extends readonly [
     ? `'${K & string}' = '${`${TagsOf<A, K>}` & `${TagsOf<B, K>}`}'${Rest extends readonly [] ? '' : ` and ${SharedTag<A, B, Rest>}`}`
     : never
 
-export type SharedAssignmentsFrom<
+type SharedAssignmentsFrom<
     Head,
     Rest extends readonly unknown[],
     Ks extends readonly PropertyKey[],
@@ -506,7 +498,7 @@ export type SharedAssignments<
     : never
 
 /** The arity check runs first, because the sharing question is posed for one tag per option. */
-export type MembersTagged<
+type MembersTagged<
     Specs extends readonly unknown[],
     Ks extends readonly PropertyKey[],
 > = Specs extends readonly []
@@ -560,12 +552,13 @@ export function union(options: readonly AnyCodec[]): AnyCodec {
  * A scope entry stays one option, because the entry may close a cycle. The run time keeps such a
  * union whole, so the type is wider, never narrower.
  */
-export type UnionOf<Options extends readonly unknown[]> =
-    Options extends readonly [infer Only]
-        ? TermOf<Only> extends ['union', unknown]
-            ? Only
-            : UnionCodec<DerivedUnion<Options>, Options>
-        : UnionCodec<DerivedUnion<Options>, SplicedOptions<Options>>
+type UnionOf<Options extends readonly unknown[]> = Options extends readonly [
+    infer Only,
+]
+    ? TermOf<Only> extends ['union', unknown]
+        ? Only
+        : UnionCodec<DerivedUnion<Options>, Options>
+    : UnionCodec<DerivedUnion<Options>, SplicedOptions<Options>>
 // The type splices a nested union into its options. `unionNodeOf` keeps the nested union as one option.
 type SplicedOptions<Os extends readonly unknown[]> = number extends Os['length']
     ? Os

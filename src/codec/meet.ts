@@ -82,7 +82,7 @@ import { sameLiteral } from './value'
  * The meet of two slots at one name. The type reads no fill value, so the run time decides where
  * two fills hold two fill values, and gives `req` there.
  */
-export type MeetSlot<A, B> = MeetCodecs<Marks<A>, Marks<B>> extends infer M
+type MeetSlot<A, B> = MeetCodecs<Marks<A>, Marks<B>> extends infer M
     ? MeetMark<SlotMark<A>, SlotMark<B>> extends infer K
         ? [K] extends ['req']
             ? M
@@ -98,7 +98,7 @@ export type MeetSlot<A, B> = MeetCodecs<Marks<A>, Marks<B>> extends infer M
  * A meet at `never` is the codec `never`, because a slot that may be absent still holds the absent
  * row: `optional(never)` decodes to `{}`.
  */
-export type MarkedMeet<
+type MarkedMeet<
     K,
     M,
     C = [M] extends [never] ? typeof never : M,
@@ -111,9 +111,9 @@ export type MarkedMeet<
       : OptionalCodec<Decoded<C>, AttributeOf<C> & AttributeValue, C> &
             TermMark<['optional', TermOf<C>]>
 
-export type SlotMark<S> = S extends { readonly mark: infer M } ? M : 'req'
+type SlotMark<S> = S extends { readonly mark: infer M } ? M : 'req'
 
-export type MeetMark<A, B> = 'req' extends A | B
+type MeetMark<A, B> = 'req' extends A | B
     ? 'req'
     : 'fill' extends A | B
       ? [A, B] extends ['fill', 'fill']
@@ -123,9 +123,7 @@ export type MeetMark<A, B> = 'req' extends A | B
         ? 'undefinable'
         : 'optional'
 
-export type MeetCodecs<A, B> = [StoredMembers<A> & StoredMembers<B>] extends [
-    never,
-]
+type MeetCodecs<A, B> = [StoredMembers<A> & StoredMembers<B>] extends [never]
     ? never
     : [A, B] extends [AnyObjectCodec, AnyObjectCodec]
       ? MeetObjects<A, B>
@@ -140,7 +138,7 @@ export type MeetCodecs<A, B> = [StoredMembers<A> & StoredMembers<B>] extends [
               : MeetArrays<ArrayElement<A>, ArrayElement<B>>
 
 /** The element of an `array` codec, or `never` for any other codec. */
-export type ArrayElement<C> = C extends { readonly [elementMarker]?: infer E }
+type ArrayElement<C> = C extends { readonly [elementMarker]?: infer E }
     ? unknown extends E
         ? never
         : E
@@ -150,28 +148,28 @@ export type ArrayElement<C> = C extends { readonly [elementMarker]?: infer E }
  * Where the elements meet at `never`, the codec keeps the empty list. The row of length zero stays,
  * so the result is not `never`.
  */
-export type MeetArrays<EA, EB> = MeetOfTwo<EA, EB> extends infer M
+type MeetArrays<EA, EB> = MeetOfTwo<EA, EB> extends infer M
     ? ArrayOver<([M] extends [never] ? typeof never : M) & AnyCodec>
     : never
 
-export type MeetByDecoded<A, B> = [Decoded<A> & Decoded<B>] extends [never]
+type MeetByDecoded<A, B> = [Decoded<A> & Decoded<B>] extends [never]
     ? never
     : MeetLiterals<A, B>
 
 /**
  * The type reads no bytes of a `binary` literal. A side of another form is `Overlap`.
  */
-export type MeetLiterals<A, B> = [PlainLits<TermOf<A>>] extends [never]
+type MeetLiterals<A, B> = [PlainLits<TermOf<A>>] extends [never]
     ? [PlainLits<TermOf<B>>] extends [never]
         ? Overlap<A, B>
         : MeetInexact<A, B>
     : [PlainLits<TermOf<B>>] extends [never]
       ? MeetInexact<B, A>
       : CommonCodec<CommonLits<PlainLits<TermOf<A>>, PlainLits<TermOf<B>>>, A>
-export type MeetInexact<W, E> = Inexact<TermOf<W>> extends true
+type MeetInexact<W, E> = Inexact<TermOf<W>> extends true
     ? CommonCodec<WithinLits<PlainLits<TermOf<E>>, Decoded<W>>, E>
     : Overlap<W, E>
-export type WithinLits<Ls extends unknown[], D> = Ls extends [
+type WithinLits<Ls extends unknown[], D> = Ls extends [
     infer Head,
     ...infer Rest extends unknown[],
 ]
@@ -183,7 +181,7 @@ export type WithinLits<Ls extends unknown[], D> = Ls extends [
  * The last member decides the decoded type of an intersection, so the member that states the decoded
  * intersection comes last.
  */
-export type Overlap<A, B> = A &
+type Overlap<A, B> = A &
     B &
     AttributeCodec<
         Decoded<A> & Decoded<B>,
@@ -192,7 +190,7 @@ export type Overlap<A, B> = A &
 /**
  * An inexact literal names no value that two terms share, so it is `never`.
  */
-export type PlainLits<T> = Inexact<T> extends true
+type PlainLits<T> = Inexact<T> extends true
     ? never
     : T extends ['prim', ['literal', PlainBase, unknown]]
       ? [T]
@@ -201,16 +199,16 @@ export type PlainLits<T> = Inexact<T> extends true
             ? Os
             : never
         : never
-export type PlainBase = 'string' | 'number' | 'boolean'
-export type CommonLits<
-    As extends unknown[],
-    Bs extends unknown[],
-> = As extends [infer Head, ...infer Rest extends unknown[]]
+type PlainBase = 'string' | 'number' | 'boolean'
+type CommonLits<As extends unknown[], Bs extends unknown[]> = As extends [
+    infer Head,
+    ...infer Rest extends unknown[],
+]
     ? InLits<Head, Bs> extends true
         ? [Head, ...CommonLits<Rest, Bs>]
         : CommonLits<Rest, Bs>
     : []
-export type InLits<L, Bs extends unknown[]> = Bs extends [
+type InLits<L, Bs extends unknown[]> = Bs extends [
     infer Head,
     ...infer Rest extends unknown[],
 ]
@@ -218,7 +216,7 @@ export type InLits<L, Bs extends unknown[]> = Bs extends [
         ? true
         : InLits<L, Rest>
     : false
-export type CommonCodec<Ls extends unknown[], A> = Ls extends []
+type CommonCodec<Ls extends unknown[], A> = Ls extends []
     ? never
     : Ls extends [infer One]
       ? AttributeCodec<DecodeTerm<One>, AttributeOf<A> & AttributeValue> &
@@ -232,14 +230,14 @@ export type CommonCodec<Ls extends unknown[], A> = Ls extends []
 /**
  * A fill lies below no optional slot, so an undeclared name is required at the fill codec.
  */
-export type Unfilled<S> = S extends {
+type Unfilled<S> = S extends {
     readonly mark: 'fill'
     readonly [markedCodec]: infer C
 }
     ? C
     : S
 
-export type MeetSpecs<A, B> = {
+type MeetSpecs<A, B> = {
     readonly [K in keyof Omit<A, keyof B>]: Unfilled<A[K & keyof A]>
 } & {
     readonly [K in keyof Omit<B, keyof A>]: Unfilled<B[K & keyof B]>
@@ -247,13 +245,13 @@ export type MeetSpecs<A, B> = {
     readonly [K in keyof A & keyof B]: MeetSlot<A[K], B[K]>
 }
 
-export type HoldsNone<S> = true extends {
+type HoldsNone<S> = true extends {
     [K in keyof S]: [S[K]] extends [never] ? true : false
 }[keyof S]
     ? true
     : false
 
-export type MeetObjects<X, Y> = X extends {
+type MeetObjects<X, Y> = X extends {
     readonly spec: infer A extends Record<string, ObjectSlot>
 }
     ? Y extends { readonly spec: infer B extends Record<string, ObjectSlot> }
@@ -263,18 +261,18 @@ export type MeetObjects<X, Y> = X extends {
         : MeetSlot<X, Y>
     : MeetSlot<X, Y>
 
-export type DistributeOne<X, Ys extends readonly unknown[]> = {
+type DistributeOne<X, Ys extends readonly unknown[]> = {
     [I in keyof Ys]: MeetObjects<X, Ys[I]>
 }
 
-export type Distribute<
+type Distribute<
     Xs extends readonly unknown[],
     Ys extends readonly unknown[],
 > = Xs extends readonly [infer H, ...infer T extends readonly unknown[]]
     ? [...DistributeOne<H, Ys>, ...Distribute<T, Ys>]
     : []
 
-export type DropNever<Ms extends readonly unknown[]> = Ms extends readonly [
+type DropNever<Ms extends readonly unknown[]> = Ms extends readonly [
     infer H,
     ...infer T extends readonly unknown[],
 ]
@@ -288,7 +286,7 @@ export type DropNever<Ms extends readonly unknown[]> = Ms extends readonly [
             : [H, ...DropNever<T>]
     : []
 
-export type MeetOptions<X, Y> = DropNever<
+type MeetOptions<X, Y> = DropNever<
     Distribute<FactorOptions<X>, FactorOptions<Y>>
 > extends infer Ms extends readonly unknown[]
     ? Ms extends readonly []
@@ -302,7 +300,7 @@ export type MeetOptions<X, Y> = DropNever<
  * The type tests the order of whole factors before it distributes a union, as the run time does.
  * The run time reads the `relation` order, which differs from the `value` order only at a `fill` slot.
  */
-export type MeetOfTwo<X, Y> = [TermOf<X>] extends [['never']]
+type MeetOfTwo<X, Y> = [TermOf<X>] extends [['never']]
     ? X
     : [TermOf<Y>] extends [['never']]
       ? Y
@@ -321,7 +319,7 @@ export type MeetOfTwo<X, Y> = [TermOf<X>] extends [['never']]
                 ? Y
                 : MeetOptions<X, Y>
 
-export type MeetBelow<A, B> = BelowT<
+type MeetBelow<A, B> = BelowT<
     OpenT<TermOf<Marks<A>>>,
     OpenT<TermOf<Marks<B>>>,
     [],
@@ -329,7 +327,7 @@ export type MeetBelow<A, B> = BelowT<
     []
 >
 
-export type FoldMeet<Fs extends readonly unknown[]> = Fs extends readonly [
+type FoldMeet<Fs extends readonly unknown[]> = Fs extends readonly [
     infer A,
     infer B,
     ...infer R extends readonly unknown[],
@@ -343,7 +341,7 @@ export type FoldMeet<Fs extends readonly unknown[]> = Fs extends readonly [
  * The run time meets an open block, and the type reads no open block. So the type refuses an open
  * factor at the call.
  */
-export type ValidateMeet<Fs extends readonly unknown[]> = Fs extends readonly []
+type ValidateMeet<Fs extends readonly unknown[]> = Fs extends readonly []
     ? ErrorMessage<'[meet] a meet is taken of one factor or more, and none was given'>
     : [AnyOpen<Fs[number]>] extends [never]
       ? HeldRefusal<Fs> extends true
@@ -357,7 +355,7 @@ export type ValidateMeet<Fs extends readonly unknown[]> = Fs extends readonly []
  * `'u'`: the type cannot see whether they are one adapter or two, so the run time refuses the second.
  * A `held` part below a field of an object is refused at run time only.
  */
-export type HeldRefusal<Fs extends readonly unknown[]> = Fs extends readonly [
+type HeldRefusal<Fs extends readonly unknown[]> = Fs extends readonly [
     infer A,
     infer B,
     ...infer R extends readonly unknown[],
@@ -369,7 +367,7 @@ export type HeldRefusal<Fs extends readonly unknown[]> = Fs extends readonly [
 /**
  * The refusal needs the two parts apart in neither view. A pair apart in one view shares no pair.
  */
-export type HeldPairRefused<A, B> = [
+type HeldPairRefused<A, B> = [
     NodeOf<TermOf<Marks<A>>>,
     NodeOf<TermOf<Marks<B>>>,
 ] extends [infer NA, infer NB]
@@ -402,7 +400,7 @@ export type HeldPairRefused<A, B> = [
  * `T` of the factor, not the node, because the term holds the scope that binds its names. The outer
  * term of a foreign schema is `opaque`, which overlaps each view.
  */
-export type CallerView<N, T> = N extends [
+type CallerView<N, T> = N extends [
     'held',
     unknown,
     unknown,
@@ -413,16 +411,14 @@ export type CallerView<N, T> = N extends [
     : N extends ['legacy', infer Current, unknown]
       ? Current
       : T
-export type IsPart<N> = N extends
-    | ['held', ...unknown[]]
-    | ['legacy', unknown, unknown]
+type IsPart<N> = N extends ['held', ...unknown[]] | ['legacy', unknown, unknown]
     ? true
     : false
 /**
  * The run time meets two literal sets under one adapter first. The type reads no literal set, so one
  * tag is no refusal here.
  */
-export type OneAdapter<NA, NB> = [HeldTag<NA>] extends [never]
+type OneAdapter<NA, NB> = [HeldTag<NA>] extends [never]
     ? false
     : [HeldTag<NB>] extends [never]
       ? false
@@ -442,7 +438,7 @@ export type HeldTag<N> = N extends [
     ? [G]
     : never
 
-export const meetOptions = (factor: Term): Result<readonly Term[]> => {
+const meetOptions = (factor: Term): Result<readonly Term[]> => {
     const free = summandsOf(factor).find(
         (one): one is TermNode<'ref'> => one.kind === 'ref',
     )
@@ -461,10 +457,7 @@ export const meetOptions = (factor: Term): Result<readonly Term[]> => {
  * inner literals. Two adapter objects, or one adapter on one side only, give nothing: an opaque
  * function decides which common rows relate one value.
  */
-export const commonHeldLiterals = (
-    a: Term,
-    b: Term,
-): readonly Term[] | undefined => {
+const commonHeldLiterals = (a: Term, b: Term): readonly Term[] | undefined => {
     const A = nodeOf(a)
     const B = nodeOf(b)
     if (A.kind !== 'held' || B.kind !== 'held') return undefined
@@ -502,10 +495,7 @@ export const commonHeldLiterals = (
     ]
 }
 
-export const commonLiterals = (
-    a: Term,
-    b: Term,
-): readonly Term[] | undefined => {
+const commonLiterals = (a: Term, b: Term): readonly Term[] | undefined => {
     const left = clauseForm(a)
     const right = clauseForm(b)
     if (left === undefined || right === undefined) return undefined
@@ -589,7 +579,7 @@ export const refined = (
     return holdsNoValue(met) ? bottom : { kind: 'refine', inner: met, q: r.q }
 }
 
-export const readAs = (t: Term, reading: MeetReading): Term =>
+const readAs = (t: Term, reading: MeetReading): Term =>
     reading === 'open' ? opened(t) : t
 
 /**
@@ -613,7 +603,7 @@ const conjoin = <T>(
 /**
  * A position at `never` drops the row, even where another position refuses.
  */
-export const meetLists = (
+const meetLists = (
     A: TermNode<'list'>,
     B: TermNode<'list'>,
     walk: MeetWalk,
@@ -673,7 +663,7 @@ export const meetLists = (
  * pairs of fills share no pair at the absent row, so the slot is required. At the `value` order a
  * fill reads as a required slot, so the fill stays.
  */
-export const meetSlots = (
+const meetSlots = (
     [mine, theirs]: readonly [Field, Field],
     walk: MeetWalk,
 ): Result<Field | undefined> => {
@@ -709,7 +699,7 @@ export const meetSlots = (
  * The names and the open blocks are the factors of one product. A required name that holds no
  * common value empties the meet, and the order of the names decides nothing.
  */
-export const meetObjects = (
+const meetObjects = (
     A: TermNode<'object'>,
     B: TermNode<'object'>,
     walk: MeetWalk,
@@ -804,7 +794,7 @@ const keysOf = (factor: Term): readonly string[] | undefined => {
  * The walk distributes a union only where neither factor lies below the other. Otherwise two options
  * of the distribution can meet the other factor at two codecs that overlap, which no union holds.
  */
-export const meetFactors = (
+const meetFactors = (
     first: Term,
     second: Term,
     walk: MeetWalk,
