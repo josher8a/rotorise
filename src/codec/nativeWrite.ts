@@ -1,6 +1,6 @@
 /**
  * The write of a value to the canonical value, for the marshaller `native`. The module imports no
- * interpreter, so a key of a table entry with no codec is written with no codec layer in the bundle.
+ * interpreter. A key of a table entry with no codec adds no codec layer to the bundle.
  */
 import type { AttributeValue } from './attribute'
 import {
@@ -14,7 +14,6 @@ import type { Result } from './result'
 import { andThen, CodecError, every, everyEntry } from './result'
 import { rendered } from './value'
 
-/** The options of the SDK's marshaller that the write reads. `native.Options` is this type. */
 export type NativeOptions = {
     /** Empty strings, sets and binary become `NULL` instead of failing or storing empty. */
     readonly convertEmptyValues?: boolean
@@ -45,13 +44,12 @@ const BINARY = new Set([
     'BigUint64Array',
 ])
 
+// The match reads the constructor name, as the SDK does. A nameless value has no name, and `Set.has` gives false for it.
 const isBinaryValue = (value: unknown): boolean =>
     BINARY.has(value?.constructor?.name as string)
 
 /**
- * The refusal of a number outside the safe range, or `undefined`. `shown` is the number as the SDK
- * prints it, and `asNumber` is what the range test reads: the SDK reads a `bigint` as a number for
- * the test and prints its digits.
+ * The SDK tests a `bigint` as a number and prints its digits. So `shown` and `asNumber` differ for a `bigint`.
  */
 const outsideSafeRange = (
     shown: number | bigint | string,
@@ -72,12 +70,6 @@ const outsideSafeRange = (
     return undefined
 }
 
-/**
- * A number as the codec writes it. The family of the set that holds the number decides the range
- * rule: a number first reads the safe range, and a bigint first or a `DynamoNumber` first writes
- * digits with no range and no special-value test, as the SDK does. `ranged` is that rule, and a
- * number outside a set is ranged.
- */
 export const nativeNumber = (
     value: number | bigint,
     options: NativeOptions,
@@ -93,16 +85,10 @@ export const nativeNumber = (
         if (unsafe) return unsafe
     }
     /**
-     * **The gate the SDK does not have.** `Number.isFinite` and the safe range are its two checks,
-     * and neither is `Carries('N')`: `5e-324` is finite, inside the safe range, and outside the
-     * numerals — 38 significant digits and magnitude `1e-130 … 9.9…e125`. `convertToAttr` writes
-     * `{ N: '5e-324' }` happily, and DynamoDB refuses the row.
-     *
-     * So this is a deliberate divergence from the SDK, in the direction of the store: `ran(e) ⊆ 𝔸`
-     * is the obligation every term that writes an `N` carries, and `number`, `literal` and `opaque`
-     * all gate on it. A marshaller that skipped it would be the one place in the package that
-     * certifies an attribute the model has no point for. `deviations.writeNumber` changes how a
-     * number becomes digits, and the canonical write refuses digits that are no numeral.
+     * The SDK checks `Number.isFinite` and the safe range, and no numeral. `5e-324` passes both checks,
+     * and DynamoDB refuses it, because it is no numeral. This refusal is a deliberate divergence from the
+     * SDK, in the direction of the store. A caller's `writeNumber` changes the digits, and the canonical
+     * write still refuses digits that are no numeral.
      */
     const digits = value.toString()
     return isNumeral(digits)
@@ -113,11 +99,7 @@ export const nativeNumber = (
 }
 
 /**
- * The bytes of a binary value, as the `Uint8Array` that the store returns for them.
- *
- * The SDK stores a view of any element type, an `ArrayBuffer` and a `DataView` as `B`. The canonical
- * write holds a `Uint8Array`, so the view becomes the `Uint8Array` over the same bytes. A `Blob`
- * and a `File` hold their bytes behind a promise, and a synchronous write cannot read them.
+ * The SDK writes a view, an `ArrayBuffer` and a `DataView` as `B`.
  */
 const bytesOf = (value: unknown): Result<Uint8Array> => {
     if (value instanceof Uint8Array) return value
@@ -125,8 +107,8 @@ const bytesOf = (value: unknown): Result<Uint8Array> => {
         return new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
     }
     if (value instanceof ArrayBuffer) return new Uint8Array(value)
-    // a `Blob` and a `File` read their bytes by a promise. Any other value that reaches here only
-    // names a binary constructor
+    // A `Blob` and a `File` read their bytes by a promise. Any other value here only has a binary
+    // constructor name.
     if (
         typeof (value as { arrayBuffer?: unknown })?.arrayBuffer === 'function'
     ) {
@@ -140,14 +122,13 @@ const bytesOf = (value: unknown): Result<Uint8Array> => {
 }
 
 /**
- * Whether a member of a list, a map or a set is kept: the SDK drops a function, and drops `undefined`
- * where `removeUndefinedValues` is set. The list, the `Map` and the object read this one rule.
+ * The SDK drops a function, and drops `undefined` when `removeUndefinedValues` is set. The list, the
+ * `Map` and the object read this one rule.
  */
 const keepsEntry = (held: unknown, options: NativeOptions): boolean =>
     typeof held !== 'function' &&
     (held !== undefined || !options.removeUndefinedValues)
 
-/** The entries of a record that the SDK keeps, as {@link keepsEntry} reads them. */
 const keptEntries = (
     record: Record<string, unknown>,
     options: NativeOptions,
@@ -156,7 +137,6 @@ const keptEntries = (
         Object.entries(record).filter(([, held]) => keepsEntry(held, options)),
     )
 
-/** The enumerable properties of a value, own and inherited, as a `for…in` reads them. */
 const enumerable = (
     value: Record<string, unknown>,
 ): Record<string, unknown> => {
@@ -165,7 +145,6 @@ const enumerable = (
     return Object.fromEntries(entries)
 }
 
-/** One member of a set, written by the writer that `kind` names. */
 const setMember = (
     member: unknown,
     kind: 'numberValue' | 'number' | 'bigint' | 'string' | 'binary' | 'other',
@@ -182,6 +161,7 @@ const setMember = (
     if (kind === 'string')
         return typeof primitive === 'string' ? primitive : member
     if (kind === 'other') return member
+    // A DynamoNumber in a number-first set passes the safe-range test.
     if (member instanceof DynamoNumber) {
         if (kind !== 'number') return member
         return (
@@ -198,11 +178,11 @@ const setMember = (
                   write(primitive))
             : write(primitive)
     }
-    // a `DynamoNumber` or a bigint first writes the digits of each member, with no range
+    // A bigint-first or DynamoNumber-first set writes digits with no range, as the SDK does.
     return write(primitive, false)
 }
 
-/** The writer that the SDK picks from the first member of a set. */
+/** The SDK picks the writer from the first member of a set. */
 const setKind = (first: unknown) =>
     first instanceof DynamoNumber
         ? 'numberValue'
@@ -217,30 +197,21 @@ const setKind = (first: unknown) =>
                 : 'other'
 
 /**
- * A value, as `@aws-sdk/util-dynamodb`'s `convertToAttr` reads it, handed to the canonical write.
+ * Ported from `@aws-sdk/util-dynamodb`'s `convertToAttr`, branch for branch, not from its documentation.
+ * The order of the branches is observable: an `Array` is a list before it is an object, and a `Map` is
+ * a map before a class instance is refused.
  *
- * Ported from that implementation rather than from its documentation, branch for branch — including
- * the order the branches are tried in, which is observable: an `Array` is a list before it is an
- * object, and a `Map` is a map before a class instance is refused.
- *
- * **Value to value, and no attribute.** The result is a value that the canonical `opaque` writes: a
- * number is a `DynamoNumber`, a `Map` and a class instance are a plain object, a binary view is a
- * `Uint8Array`, and an empty value that `convertEmptyValues` reaches is `null`. The canonical
- * write owns the attribute and the rule of a stored set, so a set with two kinds of member and a set
- * that repeats a member are its refusals, with its text. This function refuses the empty set itself,
- * with the text of the SDK.
+ * The canonical write refuses a set with two kinds of member, and a set that repeats a member. This
+ * function refuses the empty set itself, with the SDK text.
  */
 export const toCanonical = (
     value: unknown,
     options: NativeOptions,
     write: (value: number | bigint, ranged?: boolean) => Result<DynamoNumber>,
     /**
-     * How many `L`/`M` this value already sits inside.
-     *
-     * The walk stops at the bound and hands the value on unchanged, so a cyclic value reaches the
-     * canonical write, which refuses it at the same bound. The SDK's marshaller has no such check
-     * and will hand DynamoDB a row it rejects: a deliberate divergence, in the direction of the
-     * store.
+     * The walk stops at the bound and hands the value on unchanged. So a cyclic value reaches the
+     * canonical write, which refuses it at the same bound. The SDK has no such check, and hands
+     * DynamoDB a row it rejects: a deliberate divergence, in the direction of the store.
      */
     enclosing = 0,
 ): Result<unknown> => {
@@ -252,6 +223,7 @@ export const toCanonical = (
     if (value === null) return null
 
     if (Array.isArray(value)) {
+        // The walk returns the value at the bound. The canonical write refuses it there.
         if (tooDeeplyNested(enclosing)) return value
         const kept = value.filter((item) => keepsEntry(item, options))
         return every(kept, (item) =>
@@ -295,17 +267,17 @@ export const toCanonical = (
         )
     }
 
-    // before the class-instance branch, as in the SDK, where `NumberValue` is a number and not a map
+    // The SDK tests `NumberValue` before a class instance, so it is a number and not a map.
     if (value instanceof DynamoNumber) return value
 
-    // the SDK tests `!data.constructor`, so a value whose constructor is a string or a nameless class
-    // is no map unless `convertClassInstanceToMap` is set
+    // The SDK tests `!data.constructor`. A value whose `constructor` is a string or falsy is
+    // no map, unless `convertClassInstanceToMap` is set.
     const isPlain =
         named === 'Object' || (!value.constructor && typeof value === 'object')
     if (isPlain) {
         if (tooDeeplyNested(enclosing)) return value
-        // `for…in`, as the SDK does: enumerable *and* inherited, which is what makes
-        // `convertClassInstanceToMap` reach a prototype's own accessors
+        // `for…in`, as the SDK does: enumerable and inherited. This lets
+        // `convertClassInstanceToMap` reach a prototype's own accessors.
         return everyEntry(
             keptEntries(enumerable(value as Record<string, unknown>), options),
             (held) => toCanonical(held, options, write, enclosing + 1),
@@ -313,8 +285,9 @@ export const toCanonical = (
     }
 
     if (isBinaryValue(value)) {
-        // the SDK tests `data.length`, which an `ArrayBuffer` and a `DataView` lack, so an empty one
-        // writes `B`. A typed array and a `Buffer` have a length, and an empty one writes `NULL`
+        // The SDK tests `data.length`. An `ArrayBuffer` and a `DataView` lack it, so an empty one writes
+        // `B`. A typed array and a `Buffer` have a length, and an empty one writes `NULL` under
+        // `convertEmptyValues`.
         return (value as { readonly length?: number }).length === 0 &&
             options.convertEmptyValues
             ? null
@@ -332,8 +305,8 @@ export const toCanonical = (
         const text = String(value)
         return text.length === 0 && options.convertEmptyValues ? null : text
     }
-    // the last branch, as in the SDK: a binary view, a boolean, a number and a string are no class
-    // instance
+    // The SDK reads a class instance last. A binary view, a boolean, a number
+    // and a string are no class instance.
     if (options.convertClassInstanceToMap && typeof value === 'object') {
         if (tooDeeplyNested(enclosing)) return value
         return everyEntry(
@@ -346,10 +319,6 @@ export const toCanonical = (
     )
 }
 
-/**
- * The writer of a number, as the marshaller configures it: the writer of a caller where the caller
- * gives one, and the number of the port otherwise. The result is a `DynamoNumber`.
- */
 export const numberWriter =
     (
         options: NativeOptions,
@@ -369,9 +338,7 @@ export const numberWriter =
         )
 
 /**
- * The value that the canonical write stores for a key: a string, a `DynamoNumber` or the bytes of a
- * binary value. Any other value is no key, and gives `undefined`. The options are the defaults of
- * `native`, so the value is the one that `native.encode` stores for the key.
+ * The options are the defaults of `native`, so the value is the one that `native.encode` stores for the key.
  */
 export const keyValueOf = (
     value: unknown,
