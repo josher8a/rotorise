@@ -13,14 +13,12 @@ import type { Term, TermOf } from './term'
 import { nodeOf, sameTerm } from './term'
 
 /**
- * The entries of the flat scope of the root of a walk, as {@link flatOf} numbers them. **The map
- * holds every entry, not only the entry on the stack of the walk.** An entry that the walk reads
- * before its cycle closes is a reference in the print as well, and a read of the stack alone gave
- * a member there, which the type and the model refuse.
+ * The map gives each entry of the flat scope its number. It holds every entry, not only the entry on
+ * the stack of the walk. An entry read before its cycle closes is a reference in the print. A read of
+ * the stack alone gives a member there instead.
  */
 export type Cycles = ReadonlyMap<Term, number>
 
-/** A frontier with one codec added, where no codec of the frontier has an equal term. */
 export const including = (
     frontier: readonly AnyCodec[],
     codec: AnyCodec,
@@ -30,22 +28,18 @@ export const including = (
         : [...frontier, codec]
 
 /**
- * **A codec that admits no value at a path**: its term is `never`, the model's frame whose head is
- * `never` (`frameNeverC`). A declared `never` and {@link absent} are one term, so the test reads the
- * term and not the identity of {@link absent}: the frontier keeps the first codec of a term, and an
- * identity test made the verdict depend on the order of the options.
+ * A codec that admits no value at a path. Its term is `never`. A declared `never` and the codec
+ * `absent` share one term, so the test reads the term, not the identity of `absent`. An identity test made the
+ * verdict depend on the order of the options.
  *
- * **The test reads through each `ref`**, as the head of the model's frame does: a `ref` whose
- * target is `never` admits no value, as a `never` written in its place does.
+ * The test reads through each `ref`. A `ref` whose target is `never` admits no value.
  */
 export const admitsNothing = (codec: AnyCodec): boolean =>
     nodeOf(codec.def).kind === 'never'
 
 /**
- * The codec at a path whose walk refused. Both halves return the refusal, so
- * no value is written and no attribute is read, and the term is **`never`** for the reason that
- * {@link unresolvedAt} gives. Both halves return the one refusal, because `under` copies an error
- * and never changes the error that it receives.
+ * The codec at a path whose walk refused. Both halves return the refusal, so no value is written and
+ * no attribute is read.
  */
 export const refusedAt = (refusal: CodecError): AnyCodec => {
     const refused = () => refusal
@@ -57,23 +51,19 @@ export const refusedAt = (refusal: CodecError): AnyCodec => {
 }
 
 /**
- * **The frontier of a path, where the path type knows the codecs**: one record per member, with
- * the spec of the member, its open entry, and its decoded type. `unknown` is a frontier that the
- * type does not know, and `unknown` absorbs every union, so one unknown member makes the frontier
- * unknown. A list, an adapter and a `ref` carry no codec of a child in their types, so the
- * frontier below one is unknown.
+ * The frontier of a path, where the path type knows the codecs: one record per member. `unknown`
+ * absorbs every union, so one unknown member makes the frontier unknown. A list, an adapter and a
+ * `ref` carry no child codec in their types, so the frontier below one is unknown.
  */
 export type Member = Spoken & {
     readonly t: unknown
 }
 
-/** What an object holds: the declared fields, and the open entry. */
 export type Spoken = {
     readonly spec: unknown
     readonly rest: unknown
 }
 
-/** The frontier at the root of an item: the one member that its spec declares. */
 export type ItemFrontier<T, Spec, Rest> = {
     readonly spec: Spec
     readonly rest: Rest
@@ -81,12 +71,8 @@ export type ItemFrontier<T, Spec, Rest> = {
 }
 
 /**
- * Every key any member of a union states, not only the shared ones.
- *
- * The reasoning that strips optionality: `priceIn` is a union whose CASH member has a `cardId` and
- * whose STORE_CREDIT member does not, but the path is well formed either way — writing it is how
- * you ask. The shared keys are never the interesting ones. Every key here belongs to some member,
- * so no path this admits is impossible for every variant.
+ * Every key of every member, not only the shared keys. A path to a key that one member lacks is
+ * well formed, because a write to that path asks whether the member holds the key.
  */
 export type UnionKeys<T> = T extends unknown ? keyof T : never
 
@@ -96,14 +82,14 @@ export type ValueAt<T, K extends PropertyKey> = T extends unknown
         : never
     : never
 
-/** The members of DynamoDB that an attribute type writes: the keys that it requires. */
+/** The keys that a write must supply. A key that admits undefined may be omitted. */
 export type WrittenMembers<A> = A extends unknown
     ? {
           [K in keyof A]-?: undefined extends A[K] ? never : K
       }[keyof A]
     : never
 
-/** The stored text of a literal, or `never` where the decoded type is not a literal. */
+/** The text of a literal type. A widened primitive has no text, so the result is never. */
 export type StoredText<D> = D extends string | number | boolean
     ? string extends D
         ? never
@@ -114,19 +100,13 @@ export type StoredText<D> = D extends string | number | boolean
             : `${D}`
     : never
 
-/**
- * **The members that a clause does not separate, on the decoded types**: the filter where the path
- * type knows no codec, as in the path of a `tableEntry`. A member goes where, at one key of the
- * clause, the member declares no such key and holds no index signature, or the value at the key
- * shares no value with what the clause's codec decodes.
- */
+/** A member is dropped when a clause key is absent from the member, or when the two types share no value. */
 export type Narrowed<T, C> = T extends unknown
     ? true extends SeparatedAt<T, C>[keyof C]
         ? never
         : T
     : never
 
-/** Whether the clause separates the member at each key of the clause. */
 export type SeparatedAt<T, C> = {
     [K in keyof C]: K extends keyof T
         ? [T[K] & Decoded<C[K]>] extends [never]
@@ -138,18 +118,15 @@ export type SeparatedAt<T, C> = {
 export declare const pathValue: unique symbol
 
 /**
- * The end of a path, carrying what lives there as a phantom.
- *
- * The phantom is what lets {@link ItemCodec.at} recover the type from a path expression: a selector
- * returns `PathTerminal<Adoption>`, and `Adoption` is inferred straight back out. Optional, so it costs
- * nothing at runtime and nothing to construct.
+ * The optional phantom lets `ItemCodec.at` infer the type of a path from the return of a selector. It
+ * costs nothing at runtime.
  */
 export type PathTerminal<T> = {
     toString(): string
     readonly [pathValue]?: T
 }
 
-/** The decoded type at the first frame of a place that resolves, and `never` elsewhere. */
+/** `'resolved'` means that the frames of the place agree on one codec. */
 export type TermPathValue<Fs> = KindOfFrames<Fs> extends 'resolved'
     ? DecodeFrame<FirstFrame<Fs>>
     : never
@@ -157,32 +134,20 @@ export type TermPathEncoded<Fs> = KindOfFrames<Fs> extends 'resolved'
     ? EncodedFrame<FirstFrame<Fs>>
     : never
 export type ElementOf<T> = T extends readonly unknown[] ? T[number] : never
-/** The decoded type of the codecs at the frames of a node. */
 export type DecodeFrames<Fs> = Fs extends unknown[]
     ? { [I in keyof Fs]: DecodeFrame<Fs[I]> }[number]
     : never
 export type ClauseTerms<C> = { [K in keyof C]: TermOf<C[K]> }
 
 /**
- * **A segment of a document path**: a name, or a position of a list. The model's `Seg`: a string is
- * `.name`, and a number is `.pos`. A path is a tuple of segments, so a name in digits stays a name.
+ * A string is an attribute name, even one in digits. A number is a list position.
  */
 export type Segment = string | number
 
-/*
- * **Where the walk of a path stands, at the type level.** `['term', Fs, T, F, Root]` holds the
- * frames of `Term.at`, the decoded type, the frontier, and whether the walk stands at the root of an
- * item. `['path', T, F]` stands where the type knows no frame: below a key or an index that is no
- * literal, and below a codec whose type carries no term. There the decoded type and the frontier
- * type the path, as {@link PathOf} does. A located codec carries the place in its type, so `at` and
- * `narrow` continue from the place.
- */
 export type Refused = 'refused'
 
 /**
- * **The place of a path that the type does not know**: a path that is no tuple
- * literal, as a loop computes it. The type checks no segment there, and the located codec is the
- * erasure {@link AnyCodec}: `never` in, `unknown` out. A walk past such a place stays unknown.
+ * A path built in a loop has wide segments. The type does not check those segments.
  */
 export type Wide = 'wide'
 
@@ -191,20 +156,15 @@ export type Reached = {
     readonly cycles: Cycles
 }
 
-/** A segment addressing a list position, as opposed to an attribute named in digits. */
 export const asIndex = /^\d+$/
 
-/**
- * **A step of a path**: a segment, or a clause. A clause adds no segment, and narrows the frontier
- * that the walk of `at` carries.
- */
+/** A clause adds no segment, and narrows the frontier that the walk carries. */
 export type Step = string | number | Clause
 
-/** The segments of a path, without its clauses. */
 export const segmentsIn = (
     steps: readonly Step[],
 ): readonly (string | number)[] =>
     steps.flatMap((step) => (typeof step === 'object' ? [] : [step]))
 
-/** Nothing, shared: every `get` is trapped, so the target is only an identity to hang one on. */
+/** A shared Proxy target. Every `get` is trapped, so the target serves only as an identity. */
 export const nothing = {}
