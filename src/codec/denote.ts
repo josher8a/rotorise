@@ -1681,10 +1681,13 @@ export const denote = (def: Term): Pair => {
         /**
          * The rule `(legacy)`: the current reading, extended by an older one — the model's
          * `Codec.extendRead`. The model proves the core laws only (`LawfulCore.extendRead`): a
-         * canonical read fails, and `legacy_breaks_MP` is the refutation. The write side is untouched,
-         * which is the whole of what makes it a migration rather than a union: `legacy` adds no
-         * way to *write*, only a second way to read.
+         * canonical read fails, and `legacy_breaks_MP` is the refutation. A `legacy` is the union of
+         * the current codec and an older option that writes nothing (`extendRead_f_eq_alt`), so the
+         * write side is the current one.
          *
+         * The order of the two reads is how the host computes that union: where `legacyOk` admits the
+         * declaration, no attribute observes the order (`legacy_isJoin`). The host union would decide
+         * admission on each write, so this special form keeps the write and the current read cheap.
          * The current encoding is tried first and on its own, so the path every row written since
          * the migration takes allocates nothing — no `[current, ...older]` to walk and no list of
          * reasons collected for a failure that did not happen.
