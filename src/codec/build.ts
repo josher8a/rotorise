@@ -196,14 +196,12 @@ export type Marks<C> = C extends { readonly [markedCodec]: infer Marked }
     : C
 
 export type Decoded<C> = C extends {
-    readonly attribute: AttributeCodec<infer T>
+    readonly [markedCodec]: AttributeCodec<infer T>
 }
     ? T
-    : C extends { readonly [markedCodec]: AttributeCodec<infer T> }
+    : C extends AttributeCodec<infer T, AttributeValue>
       ? T
-      : C extends AttributeCodec<infer T, AttributeValue>
-        ? T
-        : never
+      : never
 
 export type Attributes = Readonly<Record<string, AnyCodec>>
 
@@ -257,16 +255,12 @@ export type SetAttribute<A> = {
  * The attribute a codec writes, as a type. The mirror of {@link Decoded}: the stored item holds this.
  */
 export type AttributeOf<C> = C extends {
-    readonly attribute: AttributeCodec<infer _Nested, infer Nesting>
+    readonly [markedCodec]: AttributeCodec<infer _Marked, infer MarkOf>
 }
-    ? Nesting
-    : C extends {
-            readonly [markedCodec]: AttributeCodec<infer _Marked, infer MarkOf>
-        }
-      ? MarkOf
-      : C extends AttributeCodec<infer _Held, infer WrittenOf>
-        ? WrittenOf
-        : never
+    ? MarkOf
+    : C extends AttributeCodec<infer _Held, infer WrittenOf>
+      ? WrittenOf
+      : never
 
 /**
  * The attributes a patch writes, read off the patch rather than off the whole spec.

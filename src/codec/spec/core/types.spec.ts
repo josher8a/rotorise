@@ -14,6 +14,7 @@ import { attest } from '@ark/attest'
 import { describe, expect, it } from 'vitest'
 import type { ConstantAttributes } from '../../../Rotorise'
 import type { BOOL, L, N, S } from '../../attribute'
+import type { AttributeCodec, AttributeOf, Decoded } from '../../build'
 import type { Encoded, ObjectSlot } from '../../codec'
 import {
     array,
@@ -362,5 +363,13 @@ describe('the variants of a tagged codec decide a constant that they all state',
             CAT: { kind: string('CAT'), vaccinated: boolean(true) },
         }
         attest<[ConstantAttributes<typeof agree>], ['vaccinated']>()
+    })
+})
+
+describe('the type a codec reads as', () => {
+    it('is the type its decode returns, and an attribute member names no other type', () => {
+        type Named = AttributeCodec<string, S> & { readonly attribute: AttributeCodec<number, N> }
+        attest<[Decoded<Named>], [string]>()
+        attest<[AttributeOf<Named>], [S]>()
     })
 })
