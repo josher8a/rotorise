@@ -1,8 +1,7 @@
 export type { MissingCodec } from './adapters'
 export { held, legacy } from './adapters'
 /**
- * The types that the entries publish. A lower file declares a type where its readers need the
- * type, and this file names the type again for the entries.
+ * Files that this file re-exports declare these types. This file names them for the entries.
  */
 export type {
     AnyCodec,
@@ -24,10 +23,6 @@ export type {
     Writes,
 } from './build'
 export { encodeAny } from './build'
-/**
- * The values that read a term. `capabilities.ts` declares `codecOfTerm`, and `denote.ts` declares
- * `termOf` and `valueKinds`.
- */
 export { codecOfTerm } from './capabilities'
 export { termOf, valueKinds } from './denote'
 export type {
@@ -75,8 +70,7 @@ export type {
     SpreadOnce,
 } from './products'
 export { array, list, set, spread } from './products'
-// the failure algebra lives in `./result`, and is re-exported because it is part of the surface a
-// caller works in: a `Result` is what every direction returns
+// a caller reads each direction as a `Result`
 export {
     andThen,
     CodecError,
