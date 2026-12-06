@@ -240,6 +240,68 @@ describe('a union of options that pin distinct literals decodes by the literals'
         expect(calls.n).toBe(crossRows.length)
     })
 
+    it('reads only the option that the literals name, past six fields', () => {
+        // option 0 pins seven fields to '0', and option j pins field j to '1': no six fields tell them apart
+        const fields = [1, 2, 3, 4, 5, 6, 7]
+        const bit = (k: number, j: number) => (k === j ? '1' : '0')
+        const seven = union(
+            Array.from({ length: 8 }, (_, k) =>
+                object(
+                    Object.fromEntries(
+                        fields.map((j) => [`f${j}`, string(bit(k, j))]),
+                    ),
+                ),
+            ) as never,
+        )
+        const all = optionsOf(seven)
+        const rows: Row[] = Array.from({ length: 8 }, (_, k) => ({
+            M: Object.fromEntries(
+                fields.map((j) => [`f${j}`, { S: bit(k, j) }]),
+            ),
+        }))
+        expect(agreeOn(all, pool(rows))).toBeGreaterThanOrEqual(rows.length)
+        const { wrapped, calls } = counted(all)
+        const last = rows[rows.length - 1] as Row
+        expect(
+            failed(altSem(wrapped).pair.decode(last as AttributeValue, 0)),
+        ).toBe(false)
+        expect(calls.n).toBe(1)
+    })
+
+    it('reads only the option that the literals name, past 64 tuples', () => {
+        // each option pins nine literals at x and nine at y, so {x, y} gives 81 tuples per option.
+        // x alone separates options 0 and 1, and y alone separates options 0 and 2.
+        const lits = (p: string) =>
+            Array.from({ length: 9 }, (_, i) => `${p}${i}`)
+        const pinUnion = (values: readonly string[]) =>
+            union(values.map((s) => string(s)) as never)
+        const big = union(
+            [
+                [lits('a'), lits('c')],
+                [lits('b'), lits('c')],
+                [lits('a'), lits('d')],
+            ].map(([x, y]) =>
+                object({
+                    x: pinUnion(x as string[]),
+                    y: pinUnion(y as string[]),
+                }),
+            ) as never,
+        )
+        const all = optionsOf(big)
+        const rows: Row[] = [
+            { M: { x: { S: 'a0' }, y: { S: 'c0' } } },
+            { M: { x: { S: 'b0' }, y: { S: 'c0' } } },
+            { M: { x: { S: 'a0' }, y: { S: 'd0' } } },
+        ]
+        expect(agreeOn(all, pool(rows))).toBeGreaterThanOrEqual(rows.length)
+        const { wrapped, calls } = counted(all)
+        const last = rows[rows.length - 1] as Row
+        expect(
+            failed(altSem(wrapped).pair.decode(last as AttributeValue, 0)),
+        ).toBe(false)
+        expect(calls.n).toBe(1)
+    })
+
     it('answers a row that the named option refuses as attempting does', () => {
         const row = cell(1, 2, 1)
         const damaged: Row = { M: { ...row.M, daily: { S: 'not a number' } } }

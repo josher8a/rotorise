@@ -1023,20 +1023,6 @@ is the documented rule of DynamoDB and no measurement.
 merges nothing". No test builds the ADD or the DELETE, because DynamoDB applies them and the
 repository has no DynamoDB in its tests.
 
-## Known: no check pins the bound of 64 tuples in the literal index of a union
-
-**Observation.** literalIndex in `src/codec/denote.ts` stops a candidate set of fields when the
-literal tuples of one option pass 64 (`tuples.length > 64`). No commit, test or comment states a
-reason for 64. Measured 2026-12-06 in the container: with the bound set to 1, `tsc --noEmit` exits
-0, and `npx vitest --run` gives 3563 passed and 14 skipped, the same as with 64.
-
-**Effect.** The decode reads more options. Where the bound stops each candidate set,
-literalIndex returns undefined, and the decode attempts each option in order instead of the one
-option that the literals name. `dispatch.spec.ts` compares the lookup with the attempt, so the
-bound does not change a decoded value.
-
-**Pin.** None. No test fails at any bound, so a change of the bound passes every check.
-
 ## Suspected: no check pins the depth 16 at which the type of a fit stops
 
 **Observation.** BelowDepth in `src/codec/separation.ts` is `Repeat<16>`. BelowT answers `'u'`
@@ -1052,17 +1038,3 @@ greater depth.
 **Pin.** Partial. With `Repeat<2>`, `tsc --noEmit` fails with two errors in
 `src/codec/spec/slice/fit.spec.ts`. With `Repeat<4>`, each check passes. So the specs need a depth of
 more than 2, and no check separates 4 from 16.
-
-## Known: no check pins the bound of 6 fields in the literal index of a union
-
-**Observation.** literalIndex in `src/codec/denote.ts` tries sets of up to 6 common fields
-(`Math.min(common.length, 6)`). No commit, test or comment states a reason for 6. Measured 2026-12-06
-in the container with `npx vitest --run src/codec`: with the bound set to 2, one test fails,
-"reads only the option that the literals name" in `src/codec/spec/sums/dispatch.spec.ts`. With the
-bound set to 3, 3526 tests pass and 14 skip, the same as with 6.
-
-**Effect.** The decode reads more options. A union whose options differ only on a set of more than
-6 fields gets no index, and the decode attempts each option in order. `dispatch.spec.ts` compares the
-lookup with the attempt, so the bound does not change a decoded value.
-
-**Pin.** Partial. The dispatch spec needs a bound of 3 or more. No check separates 3 from 6.

@@ -587,61 +587,83 @@ const pinsOf = (term: Term) => {
     return pins
 }
 
-type LiteralIndex = {
-    readonly paths: readonly (readonly (string | number)[])[]
-    readonly table: ReadonlyMap<string, Option>
+type Pins = ReadonlyMap<
+    string,
+    {
+        readonly path: readonly (string | number)[]
+        readonly ls: readonly string[]
+    }
+>
+
+type Entry = { readonly option: Option; readonly pins: Pins }
+
+/**
+ * A decision tree over the stored literals. A split reads one key path, and each stored literal at
+ * the path leads to the options that pin it. A leaf holds one option. A branch that no path splits
+ * has no child, so the lookup returns no option there and the union attempts.
+ */
+type LiteralTree =
+    | { readonly kind: 'leaf'; readonly option: Option }
+    | {
+          readonly kind: 'split'
+          readonly path: readonly (string | number)[]
+          readonly children: ReadonlyMap<string, LiteralTree>
+      }
+
+/**
+ * The tree of the options that hold entries. A path splits when every stored literal leads to fewer
+ * options than the entries hold, so each recursion narrows the set. A path that one literal leads to
+ * every entry does not split. No path splits gives no tree.
+ */
+const literalTree = (entries: readonly Entry[]): LiteralTree | undefined => {
+    const [first, ...rest] = entries
+    if (first === undefined) return undefined
+    if (rest.length === 0) return { kind: 'leaf', option: first.option }
+    for (const [id, pin] of first.pins) {
+        const holds = entries.filter((entry) => entry.pins.has(id))
+        if (holds.length !== entries.length) continue
+        const literals = new Set(
+            holds.flatMap((entry) => entry.pins.get(id)?.ls ?? []),
+        )
+        const children = new Map<string, LiteralTree>()
+        let splits = true
+        for (const literal of literals) {
+            const group = holds.filter((entry) =>
+                entry.pins.get(id)?.ls.includes(literal),
+            )
+            if (group.length === entries.length) {
+                splits = false
+                break
+            }
+            const child = literalTree(group)
+            if (child !== undefined) children.set(literal, child)
+        }
+        if (splits) return { kind: 'split', path: pin.path, children }
+    }
+    return undefined
 }
 
 /**
- * The key paths at which every option pins a literal, and no two options pin one tuple. An attribute
- * has one tuple at the paths, so at most one option admits it. The search takes the smallest set of
- * paths, up to six. No set gives no index.
+ * The tree over the options of a union. Each option pins its literals by key path, and an option
+ * that pins nothing at a path is not in the tree of that path.
  */
-const literalIndex = (all: readonly Option[]): LiteralIndex | undefined => {
+const literalTreeOf = (all: readonly Option[]): LiteralTree | undefined => {
     if (all.length < 2) return undefined
-    const per = all.map((option) => pinsOf(option.codec.def))
-    const [head, ...others] = per
-    const common = [...(head?.keys() ?? [])].filter((id) =>
-        others.every((pins) => pins.has(id)),
+    return literalTree(
+        all.map((option) => ({ option, pins: pinsOf(option.codec.def) })),
     )
-    const subsets = (size: number, from: number): string[][] =>
-        size === 0
-            ? [[]]
-            : common
-                  .slice(from)
-                  .flatMap((id, i) =>
-                      subsets(size - 1, from + i + 1).map((rest) => [
-                          id,
-                          ...rest,
-                      ]),
-                  )
-    for (let size = 1; size <= Math.min(common.length, 6); size++) {
-        for (const ids of subsets(size, 0)) {
-            const table = new Map<string, Option>()
-            let distinct = true
-            for (const [at, option] of all.entries()) {
-                if (!distinct) break
-                let tuples: string[][] = [[]]
-                for (const id of ids) {
-                    const pinned = per[at]?.get(id)?.ls ?? []
-                    tuples = tuples.flatMap((t) => pinned.map((v) => [...t, v]))
-                    if (tuples.length > 64) distinct = false
-                }
-                for (const tuple of distinct ? tuples : []) {
-                    const key = JSON.stringify(tuple)
-                    if (table.has(key)) distinct = false
-                    table.set(key, option)
-                }
-            }
-            if (distinct) {
-                return {
-                    paths: ids.map((id) => per[0]?.get(id)?.path ?? []),
-                    table,
-                }
-            }
-        }
-    }
-    return undefined
+}
+
+/** The option that the stored literals name, or none where the tree holds no branch for them. */
+const lookupIn = (
+    node: LiteralTree | undefined,
+    attribute: AttributeValue,
+): Option | undefined => {
+    if (node === undefined) return undefined
+    if (node.kind === 'leaf') return node.option
+    const literal = storedKeyAt(attribute, node.path)
+    if (literal === undefined) return undefined
+    return lookupIn(node.children.get(literal), attribute)
 }
 
 const storedKeyAt = (
@@ -775,18 +797,11 @@ export const altSem = (
      * The option that the stored literals name. The index is built on the first read, because the
      * write side never reads it. A `dispatch` of `false` attempts only, and dispatch.spec.ts compares the lookup with that attempt.
      */
-    let index: LiteralIndex | undefined | null = null
+    let index: LiteralTree | undefined | null = null
     const named = (attribute: AttributeValue): Option | undefined => {
         if (!dispatch) return undefined
-        if (index === null) index = literalIndex(all)
-        if (index === undefined) return undefined
-        const tuple: string[] = []
-        for (const path of index.paths) {
-            const literal = storedKeyAt(attribute, path)
-            if (literal === undefined) return undefined
-            tuple.push(literal)
-        }
-        return index.table.get(JSON.stringify(tuple))
+        if (index === null) index = literalTreeOf(all)
+        return lookupIn(index, attribute)
     }
 
     /**
