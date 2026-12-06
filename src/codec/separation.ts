@@ -123,8 +123,8 @@ export type FitsCodec<A, P> = BelowT<
     [],
     []
 >
-/** The walk stops at this depth, and answers `'u'` there. */
-export type BelowDepth = Repeat<16>
+/** The walk stops at this depth, and answers `'u'` there. The compiler fails a deeper walk with TS5115, so the bound stays below that limit. */
+export type BelowDepth = Repeat<14>
 /**
  * Rule for rule the `below` order of the run time. `A` is the option and `P` the pattern, each under
  * its scope (`EA`, `EP`). A pair on `Seen` is below, because the order is a greatest fixed point.

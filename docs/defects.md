@@ -1023,18 +1023,16 @@ is the documented rule of DynamoDB and no measurement.
 merges nothing". No test builds the ADD or the DELETE, because DynamoDB applies them and the
 repository has no DynamoDB in its tests.
 
-## Suspected: no check pins the depth 16 at which the type of a fit stops
+## Known: the type of a fit answers unknown past 14 recursive entries
 
-**Observation.** BelowDepth in `src/codec/separation.ts` is `Repeat<16>`. BelowT answers `'u'`
-when the list of reference pairs that it has entered reaches that length. No commit, test or comment
-states a reason for 16. Measured 2026-12-06 in the container: with `Repeat<4>`, `tsc --noEmit` exits
-0, and `npx vitest --run` gives 3563 passed and 14 skipped, the same as with 16.
+**Observation.** BelowDepth in `src/codec/separation.ts` is `Repeat<14>`. BelowT answers `'u'`
+when the list of reference pairs that it has entered reaches that length. Measured 2026-12-06 in the
+container on a chain of 16 recursive entries: with the bound at 15 or 16, `tsc --noEmit` fails with
+TS5115 (instantiations appear infinitely circular). With the bound at 14, the fit answers `'u'`.
 
-**Effect.** Not established. A fit past the depth answers `'u'`, and a slice keeps an option that
-answers `'u'`. So a schema that needs more references than the depth keeps an option in the type
-that the run time can drop. No test builds such a schema, and no measurement gives the cost of a
-greater depth.
+**Effect.** A fit past the depth answers `'u'`, and a slice keeps an option that answers `'u'`. So a
+schema that needs more than 14 recursive entries keeps an option in the type that the run time can
+drop. The compiler limit forces the bound, so a greater depth is not available.
 
-**Pin.** Partial. With `Repeat<2>`, `tsc --noEmit` fails with two errors in
-`src/codec/spec/slice/fit.spec.ts`. With `Repeat<4>`, each check passes. So the specs need a depth of
-more than 2, and no check separates 4 from 16.
+**Pin.** `src/codec/spec/slice/fit.spec.ts` decides a fit that enters 13 entries and answers `'u'` for
+a fit that enters 14. With the bound at 13, 15 or 16, `tsc --noEmit` fails on that test.

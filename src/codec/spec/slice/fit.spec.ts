@@ -76,7 +76,7 @@ import {
 } from '../../codec'
 import { termOf } from '../../denote'
 import { failed } from '../../result'
-import { below, fits } from '../../separation'
+import { below, type FitsCodec, fits } from '../../separation'
 import type { Rng } from '../../term'
 import { childrenOf, type Term } from '../../term'
 import { rngFrom } from '../../testing'
@@ -1201,5 +1201,50 @@ describe('a refinement on the side of the pattern', () => {
         }
         expect(fits(refinement(same, text), choice)).toBe(true)
         expect(fits(refinement(other, text), choice)).toBe(false)
+    })
+})
+
+describe('a fit walk decides a chain of recursive entries up to the depth bound, and answers unknown past it', () => {
+    it('decides a fit that enters 13 recursive entries, and answers unknown for a fit that enters 14', () => {
+        const option = scope({
+            X0: object({ k: string('c'), next: ref('X1') }),
+            X1: object({ k: string('c'), next: ref('X2') }),
+            X2: object({ k: string('c'), next: ref('X3') }),
+            X3: object({ k: string('c'), next: ref('X4') }),
+            X4: object({ k: string('c'), next: ref('X5') }),
+            X5: object({ k: string('c'), next: ref('X6') }),
+            X6: object({ k: string('c'), next: ref('X7') }),
+            X7: object({ k: string('c'), next: ref('X8') }),
+            X8: object({ k: string('c'), next: ref('X9') }),
+            X9: object({ k: string('c'), next: ref('X10') }),
+            X10: object({ k: string('c'), next: ref('X11') }),
+            X11: object({ k: string('c'), next: ref('X12') }),
+            X12: object({ k: string('c'), next: ref('X13') }),
+            X13: object({ k: string('c'), next: ref('X14') }),
+            X14: object({ k: string('end') }),
+        })
+        const pattern = scope({
+            X0: object({ k: string('c'), next: ref('X1') }),
+            X1: object({ k: string('c'), next: ref('X2') }),
+            X2: object({ k: string('c'), next: ref('X3') }),
+            X3: object({ k: string('c'), next: ref('X4') }),
+            X4: object({ k: string('c'), next: ref('X5') }),
+            X5: object({ k: string('c'), next: ref('X6') }),
+            X6: object({ k: string('c'), next: ref('X7') }),
+            X7: object({ k: string('c'), next: ref('X8') }),
+            X8: object({ k: string('c'), next: ref('X9') }),
+            X9: object({ k: string('c'), next: ref('X10') }),
+            X10: object({ k: string('c'), next: ref('X11') }),
+            X11: object({ k: string('c'), next: ref('X12') }),
+            X12: object({ k: string('c'), next: ref('X13') }),
+            X13: object({ k: string('c'), next: ref('X14') }),
+            X14: object({ k: string('other') }),
+        })
+        expectTypeOf<
+            FitsCodec<typeof option.X1, typeof pattern.X1>
+        >().toEqualTypeOf<'f'>()
+        expectTypeOf<
+            FitsCodec<typeof option.X0, typeof pattern.X0>
+        >().toEqualTypeOf<'u'>()
     })
 })
