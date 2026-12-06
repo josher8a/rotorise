@@ -1,56 +1,12 @@
 /**
  * Test vectors for the Lean model, emitted as Lean source.
  *
- * `formal/` is a mechanization of the codec calculus; this library is what it is supposed to
- * certify. The correspondence between the two is a *paper* obligation — somebody reads `Closed.meaning`
- * and reads the constructor files in `src/codec/` and believes they agree — and no instrument closes it, which is
- * the third of the three warranties `docs/architecture.md` keeps apart. This module is the
- * machine-checkable half of that belief.
+ * Each vector states the attribute that `Closed.meaning` gives a term. TypeScript proposes the
+ * attribute, and Lean checks it. No code checks that `formal/` and `src/codec/` agree, so the
+ * vectors are the only test of that obligation.
  *
- * ── why the traffic goes this way ───────────────────────────────────────────────────────────────
- *
- * The obvious design is the other one: let Lean produce the expected attribute and compare it here.
- * `#eval` runs `Closed.meaning`, so Lean can produce it, but a printed value certifies nothing, and
- * `native_decide` adds an axiom of its own for each proof, outside the model's axiom base. The model declares no
- * axiom: `N` is carried exactly, as `WFNumeral`.
- *
- * What Lean *can* do is check. `(Closed.meaning α t).e v = some a` is a closed proposition, and for every
- * term form this library can express it is provable by kernel reduction — see the `vector` tactic
- * this module emits. So TypeScript proposes and Lean
- * disposes: {@link leanVectorModule} writes a file of `theorem`s, and `lake build` on it either
- * succeeds or names the vector the two sides disagree about.
- *
- * ── the tactic, and why it is not `rfl` ────────────────────────────────────────────────────────
- *
- * `rfl` closes a scalar vector and dies on every map-shaped one, which was the surprise. `M`'s
- * payload is a `Finset Name` with a *function* on it (`MapOf`), so the
- * attribute the model computes is `fun k => (c.e (f k)).get _` — a lambda whose body is stuck on
- * the bound key. It is pointwise equal to the lambda emitted here and not definitionally equal to
- * it, and no amount of reduction closes that gap: it needs `funext` plus a case split on the key
- * set. The emitted `vector` tactic is exactly that, applied to a fixpoint so it reaches nested
- * maps:
- *
- * ```lean
- * refine congrArg some ?_
- * repeat' first
- *   | (refine congrArg (Attr.m _) (funext fun k => ?_); obtain ⟨_, hk⟩ := k; fin_cases hk)
- *   | (refine congrArg Attr.l ?_)
- *   | (refine congrArg₂ List.cons ?_ ?_)
- *   | rfl
- *   | congr 1
- * ```
- *
- * The order matters and cost a probe to find: `rfl` first sends the top-level goal into an
- * `isDefEq` loop that exhausts the heartbeat budget rather than failing. A list that holds an
- * object does the same, because the object answers with a lookup at a bound key. So the tactic
- * splits a list into its elements before `rfl` runs.
- *
- * ── what cannot be emitted ─────────────────────────────────────────────────────────────────────
- *
- * {@link LeanUnemittable} is thrown, never guessed around, and its cases are the honest boundary of
- * the bridge. See {@link leanTermCore}. A JS number is one of them: it is a binary64 float, and
- * `Value.num` carries a `WFNumeral`, which is exact, so writing one down is a rounding the model
- * does not state. A `DynamoNumber` is a numeral, and it emits as `Value.num`.
+ * `rfl` runs after the `vector` tactic splits a list. On a list that holds a map, `rfl` first loops
+ * in `isDefEq` until the heartbeat budget ends.
  */
 import type { AttributeValue, StoredItem } from '../attribute'
 import {
@@ -117,15 +73,10 @@ import { own, shapeOf } from '../value'
 /**
  * A term, value or attribute the Lean model has no closed expression for.
  *
- * Thrown rather than reported as a `Result`, because there is nothing a caller can do with half a
- * vector — and because a *silent* approximation is the one failure mode a differential test must
- * not have. Emitting `Term.refine inner (fun _ => true)` for a refinement whose predicate is a
- * TypeScript closure would produce a file that compiles and proves the wrong theorem.
+ * Thrown, not returned as a `Result`. A silent approximation emits a file that proves the wrong theorem.
  */
 export class LeanUnemittable extends Error {
-    /** Where in the codec or value the obstruction is, as a dotted path. */
     readonly at: string
-    /** Why the model cannot say it. */
     readonly reason: string
     constructor(at: string, reason: string) {
         super(`cannot emit Lean for ${at}: ${reason}`)
@@ -139,25 +90,17 @@ const refuse = (at: string, reason: string): never => {
     throw new LeanUnemittable(at, reason)
 }
 
-/* ── lexical ─────────────────────────────────────────────────────────────────────────────── */
-
 /**
  * A Lean string literal.
  *
- * Not `JSON.stringify`, and **not `\u{...}`**, which Lean answers with `invalid hexadecimal
- * numeral`: it takes exactly four hex digits after `\u`, and neither language escapes DEL.
- *
- * **A code point above `U+FFFF` has no escape that is correct**, and the two spellings that look
- * like one fail in silence: `\u1d538` lexes as `\u1d53` then `8`, and the surrogate pair
- * `\ud835\udd38` lexes as two characters. Both elaborate, and both build the wrong string. So a
- * printable character is emitted raw, which is right at every code point and is what this emitter
- * already does with `∅` and `⟨⟩`. `\uHHHH` is kept for the control range and DEL, where a raw
- * character would be invisible in the generated file.
+ * Not `JSON.stringify`: Lean takes exactly four hex digits after `\u`. A code point above `U+FFFF`
+ * has no correct escape, and Lean lexes the wrong string in silence. So a printable character is
+ * emitted raw, and `\uHHHH` covers only the control range and DEL.
  */
 const leanString = (value: string): string => {
     let out = '"'
     for (const ch of value) {
-        // a character of a string iteration is never empty, so the code point exists
+        // a string iteration yields a code point, so `codePointAt` returns a number
         const code = ch.codePointAt(0) as number
         out +=
             ch === '"'
@@ -175,16 +118,11 @@ const leanString = (value: string): string => {
     return `${out}"`
 }
 
-/** A `Finset Name` literal — `∅` when empty, because `{}` is notation Lean does not have here. */
+/** A `Finset Name` literal. `∅` when empty, because the emitter writes no `{}`. */
 const leanFinset = (names: readonly string[]): string =>
     names.length === 0 ? '∅' : `{${names.map(leanString).join(', ')}}`
 
-/**
- * A `℘⁺fin` literal, as `NEFinset.of` wants it: one element and the rest.
- *
- * The helper exists so the non-emptiness proof is discharged by
- * `insert` rather than at the call site, which is why this can be pure text.
- */
+/** A `℘⁺fin` literal. Lean discharges the non-emptiness proof by `insert`, so the text is pure. */
 const leanNonEmptySet = (elements: readonly string[], at: string): string => {
     const [first, ...rest] = elements
     if (first === undefined) {
@@ -197,15 +135,10 @@ const leanNonEmptySet = (elements: readonly string[], at: string): string => {
 }
 
 /**
- * The `{k // k ∈ keys} → α` half of a map, as a chain of key tests.
+ * The `{k // k ∈ keys} → α` half of a map, as a chain of key tests. The caller renders each key.
  *
- * **The key arrives rendered**, not as a bare name: an object's keys are `Name`, a `dunion`'s
- * members are assignments, and a `dunion`'s own keys are `Name` again. One caller renders one way
- * and one the other, so this does not have to know which it is serving.
- *
- * The last entry is the `else`, which is total by accident of the type rather than by luck: the
- * subtype's inhabitants are exactly the declared keys, so `fin_cases` in the `vector` tactic
- * reaches the final branch only for the final key.
+ * The last entry is the `else`. The subtype holds only the declared keys, so `fin_cases` reaches it
+ * only for the final key.
  */
 const leanKeyFunction = (
     entries: readonly (readonly [string, string])[],
@@ -221,26 +154,17 @@ const leanKeyFunction = (
     return `fun k => ${tests}${last[1]}`
 }
 
-/** A byte string, as the `List UInt8` that the attribute domain calls `Bytes`. */
 const leanBytes = (bytes: Uint8Array): string =>
     `[${Array.from(bytes).join(', ')}]`
-
-/* ── values ──────────────────────────────────────────────────────────────────────────────── */
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
     typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /**
- * A `Value` — the value language, as the `e` of `Closed.meaning` consumes it.
+ * A `Value`, as the `e` of `Closed.meaning` consumes it.
  *
- * Directed by the *value*, not by the codec, which is sound because a value and the
- * attribute it writes have the same kind, and every codec in this library takes the kind its
- * grammar says it takes. The one place that would bite is `held`, whose whole job is to change the
- * kind held — and `held` is unemittable for a different reason anyway.
- *
- * A JS `number` is refused here rather than approximated. `Value.num` carries a `WFNumeral`,
- * which is exact, and a JS number is a binary64 float, so writing one down is a rounding the model
- * does not state. A `DynamoNumber` is a numeral, and it emits as `Value.num`.
+ * The value directs the emitter, not the codec. A value and its attribute have one kind. `held`
+ * changes that kind, and `held` is unemittable anyway.
  */
 export const leanValueOf = (value: unknown, at = 'value'): string => {
     if (typeof value === 'string') return `Value.str ${leanString(value)}`
@@ -252,8 +176,7 @@ export const leanValueOf = (value: unknown, at = 'value'): string => {
             '`Value.num` carries a `WFNumeral`, which is exact, and a JS number is a binary64 float — so writing one down is the rounding this development refused to axiomatize; hand a `DynamoNumber`, which `dynamoNumber` and `decimal` both carry',
         )
     }
-    // **the carrier `N` actually has**, and it is emitted before the record row below, which would
-    // otherwise read its `digits` field and emit a `Value.map` — a vector that is quietly false
+    // the record row below would read the `digits` field and emit a `Value.map`, so this row comes first
     if (value instanceof DynamoNumber) {
         return `Value.num (${leanNumeral(value.toString())})`
     }
@@ -296,8 +219,7 @@ export const leanValueOf = (value: unknown, at = 'value'): string => {
             .join(', ')}]`
     }
     if (isRecord(value)) {
-        // an absent optional attribute is a name the map does not have, not a name holding null —
-        // the `optional` of a field is about presence, and emitting `null` would test a different vector
+        // an absent optional field is a missing name, not `null`: `null` would test another vector
         const names = Object.keys(value).filter(
             (name) => value[name] !== undefined,
         )
@@ -314,20 +236,15 @@ export const leanValueOf = (value: unknown, at = 'value'): string => {
     return refuse(at, `no Value for a ${typeof value}`)
 }
 
-/* ── attributes ──────────────────────────────────────────────────────────────────────────── */
-
-/** A numeral, with its well-formedness discharged by `by decide` where it is written. */
+/** A numeral. Lean discharges its well-formedness by `decide` at the written text. */
 const leanNumeral = (numeral: string): string =>
     `WFNumeral.of ${leanString(numeral)}`
 
-/** The text of a numeral that {@link leanNumeral} or a numeric alternative writes. */
 const numeralText = /WFNumeral\.of "[^"\\]*"/g
 
 /**
- * **A module decides each numeral once.** `WFNumeral.of` decides `Numeral.WF x = true` where the
- * module writes the numeral, so a numeral at each occurrence is a decision at each occurrence. The
- * module states each distinct numeral as one `def` after `namespace Calculus`, and writes the name
- * of the `def` at each occurrence. Apply this once to a whole module: a `def` writes the numeral.
+ * A module decides each numeral once. Each distinct numeral is one `def` after `namespace Calculus`,
+ * and each occurrence names that `def`.
  */
 const leanNumeralsOnce = (module: string): string => {
     const names = new Map<string, string>()
@@ -357,28 +274,15 @@ ${defs.join('\n')}
 ${named.slice(cut)}`
 }
 
-/**
- * **A module checks the axioms of the theorems that the module declares.** No module imports a
- * generated file, so `#assert_axioms_all` reads no vector. The last command of each module checks
- * each theorem of the module against the sanctioned base, and prints nothing when each passes.
- * Apply this once to a whole module, after {@link leanNumeralsOnce}.
- */
+/** Each module checks its theorems in its last command. No module imports a generated file. */
 const leanModule = (module: string): string =>
     `${leanNumeralsOnce(module)}\n#assert_axioms_module\n`
 
-/**
- * An `Attr` — the attribute domain, one member per attribute.
- *
- * `N` carries `WFNumeral`, a subtype, so `WFNumeral.of` runs the numeral grammar at elaboration time with
- * its `by decide` default argument. A numeral this library will happily write but the grammar refuses does
- * not produce a false theorem: it produces a *file that will not elaborate*, naming the numeral.
- * That is the bridge working, and it is worth knowing that is what such a failure means.
- */
+/** A numeral that the grammar refuses makes a file that will not elaborate, not a false theorem. */
 export const leanAttrOf = (
     attribute: AttributeValue,
     at = 'attribute',
 ): string => {
-    // each case tests the member that it reads, and the test narrows the attribute to that member
     switch (true) {
         case attribute.S !== undefined:
             return `Attr.s ${leanString(attribute.S)}`
@@ -419,51 +323,19 @@ export const leanAttrOf = (
     }
 }
 
-/* ── the predicates this library ships ───────────────────────────────────────────────────── */
-
 /**
  * A `refine` predicate the model can name, and the Lean expression that names it.
  *
- * ── why this is a registry of two, and not of everything ───────────────────────────────────────
+ * Recognition is by reference, not by `Function.prototype.toString`: a minifier or a refactor changes
+ * the text and keeps the meaning. The registry holds two predicates, because `isNumeral` and
+ * `isStoredNumeral` are the only exported functions that stand in a predicate position.
  *
- * `Pred.closure` carries `q : Value → Bool` and this library carries a JavaScript closure, so the
- * general case has no emission and never will. What makes *some* cases emittable is that a closure
- * this library itself exported is not arbitrary: it is a function with a specification, and the
- * model has the same specification under a name. Recognition is by **reference** against the
- * exported function — not by `Function.prototype.toString`, which a minifier or a refactor changes
- * without changing meaning, and which would therefore go on emitting after the correspondence had
- * stopped holding.
- *
- * The inventory is small, and the smallness is the finding rather than an omission: `src/` builds
- * **no** `refine`, `held` or `legacy` internally — every one of the three is a combinator
- * a caller reaches for, and the constructor files never reach for them themselves. The only functions this
- * package exports that can stand in a predicate position at all are {@link isNumeral} and
- * {@link isStoredNumeral} (`src/codec/attribute.ts`), which are properties of the `N` carrier rather
- * than of any codec. So the boundary this registry moves is exactly two predicates wide.
- *
- * ── the correspondence, and what checked it ────────────────────────────────────────────────────
- *
- * `isStoredNumeral` ↦ `Numeral.Stored` and `isNumeral` ↦ `Numeral.WF`, each written out at the text
- * carrier `.str`. The model's `isStored` decides a `.num`, and a refinement over `decimal` tests the
- * caller's text, so `isStored` is not the image of `isStoredNumeral`. Both were checked
- * against the kernel rather than read across: a corpus of numeral spellings was run through the
- * TypeScript predicates, the verdicts emitted as `Numeral.WF s = b` / `Numeral.Stored s = b` rows,
- * and all of them closed by `rfl`. A test of whether a value is an `N` is not `isNumeral`: it is a
- * different predicate on a different carrier.
- *
- * ── the side condition, which is not decoration ────────────────────────────────────────────────
- *
- * The two TypeScript predicates take a `string`; a `Value → Bool` takes anything. They disagree
- * where JavaScript coerces: `isStoredNumeral(['1'])` is `true`, because `RegExp.test` stringifies
- * its argument and `String(['1'])` is `'1'`, while the printed predicate at `Value.arr …` is `false`. So the
- * correspondence holds *on string values only*, and {@link writesOnlyStrings} confines the emission
- * to inner terms that write nowhere else — where `Codec.restrict`'s `e` is `if q v then c.e v else
- * none` and `c.e v` is already `none` off the strings, so `q`'s verdict there cannot be observed.
+ * The correspondence holds on string values only. `isStoredNumeral(['1'])` is `true` through
+ * `RegExp.test`, and the printed predicate at `Value.arr` is `false`. `writesOnlyStrings`
+ * confines the emission to terms that write strings.
  */
 type ShippedPredicate = {
-    /** The `Value → Bool` the model names, which the emitter wraps in `Pred.closure`. */
     readonly lean: string
-    /** What it is, for the refusal message when the side condition fails. */
     readonly what: string
 }
 
@@ -490,79 +362,53 @@ const shippedPredicates: ReadonlyMap<unknown, ShippedPredicate> = new Map<
 /**
  * Whether every value this term writes is a `Value.str`.
  *
- * The side condition on {@link shippedPredicates}. The test reads {@link occV}, the slots of the
- * values that a term writes, and not `member`: a term whose written *attribute* is `S` is not the
- * same as a term whose accepted *value* is a string, and `held` is the counterexample. `occV`
- * over-approximates, so a term that it calls string-only writes strings only. A term that holds
- * no value is no string-only term.
+ * The test reads `occV`, not `member`: a written attribute `S` is not a string value, and `held`
+ * is the counterexample.
  */
 const writesOnlyStrings = (t: Term): boolean => {
     const slots = occV(t)
     return slots.length > 0 && slots.every((slot) => slot === 'string')
 }
 
-/* ── terms ───────────────────────────────────────────────────────────────────────────────── */
-
-/**
- * **The caller's functions that a quantified vector binds.** A caller closure has no expression in
- * the model, so the theorem binds one variable for each, and the claim holds at every function.
- * An adapter that the model does not name is a generator `caller n`, and the theorem quantifies
- * its pair through the caller table. Keyed by the identity that the host reads, the adapter's
- * library name or else its function, so one adapter is one generator wherever the pair uses it.
- */
 type Bound = {
     readonly closures: Map<unknown, string>
     readonly adapters: Map<unknown, string>
-    /** The older reader of each `legacy`, a variable of the theorem, keyed by the function. */
     readonly readers: Map<unknown, string>
-    /**
-     * The answers of each older reader that the host asked, as a Lean test on the attribute and
-     * the printed answer. The term prints the reader as the variable with these answers pinned.
-     */
+    /** The answers of each older reader that the host asked, as a Lean test on the attribute and the printed answer. The term prints the reader as the variable with these answers pinned. */
     readonly pins?: ReadonlyMap<unknown, readonly (readonly [string, string])[]>
-    /**
-     * Print a fixed function in place of each caller's closure and older reader: the twin of one
-     * shape that holds no free function, which the guard reads as it reads the term.
-     */
+    /** A fixed function stands in for each closure and reader, so the term keeps the shape of its twin. */
     readonly standIn?: boolean
 }
 
-/** The position of the printer, and the functions that the theorem binds where the vector is quantified. */
 type Cursor = {
     readonly bound?: Bound | undefined
     readonly placed: Placed
 }
 
 /**
- * **Where the scoped printer is**: the entries of the closed codec, the entry that it prints,
- * whether it prints the top of the entry, and whether the position is a child of a container, below
- * a guard, or below a wall.
+ * `form`: a closed codec is one ordered scope. A graph is one flat system, with no order on its entries.
+ * `entries`: the entries that a position above every guard names.
+ * `children`: the entry of each child of a container, in a closed codec.
+ * `down`: the position is a child of a container.
+ * `guarded`: set below a guard. `wall`: set below a wall.
  */
 type Placed = {
-    /** A closed codec: one ordered scope. A graph: one flat system, with no order on its entries. */
     readonly form: 'closed' | 'graph'
-    /** The entries that a position above every guard names. */
     readonly entries: ReadonlyMap<Term, number>
-    /** The entry of each child of a container, in a closed codec. */
     readonly children: ReadonlyMap<Term, number>
     readonly index: number
     readonly top: boolean
-    /** The position is a child of a container. */
     readonly down: boolean
     readonly guarded: boolean
     readonly wall: boolean
 }
 
-/**
- * The namespace of the builders: the scoped builders where the printer prints a closed codec, and
- * the flat builders where it prints a graph or a closed term below a wall.
- */
+/** The namespace of the builders: the scoped builders where the printer prints a closed codec, and the flat builders where it prints a graph or a closed term below a wall. */
 const pre = (scope: Cursor): string =>
     scope.placed.form === 'graph' || scope.placed.wall
         ? 'Scoped.Graph.'
         : 'Scoped.'
 
-/** The position below a container, which is a guard, or below a wall. */
 const below = (scope: Cursor, kind: 'guard' | 'wall'): Cursor => ({
     ...scope,
     placed: {
@@ -573,12 +419,7 @@ const below = (scope: Cursor, kind: 'guard' | 'wall'): Cursor => ({
     },
 })
 
-/**
- * **The name of one caller function, made on the first use.** A prefix names a variable of the
- * theorem (`q0`, `r0`); the empty prefix names the index of an adapter's generator (`caller 0`).
- * The key is the identity that the host reads, so one function is one name wherever the pair uses
- * it.
- */
+/** The empty prefix names an adapter's generator, as `caller 0`. */
 const boundName = (
     names: Map<unknown, string>,
     fn: unknown,
@@ -591,10 +432,7 @@ const boundName = (
     return made
 }
 
-/**
- * **The generator that the model names for a `held`**: `decimalText` for the pair that the model
- * names, and `caller n` for every other pair. The index `n` is the name of the pair in `adapters`.
- */
+/** `decimalText` for the pair the model names, and `caller n` for every other pair. The index `n` is the name of the pair in `adapters`. */
 const leanGenerator = (
     t: TermNode<'held'>,
     adapters: Map<unknown, string>,
@@ -604,10 +442,8 @@ const leanGenerator = (
         : `.caller ${boundName(adapters, namesOnePair(t.via) ? t.via : t.f, '')}`
 
 /**
- * **How a vector closes a goal.** The kernel decides the goal, through `kernel_rfl%` of
- * `Calculus.Bridge.Vectors`, and the elaborator evaluates nothing. A closed goal closes by
- * `of_decide_eq_true kernel_rfl%`. A quantified goal binds a caller's function, and `decide`
- * refuses a goal with a free variable, so the goal closes by `kernel_rfl%` on the equation itself.
+ * The kernel decides the goal through `kernel_rfl%` of `Calculus.Bridge.Vectors`. `decide` refuses
+ * a goal with a free variable, so a quantified goal closes by `kernel_rfl%` on the equation.
  */
 const closing = (binders: string): string =>
     binders === '' ? 'of_decide_eq_true kernel_rfl%' : 'kernel_rfl%'
@@ -623,18 +459,11 @@ const leanBinders = (bound: Bound): string => {
 }
 
 /**
- * **A closed codec** — the codec as one flat scope, for the families whose analysis reads only the
- * meaning.
+ * A closed codec, printed as one flat scope.
  *
- * The entries of the scope are the entries of {@link flatOf}: the entries of each cycle of the term
- * graph, cycle by cycle in the order of {@link componentsOf}, then the root where no cycle holds it,
- * then each child of a container. A cycle comes after each cycle that it reaches, and the entries of
- * a cycle are in the order of `entryOrder` in `term.ts`. So an entry reads an entry of an earlier cycle
- * above every guard, and the scope needs no constant. A child of a container prints as the index of
- * its entry, and a term below a wall prints as a closed graph term. The top of each entry states its
- * indices, because the elaborator needs them before it reads a list of options. A term with no
- * scoped form, an unguarded cycle, a wall that reaches a cycle, or an open fragment, is refused,
- * with the reason.
+ * A cycle comes after each cycle it reaches, so an entry reads an earlier cycle above every guard,
+ * and the scope needs no constant. The top of each entry states its indices, because the elaborator
+ * needs them before it reads a list of options.
  */
 export const leanClosedOf = (
     declared: ObjectSlot,
@@ -651,18 +480,13 @@ export const leanClosedOf = (
     return leanClosedOfTerm(def, at, bound)
 }
 
-/** The closed codec of a term, as {@link leanClosedOf} prints it. */
+/** The closed codec of a term, as `leanClosedOf` prints it. */
 export const leanClosedOfTerm = (
     def: Term,
     at: string,
     bound?: Bound,
 ): string => closedPrint(def, at, bound).text
 
-/**
- * A printed closed codec, with the entry of each term that prints as an entry: an entry is its index
- * in the scope, and the root is the entry of the term. `entries` holds the entries that a position
- * above every guard names, and `children` the entry of each child of a container.
- */
 type ClosedPrint = {
     readonly text: string
     readonly entries: ReadonlyMap<Term, number>
@@ -670,11 +494,6 @@ type ClosedPrint = {
     readonly root: number
 }
 
-/**
- * The print of {@link leanClosedOfTerm}: the flat scope of the host ({@link flatOf}). The last arm
- * refutes each index past the entries, because the elaborator does not find the match on `Fin n`
- * exhaustive from sixteen literal arms up.
- */
 const closedPrint = (def: Term, at: string, bound?: Bound): ClosedPrint => {
     const flat = flatOf(def)
     if (flat.kind === 'refused') return refuse(at, flat.reason)
@@ -687,10 +506,7 @@ const closedPrint = (def: Term, at: string, bound?: Bound): ClosedPrint => {
     }
 }
 
-/**
- * **Two options of one scope**, the model's `Closed.Shared`: the entries of the flat scope that holds
- * both options ({@link sharedFlatOf}), and the two roots. A node that both options hold prints once.
- */
+/** A node that both options hold prints once. */
 const leanSharedOf = (
     left: AnyCodec,
     right: AnyCodec,
@@ -702,7 +518,10 @@ const leanSharedOf = (
     return `(⟨${scopePrint(flat, at, bound).scope}, ${flat.root}, ${flat.other}⟩ : Closed.Shared)`
 }
 
-/** The scope of a flat scope as the model's `Closed` reads it: the count of the entries, then the bodies. */
+/**
+ * The last arm refutes each index past the entries. The elaborator does not find a match on `Fin n`
+ * exhaustive from sixteen literal arms up.
+ */
 const scopePrint = (flat: FlatScope, at: string, bound?: Bound) => {
     const entries = flat.cycles
     const children = flat.index
@@ -732,10 +551,9 @@ const scopePrint = (flat: FlatScope, at: string, bound?: Bound) => {
 }
 
 /**
- * **The graph of a codec** — one flat system over the term container, for the guard rows. Each cycle
- * point of the term graph is an entry: each entry of each cycle, a `ref` of a cycle of `ref`s, and
- * the root. The graph has no order on its entries, so it prints a codec that has no scoped form as
- * well, and the graph guard decides it.
+ * One flat system over the term container, for the guard rows. Each cycle point of the term graph is
+ * an entry: each entry of each cycle, a `ref` of a cycle of `ref`s, and the root. The graph has no
+ * order on its entries, so the graph guard decides a codec with no scoped form.
  */
 export const leanGraphOf = (
     declared: ObjectSlot,
@@ -752,7 +570,6 @@ export const leanGraphOf = (
     return leanGraphOfTerm(def, at, bound)
 }
 
-/** The graph of a term, as {@link leanGraphOf} prints it. */
 const leanGraphOfTerm = (def: Term, at: string, bound?: Bound): string => {
     const points: Term[] = []
     for (const { members, keys } of componentsOf([def])) {
@@ -783,7 +600,6 @@ const leanGraphOfTerm = (def: Term, at: string, bound?: Bound): string => {
     return `(⟨${points.length}, fun i => match i with ${arms}⟩ : Graph)`
 }
 
-/** The meaning of a closed codec at the library table, as a vector reads it. */
 const leanMeaningOf = (
     declared: ObjectSlot,
     at: string,
@@ -791,18 +607,8 @@ const leanMeaningOf = (
 ): string =>
     `(Closed.meaning (libTable noCallers) ${leanClosedOf(declared, at, bound)})`
 
-/**
- * A literal's base and alternatives, as the two arguments `Term.literal` and `inL` both take.
- *
- * Factored out because `inL k ls` is those two arguments and nothing else — the model writes the
- * membership predicate over exactly the pair the term carries, which is what makes a `members`
- * predicate printable where a closure never will be.
- */
+/** Factored out because `inL k ls` takes the same two arguments as `Term.literal`. */
 const leanAlternative = (base: Literal['base'], one: unknown): string => {
-    // **A numeric literal is emittable, and it was not.** `GroundKind.number` carried an axiom
-    // with no closed terms, so no alternative at it could be written down. It carries
-    // `WFNumeral` now, which is a numeral text with its own well-formedness proof, and
-    // `WFNumeral.of` discharges that proof by `decide` at elaboration.
     if (base === 'number') {
         return `(WFNumeral.of ${leanString(String(one))})`
     }
@@ -813,22 +619,12 @@ const leanAlternative = (base: Literal['base'], one: unknown): string => {
           : leanString(one as string)
 }
 
-/** One literal, as the base and the one inhabitant of its carrier. */
 const leanLiteral = (literal: Literal): string =>
     `GroundKind.${literal.base} ${leanAlternative(literal.base, literal.v)}`
 
-/**
- * The rule `(refine)`'s predicate, as the model's `Pred.closure`.
- *
- * The predicate comes back parenthesised, because it is an application and `Term.refine` takes its
- * second argument juxtaposed.
- *
- * A closure is a caller's JavaScript function; the registry below recognises two of them **by
- * reference**, and everything else is refused. `refine` still carries an arbitrary predicate.
- */
+/** The predicate is parenthesised, because `Term.refine` takes its second argument juxtaposed. */
 const leanPredicate = (q: Refinement, at: string, bound?: Bound): string => {
-    // recognised by reference against the function this package exported, so a rename or a
-    // reimplementation of the predicate is a type error here rather than a silent misemission
+    // recognition is by reference, so a reimplemented predicate is refused, not emitted
     const known = shippedPredicates.get(q.is)
     // a caller's closure in a quantified vector is a variable of the theorem
     if (!known && bound)
@@ -844,13 +640,6 @@ const leanPredicate = (q: Refinement, at: string, bound?: Bound): string => {
     return `(Pred.closure ${known.lean})`
 }
 
-/**
- * The object payload, as the model's `Body.mk`.
- *
- * One row prints it: an object's payload. It used to be two, the second being each variant of a
- * tagged union — and there is one sum now, so a member of a dissection is an `object` term like
- * any other union option and prints through the row above.
- */
 const leanBodyOf = (body: Body, at: string, scope: Cursor): string => {
     const declared = Object.entries(body.fields)
     const names = declared.map(([name]) => name)
@@ -863,12 +652,7 @@ const leanBodyOf = (body: Body, at: string, scope: Cursor): string => {
                 ] as const,
         ),
     )
-    /**
-     * **The open block, as an `Option` on both sides.** A body is a partition of the key space,
-     * so a name is declared, or it falls in the one open block, or the body refuses it. The
-     * closed body is the *absence* of an open block, and the open block is the term every
-     * undeclared name holds.
-     */
+    // the open block is the term that every undeclared name holds
     const rest = body.rest
     const restTerm =
         rest === undefined
@@ -880,11 +664,6 @@ const leanBodyOf = (body: Body, at: string, scope: Cursor): string => {
 const leanTermOfTerm = (t: Term, at: string, scope: Cursor): string =>
     leanPlaced(t, at, scope, scope.placed)
 
-/**
- * **A term of a closed codec.** A child of a container prints as the index of its entry. Above every
- * guard an entry of a cycle prints as `ref` of an earlier entry. Below a wall the term names no
- * entry, and prints as a closed graph term. Each other term prints in place.
- */
 const leanPlaced = (
     t: Term,
     at: string,
@@ -929,71 +708,18 @@ const leanPlaced = (
 }
 
 /**
- * A term of a closed codec or of a graph, from what the codec says it is.
- *
- * Read off `codec.def`, which is this library's own abstract syntax and is documented as such. The
- * mapping is one-to-one where it exists at all; where it does not, this throws
- * {@link LeanUnemittable}, and the throwing cases are the interesting half of the bridge:
- *
- * **Two kinds of inexpressible, and they were one bullet until refusal vectors split them.**
- * A term is unemittable when *the term* has no Lean expression; a positive vector is impossible
- * when the term is fine and no *value* at it can be written. Only the first belongs here.
- *
- * - **`number` and a numeric `literal` are *not* here.** `Term.number` is a closed term, and a
- *   numeric alternative is `WFNumeral.of`, so both emit. A JS number *value* is what has no
- *   exact image, and `leanValueOf` refuses it, so the refusal is reported where it lives.
- * - **`held`, `legacy`.** This library carries JavaScript closures in both. The model's `held`
- *   carries an adapter word, and a table gives the word its pair `f g : Value → Value`. So a
- *   caller's adapter prints as a generator `caller n` inside a quantified verdict, and the
- *   emitter refuses a caller's adapter elsewhere. The model's `legacy` carries
- *   `r : Attr → Option Value`, and there is no expression in Lean for an arbitrary closure.
- *   `legacy` used to be the worse of the two for a second reason, and is not any more:
- *   the definition dropped the older readers entirely, so there was nothing to be refused about.
- *   It carries `older` now, and the refusal below names it.
- * - **`refine`, unless the predicate is one this library shipped.** The third
- *   function-carrying constructor, and the one where the line has moved. See
- *   {@link ShippedPredicate}: `isNumeral` and `isStoredNumeral` are recognised by reference and
- *   emitted as the model's own predicates, and everything else is still refused, by name. The
- *   boundary is no longer "all refinements" but "refinements this library did not build", which is
- *   the honest line — and it is only two predicates wide, because `src/` constructs none of these
- *   three internally. A declaration verdict passes a {@link Bound}, and there a caller's closure
- *   prints as a variable that the theorem binds, and a caller's adapter prints as a generator
- *   `caller n` whose pair the theorem quantifies through the caller table.
- * - **A `ref` that no scope binds.** The `ref` names a codec not yet declared, so the term is an
- *   open fragment and has no scoped form.
- *
- * `Rest.drop` vs `Rest.refuse` used to be a fourth entry here: `Def` recorded the rest *codec*
- * and nothing when the policy was a string, so this wrote `Rest.drop` for either. It was sound for
- * the vectors this module writes and only for them — `objectCodecCore`'s payload map is `objAt`, which takes
- * `rc?` and not the `kn` filter, and `rcOf` is `none` for both policies, so the two denote the
- * same `e` and differ only under `p`. A decode-direction
- * vector would have needed them apart and would have been silently wrong. The `attributes` term
- * carries the policy now rather than only its codec, and this emits all three.
+ * A term that has no Lean expression throws `LeanUnemittable`. A term that is fine, and that no
+ * value can fill, is a refusal vector, not a throw.
  */
 const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
     switch (t.kind) {
-        /**
-         * **Emittable, and it took refusal vectors to see that.** `Term.number` is a closed term.
-         * A `Value.num` is a closed term too, over a `WFNumeral`. What {@link leanValueOf} refuses
-         * is a JS number, which is a float, and this row used to refuse on its behalf one level
-         * too early.
-         */
         case 'prim':
             return t.v === undefined
                 ? `${pre(scope)}Term.${t.base}`
                 : `${pre(scope)}Term.literal ${leanLiteral(t)}`
-        /** `Term.set` takes its element term, as the host term does. */
         case 'set':
             return `${pre(scope)}Term.set (${leanTermOfTerm(t.elem, `${at}.elem`, below(scope, 'guard'))})`
-        /**
-         * **The builder where the shape is one, the constructor where it is not.**
-         *
-         * `Term.array` and `Term.tuple` are definitions over `Term.list` in `Term.lean`, kept so
-         * that a statement about either shape reads as it always did. A shape either builder can
-         * spell is printed through that builder, so the vectors keep their spelling and the
-         * committed samples stay the file they were. Only a suffix, which neither builder can
-         * spell, prints the constructor.
-         */
+        // a shape that `Term.array` or `Term.tuple` spells keeps that spelling, so committed vectors do not change
         case 'list': {
             const inner = below(scope, 'guard')
             const positions = (
@@ -1020,16 +746,6 @@ const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
             return `${pre(scope)}Term.list [${positions(t.pre, (index) => `${at}[${index}]`)}] ${middle} [${positions(t.suf, (index) => `${at}.suffix[${index}]`)}]`
         }
         case 'object': {
-            // **One argument, a `Body`.** `db444e3` made the object payload a stratum, so
-            // `Term.object` takes `Body.mk names fields rest` where it used to take the three
-            // separately — and this row kept emitting the three, which typechecked against no
-            // `Calculus/` after that commit. Nothing caught it for a day: the committed samples
-            // are generated *by this function*, so `lean.spec.ts`'s byte comparison agreed with a
-            // stale emitter, and no gate ran a generated file through Lean. Both are fixed; see
-            // `docs/architecture.md`, where the emitter is a companion every stratum owes.
-            //
-            // A `dunion`'s variants are `Body`s too, so the payload is emitted by
-            // {@link leanBodyOf} and both rows print the same thing.
             return `${pre(scope)}Term.object ${leanBodyOf(t.body, at, below(scope, 'guard'))}`
         }
         case 'never':
@@ -1040,12 +756,9 @@ const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
                     leanTermOfTerm(variant, `${at}[${index}]`, scope),
                 )
                 .join(', ')}]`
-        // The model's `opaq` is the exact codec: its number option is `numberCodec`, so it is this
-        // total term. The two policies are `held` over this term, and the `held` row refuses them
+        // The model's `opaq` is the exact codec: its number option is `numberCodec`, so it is this total term.
         case 'opaq':
             return `${pre(scope)}Term.opaq`
-        // a `ref` prints its target, and an entry prints as its reference. A `ref` with no target
-        // names a codec not yet declared, so the term is an open fragment
         case 'ref': {
             const target = targetOf(t)
             if (target === undefined)
@@ -1055,15 +768,8 @@ const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
                 )
             return leanTermOfTerm(target, `${at}.inner`, scope)
         }
-        /**
-         * The rule `(refine)`. The predicate is printed by {@link leanPredicate}, and the side condition
-         * below applies to a **shipped closure** only. A caller's closure in a quantified vector
-         * is a variable, and the claim holds at every function, so no coercion can part the two.
-         *
-         * `writesOnlyStrings` exists because the two shipped predicates take a `string` and a
-         * `Value → Bool` takes anything: they disagree where JavaScript coerces, so the emission is
-         * confined to inner terms that write nowhere else.
-         */
+        // the side condition covers a shipped predicate only: a caller's closure is a variable, and the
+        // shipped predicates take a `string` where JavaScript coerces other values
         case 'refine': {
             const q = leanPredicate(t.q, at, scope.bound)
             if (shippedPredicates.has(t.q.is) && !writesOnlyStrings(t.inner)) {
@@ -1075,24 +781,8 @@ const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
             // the stored predicate is the top of the store universe: the truth, which is `()`
             return `${pre(scope)}Term.refine (${leanTermOfTerm(t.inner, `${at}.inner`, scope)}) ${q} ()`
         }
-        /**
-         * **An adapter this library ships is printed by name**, the way a recognised predicate
-         * is. `decimal` is `number` under the text adapter now, so refusing every `held` would
-         * take every decimal vector with it.
-         *
-         * Every other adapter, a caller's pair or a float adapter of this library, prints a
-         * generator `caller n` of a quantified vector: the analysis reads an adapter by its sides
-         * and its identity, and the theorem holds at every pair of the caller table. The table is
-         * total and a real adapter refuses some values, so a real adapter is `Sub` of a pair of
-         * the table. Agreement is antitone in `Sub` (`agree_sub_left`, `agree_sub_right`), and
-         * the zero test separates a `held` from the bottom alone, so the verdict holds at the real
-         * adapter. Elsewhere the adapter is refused: a float adapter's content is binary64
-         * rounding, the host axiom this development deleted.
-         *
-         * A `held` is an adapter at one absolute side. The store names no generator, so each
-         * `held` is at the caller side `false`, with a non-empty word. The stored side has no
-         * `held`, so the term prints no stored outer and no stored word.
-         */
+        // `decimal` prints by name: refusing every `held` would refuse every decimal vector.
+        // The store names no generator, so `held` prints at the caller side `false`, with no stored outer and no stored word.
         case 'held':
             return t.via === 'decimalText' || scope.bound
                 ? `(${pre(scope)}Term.held false (${leanTermOfTerm(t.inner, at, below(scope, 'wall'))}) (${leanTermOfTerm(t.outer, at, below(scope, 'wall'))}) (${leanGenerator(t, scope.bound?.adapters ?? new Map())}, false) [])`
@@ -1100,14 +790,9 @@ const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
                       at,
                       "`Term.held` carries a word of adapter generators, and a table gives each generator two `Value → Value` functions: a quantified verdict binds an adapter that the model does not name as a generator `caller n`, and no evaluation vector prints one. An evaluation vector would have to run the adapter: a caller's closure has no name in the model, and a float adapter's content is binary64 rounding, the host axiom this development deleted. The model names one generator that this library ships, `decimalText`, whose pair is `numeralOfStoredText`/`textOfNumeral`",
                   )
-        // the older reading maps a value of the stored term to a value of the current term. An
-        // older codec that holds the current type reads by the identity, which the model states
-        // without a variable. Any other map is caller code: a quantified verdict binds it as a
-        // variable, pinned at the attributes that the host asked, and an evaluation vector would
-        // have to run it. A pin tests the value that the stored term reads and the host hands over
         case 'legacy': {
             const terms = `${pre(scope)}Term.legacyFrom (${leanTermOfTerm(t.inner, at, below(scope, 'wall'))}) (${leanTermOfTerm(t.from, at, below(scope, 'wall'))})`
-            // an absent reader is the identity, which the model states as `none`
+            // an absent reader is the identity, which the model writes as `none`
             if (t.r === undefined) return `(${terms} none)`
             return scope.bound
                 ? `(${terms} (some ${scope.bound.standIn ? '(fun _ => none)' : pinned(scope.bound, t.r)}))`
@@ -1119,84 +804,45 @@ const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
     }
 }
 
-/**
- * An `ObjectSlot` — the field stratum, which is a *position* in a map and not a codec.
- *
- * **The slot has three constructors.** A name is required, optional, or filled: a fill is required
- * on the write and reads an absent name as its fill value. The presence lattice reads the rest.
- */
 const leanSlotOf = (field: TermField, at: string, scope: Cursor): string => {
     switch (field.mark) {
         case 'optional':
             return `${pre(scope)}ObjectSlot.optional (${leanTermOfTerm(field.def, at, scope)})`
-        /**
-         * `ObjectSlot.fill`: the fill value is data, so it prints as a `Value`. An older reader of a
-         * present value stays in the term, as `Term.legacy`.
-         */
         case 'fill':
             return `${pre(scope)}ObjectSlot.fill (${leanTermOfTerm(field.def, at, scope)}) (${leanValueOf(field.v, at)})`
         case 'req':
             return `${pre(scope)}ObjectSlot.req (${leanTermOfTerm(field.def, at, scope)})`
-        /**
-         * `ObjectSlot.optional`, because that is what it denotes rather than an approximation of
-         * it.
-         *
-         * `Value` has no `undefined` and `Value.map` is a key set with a total function on it, so
-         * `{ k: undefined }` and `{}` are one `Value` and there is no second thing to mean. The
-         * quotient that rests on is {@link leanValueOf}'s, which was already there for `optional`.
-         */
+        // `Value` has no `undefined`, so `{ k: undefined }` and `{}` are one `Value`: `optional` is exact
         case 'undefinable':
             return `${pre(scope)}ObjectSlot.optional (${leanTermOfTerm(field.def, at, scope)})`
     }
 }
 
-/* ── vectors ─────────────────────────────────────────────────────────────────────────────── */
-
 /**
- * How a vector states its claim to the kernel.
+ * `'check'` is the default. Its fuel `n` reduces in the kernel, and `Calculus.Bridge.Vectors` gives
+ * the `check_same` and `check_differ` lemmas. A negative vector needs `check`.
  *
- * `'check'` writes `check n ((Closed.meaning α t).e v) (some a) = .same := kernel_rfl%` and is the default. It
- * depends on `Calculus/Bridge/Vectors.lean` — a fuelled three-valued comparator with `check_same` and
- * `check_differ` proved about it, so a passing line cashes to `(Closed.meaning α t).e v = some a` as a
- * theorem. No tactic, no `funext` gymnastics, an order of magnitude faster on maps, and it can
- * state a **negative** vector (`= .differ`), which an equation cannot. The `n` is fuel, because
- * only structural recursion reduces in the kernel; {@link leanVector} computes it from the
- * attribute, and under-fuelling reduces to `.exhausted`, which matches neither side and fails the
- * build rather than passing quietly.
- *
- * `'equation'` writes `(Closed.meaning α t).e v = some a` and proves it with a tactic the generated file
- * carries. The proof reads no comparator, and the file imports `Vectors.lean` for `kernel_rfl%`
- * alone. It cannot express a refusal, and on maps `rfl` does not merely
- * fail, it **diverges**: `Attr.m` holds a function, so the model's answer is stuck under a binder,
- * pointwise equal to the emitted lambda and not definitionally equal, and `isDefEq` runs to the
- * heartbeat limit.
+ * `'equation'` diverges on maps: `Attr.m` holds a function, so `isDefEq` runs to the heartbeat limit.
  */
 export type Protocol = 'equation' | 'check'
 
-/** One proposed agreement: this codec, given this value, writes this attribute. */
 export type Vector = {
-    /** A Lean identifier; anything else is sanitized, because a bad name loses the whole file. */
     readonly name: string
     readonly codec: AnyCodec
     readonly value: unknown
 }
 
-/** Lean identifiers are not JavaScript ones — keep it to the safe intersection. */
+/** A name that Lean rejects loses the whole file, so the name keeps the safe characters. */
 const leanIdent = (name: string): string => {
     const cleaned = name.replace(/[^A-Za-z0-9_]/g, '_')
     return /^[A-Za-z_]/.test(cleaned) ? cleaned : `v_${cleaned}`
 }
 
 /**
- * One vector, as a Lean `theorem`.
+ * One vector, as a Lean `theorem`. The attribute comes from running `encodeAny`, not from the caller,
+ * so a constructor change that alters the attribute stops the Lean file from compiling.
  *
- * The attribute is not supplied — it is *taken from the library*, by running the encode this
- * theorem is about. That is the whole design: what gets checked is what this library actually
- * writes on this input, today, and a change to a constructor file that changes it makes the Lean file stop
- * compiling. Supplying the attribute by hand would check the vector's author instead.
- *
- * `unsafeEncode` throwing is left to propagate: a value this library refuses is not a vector about
- * agreement, it is a vector about refusal, and `e v = none` is the theorem for that.
+ * A value that `encodeAny` refuses throws here. A refusal vector is `leanRefusal`.
  */
 export const leanVector = (
     { name, codec, value }: Vector,
@@ -1227,25 +873,18 @@ export const leanVector = (
     return `${vector}${guard}`
 }
 
-/** A recursive codec that the library wrote through is a codec that the guard accepts. */
 const recursive = (codec: AnyCodec): boolean => {
     const def = defOf(codec)
     return def.kind !== 'field' && componentsOf([def]).length > 0
 }
 
-/**
- * **A guard verdict**: whether the graph guard accepts the graph of a codec (`Graph.guarded`).
- * A recursive schema below a list or an object is guarded. A `ref` that names its own term reads
- * its own input, and the guard refuses it: the graph has no stratified form.
- */
+/** A `ref` that names its own term reads its own input, so the guard refuses it. */
 export type Guard = {
-    /** A Lean identifier; anything else is sanitized, because a bad name loses the whole file. */
     readonly name: string
     readonly codec: AnyCodec
     readonly guarded: boolean
 }
 
-/** One guard verdict, as a Lean `theorem` closed by `kernel_rfl%`. */
 export const leanGuard = ({ name, codec, guarded }: Guard): string =>
     [
         `/-- \`${name}\` — the model's guard ${guarded ? 'accepts' : 'refuses'} this term -/`,
@@ -1253,40 +892,16 @@ export const leanGuard = ({ name, codec, guarded }: Guard): string =>
         `    (${leanGraphOf(codec, name)}).guarded = ${guarded} := kernel_rfl%`,
     ].join('\n')
 
-/**
- * One proposed **refusal**: this codec, given this value, writes nothing — and neither does the
- * model.
- *
- * **The class of vector 573 loose rows never produced.** A positive vector is an agreement about
- * what `encode` wrote, so a value `encode` refuses produced no vector at all — which is exactly
- * the half of the pair where `src/` and the model could disagree unobserved. `leanVector`'s own
- * docstring had named the shape and left it unbuilt: "a value this library refuses is not a
- * vector about agreement, it is a vector about refusal, and `e v = none` is the theorem for that."
- *
- * **It needs neither the comparator nor fuel, and that is not an optimisation.** The gap positive
- * vectors fight is `Attr.m`'s payload — a function under a binder, pointwise equal to the emitted
- * lambda and not definitionally equal — so they need `check`, or `funext` and a case split. A
- * refusal's answer is `none`, which carries no payload, so the kernel closes it by reduction at
- * every codec including the map-shaped ones.
- *
- * **And it reaches `number`**: `Term.number` is a closed term, so at its closed codec `t`,
- * `(Closed.meaning α t).e (Value.str "x") = none` is `rfl`. A numeric `literal` is closed too, its
- * alternatives being `WFNumeral`s.
- */
+/** A refusal's answer is `none`, which carries no payload, so the kernel reduces it at map-shaped codecs. */
 export type Refusal = {
-    /** A Lean identifier; anything else is sanitized, because a bad name loses the whole file. */
     readonly name: string
     readonly codec: AnyCodec
     readonly value: unknown
 }
 
 /**
- * One refusal, as a Lean `theorem` — and the `src/` side is checked here rather than emitted.
- *
- * A refusal vector claims *both* sides refuse. The model's half is the theorem; this library's
- * half cannot be a theorem in a Lean file, so it is asserted at emit time and throws. Emitting a
- * refusal for a value this library admits would write a Lean theorem that is *true* about a
- * disagreement — the worst possible artifact, a green check over a real divergence.
+ * The `src/` side of a refusal is checked here, not emitted. A refusal for an admitted value would be
+ * a green theorem over a real divergence, so this throws.
  */
 export const leanRefusal = ({ name, codec, value }: Refusal): string => {
     refusedBoth(name, codec, value)
@@ -1298,7 +913,6 @@ export const leanRefusal = ({ name, codec, value }: Refusal): string => {
     ].join('\n')
 }
 
-/** The `src/` half of a refusal vector, decided at emit time: this library refuses the value. */
 const refusedBoth = (name: string, codec: AnyCodec, value: unknown): void => {
     if (accepts(codec, value)) {
         throw new LeanUnemittable(
@@ -1309,52 +923,20 @@ const refusedBoth = (name: string, codec: AnyCodec, value: unknown): void => {
 }
 
 /**
- * One **declaration verdict**: what `src/`'s `union` does with this pair, and what the model says.
- *
- * **The bridge runs both ways, because the two host defects of the certificate lived in the
- * direction that the one-way bridge did not check.**
- *
- * - `src/` **accepts** the pair: the pair prints as two closed codecs, and a closed codec exists
- *   only for a codec that the model's guard accepts. Where {@link agrees} holds, the host decided
- *   the model's `Closed.compatPair`, and `Closed.compat_of_compatPair` gives `Compat` in each
- *   order over two lawful meanings. A host warrant that the model does not prove stops the file.
- * - `src/` **accepts** two options that share a node, where two scopes refuse the pair: the two
- *   options sit in one term, so {@link agrees} reads one scope that holds both. The pair prints as
- *   one scope with two roots, and the model's `Closed.Shared.compatPair` decides the pair over one
- *   scope. `Closed.Shared.compat_of_compatPair` gives `Compat` in each order over two lawful
- *   meanings. A pair that two scopes accept prints as two closed codecs, so a spelling that makes
- *   two terms of one codec prints the same row.
- * - `src/` **refuses** the pair at its compatibility test: the pair prints as two closed codecs,
- *   and the model's decision refuses the pair, `Closed.compatPair x y = false`. A decision that
- *   starts to accept a pair `src/` turns down stops the file.
- * - `src/` **refuses** the pair **at the guard**: an option reads the input of its own binder, or
- *   holds an adapter on a recursive path. The pair prints as two graphs, and the graph guard must
- *   refuse a graph too.
- *
- * A union over a `ref` that no scope binds is an open fragment: the scope that binds the name
- * decides it, so such a pair holds no decision of the host, and the emitter refuses the pair.
- *
- * Compatibility is not decidable, so a refused pair carries no theorem that it is incompatible:
- * `Closed.not_compat_flip` and `Closed.not_compat_shout` are the model's witnesses of that class.
+ * The model's decision of a pair is `Closed.compatPair`, and `Closed.compat_of_compatPair` gives
+ * `Compat`. The model has no theorem of incompatibility, except the witnesses `Closed.not_compat_flip`
+ * and `Closed.not_compat_shout`.
  */
 export type Separation = {
-    /** A Lean identifier; anything else is sanitized, because a bad name loses the whole file. */
     readonly name: string
     readonly left: AnyCodec
     readonly right: AnyCodec
 }
 
 /**
- * **The form of a separation verdict**: accepted, accepted over one scope, refused at compatibility, or
- * refused at the guard.
- * The host's guard runs before its compatibility test, and reads each option on its own. The
- * emitter refuses a pair that the host accepts on no warrant that the model proves.
- *
- * **The form reads each host answer that a row states.** A row of a form states the guard and the
- * compatibility of the pair, so the host's union decision, its guard (`recursionUse`) and its
- * compatibility test (`agrees`) each decide the form. Where the union decision disagrees with the
- * guard or with `agrees`, no form states the host, and the emitter refuses the pair. Otherwise a row
- * checks the union decision alone, and a guard or `agrees` that drifts from the decision passes.
+ * The emitter refuses a pair that the host accepts on no warrant that the model proves. Where the
+ * union decision disagrees with the guard or with `agrees`, no form states the host, so the emitter
+ * refuses the pair.
  */
 export type SeparationForm =
     | 'accepted'
@@ -1362,7 +944,6 @@ export type SeparationForm =
     | 'refused'
     | 'guardRefused'
 
-/** The form of one separation verdict, with the `src/` side decided here. */
 export const separationForm = ({
     name,
     left,
@@ -1374,8 +955,7 @@ export const separationForm = ({
     // `union` throws the judgment of its node, so the judgment of the node is the refusal of the pair
     const joined = unionNodeOf([left.def, right.def])
     const declared = judge(joined, true) === undefined ? joined : undefined
-    // the union of an open fragment decides at the scope that binds each name, so the pair holds
-    // no decision of the host
+    // an open fragment decides at the scope that binds each name, so the pair holds no host decision
     if (declared !== undefined && openRefusal(declared) !== undefined) {
         return refuse(
             name,
@@ -1398,8 +978,7 @@ export const separationForm = ({
         )
     }
     if (agreesApart(left.def, right.def)) return 'accepted'
-    // two options that share a node are one scope, and the decision over one scope accepts where
-    // two scopes refuse
+    // two options that share a node are one scope, so the shared decision accepts where two scopes refuse
     return agrees(left.def, right.def)
         ? 'acceptedShared'
         : refuse(
@@ -1408,31 +987,20 @@ export const separationForm = ({
           )
 }
 
-/**
- * **A guard verdict on a term that a former refused.** Each former refuses a term where the host's
- * guard reads a recursion at its own input or an adapter on a recursive path, and the refusal
- * carries the term. No union reads such a term, so no {@link Separation} states the model's guard
- * on the term. This vector states the guard half of a separation on the term alone: the model's
- * guard refuses the term too.
- */
+/** No union reads a refused term, so no `Separation` states the guard on it. This vector states that guard alone. */
 export type FormerGuard = {
-    /** A Lean identifier; anything else is sanitized, because a bad name loses the whole file. */
     readonly name: string
     readonly term: Term
 }
 
-/** One guard verdict on a refused term, as a Lean `theorem`, with the `src/` side decided here. */
 export const leanFormerGuard = ({ name, term }: FormerGuard): string => {
-    // a `ref` in the term can name a codec that is declared now, and the host's guard then reads
-    // the term again with another answer. A vector about a term that the host accepts asserts a
-    // refusal that the host does not make
+    // a `ref` can name a codec declared later, so the host may accept the term now: then the vector is false
     if (recursionUse(term) < 2) {
         return refuse(
             name,
             "the host's guard accepts this term now, so a vector that the model's guard refuses it states no host refusal",
         )
     }
-    // a caller's function is a variable of the theorem; the guard reads the graph and no function
     const bound: Bound = {
         closures: new Map(),
         adapters: new Map(),
@@ -1448,12 +1016,7 @@ export const leanFormerGuard = ({ name, term }: FormerGuard): string => {
     ].join('\n')
 }
 
-/**
- * The guard verdicts on refused terms as a module of their own. A verdict spells the graph of a
- * term and its guard, which `Bridge.Vectors` reaches. The header imports `Store` as well.
- *
- * Generated at gate time and elaborated, never committed.
- */
+/** Generated at gate time and never committed. */
 export const leanFormerGuardModule = (guards: readonly FormerGuard[]): string =>
     leanModule(`import Calculus.Bridge.Vectors
 import Calculus.Dynamo.Lang.Store
@@ -1475,42 +1038,27 @@ end Calculus
 `)
 
 /**
- * One proposed **read verdict**: this codec, given this attribute, decodes exactly when the
- * model's read row admits it.
- *
- * `decode` validates — it parses data somebody else wrote, which is its job — where `encode`
- * trusts the *type* of its argument. A read-side port of `Closed.AdmA` would be a second
- * description of what `decode` already computes exactly, and two descriptions of one thing need a
- * guard between them. **This verdict is the guard.**
- *
- * `#eval` runs `Closed.AdmA`, but a printed verdict proves nothing. The kernel unfolds it, which is the
- * fact `Vectors.lean` opens with, so the verdict is asserted and elaboration is the test.
+ * `decode` validates, where `encode` trusts the type of its argument. This verdict guards the model
+ * of `decode`: a port of `Closed.AdmA` would describe the same thing twice. The kernel unfolds
+ * `Closed.AdmA`, so elaboration is the test.
  */
 export type ReadVerdict = {
-    /** A Lean identifier; anything else is sanitized, because a bad name loses the whole file. */
     readonly name: string
     readonly codec: AnyCodec
     readonly attribute: AttributeValue
 }
 
 /**
- * A pair of corpus terms, put to the model's disjointness test with the answers `src/` computes.
- *
- * The separations bridge checks the host's verdict on a union. This one checks the test itself,
- * both ways, at every pair: `Calculus.Closed.disjoint` and {@link disjoint} are the *same
- * function* stated twice over one graph, so a disagreement in either direction is a defect on one
- * side. Each side prints as a closed codec, so a term with no scoped form has no pair to state. The
- * test of the raw terms and the test of the two pairs of views are asserted apart, because the
- * certificate reads the views and a raw `held` is disjoint from the bottom alone.
+ * `Calculus.Closed.disjoint` and `disjoint` are one function stated twice, so each pair checks both.
+ * The raw terms and the views are asserted apart, because a raw `held` is disjoint from the bottom
+ * alone.
  */
 export type DisjointPair = {
-    /** A Lean identifier; anything else is sanitized, because a bad name loses the whole file. */
     readonly name: string
     readonly left: AnyCodec
     readonly right: AnyCodec
 }
 
-/** The two answers that `src/` computes on a pair: the raw terms, then the two pairs of views. */
 export const disjointAnswers = ({
     name,
     left,
@@ -1527,21 +1075,14 @@ export const disjointAnswers = ({
     return [disjoint(one, other), viewsDisjoint(one, other)]
 }
 
-/* ── the row form ──────────────────────────────────────────────────────────────────────────── */
-
-/** The two terms that the tests and the guard read, as a row prints them. */
 export type RowTerms = {
     readonly l: string
     readonly r: string
 }
 
 /**
- * **The distinct terms of a row module, one `def` each.** A caller's function of a term is a
- * parameter of the term's `def`, so two pairs that print one shape share one `def`. The row applies
- * the `def` to the argument that `argument` gives each function of the pair. One function is one
- * argument in both terms of the pair, as one function was one binder of the former theorem.
- * An adapter is one generator `caller n` in both terms of the pair, so the generator stays inside
- * the shape.
+ * One `def` per distinct term. Two pairs that print one shape share one `def`. One caller function
+ * is one argument in both terms of a pair.
  */
 export const leanShapes = (
     argument: (kind: 'closure' | 'reader') => string,
@@ -1559,7 +1100,7 @@ export const leanShapes = (
     ) => (codec: AnyCodec, at: string) => string
     readonly closed: (printed: string, printer: Printer) => string
     readonly defs: () => string
-    /** A row with each shared term read as its print, so the text holds no index of the file. */
+    /** Expands each shared term, so the row text holds no index of the file. */
     readonly canonical: (row: string) => string
 } => {
     const names = new Map<string, string>()
@@ -1592,7 +1133,7 @@ export const leanShapes = (
             }
             const printed = print(bound)
             const name = nameOf(printed, leanBinders(bound), type)
-            // the order of `leanBinders`: the closures, then the readers
+            // the same order as `leanBinders`: closures, then readers
             const applied = [
                 ...[...bound.closures.keys()].map((fn) =>
                     argumentOf(fn, 'closure'),
@@ -1650,10 +1191,6 @@ export const leanShapes = (
     }
 }
 
-/**
- * **The two printers of a codec**: the closed codec, and the graph. A family that reads the meaning
- * reads the closed codec. The guard rows read the graph.
- */
 const printers = {
     closed: { type: 'Closed', print: leanClosedOf },
     graph: { type: 'Graph', print: leanGraphOf },
@@ -1661,31 +1198,22 @@ const printers = {
 
 type Printer = keyof typeof printers
 
-/**
- * **The argument of a row for one caller function, given the argument that the shapes made.** A
- * former theorem that pinned the function at an input takes the pin around the argument, so the
- * `def` of the term stays the shape, and the row carries the pin.
- */
+/** A pin wraps the argument, so the `def` stays the shape and the row carries the pin. */
 type Pin = (fn: unknown, made: string) => string
 
 type Shapes = ReturnType<typeof leanShapes>
 
-/** The rows of one list. One list of a whole file exceeds `maxRecDepth`. */
+/** One list of a whole file exceeds `maxRecDepth`. */
 const rowsPerList = 100
 
-/** The rows in lists of {@link rowsPerList}. */
 const listsOf = <T>(rows: readonly T[]): readonly (readonly T[])[] =>
     Array.from({ length: Math.ceil(rows.length / rowsPerList) }, (_, i) =>
         rows.slice(i * rowsPerList, (i + 1) * rowsPerList),
     )
 
-/** The functions of a row theorem: one reader and one predicate per index. */
 const rowBinders = '(ρ : Nat → Attr → Option Value) (π : Nat → Value → Bool)'
 
-/**
- * **A fresh index for each caller function of the file.** Two functions never share an index, so
- * the row theorem quantifies each function as the former theorem bound each function.
- */
+/** Two functions never share an index, so the row theorem quantifies each function once. */
 const kernelShapes = () => {
     let readers = 0
     let closures = 0
@@ -1694,7 +1222,6 @@ const kernelShapes = () => {
     )
 }
 
-/** A list of named rows of `type` as a `def` over the functions, and the kernel's check of the list. */
 const leanRowList = (
     name: string,
     type: string,
@@ -1710,10 +1237,8 @@ const leanRowList = (
     ].join('\n')
 
 /**
- * **The diagnostic of a row module**: one `#eval` that prints the name of each row whose
- * comparator answers `false`, at one instance of the caller functions: each reader answers `none`,
- * and each predicate answers `true`.
- * The kernel theorem of each list reads the same `failing` and the same comparator.
+ * One `#eval` prints each failing row, at one instance: each reader answers `none`, each predicate
+ * answers `true`. The kernel theorem of each list reads the same `failing`.
  */
 const leanDiagnostic = (
     lists: readonly { readonly name: string; readonly ok: string }[],
@@ -1727,16 +1252,13 @@ const leanDiagnostic = (
               )
               .join(',\n  ')}].flatten).forM IO.println`
 
-/** What a row module states: the generated pool, or the corpus. */
 type Subject = 'pool' | 'corpus'
 
-/** The unit of a row of each subject, as the header names it. */
 const unitOf = { pool: 'pair', corpus: 'vector' } as const satisfies Record<
     Subject,
     string
 >
 
-/** The header of a row module: how a row names its vector, and how the file names a failure. */
 const rowForm = (
     subject: Subject,
 ) => `Each distinct term is one \`def\`, and a caller's function of the term is a parameter of the \`def\`.
@@ -1747,10 +1269,9 @@ states no new proposition, so the file drops the row. A list holds ${rowsPerList
 \`failing ok rows\` of each list at one instance of the caller functions, so the file names each failing
 ${unitOf[subject]}, and prints nothing when each row passes.`
 
-/** A form of row list: the Lean type of a row, and the comparator of `Calculus.Bridge.Rows` that answers one row. */
 type RowForm = { readonly type: string; readonly ok: string }
 
-/** A 53-bit hash of a text, as 14 hex digits: the name of a row by its proposition. */
+/** A hash of a text, as 14 hex digits: the name of a row by its proposition. */
 const digest = (text: string): string => {
     let h1 = 0xdeadbeef
     let h2 = 0x41c6ce57
@@ -1771,23 +1292,17 @@ const digest = (text: string): string => {
     )
 }
 
-/** One vector as a row: the name of its former theorem, its form, and the row as Lean prints it. */
 type Row<F extends string> = {
     readonly name: string
     readonly form: F
     readonly row: string
 }
 
-/**
- * **The vectors of one file in the row form.** The rows print through the shapes that the reader
- * gives: the kernel module gives each caller function an index of `ρ` or `π`.
- */
 export type RowFile<F extends string = string> = {
     readonly forms: Readonly<Record<F, RowForm>>
     readonly rows: (shapes: Shapes) => readonly Row<F>[]
 }
 
-/** The rows of a file, by form in the order of the forms, in lists of {@link rowsPerList}. */
 const rowLists = <F extends string>(
     file: RowFile<F>,
     shapes: Shapes,
@@ -1796,11 +1311,8 @@ const rowLists = <F extends string>(
     readonly index: number
     readonly rows: readonly Row<F>[]
 }[] => {
-    // Two functions never share an index, so two rows of one form with one text hold no function and
-    // state one proposition. The kernel decides the proposition once, at the first row.
-    // A row with no caller function is a proposition of the terms alone, so its name is a hash of
-    // the proposition: a pool that loses the first pair of a proposition keeps the id of the row.
-    // A row with a caller function holds an index of its own and is never a duplicate
+    // Two rows of one form with one text state one proposition. A row without a caller function is
+    // named by its digest, so the name survives a dropped pair. A row with a caller function is never a duplicate.
     const seen = new Set<string>()
     const rows = file
         .rows(shapes)
@@ -1827,7 +1339,6 @@ const rowLists = <F extends string>(
     )
 }
 
-/** The kernel's lists of a file, each with its checker, and the name of each list. */
 const kernelLists = <F extends string>(
     file: RowFile<F>,
     shapes: Shapes,
@@ -1843,12 +1354,7 @@ const kernelLists = <F extends string>(
         return { form, name, ok, text: leanRowList(name, type, rows, ok) }
     })
 
-/**
- * **The frame of a row module**, one for each file of the bridge: the header, the shapes, the row
- * lists with the checker of each, and the diagnostic. A file adds the lines that lift the checker of
- * a list to the statement of its rows (`lift`), and the paragraph of the checks that the corpus
- * files share (`checks`). Generated at gate time and elaborated, never committed.
- */
+/** Generated at gate time, never committed. */
 const leanRowModule = <F extends string>({
     title,
     states,
@@ -1898,7 +1404,6 @@ end Calculus
 `)
 }
 
-/** The disjointness pairs as rows: the two closed codecs and the two answers of {@link disjointAnswers}. */
 export const disjointRows = (
     pairs: readonly DisjointPair[],
 ): RowFile<'rows'> => ({
@@ -1925,12 +1430,7 @@ export const disjointRows = (
         }),
 })
 
-/**
- * The disjointness pairs in the row form: each row is the two closed codecs and the two answers of
- * {@link disjointAnswers}, and the checker of a list states both answers at each row.
- *
- * Generated at gate time and elaborated, never committed.
- */
+/** Generated at gate time, never committed. */
 export const leanDisjointRowModule = (
     pairs: readonly DisjointPair[],
     subject: Subject = 'pool',
@@ -1946,7 +1446,7 @@ pairs of views. The checker of a list states that \`Calculus.Closed.disjoint\` a
         file: disjointRows(pairs),
     })
 
-/** The kernel's check of a row list of each form, and the lemma of `Calculus.Bridge.Rows` that lifts it. */
+/** The lemma of `Calculus.Bridge.Rows` lifts each checker to its verdict. */
 const separationLists = {
     accepted: {
         type: '(Closed × Closed)',
@@ -1983,11 +1483,8 @@ const separationLists = {
 } as const satisfies Record<SeparationForm, unknown>
 
 /**
- * The declaration verdicts as rows, one form per {@link SeparationForm}. A row of an accepted pair
- * or of a pair refused at compatibility is the two closed codecs: a closed codec exists only for a
- * guarded codec, so the row states the guard by its type. A row of two options of one scope is the
- * one scope with two roots. A row of a pair refused at the guard is the two graphs, because such a pair has no
- * closed codec.
+ * A closed codec exists only for a guarded codec, so a row of closed codecs states the guard by its
+ * type. A pair refused at the guard has no closed codec, so its row is two graphs.
  */
 export const separationRows = (
     separations: readonly Separation[],
@@ -2016,13 +1513,7 @@ export const separationRows = (
         }),
 })
 
-/**
- * The declaration verdicts in the row form: one row list per {@link SeparationForm}. Each list
- * carries the checker, and the verdict of {@link separationForm} at each row, lifted from the
- * checker.
- *
- * Generated at gate time and elaborated, never committed.
- */
+/** Generated at gate time, never committed. */
 export const leanSeparationRowModule = (
     separations: readonly Separation[],
     subject: Subject = 'pool',
@@ -2048,12 +1539,6 @@ of each row.`,
         },
     })
 
-/* ── the meet cover ───────────────────────────────────────────────────────────────────────── */
-
-/**
- * **One pair of a meet**: the two factors, the codec that `src/`'s `meet` built from them, and one
- * value with the attribute that one factor writes from the value.
- */
 export type MeetCover = {
     readonly name: string
     readonly left: AnyCodec
@@ -2063,11 +1548,6 @@ export type MeetCover = {
     readonly attribute: AttributeValue
 }
 
-/**
- * The meet pairs as rows: the fuel of the attribute, the three closed codecs, the value, and the
- * attribute. The checker of a list states that the model's meaning of the meet writes the
- * attribute from the value wherever the meanings of both factors do.
- */
 export const meetCoverRows = (
     covers: readonly MeetCover[],
 ): RowFile<'meetCovers'> => ({
@@ -2090,12 +1570,7 @@ export const meetCoverRows = (
         }),
 })
 
-/**
- * The meet pairs in the row form. Each list carries the checker, and the cover of the model's
- * `Codec.meet` of the two factors by the meet that `src/` built, lifted from the checker.
- *
- * Generated at gate time and elaborated, never committed.
- */
+/** Generated at gate time, never committed. */
 export const leanMeetCoverModule = (
     covers: readonly MeetCover[],
     subject: Subject = 'pool',
@@ -2120,12 +1595,6 @@ the row states the cover and not the equation.`,
         ],
     })
 
-/* ── the fit rows ─────────────────────────────────────────────────────────────────────────── */
-
-/**
- * **One row of a fit**: the option, the pattern as `src/` opens it, one value that the option
- * writes with its attribute, and whether `src/` writes the value through the opened pattern.
- */
 export type FitRow = {
     readonly name: string
     readonly option: AnyCodec
@@ -2135,12 +1604,6 @@ export type FitRow = {
     readonly holds: boolean
 }
 
-/**
- * The fit rows: the fuel of the attribute, the two closed codecs, the value, the attribute, and
- * the flag. The checker of a list states that the model's meaning of the option writes the
- * attribute from the value, and that the model's meaning of the opened pattern writes from the
- * value exactly where the flag is `true`.
- */
 export const fitRows = (fits: readonly FitRow[]): RowFile<'fits'> => ({
     forms: {
         fits: {
@@ -2166,12 +1629,7 @@ export const fitRows = (fits: readonly FitRow[]): RowFile<'fits'> => ({
         }),
 })
 
-/**
- * The fit rows in the row form. Each list carries the checker, and the statement about the model's
- * meaning of the opened pattern at each row, lifted from the checker.
- *
- * Generated at gate time and elaborated, never committed.
- */
+/** Generated at gate time, never committed. */
 export const leanFitModule = (
     fits: readonly FitRow[],
     subject: Subject = 'pool',
@@ -2198,17 +1656,10 @@ and not the order.`,
         ],
     })
 
-/* ── the legacy read gate ─────────────────────────────────────────────────────────────────── */
-
-/**
- * **An older reader, as the variable of the theorem with the answers of the host pinned.** `Attr`
- * derives no decidable equality, so each pin tests `aeq` at the attribute that the host asked. Any
- * other attribute goes to the variable, so the claim holds at every reader that gives these answers.
- */
+/** `Attr` has no decidable equality, so a pin tests `aeq` at the attribute that the host asked. */
 const pinned = (bound: Bound, r: unknown): string =>
     pinText(bound.pins?.get(r), boundName(bound.readers, r, 'r'))
 
-/** A reader, given as `name`, with the answers of the host pinned. */
 const pinText = (
     pins: readonly (readonly [string, string])[] | undefined,
     name: string,
@@ -2217,10 +1668,7 @@ const pinText = (
         ? name
         : `(fun b => ${pins.map(([test, answer]) => `if ${test} then ${answer} else `).join('')}${name} b)`
 
-/**
- * **A copy of the term whose older readers record each answer.** The copy denotes what the term
- * denotes: each reader answers as before. A `ref` copies to one `ref`, so a cycle stays a cycle.
- */
+/** A `ref` copies to one `ref`, so a cycle stays a cycle. */
 const recording = (t: Term, log: Map<unknown, [unknown, unknown][]>): Term =>
     throughRefs((t, copy): Term => {
         switch (t.kind) {
@@ -2237,10 +1685,7 @@ const recording = (t: Term, log: Map<unknown, [unknown, unknown][]>): Term =>
                 const r = t.r
                 return {
                     ...copied,
-                    // the model hands the reader the value that the stored term reads, and the host
-                    // hands the reader the same value: `held`. The pin names that value. For an
-                    // `opaque` stored term the value is the attribute, and for an adapter such as
-                    // `decimal` it is the value of the adapter, which differs from the attribute
+                    // the pin names the value that the stored term reads, which an adapter such as `decimal` makes differ from the attribute
                     r: (held) => {
                         try {
                             const out = r(held)
@@ -2258,28 +1703,20 @@ const recording = (t: Term, log: Map<unknown, [unknown, unknown][]>): Term =>
         }
     })(t)
 
-/** One read of a codec with an older reader, addressed by the attribute. */
 export type LegacyRead = {
     readonly name: string
     readonly codec: AnyCodec
     readonly attribute: AttributeValue
 }
 
-/**
- * **One construction of a `set` over an element, as the host answered it**: the element, and whether
- * the declaration built. The model reads the member of the element, `SetElem`.
- */
+/** One construction of a `set` over an element, as the host answered it: the element, and whether the declaration built. The model reads the member of the element, `SetElem`. */
 export type SetConstruction = {
     readonly name: string
     readonly element: AnyCodec
     readonly built: boolean
 }
 
-/**
- * **One construction of a `legacy`, as the host answered it**: the current term, the stored term, the
- * reader (`identity` is a bare older codec, and a closure otherwise), and whether the declaration
- * built. The model reads the decision `Closed.legacyOk` at the two terms.
- */
+/** One construction of a `legacy`, as the host answered it: the current term, the stored term, the reader (`identity` is a bare older codec, and a closure otherwise), and whether the declaration built. The model reads the decision `Closed.legacyOk` at the two terms. */
 export type LegacyConstruction = {
     readonly name: string
     readonly current: AnyCodec
@@ -2288,11 +1725,7 @@ export type LegacyConstruction = {
     readonly built: boolean
 }
 
-/**
- * **One legacy read, decided here**: what the host read, the answers of each older reader that the
- * host asked, and the term with each reader pinned. The refusals of the legacy read are made
- * here.
- */
+/** The refusals of a legacy read are made here. */
 export const legacyReadOf = (
     one: LegacyRead,
 ): {
@@ -2346,66 +1779,40 @@ export const legacyReadOf = (
     return { read, pins, term, binders: leanBinders(bound) }
 }
 
-/* ── the slice ───────────────────────────────────────────────────────────────────────────── */
-
-/**
- * A union or a dissection, with the two slices that `src/` runs on it.
- *
- * The public `extract` and `exclude` are generic over the patterns that the options admit. This is
- * the erased form, as {@link AnyCodec} is the erased form of a codec.
- */
 export type Sliceable = AnyCodec & {
     readonly extract: (pattern: AnyCodec) => AnyCodec
     readonly exclude: (pattern: AnyCodec) => AnyCodec
 }
 
-/** A codec, with the two slices of `src/` erased on it. */
 export const sliceableOf = (codec: AnyCodec): Sliceable => ({
     ...codec,
     extract: (pattern) => extract(codec, pattern),
     exclude: (pattern) => exclude(codec, pattern),
 })
 
-/**
- * A union and the clauses put to it: `src/`'s `extract`, against the model's `AltClause.admitsC`.
- *
- * `keys` names the discriminators of a dissection. Each option then adds one row per key: the
- * one-key clause at the tag that `assignmentOf` reads off the option. The row keeps each option
- * that the host assigns the same tag at that key, the option itself included.
- */
+/** The clauses of `src/`'s `extract`, against `AltClause.admitsC`. */
 export type Slice = {
     /** A Lean identifier; anything else is sanitized, because a bad name loses the whole file. */
     readonly name: string
     readonly codec: Sliceable
     readonly clauses: readonly Readonly<Record<string, AnyCodec>>[]
+    /** Each key adds one row per option, at the tag that `assignmentOf` reads. */
     readonly keys?: readonly string[]
     /** Patterns that only the type square puts: the model's clause rows do not read them. */
     readonly shapes?: readonly Readonly<Record<string, AnyCodec>>[]
 }
 
-/**
- * **The reading of the host that the model's slice does not make.**
- *
- * At a row with this reading, the two sides answer two different questions, so the emitter refuses
- * the row. The pool measured the agreement at every other row.
- */
 const numberForm =
     'the clause is a `number` literal: the host reads the literal under the float adapter of `number`, and the model names no float adapter'
 
-/** One clause: the options that `src/` keeps under the clause, in the order of the union. */
 type SliceRow = {
     readonly clause: string
     readonly keeps: readonly boolean[]
 }
 
-/** One clause key: the name, the adapter word, and the alternatives under the word. */
 type ClauseEntry = readonly [string, string, Alternatives]
 
-/**
- * **The adapter word a pin goes through**, as `Calculus.pinOfG` reads it: `[]` for a literal, and the
- * generator of the `held` that `leanTermOfTerm` prints, under the same bound, for an adapter. The pin is
- * {@link storedPin}, so a `ref` reads as its node.
- */
+/** The adapter word that `Calculus.pinOfG` reads: `[]` for a literal, else the generator of `held`. A `ref` reads through `storedPin`. */
 const leanWord = (t: Term, bound: Bound): string => {
     const { held } = storedPin(t)
     return held === undefined
@@ -2413,7 +1820,6 @@ const leanWord = (t: Term, bound: Bound): string => {
         : `[(${leanGenerator(held, bound.adapters)}, false)]`
 }
 
-/** A clause, as an `AltClause` over the names, and the word and the alternatives at each name. */
 const leanClause = (entries: readonly ClauseEntry[], at: string): string =>
     `(AltClause.mk ${leanFinset(entries.map(([name]) => name))} (${leanKeyFunction(
         entries.map(([name, word, alts]) => [
@@ -2425,7 +1831,6 @@ const leanClause = (entries: readonly ClauseEntry[], at: string): string =>
         ]),
     )}))`
 
-/** The options that `src/`'s `extract` keeps under one clause. */
 const keptBy = (
     codec: Sliceable,
     options: readonly Term[],
@@ -2444,7 +1849,6 @@ const keptBy = (
     return { keeps: options.map((t) => kept.includes(t)) }
 }
 
-/** One clause of the caller, with the host's verdict, or a refusal that names the reading. */
 const sliceRow = (
     codec: Sliceable,
     options: readonly Term[],
@@ -2470,12 +1874,7 @@ const sliceRow = (
     }
 }
 
-/**
- * The rows of the discriminator assignment: one per option and key.
- *
- * The verdict comes from `assignmentOf` alone, and not from `extract`. A wrong tag then states a
- * clause that the option fails, and the kernel refuses the row.
- */
+/** The verdict comes from `assignmentOf` alone. A wrong tag makes the kernel refuse the row. */
 const assignmentRows = (
     options: readonly Term[],
     keys: readonly string[],
@@ -2496,7 +1895,7 @@ const assignmentRows = (
                 `\`src/\` assigns no tag: ${tags.message}`,
             )
         }
-        // past `assignmentOf`, a tag is a `req` field that stores one alternative
+        // After `assignmentOf`, each tag is a `req` field that stores one alternative.
         const entryAt = (key: string): ClauseEntry => {
             const field = own(t.body.fields, key)
             const alts = field && storedAlternatives(field.def)
@@ -2516,8 +1915,7 @@ const assignmentRows = (
         mine.map(([entry, tag], k) => ({
             clause: leanClause([entry], `${at}.option${i}`),
             keeps: assigned.map((other) => {
-                // `mine` and `other` are each `keys.map(...)` over the same `keys`, so `other[k]` exists.
-                // The checker types an index read as possibly `undefined` (TS2488).
+                // Each side maps over `keys`, so `other[k]` exists. The checker types an index read as `undefined` (TS2488).
                 const [[, , alts], t] = other[k] as (typeof other)[number]
                 return alts.base === entry[2].base && t === tag
             }),
@@ -2525,14 +1923,7 @@ const assignmentRows = (
     )
 }
 
-/**
- * One union, as a Lean `theorem`: the verdict of each clause at each option, as `src/` gives it.
- * Each option prints as a closed codec of its own, rooted at its entry, as narrowing roots the
- * options, so an option with no scoped form refuses the union.
- *
- * One theorem per union and not per row, so the file prints each option one time. A caller's
- * function is a variable of the theorem, and the goal closes as {@link closing} says.
- */
+/** One Lean `theorem` per union, so the file prints each option one time. A caller's function is a variable of the theorem. */
 export const leanSlice = (
     { name, codec, clauses, keys = [] }: Slice,
     /** The name of a `def` that holds the clause list, where the module shares the list. */
@@ -2545,7 +1936,6 @@ export const leanSlice = (
             'no union: a slice selects among the options of a union',
         )
     }
-    // the slice of an open fragment refuses each clause, until a scope binds each name
     if (openRefusal(def) !== undefined) {
         return refuse(
             name,
@@ -2553,7 +1943,7 @@ export const leanSlice = (
         )
     }
     const options = def.options
-    // one bound for the clauses and the options, so one adapter is one generator in both
+    // One bound for the clauses and the options. One adapter then has one generator in both.
     const bound: Bound = {
         closures: new Map(),
         adapters: new Map(),
@@ -2580,9 +1970,6 @@ export const leanSlice = (
     ].join('\n')
 }
 
-/* ── the path ──────────────────────────────────────────────────────────────────────────────── */
-
-/** One step of a path: a name, a position, or the clause of a `narrow`. */
 export type PathStep = string | number | { readonly narrow: ClausePattern }
 
 /**
@@ -2595,14 +1982,12 @@ export type PathStep = string | number | { readonly narrow: ClausePattern }
  * neither moment.
  */
 export type HostAt = {
-    /** The preconditions of the call, where the call of `at` returned a codec. */
     readonly preconditions?: Result<readonly Precondition[]>
 } & (
     | { readonly kind: 'refused' | 'vacant' | 'someVariants' | 'ambiguous' }
     | { readonly kind: 'resolved'; readonly codec: AnyCodec }
 )
 
-/** The name at which the wrapper holds the codec under test. */
 const wrapped = 'r'
 
 /**
@@ -2612,7 +1997,6 @@ const wrapped = 'r'
 const wrapperOf = (codec: AnyCodec) =>
     itemOf(object({ [wrapped]: optional(codec) }))
 
-/** Every term that the walk can reach from a root, through each `ref` that has a target. */
 export const reachable = (root: Term): ReadonlySet<Term> => {
     const seen = new Set<Term>()
     const walk = (t: Term): void => {
@@ -2624,10 +2008,7 @@ export const reachable = (root: Term): ReadonlySet<Term> => {
     return seen
 }
 
-/**
- * **The codec at a path under {@link wrapped}**: each run of segments is one `at`, and each clause
- * is one `narrow`. A loop computes the steps, so the path is no tuple that the type can check.
- */
+/** A loop walks the steps, so the type cannot check the path. Each run of segments is one `at`. */
 const reach = (
     item: ReturnType<typeof wrapperOf>,
     steps: readonly PathStep[],
@@ -2651,7 +2032,7 @@ const reach = (
     return andThen(reached, (codec) => atResult(codec, segments))
 }
 
-/** The kind of a decision of `at`. The three kinds of a key refusal are no decision, so they are `refused`. */
+/** The kinds `key`, `separator`, `decided` and `rewrite` are no decision of `at`, so they map to `refused`. */
 const decision = (
     kind: CodecError['kind'],
 ): 'refused' | 'vacant' | 'someVariants' | 'ambiguous' =>
@@ -2662,23 +2043,19 @@ const decision = (
         ? 'refused'
         : kind
 
-/**
- * **The decision of `at` at a path under {@link wrapped}.** A refusal of the walk is a refusal at the
- * call. A codec whose term the root does not reach is a refusal on use, and its message names the
- * reading. Any other codec is the resolved codec. A pattern that is a field mark throws, because that
- * is a defect of the program text.
- */
 export const hostAt = (codec: AnyCodec, steps: readonly PathStep[]): HostAt => {
     const item = wrapperOf(codec)
     const reached = reach(item, steps)
     if (failed(reached))
         return { kind: reached.kind === 'vacant' ? 'vacant' : 'refused' }
+    // A node that the root reaches is resolved. Any other node takes its refusal kind.
     if (reachable(item.def).has(reached.def))
         return {
             kind: 'resolved',
             codec: reached,
             preconditions: preconditionsOf(reached),
         }
+    // A null attribute probes which refusal the codec gives at the path.
     const refusal = reached.decode({ NULL: true })
     const preconditions = preconditionsOf(reached)
     return {
@@ -2688,7 +2065,7 @@ export const hostAt = (codec: AnyCodec, steps: readonly PathStep[]): HostAt => {
     }
 }
 
-/** The order of `compare` on `String` in the model: by code point. */
+/** The model orders names by code point, as `compare` on `String` does. */
 const nameOrder = (a: string, b: string): number => {
     const points = (name: string) =>
         Array.from(name, (one) => one.codePointAt(0) ?? 0)
@@ -2700,7 +2077,7 @@ const nameOrder = (a: string, b: string): number => {
     return x.length - y.length
 }
 
-/** One stored literal, as the base and the inhabitant of the carrier that `Test.in` takes. */
+/** One stored literal, as the base and the inhabitant that `Test.in` takes. */
 const leanStoredLiteral = (
     stored: Extract<Precondition, { readonly in: unknown }>['in'][number],
 ): readonly [string, string] => {
@@ -2712,7 +2089,6 @@ const leanStoredLiteral = (
     throw new Error('a stored literal holds no member')
 }
 
-/** One precondition of the host, as the model's `Cond`. */
 const leanCond = (p: Precondition): string => {
     const path = `[${p.segments.map(leanSeg).join(', ')}]`
     if ('exists' in p) return `⟨${path}, .exists⟩`
@@ -2725,16 +2101,11 @@ const leanCond = (p: Precondition): string => {
         .join(', ')}]⟩`
 }
 
-/**
- * **The claim of the host about the precondition of a clause**, as the model's
- * `Option (List Cond)`: a refusal is `none`. The model lists the conditions in pre-order: the `M`
- * of an object, then each name in the order of `compare`, each with its own conditions. A clause
- * lists them as declared, so the claim sorts the conditions by the full path, where a prefix
- * comes before its extensions.
- */
+/** Sorts the conditions in the model's pre-order, where a prefix comes before its extensions. */
 const leanPreconditionClaim = (
     claim: Result<readonly Precondition[]>,
 ): string => {
+    // A refused claim is the model's `none`.
     if (failed(claim)) return 'none'
     const preOrder = (a: Precondition, b: Precondition): number => {
         for (
@@ -2750,7 +2121,6 @@ const leanPreconditionClaim = (
     return `(some [${[...claim].sort(preOrder).map(leanCond).join(', ')}])`
 }
 
-/** The paths of one codec, each as its steps under {@link wrapped}. */
 export type PathVectors = {
     /** A Lean identifier; anything else is sanitized, because a bad name loses the whole file. */
     readonly name: string
@@ -2758,28 +2128,18 @@ export type PathVectors = {
     readonly paths: readonly (readonly PathStep[])[]
 }
 
-/** A segment of the model's path. */
 const leanSeg = (step: string | number): string =>
     typeof step === 'number' ? `.pos ${step}` : `.name ${leanString(step)}`
 
-/**
- * **A decision where a row can narrow**: one codec, and a union under its `ref`s. The walk of
- * `narrow` narrows the options of the union, and a row states that narrowing.
- *
- * A recursive union narrows as any union does. Each option prints as a closed codec of its own,
- * where a `ref` that returns to the union is an entry of the option, so the row reads `narrowC`
- * over the options and needs no binder.
- */
+/** The resolved codec is a union, read through `nodeOf`. A `ref` left after `nodeOf` is not a union. */
 export const unionAt = (host: HostAt): boolean => {
     if (host.kind !== 'resolved' || defOf(host.codec).kind === 'field')
         return false
     return underRefs(host.codec.def)?.kind === 'union'
 }
 
-/** The term `never`, the frame of a name that an object neither declares nor leaves open. */
 const nothingAt: Term = { kind: 'never' }
 
-/** The options of a union that a clause keeps: the host's narrowing, on the graph. */
 const narrowedBy = (phi: Term, options: readonly Term[]): Term[] =>
     options.filter((o) => !storedApart(phi, o))
 
@@ -2802,20 +2162,12 @@ type GraphWalked = {
           }
 }
 
-/** A term under its `ref`s, as the walk of `narrow` reads it, or nothing where a `ref` has no target. */
 const underRefs = (t: Term): Term | undefined => {
     const node = nodeOf(t)
     return node.kind === 'ref' ? undefined : node
 }
 
-/**
- * **The model's frontier at one segment, over the graph of a printed option**: `childG`. A term
- * that prints as an entry is a leaf, and a step past it enters the body of the entry. Each child of
- * a container prints as an entry, and above every guard an entry of a cycle does. A union gives
- * the children of each option. `undefined` is a refusal, and a segment that a term does not read
- * gives no frame. The kernel checks each frame against `Rooted.at`, so a step that reads otherwise
- * fails the row.
- */
+/** The model's `childG` at one segment. The kernel checks each frame against `Rooted.at`, so a step that reads otherwise fails the row. */
 const graphChildOf = (
     w: GraphWalked,
     s: string | number,
@@ -2824,6 +2176,7 @@ const graphChildOf = (
     const u = underRefs(w.t)
     if (u === undefined) return []
     const entry = (w.down ? print.children : print.entries).get(u)
+    // The top guard stops a walk from re-entering the entry that it is at.
     const top = w.at.kind === 'position' && w.at.path.length === 0
     if (
         entry !== undefined &&
@@ -2850,6 +2203,7 @@ const graphChildOf = (
     switch (u.kind) {
         case 'never':
             return []
+        // An opaque term keeps its own frame.
         case 'opaq':
             return [w]
         case 'union': {
@@ -2880,6 +2234,7 @@ const graphChildOf = (
             if (typeof s !== 'number') return []
             const one = u.pre[s]
             if (one !== undefined) return [step(one, `.pos ${s}`, true)]
+            // `undefined`: the walk cannot follow a list suffix. `[]`: no child.
             if (u.suf.length > 0) return undefined
             return [step(u.spread ?? nothingAt, `.pos ${s}`, true)]
         }
@@ -2896,13 +2251,12 @@ const graphChildOf = (
         case 'refine':
         case 'legacy':
             return []
-        // the arm for a kind that has no row is the build error, so a new container has children in the walk
+        // A new container kind fails here, at `satisfies never`, until it has children in the walk.
         default:
             return u satisfies never
     }
 }
 
-/** The frontier of a graph walk at each segment of a path, each frame over the entries of its option. */
 const graphWalkOf = (
     start: readonly GraphWalked[],
     segs: readonly (string | number)[],
@@ -2914,6 +2268,7 @@ const graphWalkOf = (
     for (const s of segs) {
         const next: GraphWalked[] = []
         for (const w of ws) {
+            // A missing print has no entries and no children.
             const some = graphChildOf(
                 w,
                 s,
@@ -2931,31 +2286,12 @@ const graphWalkOf = (
 }
 
 /**
- * **The paths of one codec, as one Lean `theorem`.** The root prints as a closed codec. Each path
- * without a clause is a row of `PathRowsC`: the model's `Rooted.at` at the path, read against the
- * decision of the host. A path with a clause is a row of `NarrowRowsC` at the union that the host
- * resolves before the clause: each option and the clause print as a closed codec of their own, and
- * the row reads the model's `narrowC` over the options, then the frontier of the rest of the path
- * over the graph of each kept option. A frame of the graph is the body of an entry and the steps
- * from it (`Closed.frameAt`), so the kernel reduces the recorded frame to the frame that the walk
- * reaches.
- *
+ * One Lean `theorem` per codec. A path row states `Rooted.at` against the host decision.
+ * A frame of the graph is the body of an entry and the steps from it (`Closed.frameAt`).
+ * A frame holds a function, so the kernel closes each conjunct with `kernel_rfl%`, not by `decide`.
+ * A caller's function is a variable of the theorem, so a frame matches only where both hold it.
+ * `decide` is `hostAt`, except in a test that injects a wrong decision.
  * One bound for every term of the theorem, so one adapter is one generator in each.
- *
- * **A resolved row states the frontier.** The host resolves a node of the term graph of the root.
- * The walk of the model's frontier, over the graph of the print, names the position of each frame,
- * and the row states each frame at that position. A frame holds the resolved node where the frame
- * prints as the node prints, so the row certifies the meaning of the host's decision. A frame that
- * prints otherwise refuses the path.
- *
- * **A caller's function is a variable of the theorem**, so a frame equals the resolved frame only
- * where the two hold the same function. The theorem binds each closure and each older reader.
- *
- * **The kernel decides the goal**, by `kernel_rfl%` on each conjunct. A frame holds a function, so
- * the equation has no decision, and the kernel compares the two sides by definitional equality.
- *
- * `decide` is the decision of the host. Every caller but one test reads {@link hostAt}. The test
- * gives a wrong decision, so the refusal of a frame at no position of the resolved node fires.
  */
 export const leanPath = (
     { name, codec, paths }: PathVectors,
@@ -2969,7 +2305,7 @@ export const leanPath = (
     }
     const item = wrapperOf(codec)
     const def = item.def
-    // a closed codec prints one time per theorem, as a `let` that the rows name, unless the file holds it as a `def`
+    // A closed codec prints once per theorem, as a `let`, unless the file holds it as a `def`.
     const closedLets = new Map<string, string>()
     const mentionsBound = (printed: string): boolean =>
         [...bound.closures.values(), ...bound.readers.values()].some((n) =>
@@ -2991,17 +2327,12 @@ export const leanPath = (
     }
     const rootPrint = closedPrint(def, `${name}.root`, bound)
     const root = closedNamed(rootPrint.text)
-    /** A frame of the graph walk, over the closed codec `c`. */
     const frameText =
         (c: string | undefined) =>
         (w: GraphWalked): string =>
             w.at.kind === 'root'
                 ? `(Alg.Scoped.Rooted.frame (Closed.rooted ${c}))`
                 : `(Closed.frameAt ${c} ${w.at.j} [${w.at.path.join(', ')}])`
-    /**
-     * The decision of the host at a path. A resolved row states the frontier of the graph walk,
-     * each frame at a position that holds the resolved node.
-     */
     const hostC = (
         decided: HostAt,
         at: string,
@@ -3011,7 +2342,7 @@ export const leanPath = (
         if (decided.kind !== 'resolved') return `.${decided.kind}`
         const node = underRefs(decided.codec.def)
         const walked = frontier() ?? []
-        // a frame holds the resolved node where it prints as the node prints
+        // A frame matches the resolved node by identity, or by equal print of distinct terms.
         const same = (t: Term): boolean => {
             const u = underRefs(t)
             if (u === undefined || node === undefined) return false
@@ -3061,8 +2392,7 @@ export const leanPath = (
                 'no union stands before the clause: a row narrows the options of one union',
             )
         }
-        // `clauses` lists the steps that carry a clause, and `k` is the only one. So `steps[k]` carries a clause
-        // and `rest` carries none. The checker relates the index to neither (TS2532, TS2345).
+        // `k` is the only step with a clause. The checker relates the index to neither (TS2532, TS2345).
         const clause = (steps[k] as Exclude<PathStep, string | number>).narrow
         const rest = steps.slice(k + 1) as readonly (string | number)[]
         const options = underRefs(before.codec.def)
@@ -3071,7 +2401,7 @@ export const leanPath = (
                 at,
                 'no union stands before the clause: a row narrows the options of one union',
             )
-        // each option and the clause print as a closed codec of their own, as `narrowC` roots them
+        // Each option prints as a closed codec, which `narrowC` roots.
         const printed = options.options.map((o, i) =>
             closedPrint(o, `${at}.option${i}`, bound),
         )
@@ -3140,7 +2470,7 @@ export const leanPath = (
             ? 'kernel_rfl%'
             : `⟨${conjuncts.map(() => 'kernel_rfl%').join(', ')}⟩`
     const binders = leanBinders(bound)
-    // one theorem per codec: the cost of a declaration outweighs the parallel check of small ones
+    // One theorem per codec. A declaration costs more than the parallel check of small ones.
     return [
         `/-- \`${name}\` — the decision of \`at\` at each path, and under each \`narrow\` -/`,
         `theorem ${leanIdent(name)}${binders === '' ? '' : ` ${binders}`} :`,
@@ -3156,13 +2486,9 @@ const sliceImports = `import Calculus.Bridge.Vectors
 import Calculus.Dynamo.Analysis.ScopeSlice
 import Calculus.Dynamo.Lang.Store`
 
-/**
- * The slices as a module of their own.
- *
- * Generated at gate time and elaborated, never committed.
- */
+/** Generated at gate time and elaborated, never committed. */
 export const leanSliceModule = (slices: readonly Slice[]): string => {
-    // one clause list is one `def`, so the file prints each list one time
+    // One clause list is one `def`, so the file prints each list once.
     const lists = new Map<string, string>()
     const named = (list: string): string => {
         const known = lists.get(list)
@@ -3200,11 +2526,8 @@ end Calculus
 }
 
 /**
- * **The path theorems, in \`files\` modules of near one size.** The kernel checks the theorems of
- * one file in sequence, so the gate checks the files in parallel. The emitter measures a theorem
- * by its printed length, and gives each theorem, longest first, to the file with the least length.
- * A file keeps the theorems in the order of the pool. The readings that the rows read are
- * `Calculus/Bridge/ScopePaths.lean`, which states the frontier that each decision of the host names.
+ * The path theorems, split over `files` modules of near one size, for a parallel kernel check.
+ * The readings that the rows read are `Calculus/Bridge/ScopePaths.lean`, which states the frontier that each decision of the host names.
  *
  * Generated at gate time and elaborated, never committed.
  */
@@ -3224,7 +2547,7 @@ export const leanPathModules = (
         size[least] = (size[least] ?? 0) + length
     }
     return size.map((_, file) => {
-        // a closed term that no caller's function enters is one `def` of the file, which each theorem reads
+        // A closed term that no caller's function enters is one `def` of the file, read by each theorem.
         const shared = new Map<string, string>()
         const theorems = paths
             .filter((_, i) => owner.get(i) === file)
@@ -3259,11 +2582,6 @@ end Calculus
     })
 }
 
-/**
- * **One read verdict, decided here**: `src/`'s answer, the term, whether a caller's predicate at the
- * top is a variable, and the answer of that predicate at the value that the inner term reads, where
- * the inner term reads one. The refusals of the read verdict are made here.
- */
 export const readVerdictOf = (
     one: ReadVerdict,
 ): {
@@ -3297,7 +2615,7 @@ export const readVerdictOf = (
         def.kind !== 'field' && def.kind === 'refine'
             ? { term: def.inner, holds: def.q.is }
             : undefined
-    // the inner term must print no closure, so the theorem binds the top predicate alone
+    // The inner term prints no closure, so the theorem binds the top predicate alone.
     const below: Bound = {
         closures: new Map(),
         adapters: new Map(),
@@ -3321,7 +2639,7 @@ export const readVerdictOf = (
         pin: {
             is: inner.holds,
             v: leanValueOf(read, name),
-            // the predicate of the caller takes the held type of its codec. `read` came out of that codec, and no type states the tie
+            // The caller's predicate takes the held type of its codec. No type states that `read` came from it.
             answer: inner.holds(read as never),
             fuel: fuelForValue(read),
         },
@@ -3329,27 +2647,9 @@ export const readVerdictOf = (
 }
 
 /**
- * One **read vector**: this codec, given the attribute it wrote, reads that value back.
- *
- * The write vectors assert `(Closed.meaning α t).e v = some a` and the refusal vectors assert `= none`, so
- * one half of every pair was proposed to the model and the other half was not — for the corpus at
- * large. The read side *was* asserted, but only where a union had to choose:
- * the rows of {@link resolutionRows} state `(Closed.meaning α t).p a = some v` for each read resolution. This is
- * that assertion over every corpus codec rather than over the unions alone.
- *
- * **The attribute comes from the library and so does the value.** `a` is what this codec's
- * `encode` wrote for `v`, and `v'` is what its own `decode` read back from `a` — both taken by
- * running them, never supplied. So the theorem says: the model's `p`, given what this library
- * wrote, answers what this library read. A change to either half stops the file compiling.
- *
- * **`vcheck`, for the reason the read resolutions use it.** A `Value.map` carries a function, so
- * `rfl` on the assembled closure does not close and `isDefEq` runs to the heartbeat limit.
- * `veq` is `aeq`'s construction over `Value.map`, with `veq_sound` proved, so a `.same` verdict
- * cashes to the equation.
- *
- * A codec that cannot read back its own attribute is skipped by {@link readVectorIsUnstatable}. A
- * value the emitter cannot spell is not skipped: {@link leanValueOf} throws, and the emission
- * fails where the reason is.
+ * `vcheck` decides the read of `Closed.meaning`'s `p`, because `rfl` on a `Value.map` closure runs to the heartbeat limit.
+ * `veq` is `aeq`'s construction over `Value.map`, and `veq_sound` cashes a `.same` verdict to the equation.
+ * The attribute and the value come from running the library.
  */
 export const leanReadVector = ({ name, codec, value }: Vector): string => {
     const attribute = orThrow(encodeAny(codec, value))
@@ -3371,13 +2671,7 @@ export const leanReadVector = ({ name, codec, value }: Vector): string => {
     ].join('\n')
 }
 
-/**
- * Whether a read vector **cannot be stated**, and the one reason it can be.
- *
- * A codec that refuses its own encode, or that cannot read its own attribute back, is not a read
- * vector: there is no agreement to propose if nothing round trips. The value read back needs a
- * Lean form too, and {@link leanValueOf} throws where it has none, so that failure is loud.
- */
+/** A codec that does not round trip has no read vector. A value that `leanValueOf` cannot spell throws. */
 export const readVectorIsUnstatable = (
     one: Vector,
 ): 'no round trip' | undefined => {
@@ -3386,15 +2680,7 @@ export const readVectorIsUnstatable = (
     return failed(one.codec.decode(attribute)) ? 'no round trip' : undefined
 }
 
-/**
- * The read vectors as a module, with what it could not state named in the header.
- *
- * The header imports `Calculus.Dynamo.Lang.Store` as well, because a vector spells
- * `libTable` and `noCallers`, which the DynamoDB port defines, and `Vectors`
- * does not reach them. Lean auto-binds
- * an unknown lower-case name, so the missing import leaves `Closed.meaning` stuck on a free variable and
- * each vector reports a failed definitional equality rather than an unknown identifier.
- */
+/** `Calculus.Dynamo.Lang.Store` is imported for `libTable` and `noCallers`. Without it, Lean auto-binds the name, and each vector fails by definitional equality. */
 export const leanReadVectorModule = (vectors: readonly Vector[]): string => {
     const blocked = vectors
         .map((one) => [one, readVectorIsUnstatable(one)] as const)
@@ -3438,19 +2724,8 @@ end Calculus
 }
 
 /**
- * One proposed **resolution**: this union, given this value or attribute, picks what the model's
- * `select` picks.
- *
- * **Coverage, not a hole.** `lean.sample*.lean` already pins two — `union_of_two` and
- * `discriminated_union`, one value each — and the refusal cross product carries more union and
- * `dunion` lines. Those check the same thing this does: a positive vector *is* an agreement about
- * which option answered, because the attribute it names is the one that option produced. What was
- * thin was the corpus, so this widens the two pinned resolutions on the write side and on the
- * read side, and the artifact is worth having for that and not for closing a gap.
- *
- * The write side reuses the `check` comparator, which is what crosses `Attr.m`'s binder. The read
- * side's answer is a `Value`, and `Value.map` carries a function, so it uses `vcheck`, the `Value`
- * twin that `Vectors.lean` states as `veq`.
+ * Widens the two resolutions that `lean.sample*.lean` pins. The write side uses `check`, which crosses the binder of `Attr.m`.
+ * The read side uses `vcheck`, the `Value` twin that `Vectors.lean` states as `veq`, because `Value.map` carries a function.
  */
 export type Resolution = {
     /** A Lean identifier; anything else is sanitized, because a bad name loses the whole file. */
@@ -3459,7 +2734,6 @@ export type Resolution = {
     readonly value: unknown
 }
 
-/** What the union wrote for the value, or that it wrote nothing. */
 const writeOf = (
     u: AnyCodec,
     value: unknown,
@@ -3470,7 +2744,6 @@ const writeOf = (
     return failed(out) ? { wrote: false } : { wrote: true, written: out }
 }
 
-/** One read-side resolution, addressed by the attribute rather than the value. */
 export type ReadResolution = {
     readonly name: string
     readonly union: AnyCodec
@@ -3488,14 +2761,12 @@ export type Dissection = AnyCodec &
         readonly decode: (item: StoredItem) => ReturnType<AnyCodec['decode']>
     }>
 
-/** One read through the index of a dissection, addressed by the item. */
 export type ItemRead = {
     readonly name: string
     readonly dissection: Dissection
     readonly item: Readonly<Record<string, AttributeValue>>
 }
 
-/** What the union read, or that it read nothing. */
 export const readOf = (
     decode: () => unknown,
 ): { readonly did: boolean; readonly read: unknown } => {
@@ -3503,13 +2774,7 @@ export const readOf = (
     return { did: !failed(out), read: out }
 }
 
-/**
- * The same budget on the value side, for `veq`.
- *
- * `fuelFor` walks an attribute's `L`/`M` nesting; this walks a value's arrays and plain objects,
- * which is the same document depth read off the other half of the pair. A set is one layer: its
- * members are scalars by construction.
- */
+/** The fuel budget for `veq`: the value side of `fuelFor`. */
 const fuelForValue = (value: unknown): number => {
     if (Array.isArray(value)) {
         return 1 + Math.max(0, ...value.map(fuelForValue))
@@ -3521,22 +2786,12 @@ const fuelForValue = (value: unknown): number => {
     return 1
 }
 
-/** A plain object, as `shapeOf` recognises one — a map's payload and nothing else. */
 const asRecordish = (value: unknown): Record<string, unknown> | undefined =>
     shapeOf(value) === 'map' ? (value as Record<string, unknown>) : undefined
 
 /**
- * How much fuel the `check` protocol's comparator needs for this attribute.
- *
- * `aeq` recurses on a `Nat` rather than on the attribute, because only a *structurally* recursive
- * function reduces in the kernel — a well-founded one elaborates to `WellFounded.fix` and no `rfl`
- * would close a vector line. So the budget is the emitter's job, and it is exactly the
- * attribute's document nesting: one layer per `L` or `M`, one for the scalar at the bottom.
- *
- * Computed rather than fixed at a generous constant. Under-fuelling does not produce a false
- * theorem — `Verdict` has a third constructor, and an exhausted run matches neither `.same` nor
- * `.differ`, so the file fails to compile — but it does produce a puzzling failure, and there is no
- * reason to risk one when the number is right here.
+ * `aeq` recurses on a `Nat`, because only a structurally recursive function reduces in the kernel.
+ * A well-founded one elaborates to `WellFounded.fix`, which no `rfl` closes. The fuel is the attribute's document nesting, computed, not fixed.
  */
 const fuelFor = (attribute: AttributeValue): number => {
     if (attribute.L !== undefined) {
@@ -3645,36 +2900,18 @@ set_option linter.style.nameCheck false
 namespace Calculus
 `
 
-/**
- * A whole Lean module: a preamble and one theorem per vector.
- *
- * Two protocols, and the choice is not cosmetic — see {@link Protocol}.
- */
+/** Two protocols: the choice of `Protocol` is not cosmetic. */
 export const leanVectorModule = (
     vectors: readonly Vector[],
     protocol: Protocol = 'check',
     refusals: readonly Refusal[] = [],
-    /**
-     * How many refusals the *gate* checks, where this file carries a readable subset.
-     *
-     * Stated in the header so the committed sample cannot be mistaken for the coverage. A subset
-     * that does not say it is one is the same defect as a count nobody can reproduce.
-     */
+    /** The header states this count, so a readable sample cannot pass for full coverage. */
     refusalsChecked = refusals.length,
     /**
-     * A readable subset of the **read** vectors, for the `check` sample alone.
-     *
-     * A read vector has one form and it is `vcheck`: its answer is a `Value`, `Value.map` carries
-     * a function, and `rfl` on the assembled closure diverges rather than failing. So it cannot be
-     * written in the `equation` protocol at all, and the `equation` sample states each vector as an
-     * equation on `Closed.meaning` — putting a `vcheck` in it would cost that.
-     *
-     * The two samples are otherwise the same vectors in two protocols, and this is the one place
-     * they part. The gate elaborates all of `.readvectors.lean` either way; what the sample
-     * carries is the readable half.
+     * The read vectors that the `check` sample alone states. `Value.map` carries a function, so the read is `vcheck`.
+     * The gate elaborates all of `.readvectors.lean` either way, and `equation` does not state it on `Closed.meaning`.
      */
     reads: readonly Vector[] = [],
-    /** Guard verdicts, for a term that no vector can write through. */
     guards: readonly Guard[] = [],
 ): string => {
     const written = vectors
@@ -3712,8 +2949,6 @@ export const leanVectorModule = (
         `${protocol === 'equation' ? preamble : checkPreamble}\n${body}\n${heading}\n${refused}\n\nend Calculus\n`,
     )
 }
-
-/* ── the corpus in the row form ────────────────────────────────────────────────────────────── */
 
 /**
  * The forms of the evaluation vectors. Each check is a `Bool` whose truth is the former statement:
@@ -3756,18 +2991,12 @@ const evaluationForms = {
     },
 } as const satisfies Record<string, RowForm>
 
-/** The equivalence that turns the checker of a list into the former statement of each row. */
 const rowChecks = `The checker of a list states \`failing ok rows = []\`, which \`ok_of_failing\` makes the
 comparator at each row. The law of each comparator of \`Calculus.Bridge.Rows\` (\`writesOk_iff\` and the
 rest) makes the comparator the former statement of the row. \`Attr\` and \`Value\` have no decidable
 equality, because a map holds a function, so a \`some\` answer keeps \`check\` or \`vcheck\`.`
 
-/**
- * **The cross product of the corpus as rows**: each admission of {@link leanVector} in the `check`
- * protocol, with the guard of a recursive term, each guard verdict of {@link leanGuard}, and each
- * refusal of {@link leanRefusal}. The term of each row is a closed term, as the former theorem
- * printed it.
- */
+/** The corpus as rows, in the `check` protocol. */
 export const vectorRows = (
     admissions: readonly Vector[],
     refusals: readonly Refusal[],
@@ -3814,7 +3043,7 @@ export const vectorRows = (
     ],
 })
 
-/** The cross product of the corpus in the row form. Generated at gate time, never committed. */
+/** Generated at gate time, never committed. */
 export const leanVectorRowModule = (
     admissions: readonly Vector[],
     refusals: readonly Refusal[],
@@ -3832,10 +3061,6 @@ ${refusals.length} refusals.`,
         file: vectorRows(admissions, refusals, guards),
     })
 
-/**
- * The union resolutions as rows: each write that {@link writeOf} decides, then each read of
- * a read resolution, then each read of an item through the index of a dissection.
- */
 export const resolutionRows = (
     writes: readonly Resolution[],
     reads: readonly ReadResolution[],
@@ -3900,7 +3125,7 @@ export const resolutionRows = (
     },
 })
 
-/** The union resolutions in the row form. Generated at gate time, never committed. */
+/** Generated at gate time, never committed. */
 export const leanResolutionRowModule = (
     writes: readonly Resolution[],
     reads: readonly ReadResolution[],
@@ -3917,12 +3142,7 @@ index of a dissection's tags. A read row states \`vcheck\`, the \`Value\` twin o
         file: resolutionRows(writes, reads, items),
     })
 
-/**
- * The read verdicts as rows: the term, the attribute, and whether `src/` decodes it. A caller's
- * predicate at the top takes an index of `π`. Where the former theorem assumed `q0 v = b`, the row
- * pins the predicate: `fun x => if veq n x v = .same then b else π k x`. `veq_pin` proves that a
- * `q0` with `q0 v = b` equals its own pin, so the row at `π k := q0` is the former theorem at `q0`.
- */
+/** The row pins a caller's predicate. `veq_pin` proves that a predicate with the same answer equals its pin. */
 export const readVerdictRows = (
     verdicts: readonly ReadVerdict[],
 ): RowFile<'admits'> => ({
@@ -3945,7 +3165,7 @@ export const readVerdictRows = (
         }),
 })
 
-/** The read verdicts in the row form. Generated at gate time, never committed. */
+/** Generated at gate time, never committed. */
 export const leanReadRowModule = (verdicts: readonly ReadVerdict[]): string =>
     leanRowModule({
         title: "Read verdicts, proposed to the model's read row",
@@ -3959,11 +3179,7 @@ export const leanReadRowModule = (verdicts: readonly ReadVerdict[]): string =>
         file: readVerdictRows(verdicts),
     })
 
-/**
- * The legacy reads as rows. The older reader is `ρ k`, pinned at each attribute that `src/` asked
- * it, as the pin of the older reader does for the variable of the former theorem. `aeq_pin` proves that a
- * reader with the pinned answers equals its own pin.
- */
+/** The older reader is `ρ k`, pinned at each attribute that `src/` asked it. `aeq_pin` proves a reader with the pinned answers equals its pin. */
 export const legacyReadRows = (
     reads: readonly LegacyRead[],
     constructions: readonly LegacyConstruction[] = [],
@@ -4016,7 +3232,7 @@ export const legacyReadRows = (
     ],
 })
 
-/** The legacy reads in the row form. Generated at gate time, never committed. */
+/** Generated at gate time, never committed. */
 export const leanLegacyReadRowModule = (
     reads: readonly LegacyRead[],
     constructions: readonly LegacyConstruction[] = [],
@@ -4038,12 +3254,6 @@ and whether \`src/\` builds the set. The model builds the set where the member o
         file: legacyReadRows(reads, constructions, setConstructions),
     })
 
-/* ── the key rows ─────────────────────────────────────────────────────────────────────────── */
-
-/**
- * **One component of a key spec, as the host evaluated it**: a name and a value, a tag that may be
- * absent and a value, or an absent value. The segments are the strings that the host joins.
- */
 export type KeyPart =
     | undefined
     | { readonly kind: 'named'; readonly name: string; readonly value: string }
@@ -4067,7 +3277,7 @@ export type KeyOutcome =
  * **One arm of a key spec**: a leaf with the length of the spec and the parts that the host
  * evaluated for the item, a plain leaf with the length of the spec, the tag of each component and a
  * name and a label for each part that the key keeps, which the model evaluates at the item (see
- * {@link plainLabel}), the `null` arm, the arm that reads one attribute and gives its printed
+ * `plainLabel`), the `null` arm, the arm that reads one attribute and gives its printed
  * value as the key, or the arm that the host lacks. A part of a plain leaf is a plain name or a path:
  * the emitter reads a path at the item and writes the flat name and the text in the item of the row.
  */
@@ -4075,14 +3285,12 @@ export type KeyArm =
     | {
           readonly kind: 'leaf'
           readonly full: number
-          /** The tag of each component of the spec, or `undefined` where the schema states no tag. */
           readonly tags: readonly (string | undefined)[]
           readonly parts: readonly KeyPart[]
       }
     | {
           readonly kind: 'plain'
           readonly full: number
-          /** The tag of each component of the spec: the label of a plain component. */
           readonly tags: readonly string[]
           readonly parts: readonly (readonly [
               name: readonly string[],
@@ -4141,27 +3349,17 @@ export type ConditionOutcome =
     | { readonly kind: 'equals'; readonly key: string }
     | { readonly kind: 'prefix'; readonly key: string }
 
-/**
- * **One row of the sort condition**: the length of the spec, the parts that the emitter reads from
- * the item (the upper case name and the value, with the empty text as an absent part), the
- * separator, and what the host gave. A value that holds the separator is a throw of
- * the builder before the condition, so a row holds none.
- */
+/** A value that holds the separator throws in the builder before the condition, so a row has no such value. */
 export type ConditionRow = {
     readonly name: string
     readonly full: number
-    /** The tag of each component of the spec, or `undefined` where the schema states no tag. */
     readonly tags: readonly (string | undefined)[]
     readonly parts: readonly KeyPart[]
     readonly separator: string
     readonly outcome: ConditionOutcome
 }
 
-/**
- * What the host did for an item: it refused a key by a throw (a refusal as a returned
- * value gives no row), or it wrote, at each key name, no attribute
- * or an attribute at a member with a text. The member is `true` for a number and `false` for a string.
- */
+/** A host refusal is a throw, since a returned refusal gives no row. The member is `true` for a number. */
 export type ItemOutcome =
     | { readonly kind: 'refused' }
     | {
@@ -4172,14 +3370,12 @@ export type ItemOutcome =
           ])[]
       }
 
-/** A key of an entry: the name, whether its member is a number, and its key spec as a tree. */
 export type ItemKey = {
     readonly name: string
     readonly numeric: boolean
     readonly tree: KeyTree
 }
 
-/** An attribute of the value of an item: a string, a number as its numeral, or a map. */
 export type AttrText =
     | { readonly kind: 's'; readonly value: string }
     | { readonly kind: 'n'; readonly value: string }
@@ -4188,11 +3384,7 @@ export type AttrText =
           readonly entries: readonly (readonly [string, AttrText])[]
       }
 
-/**
- * **One row of an item with derived keys**: the keys of the entry, the value of the item as a map of
- * attributes, the separator, and what `toItem` did. A key of the member `B` is outside the rows, as it
- * is outside the model.
- */
+/** A key of the member `B` is outside the rows, as it is outside the model. */
 export type ItemRow = {
     readonly name: string
     readonly keys: readonly ItemKey[]
@@ -4211,16 +3403,11 @@ const leanKeyPart = (part: KeyPart): string =>
           ? `some (.named ${leanString(part.name)} ${leanString(part.value)})`
           : `some (.shaped ${part.tag === undefined ? 'none' : `(some ${leanString(part.tag)})`} ${leanString(part.value)})`
 
-/**
- * **The label of a plain component**: the upper case of the last name of the path. The host prints
- * the last name (`printedName`). Both row emitters call this
- * function, so the label has one statement. The model prints the label as emitted text and holds
- * no case rule.
- */
+/** Both row emitters call this, so the label has one statement. The model holds no case rule. */
 export const plainLabel = (path: readonly string[]): string =>
     (path[path.length - 1] ?? '').toUpperCase()
 
-/** A path as a list of names. A name holds any character, a `.` included. */
+/** A name holds any character, a `.` included, so a path is a list of names. */
 const leanNames = (path: readonly string[]): string =>
     `[${path.map(leanString).join(', ')}]`
 
@@ -4289,10 +3476,7 @@ const leanKeyOutcome = (outcome: KeyOutcome): string =>
         : `.${outcome.kind}`
 
 /**
- * The key rows as one list that the kernel checks. A row is a structure of `Calculus.Bridge.KeyRows`,
- * and the comparator of that file reads it. The separator is one character: the model has no
- * multi-character separator, so a row of one is refused.
- *
+ * A row is a structure of `Calculus.Bridge.KeyRows`. The model has no multi-character separator, so a row of one is refused.
  * Generated at gate time and elaborated, never committed.
  */
 export const leanKeyModule = (
@@ -4415,11 +3599,6 @@ end Calculus
 `)
 }
 
-/**
- * **One arm of a key of an update row**: a leaf of plain components, each a name of an attribute that
- * the leaf reads and prints at its label (see {@link plainLabel}) and the value, the `null` arm, the arm that
- * reads one attribute and gives its printed value as the key, or the arm that the host lacks.
- */
 export type UpdateArm =
     | {
           readonly kind: 'components'
@@ -4429,7 +3608,6 @@ export type UpdateArm =
     | { readonly kind: 'attr'; readonly name: readonly string[] }
     | { readonly kind: 'missing' }
 
-/** **A key spec of an update row as a tree**: an arm, or a match on one discriminator. */
 export type UpdateTree =
     | { readonly kind: 'arm'; readonly arm: UpdateArm }
     | {
@@ -4451,12 +3629,7 @@ export type UpdateKey = {
     readonly footprint: readonly (readonly string[])[]
 }
 
-/**
- * What `keyUpdates` did: a refusal of one of three kinds, or a patch. An entry of the patch holds the
- * name of a touched key and the attribute that the host wrote, or `null` where the key is removed.
- * The attribute is a member with a text: `true` for a number and `false` for a string, as in an
- * item outcome.
- */
+/** `true` marks a number member, as in `ItemOutcome`. A `null` attribute removes the key. */
 export type UpdateOutcome =
     | { readonly kind: 'decided' }
     | { readonly kind: 'rewrite' }
@@ -4469,10 +3642,6 @@ export type UpdateOutcome =
           ])[]
       }
 
-/**
- * **One row of the key update**: the keys of a schema, the values that the codec decides, the
- * change, the separator, and what `keyUpdates` gave.
- */
 export type UpdateRow = {
     readonly name: string
     readonly keys: readonly UpdateKey[]
@@ -4528,10 +3697,7 @@ const leanUpdateOutcome = (outcome: UpdateOutcome): string =>
         : `.${outcome.kind}`
 
 /**
- * The update rows as one list that the kernel checks. A row is a structure of
- * `Calculus.Bridge.UpdateRows`, and the comparator of that file reads it. The separator is one
- * character, as in a key row.
- *
+ * A row is a structure of `Calculus.Bridge.UpdateRows`. The separator is one character, as in a key row.
  * Generated at gate time and elaborated, never committed.
  */
 export const leanUpdateModule = (rows: readonly UpdateRow[]): string => {
