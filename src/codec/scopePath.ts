@@ -802,14 +802,11 @@ export function at(
     return orThrow(atResult(codec, path))
 }
 
-/** `at` as a value: a caller inside the boundary reads the refusal with no catch. */
-export const atResult = (
-    codec: { readonly def: Term },
-    path: readonly Segment[],
-): Result<WalkedCodec> => {
-    // The slot is a symbol property, not a registry entry, so a spread copy keeps the location.
-    const prior = locatedOf(codec)
-    const { root } = prior
+/**
+ * The refusal of a path that holds an empty name or a bad position. Both forms of `at` read it, so
+ * each form refuses the same segment with the same message.
+ */
+const refusedSegment = (path: readonly Segment[]): CodecError | undefined => {
     // the tuple carries each name as it is, so the empty name is refused here
     const empty = path.findIndex(
         (segment) => typeof segment === 'string' && isEmptyName(segment),
@@ -829,6 +826,19 @@ export const atResult = (
             `the segment ${position} of the path is no position: a position is a non-negative safe integer, because DynamoDB reads no other position`,
         )
     }
+    return undefined
+}
+
+/** `at` as a value: a caller inside the boundary reads the refusal with no catch. */
+export const atResult = (
+    codec: { readonly def: Term },
+    path: readonly Segment[],
+): Result<WalkedCodec> => {
+    // The slot is a symbol property, not a registry entry, so a spread copy keeps the location.
+    const prior = locatedOf(codec)
+    const { root } = prior
+    const refusal = refusedSegment(path)
+    if (refusal !== undefined) return refusal
     return locateResult(root, [...prior.steps, ...path], prior)
 }
 
@@ -1099,7 +1109,12 @@ export const methodAt = (
         case 'toString':
             return () => expressionPath(segmentsIn(steps))
         case 'at':
-            return (index: number | string) => recordPath([...steps, index])
+            return (index: number | string) => {
+                // the builder throws at the call, because a recorder has no channel for a refusal
+                const refusal = refusedSegment([...segmentsIn(steps), index])
+                if (refusal !== undefined) throw refusal
+                return recordPath([...steps, index])
+            }
         // A recorder holds only a path. The bundle of `tableEntry` then holds no interpreter.
         case 'narrow':
             return () => recordPath(steps)

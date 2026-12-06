@@ -304,7 +304,6 @@ describe('the string of a path that a key makes', () => {
         'rabies-2024',
         '2024',
         '_a',
-        '',
     ])(
         'refuses the string of the key %j, because an expression does not read the key as one name',
         (key) => {
@@ -315,11 +314,10 @@ describe('the string of a path that a key makes', () => {
     )
 
     it.each([-1, 0.5, 2 ** 53])(
-        'refuses the string of the position %j, because an expression takes a position that is a non-negative integer',
+        'refuses the position %j at the call of at, because an expression takes a position that is a non-negative integer',
         (position) => {
-            const placed = Adopters.path().pets.at(position)
-            expect(() => placed.toString()).toThrow(CodecError)
-            expect(() => placed.toString()).toThrow(/position/)
+            expect(() => Adopters.path().pets.at(position)).toThrow(CodecError)
+            expect(() => Adopters.path().pets.at(position)).toThrow(/position/)
         },
     )
 
@@ -561,5 +559,30 @@ describe('a place that may be a list holds no name of a list', () => {
         expect(Clinics.path().rows.at(0).cells.at('x').vet.toString()).toBe(
             'rows[0].cells.x.vet',
         )
+    })
+})
+
+describe('a builder refuses a bad segment at the call that adds it', () => {
+    type Shelter = {
+        shelterId: string
+        pets?: string[]
+        checks?: Record<string, { status: string }>
+    }
+    const Shelters = tableEntry<Shelter>()({ PK: ['shelterId'] })
+
+    it('refuses an empty name at the call of at, with the message of the result form', () => {
+        expect(() => Shelters.path().checks.at('')).toThrow(
+            /the segment 1 of the path is no name/,
+        )
+    })
+
+    it('refuses a negative position at the call of at, with the message of the result form', () => {
+        expect(() => Shelters.path().pets.at(-1)).toThrow(
+            /the segment 1 of the path is no position/,
+        )
+    })
+
+    it('keeps the path of a valid at, which prints the position in brackets', () => {
+        expect(Shelters.path().pets.at(2).toString()).toBe('pets[2]')
     })
 })
