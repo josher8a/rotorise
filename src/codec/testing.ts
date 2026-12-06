@@ -1,50 +1,14 @@
 /**
- * The laws, as tests.
+ * The laws of the codecs, as tests. The main entry does not import this file, so no production code reaches the harness.
  *
- * Split from the codecs deliberately. Everything here runs against a codec somebody else built, in
- * a test somebody else wrote — none of it is reachable from encoding or decoding a row. Shipping it
- * in the main entry meant every consumer carried a property-testing harness to production, and
- * `sideEffects: false` could not shake it out of a CommonJS `require`.
+ * The arbitraries stay on the codecs, because `arbitrary` and `shrink` describe what a codec carries.
+ * This file drives them.
  *
- * Import it where it belongs:
+ * A codec is an embedding-projection pair. `decode ∘ encode = id` is checked by checkRoundTrip.
+ * `encode ∘ decode ⊑ id` is checked by checkStable, modulo the equivalence that a canonizer induces.
  *
- * ```ts
- * import { checkRoundTrip, rngFrom } from 'rotorise/testing'
- * ```
- *
- * The arbitraries themselves stay on the codecs — `arbitrary` and `shrink` are a codec describing
- * what it can carry, which is a fact about the codec and not about testing. What moved is the
- * machinery that *drives* them.
- *
- * ── which laws these are ───────────────────────────────────────────────────────────────────────
- *
- * They have names in the literature, and the names are worth knowing because they explain *which*
- * law is checked here and which deliberately is not.
- *
- * A codec is an **embedding-projection pair** into `AttributeValue`, the universal domain every
- * stored value lives in — the reading of types as retracts of one domain goes back to Scott (1972)
- * and is standard in denotational semantics. An e-p pair `(e, p)` satisfies two laws, and only the
- * first is an equality:
- *
- * ```
- * p ∘ e = id        decode ∘ encode = id          → checkRoundTrip
- * e ∘ p ⊑ id        encode ∘ decode ⊑ id          → checkStable
- * ```
- *
- * The `⊑` is the whole subtlety, and it is why {@link checkStable} asks what it asks. Taken as an
- * equality the second law is *false* here and should be: `set` sorts its members, so
- * `encode(decode({ SS: ['b', 'a'] }))` is `{ SS: ['a', 'b'] }` — the same set, not the same bytes.
- * So stability is checked *modulo* the equivalence "decodes to the same entity", which is exactly a
- * **quotient lens** — a bidirectional transformation well behaved modulo an equivalence the
- * programmer controls, the equivalence being induced by a **canonizer** (Foster, Pilkiewicz and
- * Pierce, ICFP 2008). Sorting a set is a canonizer.
- *
- * {@link checkIso} is the one place the second law *is* an equality, because a {@link held} adapter
- * claims a true isomorphism rather than a retraction — and it checks the direction
- * `checkRoundTrip` cannot reach.
- *
- * The lens laws for the asymmetric case are Foster, Greenwald, Moore, Pierce and Schmitt's GetPut /
- * PutGet (TOPLAS 2007); there are a dozen variants and a taxonomy of them if the distinctions matter.
+ * The second law is not an equality. `set` sorts its members, so the bytes differ while the entity stays equal.
+ * checkIso checks the equality, because a held adapter claims a true isomorphism.
  */
 import type { AttributeMap, AttributeValue } from './attribute'
 import { DynamoNumber, memberOf } from './attribute'
@@ -76,7 +40,7 @@ import {
     usedTargetOf,
 } from './term'
 
-/** mulberry32 — small, fast, and good enough to search a value space. */
+/** Deterministic: the same seed gives the same sequence. The generator is not cryptographic. */
 export const rngFrom = (seed: number): Rng => {
     let a = seed >>> 0
     return () => {
@@ -87,11 +51,7 @@ export const rngFrom = (seed: number): Rng => {
     }
 }
 
-// ── the law, as a test ──────────────────────────────────────────────
-
-/**
- * `decode(encode(value))` — the law, applied once.
- */
+/** Returns the round-tripped value. It does not compare the value with the input. */
 export const roundTrip = <T>(
     itemCodec_: {
         unsafeEncode: (item: T) => AttributeMap
@@ -100,37 +60,19 @@ export const roundTrip = <T>(
     value: T,
 ): T => itemCodec_.unsafeDecode(itemCodec_.unsafeEncode(value))
 
-/** The minimum a codec must expose to be checked. */
 export type Checkable<T> = {
     unsafeEncode: (item: T) => AttributeMap
     unsafeDecode: (item: AttributeMap) => T
-    /**
-     * What the codec is, which is what {@link arbitraryOf} generates from.
-     *
-     * A {@link Term}: a checkable is generated for and round tripped, which is a codec's pair,
-     * and a field has none — so handing one here is the defect the type refuses rather than a case
-     * the arbitrary would have to answer.
-     */
+    /** The Term that arbitraryOf generates from. A field has no Term, so the type refuses one. */
     def?: Term
 }
 
-/**
- * How a value failed, to the precision needed to know it is still the same failure.
- *
- * Shrinking must preserve the failure mode. A candidate that throws where the original merely
- * returned the wrong value is not a smaller counterexample — it is a different bug, and following it
- * loses the one that was found. So a reduction is accepted only when it fails the same way.
- */
+/** A shrink candidate must fail the same way. A different failure is a different bug. */
 type Failure =
     | { readonly kind: 'mismatch'; readonly returned: unknown }
     | { readonly kind: 'threw'; readonly message: string }
 
-/**
- * The same kind of failure, and for a throw the same message.
- *
- * A mismatch is compared by kind alone: the returned value is what shrinking is *trying* to change,
- * so requiring it to stay the same would refuse every reduction.
- */
+/** A mismatch compares by kind alone. Shrinking changes the returned value, so it cannot stay the same. */
 const sameFailure = (a: Failure, b: Failure) =>
     a.kind === b.kind &&
     (a.kind !== 'threw' || a.message === (b as { message: string }).message)
@@ -150,11 +92,8 @@ const failureOf = <T>(
 }
 
 /**
- * Reduces a counterexample while it keeps failing the same way.
- *
- * Greedy: take the first candidate that still fails and restart from it, so each pass is bounded by
- * how many reductions a value offers rather than by their product. `budget` caps total candidates
- * tried, because a deeply nested value can offer a great many.
+ * Greedy: takes the first candidate that still fails, and restarts from it.
+ * `budget` caps the candidates, because a deeply nested value offers very many.
  */
 const shrinkCounterexample = <T>(
     subject: Pick<Checkable<T>, 'unsafeEncode' | 'unsafeDecode' | 'def'>,
@@ -165,6 +104,7 @@ const shrinkCounterexample = <T>(
     filter: (value: T) => boolean,
     budget = 2000,
 ): { value: T; steps: number } => {
+    // shrinkOf reads a Term, and a field has none
     if (!subject.def) return { value, steps: 0 }
     let best = value
     let steps = 0
@@ -193,54 +133,32 @@ const shrinkCounterexample = <T>(
 }
 
 type CheckOptions<T = unknown> = {
-    /** How many values to try. */
     count?: number
-    /** Reported with any counterexample, and enough to reproduce it exactly. */
+    /** Reported with a counterexample, so the run can reproduce it. */
     seed?: number
     /** Bounds recursion depth in nested structures. */
     size?: number
     /**
-     * How two decoded entities are compared.
-     *
-     * Defaults to {@link structuralEquals}. On Node, `util.isDeepStrictEqual` is the more thorough
-     * choice and is a drop-in — it is not imported here because a `node:` import would make this
-     * package Node-only, and Rotorise has no dependencies:
-     *
-     * ```ts
-     * import { isDeepStrictEqual } from 'node:util'
-     * checkRoundTrip(Pet, { equals: isDeepStrictEqual })
-     * ```
+     * Defaults to structuralEquals. Node's `isDeepStrictEqual` is more thorough, but this file
+     * imports no `node:` module, because the package has no dependencies.
      */
     equals?: (a: unknown, b: unknown) => boolean
     /**
-     * Restores invariants that hold between attributes.
+     * Repairs an invariant between attributes. Generated values and shrink candidates both pass through it.
      *
-     * Attributes are generated independently, so nothing keeps them consistent with each other: an
-     * a `Pet` can come out with an index attribute set while its status says the index should not
-     * exist. That does not affect the round-trip law — a codec does not care whether an entity makes
-     * business sense — but it makes every other property unassertable, and it means a derived key
-     * can never be exercised. Repair here rather than discard: it costs one pass instead of an
-     * unbounded number of retries.
-     *
-     * Applied to generated values *and* to every shrink candidate, so a reported counterexample is
-     * always an entity that could actually exist.
+     * Attributes are generated independently. A repair costs one pass, where a filter costs unbounded retries.
      */
     refine?: (value: T) => T
     /**
-     * A precondition. Values failing it are discarded and regenerated.
-     *
-     * Prefer {@link CheckOptions.refine} where the invariant can be repaired; a filter that rejects
-     * most values wastes the search, and one that rejects all of them is reported rather than spun on.
+     * A precondition. Prefer CheckOptions.refine where the invariant can be repaired.
+     * A filter that rejects most values wastes the search.
      */
     filter?: (value: T) => boolean
 }
 
 /**
- * The options of a check with their defaults, and the draw that each check reads: one value of the
- * codec, repaired by `refine`, that `filter` accepts. A value that the filter rejects, or that the
- * check cannot use, is counted by `discard`, and a run that discards too many is reported and not
- * spun on, so a filter that rejects every value cannot give a check that compares nothing. A count
- * is a positive integer, because a check that runs no case is no green run.
+ * A run that discards too many values is reported, not spun on. A count is a positive integer,
+ * because a check that runs no case is no green run.
  */
 const resolved = <T>({
     count = 100,
@@ -265,7 +183,7 @@ const resolved = <T>({
             )
         }
     }
-    // A function of the pool reads the term of its codec, so it takes the erased `AnyCodec`. A check passes its typed subject through one cast.
+    // the pool reads the term of its codec, so it takes the erased `AnyCodec`. Each check casts its typed subject once.
     const next = (subject: AnyCodec) => {
         for (;;) {
             const drawn = generated<T>(subject, rng, size, refine)
@@ -276,11 +194,7 @@ const resolved = <T>({
     return { count, seed, size, equals, refine, filter, rng, discard, next }
 }
 
-/**
- * The refusal that **(C)** gives: a value that the codec's own read produced is a value that it can
- * write back, so a codec that cannot write one fails the law. `who` names the codec, and `at` the
- * case where the check numbers its cases.
- */
+/** The refusal for (C): a codec must write back each value that its own read produced. */
 const unwritable = (
     who: string,
     value: unknown,
@@ -293,14 +207,8 @@ const unwritable = (
     )
 
 /**
- * `decode ∘ encode = id`, over generated entities.
- *
- * Generation is driven by the codec rather than the TypeScript type — see
- * {@link AttributeCodec.arbitrary} — so `decimal` yields normalised decimals and `set(string)`
- * never yields the empty set. A structurally free arbitrary would produce values DynamoDB itself
- * rejects and blame the codec.
- *
- * Deterministic: the same seed reproduces a counterexample from CI.
+ * Generates entities from the codec, not from the TypeScript type. A type-driven value can be one
+ * that DynamoDB rejects, and the codec would take the blame. The same seed reproduces a counterexample.
  */
 export const checkRoundTrip = <T>(
     subject: Checkable<T>,
@@ -321,6 +229,7 @@ export const checkRoundTrip = <T>(
             refine,
             filter,
         )
+        // the shrunk value fails by construction, so the fallback only narrows the type
         const minimalFailure = failureOf(subject, minimal, equals) ?? failure
         const reduced =
             steps === 0
@@ -336,12 +245,9 @@ export const checkRoundTrip = <T>(
 }
 
 /**
- * `decode ∘ encode ∘ decode = decode` — the weaker law that survives a lossy attribute.
- *
- * DynamoDB reorders the members of a set, so `encode ∘ decode = id` on an item is false for a set.
- * What holds is that one pass through storage reaches a fixed point. The
- * `parse(print(parse(s))) = parse(s)` of tolerant parsers, and the law to assert for a table whose
- * rows predate the current codec.
+ * `decode ∘ encode ∘ decode = decode`. DynamoDB reorders set members, so the law of a round trip fails
+ * for a set. One pass through storage reaches a fixed point. Assert this law for a table whose rows
+ * predate the codec.
  *
  * An empty list is a refusal: a check that tests nothing is no green run.
  */
@@ -367,25 +273,14 @@ export const checkStable = <T>(
 }
 
 /**
- * **(C), checked on attributes that `encode` never makes.**
+ * (C): whatever a codec reads, it can write back. The other checks round-trip generated values, so
+ * `decode` only sees attributes that `encode` made. This check reads attributes that `encode` never makes.
  *
- * `p a = some v ⟹ e v is defined` — whatever a codec reads, it can write back. `checkAgainst` and
- * `checkEquivalent` ask (C) of a value that the read of the codec produced from a generated value.
- * The other checks here generate *values* and round-trip them, so `decode` only ever sees
- * attributes that `encode` produced. That is the wrong direction for (C): the attribute that
- * breaks it is by definition one `encode` would never make.
+ * The corpus is each encoded item, with one named mutation at a time at each position. A counterexample
+ * names its mutation, and each name is a class of defect.
  *
- * A defect of this class is not reachable from a generated value. It needs an attribute that
- * nobody would write, which is what this builds.
- *
- * The corpus is every encoded item, plus one **named mutation** at a time at every position in it.
- * The names are the point: a counterexample says which shape found it, and each shape is a class of
- * defect, not a random perturbation.
- *
- * A refusal of a mutated attribute, a `CodecError`, is never reported: refusing it is exactly right, and
- * is what most of these do. What is reported is a mutation that decodes and then cannot be encoded,
- * and a mutation that makes `decode` throw anything but a `CodecError`, because a refusal is a value.
- * A mutation that decodes must also keep the shape of its row through `encode(decode(x))`.
+ * A `CodecError` from a mutated attribute is never reported, because a refusal is a value. A mutation
+ * that decodes must be writable, and must keep the shape of its row through `encode(decode(x))`.
  */
 export const checkDecodesAreWritable = <T>(
     subject: Checkable<T>,
@@ -464,11 +359,6 @@ export const checkDecodesAreWritable = <T>(
     }
 }
 
-/**
- * The shape of an attribute: its member, and below it the size of a set, the length of a list and the
- * names of a map. No value is in it, so two numerals that read to one value are two members that
- * become one.
- */
 const shapeOfAttribute = (value: AttributeValue | undefined): unknown => {
     if (value === undefined) return 'absent'
     const m = memberOf(value)
@@ -481,9 +371,8 @@ const shapeOfAttribute = (value: AttributeValue | undefined): unknown => {
 }
 
 /**
- * The term below a `ref`, a `held` and a `refine`, as far as the term reads. `undefined` where the
- * term cannot be read: a name that no scope binds. The read passes no list and no object, so it meets
- * no cycle that the guard of `scope` admits.
+ * The term below a `ref`, a `held` and a `refine`. `undefined` for a name that no scope binds.
+ * The walk follows only wrapper links, so it cannot loop.
  */
 const storedTerm = (t: Term): Term | undefined => {
     let at = nodeOf(t)
@@ -491,7 +380,6 @@ const storedTerm = (t: Term): Term | undefined => {
     return at.kind === 'ref' ? undefined : at
 }
 
-/** The term of one position of a list: a declared position, or the spread. */
 const elementTerm = (
     t: Term | undefined,
     at: number,
@@ -504,17 +392,13 @@ const elementTerm = (
 }
 
 /**
- * Where a read changed the shape of a row, or `undefined`. **Law X**: `encode(decode(x))` keeps the
- * shape of `x` at every depth, the members, the size of each set, the length of each list and the
- * names of each map. A read that maps two stored members to one is no injective image, as the model's
- * `setImage` states, and a set that loses a member changes what the row holds.
+ * Returns where a read changed the shape of a row, or `undefined`. `encode(decode(x))` keeps the shape
+ * of `x` at every depth. A set that loses a member changes what the row holds.
  *
- * The walk reads the term and the two rows together. Two reads change a shape by design, and the
- * term states each one: at a map, a name that the row lacks and the term declares as `fill` is
- * written with its fill value, and at a position that the term reads through a `legacy`, the older
- * form is written in the current form, so that position is not compared. A union passes where one
- * option passes. Where the term cannot be read below a position (a name that no scope binds, or a
- * form that is no map or list), the comparison is strict there, which can report a lawful read.
+ * The walk reads the term and the two rows together. The term states each allowed change: a `fill`
+ * name that the row lacks is written with its fill value. A `legacy` position is not compared, because
+ * the older form is written in the current form. A union passes where one option passes.
+ * Where the term cannot be read below a position, the comparison is strict there, which can report a lawful read.
  */
 const shapeChange = (
     t: Term | undefined,
@@ -576,16 +460,11 @@ const shapeChange = (
     return was === now ? undefined : differs
 }
 
-/** One mutated attribute, and the name of the shape that made it. */
 type Mutation = { readonly what: string; readonly item: AttributeMap }
 
 /**
- * The shapes worth trying, each a class of defect rather than a random perturbation.
- *
- * Applied one at a time and one position at a time: a corpus of single-shape deviations from a
- * real item, so a counterexample is as close to a working item as it can be while still being
- * wrong. Nothing here is a shape DynamoDB itself produces — that is the point, since an item that
- * came from somewhere else is exactly what a decoder exists to be suspicious of.
+ * Each shape is applied alone, at one position. Nothing here is a shape that DynamoDB produces:
+ * a decoder must be suspicious of an item from elsewhere.
  */
 const SHAPES: readonly {
     readonly what: string
@@ -722,11 +601,7 @@ const positions = (
     return here
 }
 
-/**
- * A value that `decode` must refuse as a value. The one cast of the pool: no shape is a value that
- * DynamoDB produces, and the check feeds each one to `decode` on purpose, so the type of a row
- * cannot hold it.
- */
+/** The one cast of the pool. DynamoDB produces no such shape, and the check feeds it to `decode` on purpose. */
 const malformed = (value: unknown): never => value as never
 
 const mutations = (item: AttributeMap): readonly Mutation[] => {
@@ -756,9 +631,6 @@ const mutations = (item: AttributeMap): readonly Mutation[] => {
     return out
 }
 
-/**
- * The member each attribute carries, recursively — the shape of an item without its values.
- */
 const membersOf = (value: AttributeValue): unknown => {
     const member = memberOf(value)
     if (member === 'M') {
@@ -776,19 +648,9 @@ const membersOf = (value: AttributeValue): unknown => {
 }
 
 /**
- * The three ways to encode an attribute agree.
- *
- * ```
- * encodePartial(x)           = encode(x)              for a complete x
- * encodePartial({ k: x[k] }) = { k: encode(x)[k] }
- * at(k).encode(x[k])         = encode(x)[k]
- * ```
- *
- * `encode` builds a `PutItem`, `encodePartial` an `UpdateItem`, `at(item, [k]).encode` one
- * `ExpressionAttributeValues` entry. Nothing structural forces them to agree, and a divergence means
- * a row that reads back differently depending on how it was last touched.
- *
- * Invisible to {@link checkRoundTrip}: each path round-trips perfectly on its own.
+ * `encode`, `encodePartial` and `at(...).encode` must agree. Nothing structural forces the agreement.
+ * A divergence makes a row read back differently after a partial write. Each path round-trips alone,
+ * so a round-trip check cannot see the divergence.
  */
 export const checkEncodePaths = <T, Spec>(
     subject: ItemCodec<T, Spec>,
@@ -822,9 +684,7 @@ export const checkEncodePaths = <T, Spec>(
             )
         }
 
-        // read wide on purpose: an item codec now types what it writes attribute by attribute, and
-        // this walks whatever names the entity happens to carry — which is not something a precise
-        // shape can be indexed by, nor something the harness should have to know in advance
+        // read wide on purpose: an item codec types each attribute, but the names here exist only at run time
         const written = full as AttributeMap
 
         for (const name of Object.keys(value as Record<string, unknown>)) {
@@ -832,7 +692,7 @@ export const checkEncodePaths = <T, Spec>(
             if (attribute === undefined) continue
             const one = (value as Record<string, unknown>)[name]
 
-            // the name is read at run time, so no type ties `one` to the entity. The partial write answers the attribute type of the codec, and the check reads it as a map by name
+            // the name is known only at run time, so no type ties `one` to the entity
             const alone = subject.unsafeEncodePartial({
                 [name]: one,
             } as Partial<T>) as unknown as AttributeMap
@@ -845,7 +705,7 @@ export const checkEncodePaths = <T, Spec>(
                 )
             }
 
-            // the names are the names that the value carries, so the path is no tuple of the spec
+            // the path segment is a run time name, not a tuple element of the spec
             const named: readonly Segment[] = [name]
             const viaField = orThrow(encodeAny(at(subject, named), one))
             if (!equals(viaField, attribute)) {
@@ -861,14 +721,8 @@ export const checkEncodePaths = <T, Spec>(
 }
 
 /**
- * `member ∘ encode ∘ decode = member` — a read-modify-write leaves every attribute in its member.
- *
- * The part of `encode ∘ decode = id` that has to hold. An attribute that goes in as `N` and comes
- * back as `S` has changed what queries work against it: numeric sort keys stop ordering, and
- * nothing throws.
- *
- * Invisible to {@link checkRoundTrip} and {@link checkStable} — both compare decoded values, which
- * an `N`-to-`S` rewrite leaves untouched.
+ * A read-modify-write leaves each attribute in its member. An `N` that comes back as `S` changes what
+ * queries do, and nothing throws. The round-trip checks compare decoded values, so they cannot see it.
  *
  * An empty list is a refusal: a check that tests nothing is no green run.
  */
@@ -902,14 +756,8 @@ export const checkMembersStable = <T>(
 }
 
 /**
- * Compares two decoded entities.
- *
- * Covers what decoding actually produces: `Set` from the native set members, `Uint8Array` from `B`,
- * plus arrays and plain objects. `Set` matters in particular — {@link unknown} decodes
- * `SS`/`NS`/`BS` into one, and a comparator that walks own enumerable keys reports every `Set` as
- * equal to every other, because a `Set` has none.
- *
- * Pass `util.isDeepStrictEqual` instead where the extra breadth is wanted; see {@link CheckOptions}.
+ * Compares decoded entities: `Set`, `Uint8Array`, `Date`, `Map`, arrays and plain objects.
+ * A `Set` has no own keys, so a key walk would call every two `Set`s equal.
  */
 export const structuralEquals = (a: unknown, b: unknown): boolean => {
     if (Object.is(a, b)) return true
@@ -986,14 +834,6 @@ export const structuralEquals = (a: unknown, b: unknown): boolean => {
     return false
 }
 
-// ── generating, by what a codec is ──────────────────────────────────
-//
-// The codecs carry a {@link Term} saying what they are; the arbitraries live here and dispatch
-// on it. An arbitrary baked into every codec ships to production whether or not anything ever
-// runs a property test, and no bundler can shake a closure out of an object that is always
-// constructed.
-
-/** Shorter, then simpler: `'a#b'` before `'a'` before `''`. */
 const shrinkString = (value: string): readonly string[] => {
     if (value === '') return []
     const out = ['', value.slice(0, Math.floor(value.length / 2))]
@@ -1002,7 +842,6 @@ const shrinkString = (value: string): readonly string[] => {
     return [...new Set(out)].filter((x) => x !== value)
 }
 
-/** Toward zero, and never to a value as far from zero as the number. */
 const shrinkNumber = (value: number): readonly number[] =>
     [0, Math.trunc(value / 2), Math.trunc(value)].filter(
         (x) => Number.isFinite(x) && Math.abs(x) < Math.abs(value),
@@ -1017,7 +856,6 @@ const shrinkDecimal = (value: string): readonly string[] => {
     )
 }
 
-/** One element dropped, then one element shrunk. Never below `min` in length. */
 const shrinkSequence = <T>(
     value: readonly T[],
     element: ((x: T) => readonly T[]) | undefined,
@@ -1041,13 +879,11 @@ const shrinkSequence = <T>(
     return out
 }
 
-/** The shrinks of a value that a partial map gave: none where the map refused. */
 const shrinkThrough = (
     mapped: unknown,
     shrink: (inner: unknown) => readonly unknown[],
 ): readonly unknown[] => (failed(mapped) ? [] : shrink(mapped))
 
-/** The refusal of a term with no inhabitant: `never`, and a union of no option. */
 const noValueToGenerate =
     '`never` admits no value, so there is nothing to generate'
 
@@ -1082,7 +918,8 @@ const someUnknown = (
         rng() < 0.5,
         Uint8Array.from([Math.floor(rng() * 256)]),
     ]
-    // a number is in the domain only once the caller has said what to do with `N`
+    // a number is in the domain only once the caller has said what to do with `N`.
+    // `refuse` draws no number, because the policy refuses every `N`.
     if (numbers === 'lossy') {
         scalars.push(pickFrom(rng, [0, 1, -1, 1.5, 0.1, -0.25, 1e20, 1e21]))
     }
@@ -1142,18 +979,14 @@ const shrinkUnknown = (value: unknown): readonly unknown[] => {
     return [null]
 }
 
-/** How many draws before rejection sampling gives up on a predicate. */
 const SAMPLE_LIMIT = 200
 
 /** Below this keep-rate, a property run is quietly smaller than it looks. */
 const THIN_SEARCH = 0.5
 
 /**
- * Draws from a wider codec until the predicate accepts.
- *
- * Runs only from an arbitrary, so only during a property run. A predicate that rejects most draws
- * does not fail — it silently shrinks the search — so it says so once; `onThinSearch` routes that
- * somewhere other than the console.
+ * Draws from a wider codec until the predicate accepts. A predicate that rejects most draws does not
+ * fail. It silently shrinks the search, so the sampler warns once, or calls `onThinSearch`.
  */
 const bySampling = <Wide, Narrow extends Wide, Context>(
     draw: (rng: Rng, size: number, context: Context) => Wide,
@@ -1193,11 +1026,8 @@ const bySampling = <Wide, Narrow extends Wide, Context>(
 }
 
 /**
- * A rejection sampler per refinement, not per call.
- *
- * The sampler counts how much of what it draws survives the predicate, and a fresh one every call
- * counts to one and forgets — so a thin search would never be reported. Keyed on the def, which is
- * the codec's identity here.
+ * One sampler per refinement, not per call. A fresh sampler forgets its keep-rate, so a thin search
+ * would never be reported. Keyed by the def, the codec's identity here.
  */
 const samplers = new WeakMap<
     object,
@@ -1205,16 +1035,14 @@ const samplers = new WeakMap<
 >()
 
 /**
- * What one generation drew: how many values the arbitrary produced through a `held` read. A value
- * that came through a read is one the pair produced, so a codec that then declines to write it fails
- * (C) rather than declining a stranger.
+ * What one generation drew: the count of values that came through a `held` read. A codec that declines
+ * to write such a value fails (C), because the pair produced that value.
  */
 type Draws = { reads: number }
 
 /**
- * A value of the codec, and whether it came through the read of the pair. One condition decides it:
- * the value is the raw draw, so a value that `refine` repaired is a stranger and a value that
- * `refine` handed back as it was is not.
+ * A value of the codec, and whether it came through the read of the pair. A value that `refine`
+ * repaired is a stranger, so only an unrepaired raw draw counts as read.
  */
 const generated = <T>(
     subject: AnyCodec,
@@ -1229,15 +1057,12 @@ const generated = <T>(
 }
 
 /**
- * A value the codec can carry.
- *
- * Dispatches on {@link Term}, so a codec kind that grows an arbitrary grows it here rather than
- * in the codec itself. `size` bounds recursion.
+ * A value the codec can carry. The arbitraries live here, not on the codecs: an arbitrary baked into a
+ * codec ships to production, and no bundler removes it. `size` bounds recursion.
  */
 export const arbitraryOf = (codec: AnyCodec, rng: Rng, size: number): unknown =>
     draw(codec, rng, size, { reads: 0 })
 
-/** One value of a ground base, which the caller of {@link draw} asks for where the term holds no value. */
 const drawBase = (base: GroundKind, rng: Rng): unknown => {
     switch (base) {
         case 'string':
@@ -1275,15 +1100,11 @@ const draw = (
             return someUnknown(rng, size, 'exact')
         case 'held':
             /**
-             * Without a stated `arbitrary`, generated for the inner codec and handed out through
-             * `decode`, so the pair produced what is generated — an arbitrary for the *outer* type
-             * could invent a value `encode` never makes, and the round-trip would fail on the
-             * arbitrary rather than on the codec. A stated `arbitrary` is the caller's own choice of
-             * held value, and the round trip checks that value.
+             * Without a stated `arbitrary`, draws from the inner codec and reads the draw, so the pair
+             * produced the value. An arbitrary for the outer type could invent a value that `encode`
+             * never makes.
              *
-             * The conversion is called raw, where the codec guards it. Here the input is correct by
-             * construction, so a throw is a bug in the adapter and belongs at the top of a property
-             * run rather than folded into a value.
+             * The conversion is called raw. The input is correct by construction, so a throw is an adapter bug.
              */
             if (def.arbitrary) return def.arbitrary(rng, size)
             // a numeric policy of `opaque` generates the JS values it holds. The derived arbitrary
@@ -1307,16 +1128,6 @@ const draw = (
                 `the read of this adapter refused ${SAMPLE_LIMIT} values of its inner codec, so a value of it cannot be generated; pass \`arbitrary\` to say what one looks like`,
             )
         case 'set': {
-            /**
-             * Deduplicated by what is *stored*, as the codec does — two values that write the same
-             * member are one member of the set, so an arbitrary that did not deduplicate by the stored
-             * form would produce a set the codec cannot carry back unchanged.
-             *
-             * The stored form is computed once per value and kept as the map key. It is an
-             * `encode`, and reading it from inside the comparator ran that encode
-             * `O(n log n)` times — as did re-asking `writes` which member the element writes, a
-             * recursive walk of the element's definition, once per value.
-             */
             const element = codecOfTerm(def.elem)
             return someSet(rng, element, () => draw(element, rng, size, drew))
         }
@@ -1327,8 +1138,8 @@ const draw = (
             // the declared positions have an arity to hit; the spread has none, so its length is
             // generated the way a list's always was
             // the length is drawn before the bound is read, so a draw at the bound leaves the
-            // stream of the others as it was. At the bound the spread is empty, which is how a
-            // recursion through a list stops
+            // stream of the others as it was. At `size <= 0` the spread is empty, which stops a
+            // recursion through a list
             const length = spread ? Math.floor(rng() * 3) : 0
             const middle =
                 spread === undefined
@@ -1347,13 +1158,7 @@ const draw = (
         case 'object': {
             const { fields, rest } = def.body
             const out: Record<string, unknown> = {}
-            /**
-             * The attributes the spec does not name, where a policy says what they hold.
-             *
-             * Generated *first*, so a declared name always wins the collision — the spec is the
-             * authority on a name it declares, and an undeclared value standing in for one would test
-             * the wrong codec.
-             */
+            // generated first, so a declared name wins a collision: the spec is the authority on its names
             // only an open block puts undeclared names in the entity; a closed body leaves
             // nothing to generate
             const restCodec = rest && codecOfTerm(rest)
@@ -1384,7 +1189,7 @@ const draw = (
             return out
         }
         case 'union': {
-            // an option that holds no value has nothing to draw, as a field of the object row; a
+            // an option that holds no value is skipped, because a field with no value is sparse; a
             // union of no inhabited option draws through its options, and the `never` row refuses
             const inhabited = def.options.filter(
                 (option) => !holdsNoValue(option),
@@ -1428,17 +1233,16 @@ const draw = (
         // hand `undefined` to a round trip as though it were a value of this codec
         case 'never':
             throw new CodecError(noValueToGenerate)
-        // a kind left out would draw `undefined`, as the comment above says. This arm is the build
-        // error for it
+        // a kind left out would draw `undefined`. This arm is the build error for it
         default:
             return def satisfies never
     }
 }
 
 /**
- * A set, deduplicated by what is *stored*, as the codec does — two values that write the same
- * member are one member of the set, so an arbitrary that did not deduplicate by the stored form
- * would produce a set the codec cannot carry back unchanged.
+ * Deduplicates by the stored form, as the codec does. Two values that write one member would make a
+ * set that the codec cannot carry back. The stored form is the map key, computed once per value:
+ * an encode in the comparator ran O(n log n) times.
  */
 const someSet = (
     rng: Rng,
@@ -1456,7 +1260,7 @@ const someSet = (
     return new Set([...byStored.keys()].sort().map((key) => byStored.get(key)))
 }
 
-/** The shrinks of a value of a ground base, which the caller of {@link shrinkOf} asks for where the term holds no value. */
+/** The shrinks of a value of a ground base. */
 const shrinkBase = (base: GroundKind, value: unknown): readonly unknown[] => {
     switch (base) {
         case 'string':
@@ -1467,7 +1271,6 @@ const shrinkBase = (base: GroundKind, value: unknown): readonly unknown[] => {
             )
         case 'boolean':
             return value ? [false] : []
-        // one value, so nothing smaller
         case 'null':
             return []
         case 'binary': {
@@ -1479,11 +1282,7 @@ const shrinkBase = (base: GroundKind, value: unknown): readonly unknown[] => {
     }
 }
 
-/**
- * Values simpler than this one, cheapest reduction first.
- *
- * The counterpart of {@link arbitraryOf}, dispatching on the same {@link Term}.
- */
+/** Values simpler than this one, cheapest reduction first. */
 export const shrinkOf = (
     codec: AnyCodec,
     value: unknown,
@@ -1493,12 +1292,8 @@ export const shrinkOf = (
 
     switch (def.kind) {
         /**
-         * Towards the first alternative, which is the smallest one the schema names.
-         *
-         * `indexOf` rather than a comparison, and at `binary` that is reference equality — which
-         * holds, because a literal's `decode` answers with the member of `ℓ` rather than with the
-         * array it read. A value that is not in `ℓ` shrinks to nothing, which is right: nothing
-         * smaller is admissible.
+         * Towards the first alternative, the smallest one the schema names. A value outside the literals
+         * shrinks to nothing.
          */
         case 'prim':
             // one value, so nothing smaller is admissible; a set of alternatives is a union, and
@@ -1507,10 +1302,9 @@ export const shrinkOf = (
         case 'opaq':
             return shrinkUnknown(value)
         case 'held':
-            // shrunk on the inner side, where the definition knows how, and handed back out.
-            // A caller who stated a shrink owns the answer, because a partial pair cannot be
-            // shrunk through: the inner side would hand back values the conversion refuses
-            // `shrink`, `f` and `g` take the held type of the inner codec, which the term does not carry. The value comes from the inner codec, so each call casts to `never`
+            // shrunk on the inner side, then handed back out. A caller who stated a shrink owns the answer,
+            // because a partial pair cannot be shrunk through: the inner side would hand back values the conversion refuses.
+            // `shrink`, `f` and `g` take the held type of the inner codec, which the term does not carry, so each call casts to `never`
             if (def.shrink) return def.shrink(value as never)
             if (isOpaqueSugar(def.via)) return shrinkUnknown(value)
             // `f` and `g` are partial maps: a value that `f` refuses has no shrink through the
@@ -1522,23 +1316,21 @@ export const shrinkOf = (
                 return failed(back) ? [] : [back]
             })
         case 'set':
-            // shrunk as a sequence and handed back as a set, which is what it is
+            // a minimum of one: DynamoDB refuses an empty set, so a shrink never empties it
             return shrinkSequence(
                 [...(value as ReadonlySet<unknown>)],
                 shrinkAt(codecOfTerm(def.elem)),
                 1,
             ).map((shrunk) => new Set(shrunk))
         case 'list':
-            // with no declared position the length is free, so the sequence shrinks
             if (def.pre.length === 0 && def.suf.length === 0 && def.spread)
                 return shrinkSequence(
                     value as readonly unknown[],
                     shrinkAt(codecOfTerm(def.spread)),
                     0,
                 )
-            // a declared arity cannot reduce, so only the declared positions do. A spread could
-            // also shorten, and does not: dropping one changes the length, which the declared part
-            // forbids reasoning about here — the elements are where a counterexample actually lives
+            // a declared arity cannot shrink, so only the declared positions do. A spread could also
+            // shorten, and does not: dropping an element changes the length that the declared part fixes.
             return [
                 ...def.pre.map((element, i) => [element, i] as const),
                 // the suffix aligns from the right, so its positions are counted back from the end
@@ -1623,7 +1415,6 @@ export const shrinkOf = (
             return shrinkOf(codecOfTerm(def.inner), value)
         case 'ref':
             return shrinkOf(codecOfTerm(usedTargetOf(def)), value)
-        // a term that holds no value has nothing smaller
         case 'never':
             return []
         // a kind left out would never shrink and raise no error. This arm is the build error
@@ -1632,9 +1423,6 @@ export const shrinkOf = (
     }
 }
 
-// ── conforming to the marshaller you already have ────────────────────
-
-/** Where two encodings first disagree, and what each put there. */
 type Difference = {
     readonly path: readonly (string | number)[]
     readonly ours: unknown
@@ -1642,10 +1430,8 @@ type Difference = {
 }
 
 /**
- * The first place two values differ, depth first.
- *
- * Reported as a path rather than a whole-object diff, because the answer a migration needs is
- * "which attribute changes" and a thirty-attribute item printed twice does not say.
+ * The first place two values differ, depth first. It reports a path, not a whole-object diff,
+ * because a migration needs the attribute that changes.
  */
 export const firstDifference = (
     ours: unknown,
@@ -1691,28 +1477,20 @@ export const firstDifference = (
     return { path, ours, theirs }
 }
 
-/** What a hand-written marshaller does, as little of it as this needs to know. */
 export type Reference<T> = {
-    /** The entity, as this marshaller stores it. */
     readonly marshall: (entity: T) => AttributeMap
-    /** A stored item, as this marshaller reads it. Optional; only read parity needs it. */
+    /** Only read parity uses it. */
     readonly unmarshall?: (item: AttributeMap) => unknown
 }
 
 /**
- * Checks a codec against the marshaller a table was written with.
+ * Checks a codec against the marshaller that wrote the table, over generated entities. Two halves:
  *
- * The question adoption actually turns on, asked over generated entities rather than the handful
- * anyone thinks to try. Two halves, and the second matters more:
+ * - **write parity**: the codec stores what the marshaller stored.
+ * - **read parity**: the codec reads the rows that the marshaller wrote. A codec can write every new row
+ *   correctly and still be unable to read the old rows.
  *
- * - **write parity** — the codec stores what the marshaller stored, so a row written after the
- *   change is the same row.
- * - **read parity** — the codec reads what the marshaller wrote, so the table full of rows that
- *   already exists still decodes to the same entities. A codec can be right about every future
- *   write and still be unable to read the past.
- *
- * A divergence is reported as a path — `at breed.coat` — because "which attribute changes" is the
- * answer a migration needs, and two thirty-attribute items printed side by side is not it.
+ * A divergence is reported as a path, such as `at breed.coat`.
  */
 export const checkAgainst = <T>(
     subject: Checkable<T>,
@@ -1728,11 +1506,8 @@ export const checkAgainst = <T>(
             subject as unknown as AnyCodec,
         )
 
-        // Refusals are part of the comparison, for the reason `checkEquivalent` gives: two
-        // marshallers that store the same bytes but disagree about which values they *refuse* are
-        // not the same marshaller, and that disagreement is the migration's problem — one of them
-        // writes a row where the other raised. So neither side's failure ends the run; both are
-        // outcomes to compare.
+        // Refusals are part of the comparison. Two marshallers that store the same bytes but refuse
+        // different values are different marshallers. So neither side's failure ends the run; both are outcomes to compare.
         const ours = attempt(() => subject.unsafeEncode(entity))
         const theirs = attempt(() => reference.marshall(entity))
 
@@ -1780,10 +1555,7 @@ export const checkAgainst = <T>(
     }
 }
 
-/**
- * One side's answer, as a value either way: a reference throws where a codec returns a
- * {@link CodecError}, and the comparison branches on `refused` alone.
- */
+/** A reference throws where a codec returns a `CodecError`. The comparison branches on `refused` alone. */
 const attempt = (
     run: () => unknown,
 ): {
@@ -1807,14 +1579,10 @@ const attempt = (
 const where = (difference: Difference): string =>
     difference.path.length === 0 ? '' : ` at ${asPath(difference.path)}`
 
-// ── laws between codecs ─────────────────────────────────────────────
-
 /**
- * The text of a thrown value: an `Error` gives its message, and any other value gives its own text.
- * This is the one place that prints a value that a caller threw. The printer `show` throws on a
- * cyclic object and on a `BigInt`, and `String` throws on an object with no prototype. A throw of
- * the printer would replace the failure that the check reports, so each throw falls to the next
- * printer, and the last printer never throws.
+ * The text of a thrown value. `show` throws on a cyclic object or a `BigInt`, and `String` throws on
+ * an object with no prototype. A printer that throws would replace the reported failure, so each
+ * throw falls to the next printer, and the last one never throws.
  */
 const messageOf = (thrown: unknown): string => {
     if (thrown instanceof Error) return thrown.message
@@ -1837,28 +1605,10 @@ const show = (value: unknown): string =>
           : (JSON.stringify(value) ?? String(value))
 
 /**
- * Two codecs that cannot be told apart by anything a caller can do.
+ * Two codecs that no caller can tell apart. The check compares the writes, the reads, and the refusals.
+ * Two codecs that agree on each value but refuse different values are not the same codec.
  *
- * The primitive that makes a combinator's laws checkable rather than argued about. Both directions
- * are compared, and so are their *failures*: two codecs that agree on every value they carry but
- * disagree about which values they refuse are not the same codec.
- *
- * Values are generated from `a`, so the caller should pass the more constrained one first where they
- * differ — but the law being checked usually makes them equally constrained, and where it does not,
- * a one-sided check is still the one worth having: it asks whether the *rewritten* form is a faithful
- * replacement for the original.
- *
- * @example
- * ```ts
- * // adapting by the identity is the identity
- * checkEquivalent(held(string, string, { encode: (v) => v, decode: (v) => v }), string)
- *
- * // two adapters compose into one
- * checkEquivalent(
- *     held(held(decimal, string, inner), string, outer),
- *     held(decimal, string, { encode: (v) => inner.encode(outer.encode(v)), decode: ... }),
- * )
- * ```
+ * Values come from `a`. The check asks whether `b` is a faithful replacement for `a`.
  */
 export const checkEquivalent = <T>(
     a: AttributeCodec<T>,
@@ -1911,26 +1661,11 @@ export const checkEquivalent = <T>(
 }
 
 /**
- * That a {@link held} adapter is the isomorphism it claims to be.
+ * Checks that a held adapter inverts on the inner side: `encode(decode(i))` equals `i`.
+ * An adapter that loses information on the way back in writes a different row on a read-modify-write.
  *
- * `held` asks one thing of a caller and cannot check it: that the two halves invert each other. This
- * checks the half that is checkable — `encode(decode(i))` against `i`, over values generated for the
- * codec underneath — and it is the half a table depends on. An adapter that loses information on the
- * way back in reads a row and writes back something else, which is data loss on a read-modify-write
- * and nothing else in the harness would catch it.
- *
- * The other direction, `decode(encode(t))` for every `t`, is not reachable: without a stated
- * `arbitrary` there is none for the held type except `decode` itself, so every value the harness can
- * make is already in its image.
- * `checkRoundTrip` over a spec holding the adapter covers what that leaves.
- *
- * @example
- * ```ts
- * checkIso(set(string), {
- *     encode: (tags: readonly string[]) => new Set(tags),
- *     decode: (tags) => [...tags],
- * })
- * ```
+ * The other direction is not reachable. Without a stated `arbitrary`, `decode` is the only source of
+ * held values, so each value the check makes is already in the image.
  */
 export const checkIso = <C extends AnyCodec, T>(
     inner: C,
