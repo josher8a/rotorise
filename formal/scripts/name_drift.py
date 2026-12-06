@@ -216,7 +216,7 @@ EXPECTED = {
 # `testing.ts`'s `firstDifference`. Asking "does this name appear in `src/`" passes it and
 # reproduces the hole; asking for a declaration at the start of a line does not.
 HOST = {
-    "leanValueOf": "`src/codec/lean.ts`'s value emitter, which writes a `Value` for a host value. "
+    "leanValueOf": "`src/codec/lean/lean.ts`'s value emitter, which writes a `Value` for a host value. "
                    "The model has no emitter, so the name is the host's alone",
     "DynamoNumber": "`src/`'s carrier for `N`, which is what the model calls `WFNumeral`. Two "
                     "names for one carrier, on the two sides of the bridge",
@@ -231,9 +231,9 @@ HOST = {
                   "classified into — the reader `carries` became. §5 cites the value-kind filter "
                   "because a union's write side reads it; the model's `κ` is over `Kind`, which "
                   "is the same coarsening one level up",
-    "Separation": "`src/codec/lean.ts`'s vector class carrying §5's bridge: one theorem per corpus "
+    "Separation": "`src/codec/lean/lean.ts`'s vector class carrying §5's bridge: one theorem per corpus "
                   "pair, `PairwiseCompat` where `src/` accepts, `compatPair` false where it refuses",
-    "ReadVerdict": "`src/codec/lean.ts`'s vector class carrying the read-side differential: "
+    "ReadVerdict": "`src/codec/lean/lean.ts`'s vector class carrying the read-side differential: "
                    "`AdmA t a` against whether the library's read accepted `a`. Cited because "
                    "the `AdmA` port was rejected and this is what landed instead",
     "discriminatedUnion": "`src/`'s combinator; the calculus has no such codec — it is the sum "

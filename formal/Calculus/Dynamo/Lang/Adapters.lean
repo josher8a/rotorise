@@ -97,7 +97,7 @@ end Numeral
 
 /-! ## The adapters this library ships, named so a vector can cite them
 
-`src/codec/lean.ts` prints `held` with the generator `decimalText` for the adapter it recognises,
+`src/codec/lean/lean.ts` prints `held` with the generator `decimalText` for the adapter it recognises,
 the way it already prints a predicate it ships as `Numeral.WF` or `Numeral.Stored`. `number` and
 `decimal` are adapters over the one numeric base on that surface, so the pair of each needs a name
 here, or no vector at that base can be stated at all. `libTable` gives the named pair to the

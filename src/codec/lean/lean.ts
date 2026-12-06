@@ -52,12 +52,17 @@
  * `Value.num` carries a `WFNumeral`, which is exact, so writing one down is a rounding the model
  * does not state. A `DynamoNumber` is a numeral, and it emits as `Value.num`.
  */
-import type { AttributeValue, StoredItem } from './attribute'
-import { carrying, DynamoNumber, isNumeral, isStoredNumeral } from './attribute'
-import { codecOfTerm } from './capabilities'
-import type { ClausePattern } from './clause'
-import { clauseOf } from './clause'
-import type { AnyCodec, ObjectSlot, Precondition, Refinement } from './codec'
+import type { AttributeValue, StoredItem } from '../attribute'
+import {
+    carrying,
+    DynamoNumber,
+    isNumeral,
+    isStoredNumeral,
+} from '../attribute'
+import { codecOfTerm } from '../capabilities'
+import type { ClausePattern } from '../clause'
+import { clauseOf } from '../clause'
+import type { AnyCodec, ObjectSlot, Precondition, Refinement } from '../codec'
 import {
     encodeAny,
     exclude,
@@ -67,9 +72,9 @@ import {
     optional,
     preconditions as preconditionsOf,
     type Segment,
-} from './codec'
-import { accepts, assignmentOf, defOf, judge, readsBack } from './denote'
-import { andThen, CodecError, failed, orThrow, type Result } from './result'
+} from '../codec'
+import { accepts, assignmentOf, defOf, judge, readsBack } from '../denote'
+import { andThen, CodecError, failed, orThrow, type Result } from '../result'
 import {
     agrees,
     agreesApart,
@@ -79,8 +84,8 @@ import {
     sharedFlatOf,
     storedApart,
     viewsDisjoint,
-} from './scoped'
-import { atResult, narrowResult } from './scopePath'
+} from '../scoped'
+import { atResult, narrowResult } from '../scopePath'
 import type {
     Alternatives,
     Body,
@@ -89,7 +94,7 @@ import type {
     Term,
     Field as TermField,
     TermNode,
-} from './term'
+} from '../term'
 import {
     childrenOf,
     clauseForm,
@@ -106,8 +111,8 @@ import {
     targetOf,
     throughRefs,
     unionNodeOf,
-} from './term'
-import { own, shapeOf } from './value'
+} from '../term'
+import { own, shapeOf } from '../value'
 
 /**
  * A term, value or attribute the Lean model has no closed expression for.
@@ -1457,7 +1462,7 @@ import Calculus.Dynamo.Lang.Store
 # Guard verdicts on refused terms
 
 **Generated — do not edit.** One theorem per term that a former of \`src/\` refused at its guard.
-The model's guard refuses the term too. See \`src/codec/lean.ts\`'s \`FormerGuard\`.
+The model's guard refuses the term too. See \`src/codec/lean/lean.ts\`'s \`FormerGuard\`.
 -/
 
 set_option linter.unusedVariables false
@@ -3559,7 +3564,7 @@ import Mathlib.Tactic.FinCases
 /-!
 # Differential-testing vectors
 
-**Generated — do not edit.** Emitted by \`src/codec/lean.ts\` from the shipped TypeScript codecs: each
+**Generated — do not edit.** Emitted by \`src/codec/lean/lean.ts\` from the shipped TypeScript codecs: each
 theorem below is one \`encode\` this library actually performed, proposed to the model as an
 equation. A failure here is a disagreement between \`src/codec/codec.ts\` and \`Calculus.Closed.meaning\`, and the
 theorem's name says which vector.
@@ -3618,7 +3623,7 @@ import Calculus.Dynamo.Lang.Store
 /-!
 # Differential-testing vectors
 
-**Generated — do not edit.** Emitted by \`src/codec/lean.ts\` from the shipped TypeScript codecs: each
+**Generated — do not edit.** Emitted by \`src/codec/lean/lean.ts\` from the shipped TypeScript codecs: each
 theorem below is one \`encode\` this library actually performed, proposed to the model. A failure
 here is a disagreement between \`src/codec/codec.ts\` and \`Calculus.Closed.meaning\`, and the theorem's name says
 which vector.
@@ -3817,7 +3822,7 @@ export const leanVectorRowModule = (
 ): string =>
     leanRowModule({
         title: 'Differential-testing vectors, the full cross product',
-        states: `Emitted by \`src/codec/lean.ts\` from the shipped TypeScript codecs. A \`writes\`
+        states: `Emitted by \`src/codec/lean/lean.ts\` from the shipped TypeScript codecs. A \`writes\`
 row is one \`encode\` that this library performed, \`check n ((t.meaning (libTable noCallers)).e v) (some a) = .same\`. A
 \`writesNothing\` row is a value that this library refuses, \`(t.meaning (libTable noCallers)).e v = none\`. A \`guards\` row
 is the graph guard on the graph of a codec, \`g.guarded = b\`. ${admissions.length} admissions,

@@ -57,6 +57,29 @@ import {
     union,
 } from '../codec'
 import { termOf } from '../denote'
+import { dynamoNumber } from '../prisms'
+import { Disagreement, failed, orThrow } from '../result'
+import { agrees, disjoint, storedApart, viewsDisjoint } from '../scoped'
+import { fits } from '../separation'
+import { meetOrdered } from '../spec/slice/meet.testkit'
+import type { Term } from '../term'
+import {
+    holdsNoValue,
+    kindName,
+    nodeOf,
+    openRefusal,
+    optionsOf,
+    RecursionRefused,
+    recursionUse,
+    sameTerm,
+    targetOf,
+} from '../term'
+import {
+    arbitraryOf,
+    checkEquivalent,
+    rngFrom,
+    structuralEquals,
+} from '../testing'
 import type {
     DisjointPair,
     FitRow,
@@ -67,7 +90,7 @@ import type {
     PathVectors,
     Separation,
     Slice,
-} from '../lean'
+} from './lean'
 import {
     disjointRows,
     hostAt,
@@ -93,32 +116,9 @@ import {
     separationRows,
     sliceableOf,
     unionAt,
-} from '../lean'
-import { dynamoNumber } from '../prisms'
-import { Disagreement, failed, orThrow } from '../result'
-import { agrees, disjoint, storedApart, viewsDisjoint } from '../scoped'
-import { fits } from '../separation'
-import { meetOrdered } from '../spec/slice/meet.testkit'
-import type { Term } from '../term'
-import {
-    holdsNoValue,
-    kindName,
-    nodeOf,
-    openRefusal,
-    optionsOf,
-    RecursionRefused,
-    recursionUse,
-    sameTerm,
-    targetOf,
-} from '../term'
-import {
-    arbitraryOf,
-    checkEquivalent,
-    rngFrom,
-    structuralEquals,
-} from '../testing'
-import type { ForeignSample, MeetPair } from '../typeVectors'
-import { typeVectorFiles } from '../typeVectors'
+} from './lean'
+import type { ForeignSample, MeetPair } from './typeVectors'
+import { typeVectorFiles } from './typeVectors'
 
 /** The emitter takes the erased codec; the constructors return precise ones. */
 const erase = (codec: unknown): AnyCodec => codec as AnyCodec

@@ -1,7 +1,7 @@
 /**
  * **The refinement predicates the Lean bridge recognises, and the much larger set it still refuses.**
  *
- * `src/codec/lean.ts` used to refuse every `refine`, on the ground that `Pred.closure` carries
+ * `src/codec/lean/lean.ts` used to refuse every `refine`, on the ground that `Pred.closure` carries
  * `q : Value → Bool` and this library carries a JavaScript closure. That ground is sound for an
  * arbitrary closure and unsound as a blanket: a predicate *this package exported* is not arbitrary,
  * it is a function with a specification, and the model has the same specification under a name. The
@@ -31,7 +31,7 @@ import { describe, expect, it } from 'vitest'
 import { isNumeral, isStoredNumeral } from '../attribute'
 import type { AnyCodec, AttributeCodec } from '../codec'
 import { array, binary, decimal, held, legacy, refine, string } from '../codec'
-import { LeanUnemittable, leanClosedOf, leanVector } from '../lean'
+import { LeanUnemittable, leanClosedOf, leanVector } from './lean'
 
 /** The emitter takes the erased codec; the library's types are richer than it needs. */
 const erase = (codec: unknown): AnyCodec => codec as AnyCodec

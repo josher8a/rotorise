@@ -334,7 +334,7 @@ describe("'refuse', for a service that owns its table", () => {
 /**
  * **The policy, in the term.**
  *
- * `Term` is this library's own abstract syntax, and `src/codec/lean.ts` reads it to reconstruct the
+ * `Term` is this library's own abstract syntax, and `src/codec/lean/lean.ts` reads it to reconstruct the
  * equivalent term in `formal/`. The body records the model's open block: absent for the closed
  * body, and the block's term where the body is open.
  *

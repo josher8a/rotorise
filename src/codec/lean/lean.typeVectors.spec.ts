@@ -8,7 +8,7 @@
  */
 import { expect, it } from 'vitest'
 import { array, object, optional, ref, scope, string } from '../codec'
-import { printerOf, shared, TypeUnemittable } from '../typeVectors'
+import { printerOf, shared, TypeUnemittable } from './typeVectors'
 
 const { Tree } = scope({
     Tree: object({ kids: array(ref('Tree')), name: optional(string) }),

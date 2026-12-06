@@ -536,7 +536,7 @@ describe('the member a codec writes', () => {
     /**
      * **`number` writes `N`, and the Lean corpus structurally cannot say so.**
      *
-     * `src/codec/lean.ts` refuses every numeric *value*: `Double` is an axiom with no closed terms, so
+     * `src/codec/lean/lean.ts` refuses every numeric *value*: `Double` is an axiom with no closed terms, so
      * `Value.num` is unconstructible and no positive vector at `number` can be stated. The term is
      * emittable — `Term.number` appears in the refusal cross product and in the separation pairs —
      * and only the value side is blocked, which is enough to block the vector.

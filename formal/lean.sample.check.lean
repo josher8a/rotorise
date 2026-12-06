@@ -4,7 +4,7 @@ import Calculus.Dynamo.Lang.Store
 /-!
 # Differential-testing vectors
 
-**Generated — do not edit.** Emitted by `src/codec/lean.ts` from the shipped TypeScript codecs: each
+**Generated — do not edit.** Emitted by `src/codec/lean/lean.ts` from the shipped TypeScript codecs: each
 theorem below is one `encode` this library actually performed, proposed to the model. A failure
 here is a disagreement between `src/codec/codec.ts` and `Calculus.Closed.meaning`, and the theorem's name says
 which vector.

@@ -29,7 +29,7 @@ import {
     union,
 } from '../../codec'
 import { assignmentOf, judgeLegacy } from '../../denote'
-import { leanClosedOf } from '../../lean'
+import { leanClosedOf } from '../../lean/lean'
 import { failed, orThrow } from '../../result'
 import { flatOf } from '../../scoped'
 import type { Field, RefSlot, Term, TermNode } from '../../term'

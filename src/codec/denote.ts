@@ -290,7 +290,7 @@ const tagsOf = (ks: readonly string[], body: Body): Result<readonly Tag[]> => {
  * The model reads a tag through `Calculus.pinOfG`, through each `refine` and then through one `held`
  * under its adapter word, so a `decimal` tag is a model tag. A `number` tag is a literal at the native base
  * under a pair whose content is binary64 rounding, and the model names no such pair, so
- * `src/codec/lean.ts` refuses to emit one and says why.
+ * `src/codec/lean/lean.ts` refuses to emit one and says why.
  */
 export const assignmentOf = (
     ks: readonly string[],

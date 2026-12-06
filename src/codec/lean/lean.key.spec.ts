@@ -41,7 +41,7 @@ import {
     type KeyTree,
     leanKeyModule,
     plainLabel,
-} from '../lean'
+} from './lean'
 
 type Transform = (value: unknown) => unknown
 /** A path of two names or more, as the library reads it. A bare string is one name, a `.` included. */

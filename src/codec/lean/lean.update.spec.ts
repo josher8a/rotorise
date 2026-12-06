@@ -25,7 +25,7 @@ import {
     type UpdateOutcome,
     type UpdateRow,
     type UpdateTree,
-} from '../lean'
+} from './lean'
 
 type Pairs = readonly (readonly [string, string])[]
 /** A path of two names or more, as the library reads it. A bare string is one name, a `.` included. */

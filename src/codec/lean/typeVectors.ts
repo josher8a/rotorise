@@ -53,9 +53,14 @@
  */
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import { DynamoNumber, isNumeral, isStoredNumeral, memberOf } from './attribute'
-import { codecOfTerm } from './capabilities'
-import type { AnyCodec } from './codec'
+import {
+    DynamoNumber,
+    isNumeral,
+    isStoredNumeral,
+    memberOf,
+} from '../attribute'
+import { codecOfTerm } from '../capabilities'
+import type { AnyCodec } from '../codec'
 import {
     binary,
     boolean,
@@ -64,12 +69,10 @@ import {
     object,
     string,
     union,
-} from './codec'
-import type { PathStep, PathVectors, Slice } from './lean'
-import { hostAt, LeanUnemittable, leanClosedOf } from './lean'
-import { meetResult } from './meet'
-import { CodecError, failed } from './result'
-import type { Literal, Term, TermNode } from './term'
+} from '../codec'
+import { meetResult } from '../meet'
+import { CodecError, failed } from '../result'
+import type { Literal, Term, TermNode } from '../term'
 import {
     componentsOf,
     type Field,
@@ -83,9 +86,11 @@ import {
     sameTerm,
     targetOf,
     unionAlternatives,
-} from './term'
-import { arbitraryOf, rngFrom } from './testing'
-import { own } from './value'
+} from '../term'
+import { arbitraryOf, rngFrom } from '../testing'
+import { own } from '../value'
+import type { PathStep, PathVectors, Slice } from './lean'
+import { hostAt, LeanUnemittable, leanClosedOf } from './lean'
 
 /** A term that this module cannot print as library calls. */
 export class TypeUnemittable extends Error {

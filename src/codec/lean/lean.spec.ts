@@ -1,7 +1,7 @@
 /**
  * **The half of the bridge to `formal/` that runs here.**
  *
- * `src/codec/lean.ts` emits Lean source; only Lean can say whether that source is *true*. What this file
+ * `src/codec/lean/lean.ts` emits Lean source; only Lean can say whether that source is *true*. What this file
  * can say — and what nothing else says — is whether the emitter produces the text it thinks it
  * does, and, more importantly, whether it **refuses everything it cannot say**. A differential test
  * whose emitter silently approximates is worse than no differential test: it produces a file that
@@ -63,6 +63,11 @@ import {
     union,
 } from '../codec'
 import { accepts, termOf } from '../denote'
+import { dynamoNumber } from '../prisms'
+import { CodecError, failed, orThrow } from '../result'
+import { storedApart } from '../scoped'
+import type { RefSlot, Term } from '../term'
+import { cycleEntryOf, fillEquals, optionsOf, RecursionRefused } from '../term'
 import type {
     DisjointPair,
     Dissection,
@@ -75,7 +80,7 @@ import type {
     Separation,
     Sliceable,
     Vector,
-} from '../lean'
+} from './lean'
 import {
     disjointRows,
     hostAt,
@@ -112,12 +117,7 @@ import {
     separationRows,
     sliceableOf,
     vectorRows,
-} from '../lean'
-import { dynamoNumber } from '../prisms'
-import { CodecError, failed, orThrow } from '../result'
-import { storedApart } from '../scoped'
-import type { RefSlot, Term } from '../term'
-import { cycleEntryOf, fillEquals, optionsOf, RecursionRefused } from '../term'
+} from './lean'
 
 /** The emitter takes the erased codec; the constructors return precise ones. */
 const erase = (codec: unknown): AnyCodec => codec as AnyCodec

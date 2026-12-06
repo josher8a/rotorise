@@ -28,7 +28,7 @@ path, as a call, or in prose.
 This repository is two developments and one bridge between them.
 
 `src/` is a published TypeScript library. `Calculus/` is a Lean model of part of that library.
-The bridge is the emitter in `src/codec/lean.ts`. The emitter states the decisions that the library
+The bridge is the emitter in `src/codec/lean/lean.ts`. The emitter states the decisions that the library
 made as Lean data: encodes, refusals, reads, verdicts, separations, disjointness, slices and paths.
 The Lean kernel decides whether the model makes each decision.
 
@@ -325,7 +325,7 @@ error but a silent "everything": the analysis stays sound and stops saying anyth
 | a denotation clause | the `obj` row of `TOp.run`, generic | the meaning must dispatch with no case split at the use site |
 | a spec projection | `Closed.spec` | a slice reads an object option's names and literals off the spec |
 | a premise carrier | `Scoped.Obligations`, at the object node | semantic side conditions are structural, not global |
-| an emitter clause | the object row of `src/codec/lean.ts` | the bridge writes terms in this language, and a constructor it cannot spell breaks it |
+| an emitter clause | the object row of `src/codec/lean/lean.ts` | the bridge writes terms in this language, and a constructor it cannot spell breaks it |
 
 The denotation clause and the premise carrier are generic, and each universe inherits them. The
 spec projection is a DynamoDB table.

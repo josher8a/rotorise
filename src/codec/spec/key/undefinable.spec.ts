@@ -18,7 +18,7 @@ import {
     string,
     undefinable,
 } from '../../codec'
-import { leanVector } from '../../lean'
+import { leanVector } from '../../lean/lean'
 
 type Pet = {
     id: string

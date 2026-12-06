@@ -796,7 +796,7 @@ no text.
 
 ## Suspected: the rows of a path in the type bridge compare the kind of a value, and no value of the same kind
 
-**Observation.** `src/codec/typeVectors.ts` writes two rows for the decoded type of a codec at a
+**Observation.** `src/codec/lean/typeVectors.ts` writes two rows for the decoded type of a codec at a
 path. The first row holds one value that the codec draws, and the type must accept the value. The
 second row holds one value of another kind, and the type must refuse the value: the numeral '1'
 where the draw is a number, and the number 1 otherwise. A decoded type that is widened from a
