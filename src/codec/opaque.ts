@@ -28,14 +28,13 @@ import {
 import type { EveryButNumberT } from './prisms'
 import type { HeldT, TermMark, TermNode } from './term'
 
-// ── the escape hatch ────────────────────────────────────────────────
-
+/** The canonical term is the codec itself. Each policy wraps it in a `held`. */
 export const canonicalOpaque = /* @__PURE__ */ codecOfPair<
     unknown,
     AttributeValue
 >(canonicalOpaqueTerm, opaquePair)
-/** The codec of a numeric policy: the held term over the pair of `opaque`. */
 const policyCodec = (term: TermNode<'held'>): AttributeCodec<unknown> => {
+    // `judgedBy` throws the wall refusal here, at construction.
     judgedBy(term, judgeWall(term))
     return codecOfPair<unknown, AttributeValue>(
         term,
@@ -51,6 +50,7 @@ export const opaquePolicies: {
 }
 
 export function opaqueOf(): AttributeCodec<unknown> & TermMark<['opaq']>
+// The outer term: `opaq` for `'lossy'`, every kind but a number for `'refuse'`.
 export function opaqueOf(
     numbers: 'lossy',
 ): AttributeCodec<unknown> &
@@ -64,81 +64,26 @@ export function opaqueOf(numbers?: opaque.Numbers): AttributeCodec<unknown> {
     return numbers === undefined ? canonicalOpaque : opaquePolicies[numbers]
 }
 
-/**
- * Any attribute, decoded to `unknown`, with a number held exactly as a {@link DynamoNumber}.
- *
- * The honest default, and **total**: every wire value has one value here. `N` reads as a
- * `DynamoNumber` and an `NS` as a `Set` of them, and both write back as they were read. A JS
- * `number` is refused, because a float is not the exact number that `N` stores.
- *
- * One entry point with its only parameter optional, the shape {@link native} takes: `opaque` *is*
- * the canonical codec, so `opaque.encode(value)` needs no call. A call names one of the two
- * numeric policies of {@link opaque.Numbers}. Each policy is a `held` over the canonical codec,
- * so the policies add no term to the language.
- *
- * ```ts
- * opaque.encode(value)             // `DynamoNumber` ⇄ `N`, exact
- * opaque('lossy').encode(value)    // `number` ⇄ `N`, digits only while a float holds them
- * opaque('refuse').encode(value)   // a number is refused, which guesses nothing
- * ```
- *
- * Callable *and* a codec, which is what lets `opaque.encode` and {@link opaque.Encode} keep the same
- * name.
- */
+/** Callable as `opaque(policy)` and as a codec. `Object.assign` gives the function the codec properties. */
 export const opaque: AttributeCodec<unknown> &
     TermMark<['opaq']> &
     typeof opaqueOf = /* @__PURE__ */ Object.assign(opaqueOf, canonicalOpaque)
 
 /**
- * The shapes, named as the runtime names them.
- *
- * A type-only namespace merged with the codec above, so `opaque.Encode<T>` sits beside
- * `opaque.encode(value)` and reads as the same pair. Non-instantiated — it declares no value — which
- * is what lets it share the name with a `const`, and `import type { opaque }` brings the types in
- * with no runtime import.
- *
- * `Decode` and `ItemDecode` are the two this does not have yet, and their absence is the point of
- * spelling the family out: `decodeUnknown` has behaviour worth describing — every native set comes
- * back as a `Set`, an `N` is a `DynamoNumber`, and an `N` under `'refuse'` is a refusal — and it is not a
- * mirror of {@link native.Decode}.
+ * Non-instantiated, so it merges with the `const` above and emits no code.
+ * The read side does not mirror the SDK marshaller: `N` reads as an exact `DynamoNumber`.
  */
 export namespace opaque {
     /**
-     * What a numeric policy of `opaque` does with a JS `number`, where the canonical codec holds a
-     * `DynamoNumber`.
-     *
-     * `N` is a decimal string and no JS scalar carries it faithfully: decoding to `number` rounds
-     * anything wider than a float, and decoding to `string` re-encodes as `S` — silently changing
-     * the attribute's *stored type* on the next write. The canonical codec reads `N` as a
-     * `DynamoNumber`, which is exact. A policy is for a caller who holds JS numbers, and each one
-     * is a `held` over the canonical codec:
-     *
-     * - `'refuse'` — numbers are not written, and reading an `N` throws. Nothing is guessed.
-     * - `'lossy'` — `number` ⇄ `N`. The member always survives a read-modify-write; the digits survive
-     *   only while they fit in a float.
+     * A JS scalar does not hold `N` faithfully, and a string re-encodes as `S`.
+     * `'lossy'` drops the digits that a float cannot hold. `'refuse'` writes no number.
      */
     export type Numbers = OpaqueNumbers
 
     /**
-     * What {@link opaque} writes for a value of type `T`, or why it refuses to.
-     *
-     * The counterpart of {@link native.Encode} for *this* package's marshaller, and they are not the
-     * same function. The canonical `opaque` writes a `DynamoNumber` as `N` and refuses a JS number,
-     * refuses a `bigint`, refuses a `Map`, and refuses a class instance — because each of those decodes
-     * back as something else, and its whole domain is the values whose type survives a round trip. The
-     * SDK's marshaller accepts all of them. `Of` names a numeric policy, which converts or refuses a JS
-     * number and writes no `NS`. So a team whose in-house marshaller resembles `opaque` needs this
-     * type to diff against, not that one.
-     *
-     * Every branch mirrors one in `encodeUnknown` or in a policy, refusals included: where the runtime returns a
-     * {@link CodecError}, this resolves to an {@link ErrorMessage} carrying the same reason. A shape
-     * containing a refused value therefore fails to *describe*, rather than describing a write that
-     * throws.
-     *
-     * One place it is more permissive than the runtime, and deliberately: a class instance is refused at
-     * runtime by checking the prototype, which no type can do. `Date` is named because it is the one the
-     * runtime's own error message names, but a type cannot tell an arbitrary instance from a plain
-     * object — so `Encode<SomeClass>` describes it as `M` where `encode` would refuse it.
+     * Each refusal here mirrors a runtime refusal, with the same reason.
+     * The runtime refuses a class instance by its prototype. A type cannot see the prototype,
+     * so `Encode` types the instance as `M`.
      */
     export type Encode<T, Of extends Numbers | undefined = undefined> = [
         T,
@@ -150,10 +95,7 @@ export namespace opaque {
               : Encoded<T, Of>
           : Encoded<T, Of>
 
-    /**
-     * {@link Encode} after the one row that only the canonical codec has. Under a policy, a
-     * `DynamoNumber` is a class instance, and it reaches the object row as today.
-     */
+    /** Under a policy, a `DynamoNumber` is a class instance, so it reaches the object row. */
     type Encoded<T, Of extends Numbers | undefined> = [T] extends [never]
         ? never
         : T extends null
@@ -215,24 +157,10 @@ export namespace opaque {
                                     : never
                                 : ErrorMessage<'[opaque] no DynamoDB member carries this'>
 
-    /**
-     * A refusal, carried out of the collection that contains it.
-     *
-     * A list of numbers under `'refuse'`, or an object with a `bigint` attribute, cannot be described —
-     * so the refusal *is* the answer rather than something buried in an `L` or an `M`. Without this the
-     * refusal fails `L`'s and `M`'s own constraints and the error lands on this file's definitions
-     * instead of on the shape somebody wrote.
-     */
+    /** `L` and `M` reject an `ErrorMessage` member, so the refusal must leave the collection first. */
     type Refused<T> = Extract<T[keyof T], ErrorMessage<string>>
 
-    /**
-     * An item {@link opaque} writes, attribute by attribute.
-     *
-     * Optional exactly where the property is. The runtime *refuses* a property that is present and
-     * holding `undefined` — `{ a: undefined }` is an error, where `{}` is fine — and a type cannot tell
-     * those apart, so an optional property is described as one that may be absent. The same reading
-     * {@link native.ItemEncode} takes, for the same reason.
-     */
+    /** A type cannot tell a present `undefined` from an absent key, so an optional property may be absent. */
     export type ItemEncode<
         T,
         Of extends Numbers | undefined = undefined,
@@ -250,26 +178,6 @@ export namespace opaque {
         }
     >
 
-    /**
-     * What {@link opaque} reads a stored attribute back as, or why it refuses to.
-     *
-     * The other direction from {@link opaque.Encode}, and *not* a mirror of {@link native.Decode} —
-     * `decodeUnknown` is a different function from the SDK's in three places, and each is a reason
-     * this type has to exist rather than the SDK's being reused:
-     *
-     * - `NS` is a `Set<DynamoNumber>`, where the SDK's answers `Set<number | bigint>`: exact, and it
-     *   writes back as the `NS` it came from. Under a policy it is a **refusal**, because nothing
-     *   without a schema can say which member a JS number holds faithfully, so a policy will not
-     *   *write* a set of numbers, and a member it cannot write is one it cannot read. See
-     *   `Calculus.Alg.Lawful.no_read_without_write`.
-     * - `N` is a `DynamoNumber`, where the SDK's reads a JS number. Under `'refuse'` it is a
-     *   *refusal*, and under `'lossy'` it is a `number`.
-     * - `L` and `M` carry a refused member out with them, the way {@link opaque.Encode} does, so a
-     *   list of `N` under `'refuse'` is the refusal itself rather than a list of nothing.
-     *
-     * A bare {@link AttributeValue} distributes, which is the useful answer: it resolves to every
-     * value a stored attribute could be read as, the refusal for `N` among them.
-     */
     export type Decode<A, Of extends Numbers | undefined = undefined> = [
         A,
     ] extends [never]
@@ -293,10 +201,7 @@ export namespace opaque {
                     : A extends NS
                       ? [Of] extends [undefined]
                           ? Set<DynamoNumber>
-                          : // a member this codec cannot write is a member it cannot read: `NS`
-                            // has no write path here, so reading one would re-encode as `SS` and
-                            // change the attribute's stored type — (MP), which `μ = ⊤` leaves as
-                            // the only law watching
+                          : // A member this codec cannot write is a member it cannot read.
                             ErrorMessage<'[opaque] a stored set of numbers has no counterpart this codec can write, so reading it would re-encode as `SS`. Declare the attribute with `set(number)` or `set(decimal)`'>
                       : A extends BS
                         ? Set<Uint8Array>
@@ -316,13 +221,7 @@ export namespace opaque {
                                 : never
                             : ErrorMessage<'[opaque] an AttributeValue carrying no member'>
 
-    /**
-     * An item {@link opaque} reads back, attribute by attribute.
-     *
-     * Homomorphic, so an attribute the stored shape marks optional stays optional — and its
-     * `undefined` is excluded before decoding, since `undefined` is not a member and would otherwise
-     * fall through to the refusal at the end.
-     */
+    /** `undefined` is not a member, so `Exclude` removes it before `Decode` refuses it. */
     export type ItemDecode<
         Item,
         Of extends Numbers | undefined = undefined,
