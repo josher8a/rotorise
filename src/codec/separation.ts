@@ -39,29 +39,23 @@ import { own, sameLiteral } from './value'
 export type IsRefine<N> = N extends ['refine', ...unknown[]] ? true : false
 
 /**
- * **How a meet reads one side.** `written` reads the side as declared, so a closed object holds no
- * undeclared name. `open` reads the opening of the side: a closed object holds each undeclared name
- * at `opaque`, and a declared open block stays. The composition reads both sides open, as TypeScript
- * reads `A & B`. The order {@link fits} reads the option as written and the pattern open.
+ * `written` reads a side as declared. `open` reads a closed object's undeclared names at `opaque`,
+ * and keeps a declared open block. The composition reads both sides open, as TypeScript reads `A & B`.
  */
 export type MeetReading = 'written' | 'open'
 
 /** The reading of each side of a meet, the left side first. */
 export type MeetReadings = readonly [MeetReading, MeetReading]
 
-/** Both sides as declared: the reading of {@link below}, whose pattern side is an opened term. */
+/** Both sides as declared: the reading of `below`, whose pattern side is an opened term. */
 export const asWritten: MeetReadings = ['written', 'written']
 
-/** The reading of the composition: both sides open, at the `relation` order. */
 export const asComposed: MeetReadings = ['open', 'open']
 
 /** The reading of the order and of the overlap: the option as written, the pattern open. */
 export const asOrdered: MeetReadings = ['written', 'open']
 
-/**
- * **The state of one meet**: the reading of each side, and the pairs of nodes on the path of the
- * walk, each with the slot of the `ref` that names the meet of the pair.
- */
+/** The state of one meet. `entered` holds the pairs on the walk path, each with the `ref` slot that names its meet. */
 export type MeetWalk = {
     readonly readings: MeetReadings
     readonly order: Order
@@ -77,19 +71,9 @@ export const walkAt = (readings: MeetReadings, order: Order): MeetWalk => ({
 /** The term that admits every value: the open block of a closed object read open. */
 export const opaqueTerm: Term = { kind: 'opaq' }
 
-/**
- * The open block of an object as a term, at a reading. A declared block stays. A closed object
- * holds the bottom as written and `opaque` read open.
- */
 export const blockOf = (body: Body, reading: MeetReading): Term =>
     body.rest ?? (reading === 'open' ? opaqueTerm : never.def)
 
-/**
- * **The alignment of two objects**, as the model's `objK` aligns them: each name that either side
- * declares, with the slot of each side there. A side that does not declare the name holds it as an
- * optional slot at its open block, read at the reading of that side (`slotAtG` reads the written
- * side). The two blocks are the last pair, which the reader takes from {@link blockOf}.
- */
 export const aligned = (
     a: Body,
     b: Body,
@@ -106,10 +90,7 @@ export const aligned = (
     ])
 }
 
-/**
- * The keys of a union as a tuple. The order is the order that the checker gives, which no reader
- * relies on: each key splits one object field, and the decoded type is a union.
- */
+/** The keys of a union as a tuple, in the checker's order. No reader relies on that order. */
 export type KeyTuple<U, Last = LastOf<U>> = [U] extends [never]
     ? []
     : [...KeyTuple<Exclude<U, Last>>, Last]
@@ -120,9 +101,8 @@ export type LastOf<U> = UnionToIntersection<
     : never
 
 /**
- * The most parts that the fit reads from one term, as a tuple of that length ({@link JoinParts}).
- * The run time bounds the parts at 1024 ({@link PARTS_LIMIT}), and the type bounds them at 64. A
- * term whose parts reach the bound has the fit `'u'`, so the slice keeps the option.
+ * The type bounds the parts at 64, and the run time at 1024. A term at the type bound has the fit
+ * `'u'`, so the slice keeps the option.
  */
 export type PartsCap = Repeat<64>
 export type Repeat<
@@ -131,18 +111,11 @@ export type Repeat<
 > = T['length'] extends N ? T : Repeat<N, [...T, unknown]>
 
 /**
- * **Whether a codec fits a pattern**, as the run time decides it, read on the terms that the codecs
- * carry. `'t'` fits, `'f'` does not, and `'u'` is where the type cannot decide: the extraction and
- * the exclusion each keep such an option, so each result type admits every option that the run time
- * keeps.
- *
- * The fit is {@link BelowT}, rule for rule the order `below` of the run time at the `value` order,
- * with the pattern open at every object ({@link opened}). A rule that reads a fact that the type
- * lacks answers `'u'`: a `ref` that no scope binds, a caller's adapter against a caller's adapter,
- * a literal whose value type is not one value ({@link Inexact}), a term that two readings of one
- * term decide differently, and a term whose parts pass the bound ({@link PartsCap}).
+ * `'t'` fits, and `'f'` does not. `'u'` marks a case that the type cannot decide. Each result type
+ * admits that option. The pattern is open at every object.
  */
 export type Fit = 't' | 'f' | 'u'
+/** A codec carries its marks, which `Marks` strips. `EveryFits` takes member specs, which carry none. */
 export type FitsCodec<A, P> = BelowT<
     TermOf<Marks<A>>,
     OpenT<TermOf<Marks<P>>>,
@@ -150,13 +123,12 @@ export type FitsCodec<A, P> = BelowT<
     [],
     []
 >
-/** The most pairs that the walk of {@link BelowT} enters on one path, as a tuple of that length. */
+/** The walk stops at this depth, and answers `'u'` there. */
 export type BelowDepth = Repeat<16>
 /**
- * **The order `below` of the run time on terms**, three-valued. `A` is the term of the option and
- * `P` the term of the pattern, each under its own scope (`EA`, `EP`). `Seen` holds the pairs that the
- * walk entered at a name step on the path, and such a pair is below, as the order is the greatest
- * fixed point of its rules. The caller opens the pattern with {@link OpenT}, as the run time opens it.
+ * Rule for rule the `below` order of the run time. `A` is the option and `P` the pattern, each under
+ * its scope (`EA`, `EP`). A pair on `Seen` is below, because the order is a greatest fixed point.
+ * The caller opens `P` with `OpenT`.
  */
 export type BelowT<A, P, EA, EP, Seen extends readonly unknown[]> = [
     Norm<A, EA>,
@@ -176,21 +148,17 @@ export type BelowT<A, P, EA, EP, Seen extends readonly unknown[]> = [
                   [[RefKey<A, NA, EA2>, RefKey<P, NP, EP2>], ...Seen]
               >
     : 'u'
-/** Whether a term is a name that `Norm` resolves: a `ref`, or an entry of a scope. */
 export type IsRef<T> = T extends ['ref', unknown] | ['scope', unknown, unknown]
     ? true
     : false
 /**
- * The key of a node in `Seen`: the name as written with the scope that it resolved under, or the
- * node where the term is no name. A cycle passes through a name, so the walk records a pair at a
- * name step only, and two names compare by their text and scope, not by the terms that they resolve
- * to.
+ * A cycle passes through a name. The walk records a pair at a name step only, and keys a name by its
+ * text and scope.
  */
 export type RefKey<T, N, E> = IsRef<T> extends true ? [T, E] : N
 /**
- * The rules at two nodes, and `'u'` for the pair of one term where the rules give `'f'`. The run
- * time answers `true` for one object, so two codecs built apart read by the rules, and the same
- * codec reads `true`. The type cannot tell the two cases apart.
+ * The rules at two nodes. On equal node types the answer is `'u'`, because `Same` cannot tell one
+ * codec from two equal codecs.
  */
 export type BelowStep<NA, NP, EA, EP, Seen extends readonly unknown[]> = BelowN<
     NA,
@@ -203,7 +171,6 @@ export type BelowStep<NA, NP, EA, EP, Seen extends readonly unknown[]> = BelowN<
         ? 'u'
         : 'f'
     : BelowN<NA, NP, EA, EP, Seen>
-/** Whether the pair is on the path. */
 export type SeenPair<
     Seen extends readonly unknown[],
     A,
@@ -218,7 +185,6 @@ export type SeenPair<
             : SeenPair<Rest, A, P>
         : SeenPair<Rest, A, P>
     : false
-/** The rules of {@link BelowT} at two nodes. */
 export type BelowN<
     A,
     P,
@@ -229,7 +195,8 @@ export type BelowN<
     ? 't'
     : P extends ['opaq']
       ? 't'
-      : A extends ['ref', unknown]
+      : // a ref that no scope binds: the type cannot read its term
+        A extends ['ref', unknown]
         ? 'u'
         : P extends ['ref', unknown]
           ? 'u'
@@ -284,9 +251,8 @@ export type AllOf<U extends Fit> = 'f' extends U
       ? 'u'
       : 't'
 /**
- * **The form that a literal names**, as {@link clauseForm} reads it: the adapters that it sits
- * under and the base and value of the literal, or `never`. An adapter whose held side is `opaque`
- * names no form.
+ * A `held` node carries the inner term at `I`, the outer term at `O`, and the adapter tag at `G`.
+ * An adapter whose held side is `opaque` names no form.
  */
 export type ClauseOf<N, Tags extends readonly unknown[] = []> = N extends [
     'prim',
@@ -305,11 +271,7 @@ export type ClauseOf<N, Tags extends readonly unknown[] = []> = N extends [
           ? never
           : ClauseOf<NodeOf<I>, [...Tags, G]>
       : never
-/**
- * A literal against the literal of the pattern: the two forms are one form, and each value is a
- * value of the pattern. A literal whose value type is not one value is `'u'`, or `'f'` where the
- * two value types are disjoint ({@link Inexact}).
- */
+/** A literal whose value type is not one value gives `'u'`, or `'f'` where the value types are disjoint. */
 export type BelowClause<A, P> = ClauseOf<A> extends [
     'form',
     infer AT,
@@ -332,7 +294,6 @@ export type BelowClause<A, P> = ClauseOf<A> extends [
               : 'f'
         : 'f'
     : 'f'
-/** `'f'` where two chains of adapter tags differ, `'u'` where a caller's adapter meets one, else `'t'`. */
 export type SameTags<A, B> = Same<A, B> extends true
     ? [A] extends [readonly []]
         ? 't'
@@ -346,7 +307,6 @@ export type SameTags<A, B> = Same<A, B> extends true
           ? 'u'
           : 't'
     : 'f'
-/** The rules at a pattern that is no literal. */
 export type BelowShape<
     A,
     P,
@@ -399,7 +359,8 @@ export type BelowShape<
               ...unknown[],
           ]
             ? Same<AG, PG> extends true
-                ? [AG] extends [['caller']]
+                ? // a caller's adapter: the type cannot read it
+                  [AG] extends [['caller']]
                     ? 'u'
                     : BelowT<AI, PI, EA, EP, Seen>
                 : 'f'
@@ -417,11 +378,7 @@ export type BelowShape<
                   ? 't'
                   : 'f'
               : 'f'
-/**
- * The slot of the option against the slot of the pattern: the absent row, then the term. At the
- * `value` order a fill value counts no absent row, so a `fill` slot reads as a required one.
- * `undefinable` pairs the absent row with `{ k: undefined }`, which `optional` reads as `{}`.
- */
+/** The type level encodes the `value` order only, so a `fill` slot reads as `req`: a fill value counts no absent row. */
 export type BelowSlot<M, W, EA, EP, Seen extends readonly unknown[]> = [
     M,
     W,
@@ -437,7 +394,6 @@ export type BelowSlot<M, W, EA, EP, Seen extends readonly unknown[]> = [
           | BelowT<MT, WT, EA, EP, Seen>
       >
     : 'u'
-/** The presence mark of a field, where a fill value counts as required at the `value` order. */
 export type SlotMarkOf<F> = SlotOf<F> extends [infer M extends string, unknown]
     ? M extends 'fill'
         ? 'req'
@@ -452,11 +408,6 @@ export type AbsentBelow<M extends string, W extends string> = W extends 'req'
           ? 't'
           : 'f'
       : 't'
-/**
- * A list against a list pattern: a pattern of one element holds every list whose positions each fit
- * the element. Any other pattern is a product of positions: the same layout, and each position
- * inside the pattern's.
- */
 export type BelowList<
     AP extends unknown[],
     AS,
@@ -498,7 +449,6 @@ export type BelowList<
               : 'f'
           : 'f'
       : 'f'
-/** The nodes that the options of a pattern union name, each union read through. */
 export type PatternNodes<Ps extends readonly unknown[], EP> = {
     [I in keyof Ps]: Norm<Ps[I], EP> extends [infer N, infer E]
         ? N extends ['union', infer Os extends readonly unknown[]]
@@ -506,14 +456,7 @@ export type PatternNodes<Ps extends readonly unknown[], EP> = {
             : N
         : never
 }[number]
-/**
- * **The parts of the normal form of a term in the value order**, as {@link joinParts} builds them,
- * split at the names that the pattern options declare: `boolean` is `true` and `false`, a union
- * flattens, an object is the product of the parts of its fields, and a list is the product of the
- * parts of its positions. A field that may be absent splits as {@link presenceParts} splits it
- * ({@link PresenceSlots}). A split at a name that no option declares changes no fit, because the
- * pattern is open there. `'over'` where the parts pass {@link PartsCap}.
- */
+/** A split at a name that no pattern option declares changes no fit, because the pattern is open there. */
 export type JoinParts<A, Ps, EP> = A extends [
     'union',
     infer Os extends readonly unknown[],
@@ -556,6 +499,7 @@ export type FlatParts<
             : 'over'
         : 'over'
     : []
+/** A string marks a parts list over the bound. `BelowN` reads it as `'u'`. */
 export type Capped<T extends readonly unknown[]> = T extends readonly [
     ...PartsCap,
     ...unknown[],
@@ -602,17 +546,11 @@ export type CrossFields<
       ]
     : []
 
-/**
- * The slots of a field that {@link presenceParts} gives, at the type level: `optional` and
- * `undefinable` give the absent row, a slot of the same mark over `never`, then the present parts
- * as required slots. Any other mark keeps its mark over each part.
- */
 export type PresenceSlots<M, Parts extends readonly unknown[]> = M extends
     | 'optional'
     | 'undefinable'
     ? [[M, ['never']], ...{ [I in keyof Parts]: ['req', Parts[I]] }]
     : { [I in keyof Parts]: [M, Parts[I]] }
-/** The nodes at the name `K` in the slots of the object options. */
 export type PatternSlotNodes<Ps, K, EP> = Ps extends [
     'object',
     ['mk', infer F, unknown],
@@ -623,7 +561,6 @@ export type PatternSlotNodes<Ps, K, EP> = Ps extends [
             : never
         : never
     : never
-/** The nodes of each position of the list options of the pattern, and of their spreads. */
 export type PatternElems<Ps, EP> = Ps extends [
     'list',
     infer Pre extends readonly unknown[],
@@ -685,14 +622,12 @@ export type CrossLists<
     : []
 
 export type SpecTerm<S> = ObjectTermOf<S, undefined>
-/** The term of the member specs of a pattern: one object, or the union of the objects. */
 export type SpecsTerm<P> = true extends IsUnion<P>
     ? ['union', SpecTerms<KeyTuple<P>>]
     : SpecTerm<P>
 export type SpecTerms<Ps extends readonly unknown[]> = {
     [I in keyof Ps]: SpecTerm<Ps[I]>
 }
-/** Whether a member spec fits the member specs of a pattern: the fit of the closed object at the opened pattern. */
 export type EveryFits<A, P> = BelowT<
     SpecTerm<A>,
     OpenT<SpecsTerm<P>>,
@@ -701,7 +636,7 @@ export type EveryFits<A, P> = BelowT<
     []
 >
 
-/** Whether the extraction (`Keep` true) or the exclusion keeps a codec with this fit. */
+/** `Keep` true is the extraction: it keeps each fit but `'f'`. The exclusion keeps each fit but `'t'`. `'u'` survives both. */
 export type KeepsFit<Keep extends boolean, F extends Fit> = Keep extends true
     ? F extends 'f'
         ? false
@@ -710,10 +645,6 @@ export type KeepsFit<Keep extends boolean, F extends Fit> = Keep extends true
       ? false
       : true
 
-/**
- * **Two literals of one form**: the same base, and the same adapter, or none on either. This is the
- * form of the model's pin (`Calculus.pinForm`), the adapter word and the base.
- */
 export const sameForm = (a: NameForm, b: NameForm): boolean =>
     a.form === b.form &&
     (a.adapter === undefined || b.adapter === undefined
@@ -721,38 +652,23 @@ export const sameForm = (a: NameForm, b: NameForm): boolean =>
         : sameAdapter(a.adapter, b.adapter))
 
 /**
- * **The order of the slice**: whether every value that the term `a` decodes, as written, is a
- * value of the opening of the pattern `p`. `fits(a, p)` holds exactly where the meet that reads `a`
- * as written and `p` open (the open meet) is `a`, up to a refinement, whose predicate the
- * host cannot read. The order itself is {@link below} at the `value` order, and the opening is
- * {@link opened}.
+ * The meet of `a` as written and `p` open equals `a`, up to a refinement. The host cannot read the
+ * predicate of a refinement.
  */
 export const fits = (a: Term, p: Term): boolean => below(a, opened(p), 'value')
 
 /**
- * **The order of the meet**, on terms as they are written, on the fragment that the host decides.
- * At the `relation` order it compares pairs of a stored row and a decoded value, and at the `value`
- * order it compares decoded values ({@link Order}). The two orders differ only at the absent row of
- * a `fill` slot. `narrow`, `disjoint` and {@link storedApart} read stored rows through their own walk, and
- * not this one. `opaque` is the top, and a term that holds no value is the bottom. A set is below a
- * set where its element is below the element. A list is below a list of one element where each
- * position and the spread are below that element. A refinement on the side of the option reads
- * through, because a refinement holds a part of the pairs of its inner term, as the model's
- * `rowSpecC` reads it. A refinement on the side of the pattern holds an option that is a refinement
- * with the same predicate, where the inner term of the option is below the inner term of the pattern.
- * It also holds an option that is below one option of a pattern union. The host cannot read a
- * predicate, so no other option is below a refinement of the pattern. An older reading on the side of
- * the pattern reads through, because it holds each pair of its current form. A pair that no rule here
- * covers is below only where the two terms are one term, so the answer errs towards no fit.
+ * The order of the meet, on terms as they are written, on the fragment that the host decides. The
+ * `relation` order compares a stored row with a decoded value. The `value` order compares decoded
+ * values, and the two differ only at the absent row of a `fill` slot. `narrow`, `disjoint` and
+ * `storedApart` use their own walk. A refinement on the option side reads through, because it holds
+ * a part of the pairs of its inner term. The host cannot read a predicate, so no other option is below
+ * a refinement of the pattern. An older reading on the pattern side reads through, because it holds
+ * each pair of its current form. A pair that no rule covers is below only where the two terms are one
+ * term, so the answer errs towards no fit.
  *
- * The literal rule is `Calculus.altsSub`. Two objects compare on their {@link aligned} slots: each
- * slot of the option is below the slot of the pattern at the absent row ({@link absentBelow}) and at
- * its term, and the open block of the option is below the open block of the pattern. A closed
- * object holds no undeclared name, as its open block is the bottom.
- *
- * **A pair on the path of the walk is below.** The order on recursive terms is coinductive: the
- * order is the greatest fixed point of the rules, so a pair that the walk already entered is below,
- * and a walk through a recursive `ref` ends.
+ * **A pair on the path of the walk is below.** The order on recursive terms is the greatest fixed point
+ * of the rules, so a walk through a recursive `ref` ends.
  */
 export const below = (
     a: Term,
@@ -763,8 +679,6 @@ export const below = (
     const A = nodeOf(a)
     const P = nodeOf(p)
     if (A === P) return true
-    // **A pair on the path of the walk fits**, the greatest fixed point of the rules, so a walk
-    // through a recursive `ref` ends. The pair leaves the set where its walk ends
     const pending = assumed.get(A) ?? new Set<Term>()
     if (pending.has(P)) return true
     assumed.set(A, pending.add(P))
@@ -776,11 +690,8 @@ export const below = (
 }
 
 /**
- * **A slot that may be absent is the join of its absent row and its present values.** `optional` and
- * `undefinable` give the absent row, a slot of the same mark that holds no value, and the present
- * values, a required slot. `req` and a fill give the slot whole. This is the one place that states
- * the split: {@link joinParts} reads it as terms, and {@link underMark} writes a held part under the
- * mark as a field.
+ * Splits a slot that may be absent into its absent row and its present values. This is the one place
+ * that states the split: `joinParts` reads it as terms, and `underMark` writes a held part as a field.
  */
 export const presenceParts = (
     field: Field,
@@ -792,30 +703,21 @@ export const presenceParts = (
           }
         : { present: field }
 
-/** The field of `held` under the presence mark that {@link presenceParts} splits: `undefinable` keeps the key. */
+/** The input is a declared mark that is not `req`. `undefinable` keeps its mark, and every other input becomes `optional`. */
 export const underMark = (mark: Field['mark'], held: Term): Field =>
     markField(mark === 'undefinable' ? 'undefinable' : 'optional', held)
 
 /**
- * The most parts that {@link joinParts} builds for one term. A term past the limit stays one part,
- * and `fits` errs towards no fit. The limit refuses, and the reason is the size: the parts of an
- * object are a product of the parts of its fields, so `n` boolean fields give `2^n` parts, and the
- * union rule walks each part against each option of the pattern.
+ * `n` boolean fields give `2^n` parts, and the union rule walks each part against each option. A term
+ * past the limit stays one part, so `fits` errs towards no fit.
  */
 export const PARTS_LIMIT = 1024
 
 /**
- * **The parts of the normal form of a term in the value order**: a finite join of join-prime
- * terms. `boolean` is `true ∨ false`. An optional field is its absent row joined with its present
- * values, an absent row being an optional field that holds no value. An object distributes over a
- * union at a field, and a list
- * distributes over a union at a position of its prefix or suffix. A list of a union is one part,
- * because the list holds mixed lists. A refinement, an older reading, an adapter, a `ref` and a
- * set are one part: the host cannot read the first two, and the others hold no split of their own.
- * The split of one part is the split of its parts, so each union is flattened. The union rule of
- * {@link fitsNode} needs this, because `a ≤ ⋁ pᵢ` gives `a ≤ pᵢ` for some `i` only where `a` is
- * join-prime. A term whose parts pass {@link PARTS_LIMIT} stays one part, and `fits` errs towards
- * no fit.
+ * The parts of the normal form in the value order: a finite join of join-prime terms. The union rule
+ * of `fitsNode` needs join-prime parts, because `a ≤ ⋁ pᵢ` gives `a ≤ pᵢ` for some `i` only where `a`
+ * is join-prime. A refinement, an older reading, an adapter, a `ref` and a set are one part: the host
+ * cannot read the first two, and the others hold no split of their own.
  */
 export const joinParts = (t: Term): Term[] => {
     const product = <T>(slots: readonly T[][]): T[][] | undefined => {
@@ -874,7 +776,6 @@ export const joinParts = (t: Term): Term[] => {
                       }),
                   )
         }
-        // a term that is its own one part: a leaf, a set, an adapter and a `ref`
         case 'ref':
         case 'set':
         case 'held':
@@ -889,7 +790,6 @@ export const joinParts = (t: Term): Term[] => {
     }
 }
 
-/** The rules of {@link below} at two nodes that are not `ref`s, with `fits` as the order of each child pair. */
 export const fitsNode = (
     A: Term,
     P: Term,
@@ -928,6 +828,7 @@ export const fitsNode = (
     const pinned = clauseForm(P)
     if (pinned) {
         const mine = clauseForm(A)
+        // sameForm ignores `required`. Both sides pass `true` only to meet the `NameForm` type.
         return (
             mine !== undefined &&
             mine.form === pinned.form &&
@@ -950,11 +851,9 @@ export const fitsNode = (
             ) && fits(blockOf(A.body, 'written'), blockOf(P.body, 'written'))
         )
     }
-    // a list is a product of its positions: the same layout, and each position inside the pattern's
     if (P.kind === 'list') {
         if (A.kind !== 'list') return false
         const { spread } = P
-        // a list of one element holds every list whose positions each fit the element
         if (spread !== undefined && P.pre.length === 0 && P.suf.length === 0) {
             return [
                 ...A.pre,
@@ -982,7 +881,6 @@ export const fitsNode = (
         return sameAdapter(A, P) && fits(A.inner, P.inner)
     }
     if (A.kind === 'set' && P.kind === 'set') return fits(A.elem, P.elem)
-    // a literal fits the base that it is a literal of
     const literal = clauseForm(A)
     if (
         literal &&
@@ -994,13 +892,11 @@ export const fitsNode = (
     return A.kind === 'prim' && A.v === undefined && isBase(P, A.base)
 }
 
-/** The object nodes that a term names: each summand of the term that is an object. */
 export const objectMembersOf = (t: Term): readonly TermNode<'object'>[] =>
     summandsOf(t).filter(
         (node): node is TermNode<'object'> => node.kind === 'object',
     )
 
-/** The body of an object: the declared fields and the open block. */
 export type Piece = Body
 export type SpecSlice = {
     readonly keep: readonly Piece[]
@@ -1008,8 +904,8 @@ export type SpecSlice = {
 }
 
 /**
- * **The summands of a term**: the nodes that its nested unions hold, each read through its `ref`s.
- * A chain of `ref`s that names no node gives none.
+ * The nodes that the nested unions of `t` hold, each read through its `ref`s. A chain of `ref`s that
+ * names no node gives none.
  */
 export const summandsOf = (t: Term): readonly Term[] => {
     const node = nodeOf(t)
