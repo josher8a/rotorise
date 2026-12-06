@@ -60,8 +60,8 @@ import {
 import { own } from './value'
 
 /**
- * The options that a clause keeps. A slice of an entry of a `scope` holds the `ref`s of the entry,
- * so the slice is one more entry of that scope, at a key that no `ref` can name.
+ * The slice keeps the `ref`s of an entry, so it is one more entry of that scope, at a key that no
+ * `ref` can name.
  */
 export type UnionSlice<
     Tm,
@@ -78,14 +78,7 @@ export type SliceTerm<D, Kept extends readonly unknown[]> = [
     typeof sliceKey,
 ]
 
-/**
- * **What a pattern keeps of a codec**: the slice of a sum, and the slice of a union of one option
- * for any other codec. A sum keeps its form: a tagged union slices to a tagged union over the same
- * keys, and a dissection to a dissection.
- *
- * The tag table of the slice holds the members that the clause keeps, and no other. A tag that the
- * clause dropped is no key of the table, in the type and at run time.
- */
+/** A sum keeps its form: a tagged union slices to a tagged union over the same keys. */
 export type Slice<C, P, Keep extends boolean> = C extends OptionsMark<
     infer Options extends readonly unknown[]
 > &
@@ -94,12 +87,8 @@ export type Slice<C, P, Keep extends boolean> = C extends OptionsMark<
     : UnionSlice<OfParts, 'none', KeptOptions<LiteralOptions<C>, P, Keep>>
 
 /**
- * A dissection's slice: the same keys, the members the clause keeps, and `never` where it keeps
- * none.
- *
- * `never` and not an empty dissection, which `dissect` refuses: an empty option list is what a typo
- * produces, so a rule reading it as the bottom reads that accident as intent. An extraction that
- * keeps nothing is the bottom on purpose, and there is one name for the bottom.
+ * An empty slice is `never`, not an empty dissection. `dissect` refuses an empty option list, and a
+ * typo produces one, so a rule must not read an empty list as the bottom.
  */
 export const slicedDissection = (
     ks: readonly string[],
@@ -118,26 +107,13 @@ export const slicedDissection = (
     return keyed
 }
 
-/* ── the slice of a union ─────────────────────────────────────────────────────────────── */
-
 /**
- * **A pattern**: a codec that says which options to keep.
+ * **A pattern**: a codec that says which options to keep. An option fits where every value that it
+ * holds lies inside what the pattern holds. An object pattern names the keys that it needs, and the
+ * other keys of the option are free.
  *
- * `extract(codec, pattern)` keeps the options that fit the pattern, and `exclude` keeps the rest.
- * An option fits where every value that it holds lies inside what the pattern holds. The host
- * decides that on a fragment: a literal inside a literal of the same base and adapter, a base
- * inside itself, an option inside a union that holds a member of it, and an object inside an object
- * pattern. An object pattern names the keys that it needs. The other keys of the option are free,
- * as in a type that extends another type, so the pattern is read as the keys that it declares and
- * not as a closed object. Each other pair fits only where the two terms are one term.
- *
- * **An object with a union at a field is the union of the objects**, one for each member of the
- * field (`Calculus.Term.product_join` states the product form). The slice goes into the field and
- * keeps the members that fit, in place, so an option stays one option. A union pattern is no
- * product of its keys, and there the option splits and each part fits or not.
- *
- * The slice of a union and the slice of a field are one operation, and a pattern nests as a
- * codec nests: `pet: extract(pet, object({ status: string('AVAILABLE') }))`.
+ * An object with a union at a field is the union of the objects, one for each member. A union
+ * pattern is no product of its keys, so the option splits there, and each part fits or not.
  */
 export type PatternSpecs<P> = P extends unknown
     ? [OptionsOfCodec<P>] extends [never]
@@ -150,7 +126,6 @@ export type OptionsOfCodec<P> = P extends OptionsMark<
     ? Os
     : never
 
-/** The member specs of the codec at a field: each option of a union of objects, or the object itself. */
 export type FieldSpecList<F> = F extends Declares<infer Sp>
     ? Sp extends readonly unknown[]
         ? Sp
@@ -161,7 +136,6 @@ export type ObjectOfSpec<S> = S extends Record<string, ObjectSlot>
     ? ObjectCodec<show<S>>
     : never
 
-/** A spec, split at the keys of the pattern specs `PU` where the spec holds objects. */
 export type SplitSpec<Spec, PU> = SplitKeys<[Spec], KeyTuple<UnionKeys<PU>>, PU>
 export type SplitKeys<
     States extends readonly unknown[],
@@ -202,18 +176,12 @@ export type SplitState<State, Key, PU> = Key extends keyof State
           ? ReplaceField<Parts, State, Key>
           : [State]
     : [State]
-/** The codec at a key in each spec of a union of specs. */
 export type PatternCodecsAt<PU, Key> = PU extends unknown
     ? Key extends keyof PU
         ? PU[Key]
         : never
     : never
-/**
- * One slot, a field or a position of a fixed list, split against the pattern codecs there: the
- * codecs of its parts, or `false` where it splits nowhere. A slot that holds objects splits as the
- * objects do. A fixed list is a product of its positions, so it splits at each position, and a
- * position is a slot again.
- */
+/** A fixed list is a product of its positions, so each position splits as a slot. */
 export type SplitSlot<C, PC> = [FixedElements<C>] extends [never]
     ? [FieldSpecList<C>] extends [never]
         ? false
@@ -223,13 +191,13 @@ export type SplitSlot<C, PC> = [FixedElements<C>] extends [never]
             PC,
             FixedElements<C>['length']
         > extends infer Ls extends readonly unknown[]
-      ? [Ls] extends [[C]]
+      ? // A slot that splits to itself is no split: `false`.
+        [Ls] extends [[C]]
           ? [[C]] extends [Ls]
               ? false
               : Ls
           : Ls
       : false
-/** The lists split at each position, against the positions that the pattern lists of its arity hold. */
 export type SplitPositions<
     Ls extends readonly unknown[],
     PC,
@@ -261,7 +229,6 @@ export type SplitPositionState<
           ? WithPosition<Parts, Es, I>
           : [L]
     : [L]
-/** The codec at a position in each pattern list of the arity `N`. */
 export type PositionCodecsAt<PC, I, N> = PC extends unknown
     ? FixedElements<PC>['length'] extends N
         ? I extends keyof FixedElements<PC>
@@ -309,7 +276,6 @@ export type ReplaceField<
       ]
     : []
 
-/** The options split at the keys of a pattern. An option that is no object stays whole. */
 export type SplitOptions<
     Options extends readonly unknown[],
     P,
@@ -331,7 +297,6 @@ export type SplitOptions<
 export type MapObjects<Specs extends readonly unknown[]> = {
     [I in keyof Specs]: ObjectOfSpec<Specs[I]>
 }
-/** Whether two codecs hold lists with fixed positions. */
 export type HasFixed<A, P> = [FixedElements<A>] extends [never]
     ? false
     : [FixedElements<P>] extends [never]
@@ -339,12 +304,9 @@ export type HasFixed<A, P> = [FixedElements<A>] extends [never]
       : true
 
 /**
- * **The option codecs that a union pattern keeps**, in the order they were declared, after the
- * split. A union pattern is no product of its keys, so an option splits at each field that the
- * pattern names, and the parts that fit stay. An option whose parts all fit stays whole, because
- * the fit reads the parts of the normal form ({@link BelowT}). `Keep` is `true` for the
- * extraction and `false` for the exclusion, so the two are one walk and the complement cannot
- * drift from the selection.
+ * `Keep` is `true` for the extraction and `false` for the exclusion. One walk serves both, so the
+ * complement cannot drift from the selection. The fit reads the parts of the normal form, so an
+ * option whose parts all fit stays whole.
  */
 export type KeptSplit<
     Options extends readonly unknown[],
@@ -365,7 +327,6 @@ export type KeptBy<
       ]
     : []
 
-/** A split key of an option: the summand specs that the pattern keeps and rejects, and the summands as declared. */
 export type NestedKey<
     K,
     Keep extends readonly unknown[],
@@ -374,14 +335,9 @@ export type NestedKey<
     Opt = never,
 > = { key: K; keep: Keep; rest: Rest; orig: Orig; opt: Opt }
 
-/** The one summand of a field that holds no object: the field as declared. */
 export type WholeField = { readonly whole: true }
 
-/**
- * Whether a field splits at presence: the pattern refuses the absent row of the field, which
- * {@link AbsentBelow} decides on the marks. A required field, and a fill value at the `value` order,
- * hold no absent row.
- */
+/** Whether a field splits at presence: the pattern refuses the absent row, which the marks decide. */
 export type SplitsAtPresence<A, P> = AbsentBelow<
     SlotMarkOf<A>,
     SlotMarkOf<P>
@@ -389,10 +345,6 @@ export type SplitsAtPresence<A, P> = AbsentBelow<
     ? true
     : false
 
-/**
- * A field that may be absent, against a pattern that requires the key: the present part follows
- * the fit of the declared codec, and the absent part is rejected.
- */
 export type SlicePresence<
     S,
     K extends keyof S,
@@ -429,10 +381,7 @@ export type SlicePresence<
             : never
     : never
 
-/**
- * The summands of a field, each kept whole, rejected whole, or sliced against the one object that
- * the pattern holds there. A summand that fits whole stays whole.
- */
+/** `'u'` is a partial fit: the summand goes to `keep` and to `rest`. */
 export type SliceSummands<
     Summands extends readonly unknown[],
     PK extends readonly unknown[],
@@ -454,10 +403,7 @@ export type SliceSummands<
             : never
     : { keep: Keep; rest: Rest }
 
-/**
- * One summand against the member specs of the pattern at its field. Each member covers what the
- * earlier members left, as {@link coverOf} does at run time, so one member is the case of one object.
- */
+/** Members cover in order: each member takes what the earlier members left. */
 export type CoverSummand<
     Head,
     Members extends readonly unknown[],
@@ -488,7 +434,6 @@ export type CoverPieces<
         : never
     : { keep: Keep; rest: Rest }
 
-/** A spec against one object pattern: the fit of the keys that do not split, and the keys that split. */
 export type SliceKeys<
     S,
     Keys extends readonly unknown[],
@@ -557,10 +502,7 @@ export type SliceKeys<
         : SliceKeys<S, R, PS, Leaf, Nested>
     : { leaf: AllOf<Leaf>; nested: Nested }
 
-/**
- * The positions of a fixed list at the key `K`, each read as a slot of the object: a position that
- * the pattern does not hold whole is one more split slot, keyed `[K, index]`.
- */
+/** A position that the pattern does not hold whole is one more split slot, keyed `[K, index]`. */
 export type SlicePositions<
     S,
     R extends readonly unknown[],
@@ -601,7 +543,6 @@ export type SlicePositions<
             ? SlicePositions<S, R, PS, K, AE, PE, Leaf | F, Nested, [...I, 0]>
             : never
       : never
-/** One slot against the pattern there: its fit where it does not split, else its summands kept and rejected. */
 export type SlotSlice<A, P> = FitsCodec<A, P> extends 't'
     ? { fit: 't' }
     : [FieldSpecList<A>] extends [never]
@@ -610,7 +551,6 @@ export type SlotSlice<A, P> = FitsCodec<A, P> extends 't'
         ? { fit: FitsCodec<A, P> }
         : SliceSummands<FieldSpecList<A>, FieldSpecList<P>>
 
-/** The list at a key with one position replaced by the kept or the rejected summands. */
 export type ReplacePosition<
     Slot,
     I,
@@ -646,7 +586,6 @@ export type PresenceField<Head extends Replacement> = (
         : MarkLike<Head['opt'], C>
     : never
 
-/** The slot that holds the kept summands: the declared slot where they are all of them, else their union. */
 export type FieldOf<
     L extends readonly unknown[],
     Orig extends readonly unknown[],
@@ -708,7 +647,6 @@ export type NonEmptyAll<Ls extends readonly unknown[]> = Ls extends readonly [
 
 export type SliceInfo = { leaf: Fit; nested: readonly unknown[] }
 
-/** The kept spec: one spec with a union at each split field, or nothing. */
 export type KeptSpecs<S, Info extends SliceInfo> = Info['leaf'] extends 'f'
     ? []
     : Info['nested'] extends readonly []
@@ -717,11 +655,7 @@ export type KeptSpecs<S, Info extends SliceInfo> = Info['leaf'] extends 'f'
         ? [ReplaceAll<S, Lists<Info['nested'], 'keep'>>]
         : []
 
-/**
- * The rejected specs: one for each split key whose rejected summands remain, with the keys before it
- * kept and the keys after it as declared. The complement of a product is no product, and this is
- * its cover.
- */
+/** The complement of a product is no product, so the rejected specs form a cover: one for each split key. */
 export type RestSpecs<S, Info extends SliceInfo> = Info['leaf'] extends
     | 'f'
     | 'u'
@@ -742,7 +676,7 @@ export type RestAt<
     ...infer Tail extends readonly unknown[],
 ]
     ? [
-          // the absent part of a field that may be absent is rejected whatever the present part holds
+          // With `opt` set, the absent part is rejected whatever the present part holds.
           ...(N['rest'] extends readonly []
               ? [N['opt']] extends [never]
                   ? []
@@ -789,16 +723,10 @@ export type SliceSpecOf<S, PS> = SliceKeys<
     : never
 
 /**
- * **The option codecs that a pattern keeps**, in the order they were declared. `Keep` is `true` for
- * the extraction and `false` for the exclusion.
- *
- * **The slice goes into the field and the result stays compact.** An option `{ k, pet: U }` against
- * the pattern `{ pet: P }` is `{ k, pet: Extract<U, P> }`, one option with a narrower union, as
- * TypeScript's `Extract` reads it. So the extraction has one option for each option that it keeps,
- * and no more, which is what the model's slice of a union states. The exclusion has one option for
- * each split key, because the complement of a product is no product. A union pattern of objects
- * reads member by member ({@link KeptWhole}), as the run time does. A union pattern with a member
- * that is no object keeps the split ({@link KeptSplit}), and so does a pattern that holds no object.
+ * `Keep` is `true` for the extraction and `false` for the exclusion. The slice goes into the field, so
+ * an option stays one option with a narrower union. The exclusion keeps one option for each split key,
+ * because the complement of a product is no product. A union pattern with a member that is no object
+ * keeps the split, and so does a pattern that holds no object.
  */
 export type KeptOptions<
     Options extends readonly unknown[],
@@ -814,10 +742,7 @@ export type KeptOptions<
           ? KeptSplit<Options, P, Keep>
           : KeptWhole<Options, P, Os, Keep>
       : never
-/**
- * The object members of a union pattern, read through nested unions. A member that is no object
- * holds no part of an object option, so the cover reads the object members only.
- */
+/** A member that is no object holds no part of an object option, so the cover reads the object members only. */
 export type ObjectMembers<Ms extends readonly unknown[]> = Ms extends readonly [
     infer M,
     ...infer Rest extends readonly unknown[],
@@ -834,10 +759,8 @@ export type ObjectMembers<Ms extends readonly unknown[]> = Ms extends readonly [
       ]
     : []
 /**
- * An option against a union pattern of objects. An option that the whole pattern holds stays whole
- * or goes whole. Past the bound of {@link FitsCodec} the fit is unknown, and the option splits as
- * {@link KeptSplit} splits it. Otherwise each member of the pattern covers what the earlier members
- * left, as {@link coverOf} does at run time.
+ * An option against a union pattern of objects. Past the bound of `FitsCodec` the fit is unknown, so
+ * the option splits as `KeptSplit` splits it. Otherwise each member covers what the earlier members left.
  */
 export type KeptWhole<
     Options extends readonly unknown[],
@@ -859,7 +782,7 @@ export type KeptWhole<
           ...KeptWhole<Rest, P, Members, Keep>,
       ]
     : []
-/** Whether the parts of the option, split at the members of the union pattern, pass {@link PartsCap}. */
+/** Whether the parts of the option, split at the members of the union pattern, give `'over'` in `JoinParts`. */
 export type OverCap<A, P> = [
     Norm<TermOf<Marks<A>>, []>,
     Norm<OpenT<TermOf<Marks<P>>>, []>,
@@ -871,6 +794,7 @@ export type OverCap<A, P> = [
         ? true
         : false
     : false
+/** Each member takes its kept options. The next member sees what the earlier member left. */
 export type KeptFold<
     Options extends readonly unknown[],
     Members extends readonly unknown[],
@@ -920,7 +844,6 @@ export type KeptCompact<
           ...KeptCompact<Rest, P, Keep>,
       ]
     : []
-/** The option itself where its spec is unchanged, else the object of the new spec. */
 export type SameSpecOrObject<Specs extends readonly unknown[], Sp, Head> = {
     [I in keyof Specs]: [Specs[I]] extends [Sp]
         ? [Sp] extends [Specs[I]]
@@ -929,10 +852,7 @@ export type SameSpecOrObject<Specs extends readonly unknown[], Sp, Head> = {
         : ObjectOfSpec<Specs[I]>
 }
 
-/**
- * A key of a pattern that holds a refinement, at any depth: no function decides whether a member
- * lies inside a predicate. A pattern that no member fits is an answer, and the result keeps nothing.
- */
+/** A refinement at any depth of a pattern is refused: no function decides whether a member lies inside a predicate. */
 export type BadPatternKey<
     PSpec,
     Seen extends readonly unknown[] = [],
@@ -943,10 +863,7 @@ export type BadPatternKey<
               : never
       }[keyof PSpec]
     : never
-/**
- * Whether the pattern codec at a slot holds a refinement, at the slot or below it. `Seen` holds
- * the terms of the names that the walk entered, so a walk through a recursive `ref` ends.
- */
+/** `Seen` holds the terms that the walk entered, so a walk through a recursive `ref` ends. */
 export type RefinedSlot<PC, Seen extends readonly unknown[] = []> = NodeOf<
     TermOf<PC>
 > extends ['refine', ...unknown[]]
@@ -967,7 +884,6 @@ export type RefinedBelow<PC, Seen extends readonly unknown[]> = [
     : true extends RefinedAmong<LeadingElements<PC>[number], Seen>
       ? true
       : false
-/** Whether the pattern codec at any of the positions holds a refinement. */
 export type RefinedAmong<
     Slots,
     Seen extends readonly unknown[],
@@ -980,18 +896,13 @@ export type ValidatePattern<P> = [PatternSpecs<P>] extends [never]
       ? unknown
       : ErrorMessage<`[extract] the pattern at '${BadPatternKey<PatternSpecs<P>> & string}' holds a refinement, and the host cannot decide whether a member lies inside a predicate`>
 
-/**
- * Why a pattern holds a part that no meet reads, or nothing. A refinement at a key of the pattern
- * is refused, because no function decides whether a member lies inside a predicate. A pattern that
- * no member fits is an answer: the extraction keeps nothing, and the exclusion keeps all.
- */
+/** A pattern that no member fits is an answer: the extraction keeps nothing, and the exclusion keeps all. */
 export const patternRefusal = (
     pattern: Term,
     seen: Set<Term> = new Set(),
 ): string | undefined => {
-    // **A node that the walk entered has no refusal that the walk did not return**, so a walk
-    // through a recursive `ref` ends where it meets the node again. The call also prunes a revisit
-    // through two refs to one node, and the result is the same without the call
+    // A walk through a recursive `ref` ends where it meets the node again. The check also prunes a
+    // revisit through two refs to one node. The result is the same without it.
     const node = nodeOf(pattern)
     if (seen.has(node)) return undefined
     seen.add(node)
@@ -1004,7 +915,6 @@ export const patternRefusal = (
     return undefined
 }
 
-/** Why the pattern at one slot, a field or a position of a list, holds a refinement, or nothing. */
 export const slotRefusal = (
     name: string,
     there: Term,
@@ -1022,12 +932,7 @@ export const slotRefusal = (
     return undefined
 }
 
-/**
- * **The cover of an object against the object members of a pattern.** Each member splits the parts
- * that the earlier members left, so the kept parts do not overlap and the rejected parts are what
- * no member fits. A pattern of one object is the case of one member, and a member that is no object
- * fits no object. A part that no member splits is the piece itself.
- */
+/** Each member splits the parts that the earlier members left, so the kept parts do not overlap. */
 export const coverOf = (
     here: Piece,
     members: readonly Term[],
@@ -1047,25 +952,17 @@ export const coverOf = (
 }
 
 /**
- * The part of an object that a pattern keeps, and the part that it rejects, each as a list of
- * objects that hold a union at the fields that the pattern splits.
+ * The part of an object that a pattern keeps, and the part that it rejects. The slice goes into the
+ * field, so the kept set is a product over the keys. The rejected part is the cover of that product:
+ * one object for each split key, with the keys before it kept and the keys after it as declared.
  *
- * The slice goes into the field and the result stays compact: an object `{ k, pet: U }` against
- * the pattern `{ pet: P }` keeps `{ k, pet: Extract<U, P> }`. A key of an object pattern fits
- * apart from the other keys, so the kept set is a product over the keys, and the product is one
- * object. The complement of a product is no product, and the rejected part is its cover: one
- * object for each split key, with the keys before it kept and the keys after it as declared.
+ * An object with an open key entry is refused where a field changes, because the type of a part holds
+ * the declared names only, and the type cannot state the refusal.
  *
- * A union pattern is no product of its keys, so {@link coverOf} reads it member by member. An object
- * with an open key entry is refused where a field changes, because the type of a part holds the
- * declared names only, and the type cannot state the refusal.
- *
- * `presence` is `true` where the caller can replace an option by parts. A field that may be absent,
- * against a pattern that requires the key, then splits into a present part and an absent part. It is
- * `false` for a dissection. The tag table of a dissection maps each literal to one member whole, and
- * a part is a member that changed, which the table cannot key. The dissection then keeps its old
- * answer: a member that does not fit whole stays out of the extraction, and the exclusion keeps the
- * member whole.
+ * `presence` is `true` where the caller can replace an option by parts. It is `false` for a
+ * dissection: the tag table maps each literal to one member whole, and a part is a member that
+ * changed, which the table cannot key. The dissection keeps its old answer: a member that does not fit
+ * whole stays out of the extraction, and the exclusion keeps the member whole.
  */
 export const sliceSpec = (
     piece: Piece,
@@ -1080,20 +977,14 @@ export const sliceSpec = (
         rest: Piece[]
         original: Piece[]
         /**
-         * The declared field where the field may be absent and the pattern requires the key. The
-         * field is the union of a present part and an absent part. The kept part holds the present
-         * part, and the rejected part holds the absent part beside the present part that the
-         * pattern rejects.
+         * The declared field, where the field may be absent and the pattern requires the key. The
+         * kept part holds the present part, and the rejected part holds the absent part.
          */
         presence?: Field
     }
     const nested: Entry[] = []
-    /** The one summand of a field that holds no object: the field as declared. */
     const whole: Piece = { fields: {} }
-    /**
-     * The summands of one slot against the pattern there: a field, or a position of a fixed list.
-     * `'leaf'` where the slot holds no union of objects.
-     */
+    /** Returns `'leaf'` where the slot holds no union of objects. */
     const sliceSlot = (
         mine: Term,
         wanted: Term,
@@ -1196,12 +1087,7 @@ export const sliceSpec = (
             leafFits = false
             continue
         }
-        /**
-         * A fixed list is a product of its positions, as an object is a product of its keys. So each
-         * position that the pattern does not hold whole is one more split slot of this object, and
-         * the kept part and the cover below read it as they read a key. A list with a spread has no
-         * fixed positions: its length is free, so no finite product of slots states it.
-         */
+        /** A list with a spread has no fixed positions: its length is free, so no finite product of slots states it. */
         const mineList = nodeOf(mine.def)
         const wantedList = nodeOf(wanted.def)
         if (mineList.kind === 'list' && wantedList.kind === 'list') {
@@ -1307,6 +1193,7 @@ export const sliceSpec = (
             : { fields, rest: piece.rest }
     }
     const keepAll = new Map(nested.map((one) => [one, one.keep] as const))
+    // The kept part needs a kept part at every split field.
     const keep = nested.every((one) => one.keep.length > 0)
         ? [rebuild(keepAll)]
         : []
@@ -1315,6 +1202,7 @@ export const sliceSpec = (
         // the absent part of a field that may be absent is rejected whatever the present part holds
         if (one.rest.length === 0 && one.presence === undefined) continue
         const before = nested.slice(0, at)
+        // An earlier empty `keep` leaves no part for a later rest, so the walk stops.
         if (before.some((other) => other.keep.length === 0)) break
         const replaced = new Map<Entry, readonly Piece[]>()
         for (const other of before) replaced.set(other, other.keep)
@@ -1326,13 +1214,11 @@ export const sliceSpec = (
 
 /**
  * The options that fit a pattern. An option that fits whole stays whole. An option that an object
- * pattern slices keeps its place and holds a narrower union at the fields that the pattern names:
- * the extraction has no option that the original lacks. A union pattern is read member by member
- * ({@link coverOf}), so a union of one pattern gives the options that the pattern gives.
+ * pattern slices keeps its place, and holds a narrower union at the fields that the pattern names.
  *
- * `splits` is `false` for a dissection, whose table is keyed by the literals of its members: a
- * member that changes has no key there, so a pattern that changes a member is refused and the
- * caller slices the field first.
+ * `splits` is `false` for a dissection, whose table is keyed by the literals of its members. A member
+ * that changes has no key there, so a pattern that changes a member is refused, and the caller slices
+ * the field first.
  */
 export const picked = (
     options: readonly Term[],
@@ -1345,10 +1231,8 @@ export const picked = (
     if (why) throw new CodecError(why)
     const wanted = opened(written)
     return options.flatMap((term) => {
-        // an option that fits whole has parts that all fit, so it stays whole and no part remains
         if (below(term, wanted, 'value')) return keep ? [term] : []
         const node = nodeAs(term, 'object')
-        // an option that is no object holds no part that an object member fits
         if (node === undefined) return keep ? [] : [term]
         const sliced = coverOf(node.body, summandsOf(wanted), splits)
         return (keep ? sliced.keep : sliced.rest).map((one) => {
@@ -1368,14 +1252,6 @@ export const picked = (
     })
 }
 
-/**
- * A union's slice: the options the clause keeps, and `never` where it keeps none.
- *
- * Rebuilt through {@link union} and not assembled here, so the declaration guard runs over the
- * result. It has to: a sub-selection of a certified union is certified, and a sub-selection of one
- * that was never certified is not. The model needs no such step: a slice keeps pairwise
- * compatibility (`Calculus.AltClause.pairs_extractC`).
- */
 export const slicedUnion = (
     options: readonly Term[],
     pattern: unknown,
@@ -1383,13 +1259,9 @@ export const slicedUnion = (
 ): Term => joinOf(picked(options, pattern, keep, true))
 
 /**
- * The slice of a sum, or of the union of one option that any other codec is.
- *
- * The result is `unknown`: only {@link extract} and {@link exclude} know the codec type that a
- * call gives. Each of the two casts the result once, to the `Slice` of the call. A dissection keeps
- * every key in its slice, because each member still writes its tag. A typed helper over this function
- * fails with TS2375: it reads the arguments as `C & Closed` and `P & ValidatePattern<P>`, and returns the
- * `Slice` of those two, which is not the `Slice` of the call.
+ * The result is `unknown`: `extract` and `exclude` cast it once, to the `Slice` of the call. A typed
+ * helper over `sliced` fails with TS2375, because the `Slice` of its own arguments differs from the
+ * `Slice` of the call. A dissection keeps every key, because each member still writes its tag.
  */
 export const sliced = (
     codec: AnyCodec,
@@ -1412,31 +1284,22 @@ export const sliced = (
 }
 
 /**
- * **The part of a codec that a pattern keeps**: TypeScript's `Extract`, on codecs. The pattern is a
- * codec, and an option is kept where every value that it holds lies inside what the pattern holds.
+ * **The part of a codec that a pattern keeps**: TypeScript's `Extract`, on codecs. An option is kept
+ * where every value that it holds lies inside what the pattern holds. An extraction that keeps
+ * nothing is `never`.
  *
- * Every codec is a union of one option, so every codec takes a pattern. A union, a tagged union and
- * a dissection keep the options that fit, and each keeps its form. Any other codec slices as
+ * Every codec is a union of one option, so every codec takes a pattern. Any other codec slices as
  * `union([codec])`: one option stays whole or goes, and a pattern that splits the option gives
- * several. The result is rebuilt through {@link union}, so a slice of a certified union is
- * certified. An extraction that keeps nothing is `never`.
+ * several.
  *
- * An object pattern names the keys that it needs, and an option may declare more. The slice goes
- * into a field that holds a union of objects, and the result stays compact, as the `Extract` of
- * TypeScript reads it: `{ k, pet: U }` against `{ pet: P }` keeps `{ k, pet: Extract<U, P> }`. So
- * the extraction has no option that the original lacks.
- *
- * @example
- * ```ts
- * extract(pet, object({ status: string('AVAILABLE') }))
- * ```
+ * An option may declare more keys than the pattern names. The slice goes into a field that holds a
+ * union of objects, so the result stays compact.
  */
 export const extract = <const C extends AnyCodec, const P extends AnyCodec>(
     codec: C & Closed,
     pattern: P & ValidatePattern<P>,
 ): Slice<C, P, true> => sliced(codec, pattern, true) as Slice<C, P, true>
 
-/** …and the part that it rejects, the complement of the same pattern: TypeScript's `Exclude`. */
 export const exclude = <const C extends AnyCodec, const P extends AnyCodec>(
     codec: C & Closed,
     pattern: P & ValidatePattern<P>,
