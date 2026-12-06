@@ -4629,7 +4629,7 @@ export const tableEntry =
             const landed: (readonly [string, readonly Segment[], Reached])[] =
                 []
             for (const name of Object.keys(changed)) {
-                const read: readonly Segment[] = [name]
+                const read: readonly [Segment, ...Segment[]] = [name]
                 // the erased TaggedRuntime states no `def`, so the cast passes the codec as `never`
                 const reached = reads.reachAt(root as never, read, name)
                 if (reached instanceof CodecError) return reached

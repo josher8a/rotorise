@@ -942,14 +942,9 @@ const walkSteps = (
  */
 export const reachAt = (
     root: AnyCodec,
-    segments: readonly Segment[],
+    segments: readonly [Segment, ...Segment[]],
     path: string,
 ): Reached | CodecError => {
-    if (segments.length === 0) {
-        return new CodecError(
-            `the path is empty: a name has a character, because ${emptyNameReason}`,
-        )
-    }
     const walked = walkSteps(
         root,
         segments,
