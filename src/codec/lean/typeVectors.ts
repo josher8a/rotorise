@@ -1,55 +1,15 @@
 /**
- * Type vectors: the static types of `extract`, `exclude` and `at`, against the run time.
+ * The static types of `extract`, `exclude` and `at`, checked against the run time.
  *
- * The emitter in `lean.ts` puts each decision of the run time to the model. This module puts the
- * same decisions to the type checker. Each root of the pool prints as library calls in a generated
- * TypeScript file. Each check states one decision of the run time as one line. Where the run time
- * accepts, the line compiles. Where the run time refuses, the line sits under `@ts-expect-error`.
- * A refused path row has no directive: the checker reads the error of its line, so the one compile
- * gives the verdict and the site. The checker in `formal/scripts/type_bridge.py` compiles the files, maps each error to its row,
- * and compares the set of disagreements with a list of known disagreements.
+ * Each root of the pool prints as library calls in a generated TypeScript file. Each check states one
+ * decision of the run time. Where the run time refuses, the line sits under `@ts-expect-error`, or
+ * has no directive when the row is `bare`: the error of the line is then the verdict.
  *
- * ── the roots ─────────────────────────────────────────────────────────────────────────────────
+ * The roots go in the order of the hash of their Lean print, so a reorder of the pool moves no line.
+ * A declaration takes the hash of its own content, so two equal declarations get one id.
  *
- * A slice root is a union of objects, with the `extract` and the `exclude` of each clause at each
- * name of an option. A path root is a codec, with each path into the codec under `at`. At a path
- * that the run time resolves, an `encoded` row states each member that the codec at the path writes
- * for a value that the codec generates: the type of `encode` admits the key. The roots
- * go in the order of the hash of their Lean print, so a reorder of the pool moves no line and no
- * row id.
- *
- * A meet root is a pair of the pool: the call of `meet` at two constants, and one value of the
- * result for each seed that the result codec writes. The bridge keeps the pairs whose hash falls under {@link MEET_SHARE}
- * pairs in the order of the hash. A slice root also takes each literal that its options hold, a union
- * pattern that covers or part-covers a name, and a union pattern at two names.
- *
- * A foreign root is a codec and a value of another kind, such as a number where the codec decodes
- * a string. The run time refuses the value, so the `decoded` row is a `refuse` row: the value
- * sits under `@ts-expect-error`, and a type that widened `Decoded` to `unknown` would accept it.
- * The pool rows are `accept` rows, and `unknown` admits each of them, so only a foreign root sees
- * the widening.
- *
- * A path row where the run time resolves has a `decoded` row. The row checks that a value which the
- * run-time codec at the path decodes is assignable to the decoded type of the call. The `encoded`
- * rows check only the names of the attributes that the codec writes. The value is one draw of the
- * codec, printed as a literal. A codec that draws no value gives no row: the path row stays, and the
- * pool spec pins the count of each. A value that has no literal throws {@link TypeUnemittable}.
- *
- * ── the row id ────────────────────────────────────────────────────────────────────────────────
- *
- * A row id is the group, the verdict that the run time expects, a hash of the Lean print of the
- * root, and the text of the check. The Lean print is the identity that the pool deduplicates by,
- * so two roots with one hash are one root, and the second goes.
- *
- * **A declaration has the hash of its own content.** The roots share constants, and the root that
- * declares a shared constant depends on which object of two equal roots prints. The content is the
- * Lean print of the term that the declaration reads, with the kind of the declaration. Two
- * declarations of one content have one type, so one id names both.
- *
- * ── what cannot be emitted ────────────────────────────────────────────────────────────────────
- *
- * {@link TypeUnemittable} is thrown, never guessed around. A form that this module cannot print
- * as library calls would compare a codec that the library did not build.
+ * `TypeUnemittable` is thrown, never guessed around: a form that this module cannot print would
+ * compare a codec that the library did not build.
  */
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
@@ -92,11 +52,8 @@ import { own } from '../value'
 import type { PathStep, PathVectors, Slice } from './lean'
 import { hostAt, LeanUnemittable, leanClosedOf } from './lean'
 
-/** A term that this module cannot print as library calls. */
 export class TypeUnemittable extends Error {
-    /** The root and the form where the obstruction is. */
     readonly at: string
-    /** Why the library calls cannot say it. */
     readonly reason: string
     constructor(at: string, reason: string) {
         super(`cannot emit TypeScript for ${at}: ${reason}`)
@@ -110,15 +67,9 @@ const refuse = (at: string, reason: string): never => {
     throw new TypeUnemittable(at, reason)
 }
 
-/** The verdict of the run time that a check states. */
 export type Verdict = 'accept' | 'refuse'
 
-/**
- * One check, at one line of one generated file.
- *
- * A row with `after` reads the result of the row that `after` names. Where that row disagrees, the
- * type of the result is not the type of the run time, and the checker reads no verdict here.
- */
+/** A row with `after` gives no verdict where the row that `after` names disagrees. */
 export type TypeRow = {
     readonly id: string
     readonly file: string
@@ -130,8 +81,6 @@ export type TypeRow = {
     /** The 1-based column of the line where the first error of a bare row must start. */
     readonly hop?: number
 }
-
-/* ── lexical ─────────────────────────────────────────────────────────────────────────────── */
 
 /** A string literal. JSON escapes each line break, so one declaration stays on one line. */
 const quoted = (s: string): string => JSON.stringify(s)
@@ -145,7 +94,6 @@ const numeralText = (v: DynamoNumber): string =>
 const bytesText = (v: Uint8Array): string =>
     `new Uint8Array([${Array.from(v).join(', ')}])`
 
-/** A fill, as a value expression. */
 const valueText = (v: unknown, at: string): string => {
     if (v === undefined) return 'undefined'
     if (v === null) return 'null'
@@ -173,12 +121,9 @@ const valueText = (v: unknown, at: string): string => {
     return refuse(at, `a fill of type ${typeof v}`)
 }
 
-/* ── the literals ────────────────────────────────────────────────────────────────────────── */
-
 const isLiteral = (t: Term): t is Literal =>
     t.kind === 'prim' && t.v !== undefined
 
-/** The argument that a literal constructor takes for one literal. */
 const literalArgument = (l: Literal): string => {
     switch (l.base) {
         case 'string':
@@ -214,44 +159,30 @@ const literalText = (ts: readonly Term[]): string | undefined => {
     return call && `${ground[call.base].ctor}(${call.args})`
 }
 
-/** The string literals of a term, or nothing where an option is no string literal. */
 const stringLiterals = (t: Term): readonly string[] | undefined => {
     const alts = unionAlternatives(optionsOf(t))
     return alts?.base === 'string' ? alts.ls : undefined
 }
 
-/** The numeric literals of a term, as JS numbers, or nothing where an option is no numeral. */
 const numberLiterals = (t: Term): readonly number[] | undefined => {
     const alts = unionAlternatives(optionsOf(t))
     return alts?.base === 'number'
-        ? alts.ls.map((one) => Number(String(one)))
+        ? // each numeral literal holds a DynamoNumber, whose string form is its numeral
+          alts.ls.map((one) => Number(String(one)))
         : undefined
 }
 
-/* ── the binders ─────────────────────────────────────────────────────────────────────────── */
-
 type Ref = TermNode<'ref'>
 
-/** A `ref` that closes a cycle: its target reaches the `ref` again. */
 const isBinder = (t: Term): t is Ref => t.kind === 'ref' && onCycle(t)
 
-/* ── the printer ─────────────────────────────────────────────────────────────────────────── */
-
-/**
- * One declaration: the kind, the content, and the line. The content is the Lean print of the term
- * that the declaration reads, so two declarations of one content have one type, and one row id.
- */
 type Declaration = {
     readonly kind: string
     readonly content: string
     readonly line: string
 }
 
-/**
- * **The constants that the roots share.** A term object that two roots reach is one constant, and
- * the root that reaches the object first declares the constant. The type checker then reads the
- * type of the constant one time.
- */
+/** A term that two roots reach is one constant. The type checker reads its type one time. */
 type Shared = {
     readonly names: Map<Term, string>
     readonly state: Map<Term, 'progress' | 'done'>
@@ -261,10 +192,8 @@ type Shared = {
 }
 
 /**
- * **One strongly connected component of the pool**, printed as one `scope`. A term of the
- * component is an entry where a `ref` names the term, a term outside the component names the term,
- * a root names the term, or the term has more than one parent. Each other term has one parent in
- * the component, and prints in place inside that parent. So the print copies no term.
+ * A component prints as one `scope`. Its entries are the terms with a `ref`, a root, a parent outside
+ * the component, or two parents. Each other term prints in place inside its one parent.
  */
 type Scc = {
     readonly members: ReadonlySet<Term>
@@ -273,7 +202,6 @@ type Scc = {
     state?: 'progress' | 'done'
 }
 
-/** **The cycles of the pool**: each term of a component, at the component. */
 const sccsOf = (roots: readonly Term[]): ReadonlyMap<Term, Scc> => {
     const out = new Map<Term, Scc>()
     for (const { members, keys } of componentsOf(roots)) {
@@ -292,12 +220,8 @@ export const shared = (roots: readonly Term[]): Shared => ({
 })
 
 /**
- * **The declarations of one root.** Each term object that the print can share declares one
- * constant, so a term that two places share stays one object in the print.
- *
- * **A cycle prints as one `scope`**: one entry for each term that the component names, and
- * `ref('key')` at each `ref` of the component. A term outside the component names an entry as a
- * member of the constant of the scope.
+ * **A cycle prints as one `scope`.** A term outside the component names an entry as a member of
+ * the constant of the scope.
  */
 export const printerOf = (
     { names, state, adapters, predicates, sccs }: Shared,
@@ -311,7 +235,6 @@ export const printerOf = (
     const declare = (kind: string, content: string, line: string): void => {
         declarations.push({ kind, content, line })
     }
-    /** The Lean print of a term: the content of a declaration, whichever root declares it. */
     const lean = (t: Term): string =>
         leanClosedOf(codecOfTerm(t), at, freshBound())
     const nameOf = (t: Term): string => {
@@ -322,7 +245,6 @@ export const printerOf = (
         }
         return n
     }
-    /** The constant of a term, declared once, as the print of the term as a root. */
     const ref = (t: Term): string => {
         if (isLeaf(t)) return print(t, inline)
         const scc = sccs.get(t)
@@ -340,7 +262,6 @@ export const printerOf = (
         return n
     }
 
-    /** The term that a chain of `ref`s reaches. */
     const chase = (t: Term): Term => {
         const node = nodeOf(t)
         return node.kind === 'ref'
@@ -348,7 +269,6 @@ export const printerOf = (
             : node
     }
 
-    /** An entry of a scope, as a member of the constant of the scope. */
     const entryOf = (scc: Scc, t: Term): string => {
         const key = scc.keys.get(t)
         if (key === undefined)
@@ -356,7 +276,7 @@ export const printerOf = (
         return `${scopeOf(scc)}.${key}`
     }
 
-    /** The constant of a scope, declared once, after each constant that its entries read. */
+    /** Declared after each constant that its entries read: a `const` is not hoisted. */
     const scopeOf = (scc: Scc): string => {
         if (scc.state === 'done' && scc.name !== undefined) return scc.name
         if (scc.state === 'progress')
@@ -380,13 +300,13 @@ export const printerOf = (
         return name
     }
 
-    /** A term of a scope: a `ref` of the scope prints as `ref`, and a term with one parent is in place. */
     const member = (scc: Scc, t: Term): string =>
         print(t, (c) => {
             if (isLeaf(c)) return print(c, inline)
             if (sccs.get(c) !== scc) return ref(c)
             const target = chase(c)
             const key = scc.keys.get(target)
+            // a scope member names a sibling entry by its key string
             if (key !== undefined && (c.kind === 'ref' || target === c))
                 return `ref('${key}')`
             if (c.kind === 'ref')
@@ -397,7 +317,6 @@ export const printerOf = (
             return member(scc, c)
         })
 
-    /** The decoded type of a term, as a type expression. */
     const typeText = (t: Term): string => {
         const scc = sccs.get(t)
         if (scc === undefined) return `Decoded<typeof ${ref(t)}>`
@@ -477,6 +396,7 @@ export const printerOf = (
             declare(
                 'predicate',
                 'predicate',
+                // 'zz' is a literal that no pool literal holds
                 `export const ${name} = <V,>(v: V): v is V => String(v) !== 'zz'`,
             )
             predicates.set(is, name)
@@ -484,10 +404,7 @@ export const printerOf = (
         return name
     }
 
-    /**
-     * A term as library calls. `sub` prints each child: {@link ref} declares the child, and
-     * {@link inline} writes the child in place, as a clause needs.
-     */
+    /** `sub` prints each child: `ref` declares the child, and `inline` writes it in place. */
     const print = (t: Term, sub: (t: Term) => string): string => {
         switch (t.kind) {
             case 'prim':
@@ -561,11 +478,8 @@ export const printerOf = (
                 return t.r === undefined
                     ? `legacy({ current: ${sub(t.inner)}, older: ${sub(t.from)} })`
                     : `legacy({ current: ${sub(t.inner)}, older: { from: ${sub(t.from)}, decode: (): never => { throw new Error('older') } } })`
-            // a `ref` that closes no cycle prints as a `ref` under its own scope, and not as its
-            // target: the type level reads a key pinned through a `ref` as unpinned, so the print of the
-            // target would hand the type a codec that the run time never reads. A clause prints the
-            // target, because a clause is read as a pattern and holds no scope. A `ref` with no target
-            // is a `ref` that no scope binds
+            // a `ref` that closes no cycle prints under its own scope: the type reads a key pinned
+            // through a `ref` as unpinned. A clause prints the target, because a clause holds no scope.
             case 'ref': {
                 const target = targetOf(t)
                 if (target === undefined) return "ref('Undeclared')"
@@ -603,36 +517,27 @@ export const printerOf = (
         }
     }
 
-    /** A clause codec, written in place. */
     const inline = (t: Term): string => print(t, inline)
 
     return {
         declarations,
         full,
-        /** A constant of the root at a fixed name, of one kind. */
         constant: (local: string, kind: string, t: Term): void => {
             declare(kind, lean(t), `export const ${full(local)} = ${ref(t)}`)
         },
-        /** A line of one kind, whose content is the term that the line reads. */
         line: (kind: string, t: Term, line: string): void =>
             declare(kind, lean(t), line),
         clause: (codec: AnyCodec): string => inline(codec.def),
-        /** A term, written in place. */
         term: inline,
     }
 }
 
-/* ── the checks ──────────────────────────────────────────────────────────────────────────── */
-
-/** A check inside one root: the line inside the root's block, and the row without its place. */
 type Check = Omit<TypeRow, 'file' | 'line'> & { readonly at: number }
 
-/** The lines and the checks of one root, before the split places them in a file. */
 type Block = { readonly lines: string[]; readonly checks: Check[] }
 
 const block = (): Block => ({ lines: [], checks: [] })
 
-/** A row with its check: a refusal sits under the directive on the line before. */
 const assert = (b: Block, row: Omit<Check, 'at'>, text: string): void => {
     if (row.expect === 'refuse') b.lines.push('// @ts-expect-error')
     b.lines.push(text)
@@ -655,14 +560,10 @@ const rowId = (
     text: string,
 ): string => `${group}|${expect}|${root}|${text}`
 
-/** The members that a slice keeps, as a term: a union, the bottom, or one member. */
 const membersOf = (t: Term): readonly Term[] =>
     t.kind === 'never' ? [] : optionsOf(t)
 
-/**
- * Which options a slice keeps, in the order of the union. A kept member is the option object
- * where the slice keeps the object, and the same term where the slice builds a new one.
- */
+/** Matches by object identity where the slice keeps the object, and by `sameTerm` where it builds a new term. */
 const keptOptions = (
     options: readonly Term[],
     kept: readonly Term[],
@@ -673,10 +574,10 @@ const keptOptions = (
         : options.map((o) => kept.some((k) => sameTerm(k, o)))
 }
 
-/** The seeds of the values that a member draws. The same seeds give the same rows. */
+/** A fixed seed set: the same seeds give the same rows. */
 const VALUE_SEEDS = 40
 
-/** The distinct values that an option draws, with their literals: one draw of the option for all its rows. */
+/** One draw of each option serves all its rows. */
 const drawsOfOption = new WeakMap<
     Term,
     readonly { readonly value: unknown; readonly text: string }[]
@@ -707,14 +608,9 @@ const drawn = (option: Term, root: string) => {
 }
 
 /**
- * The values of an option that the slice keeps and that the slice refuses, each as a literal, for a
- * member whose drawn values lie on both sides of the narrowing. The member row states all values of
- * the option, and its verdict is right: a slice that keeps a narrowed copy of the option does not
- * keep the option. A type that is too narrow still refuses the values that the slice keeps, and the
- * member row cannot see it, so a value row states one value. A value is kept where the sliced codec
- * encodes it and the decode of the stored value gives the value back. A value is refused where
- * `encode` gives a `CodecError` value. A member whose drawn values all lie on one side has no value
- * row: the member row states that verdict.
+ * A member whose drawn values lie on both sides of the narrowing needs value rows. The member row
+ * cannot see a type that is too narrow, so each value row states one value. A member whose drawn
+ * values lie on one side has no value row.
  */
 const valuesOf = (
     run: AnyCodec,
@@ -762,12 +658,7 @@ type Root = {
     readonly checks: Block
 }
 
-/**
- * The distinct string literals that a field term holds, through each union and each `ref`. A
- * `ref` reads its target, so a literal that a scope binds counts as a literal of the field. The read
- * passes no list and no object, and the guard of `scope` refuses each cycle with no list or object on
- * it, so the read ends.
- */
+/** Reads through each union and `ref`. The read ends: `scope` admits no cycle without a list or an object. */
 const literalsOf = (term: Term): readonly string[] => {
     const t = nodeOf(term)
     switch (t.kind) {
@@ -775,16 +666,11 @@ const literalsOf = (term: Term): readonly string[] => {
             return t.base === 'string' && t.v !== undefined ? [t.v] : []
         case 'union':
             return t.options.flatMap(literalsOf)
-        // any other term pins no string literal, and a free `ref` is one
         default:
             return []
     }
 }
 
-/**
- * Whether a field term is the base `boolean` through a union or a `ref`. The read passes no list and
- * no object, so it meets no cycle that the guard of `scope` admits.
- */
 const holdsBoolean = (term: Term): boolean => {
     const t = nodeOf(term)
     switch (t.kind) {
@@ -792,7 +678,6 @@ const holdsBoolean = (term: Term): boolean => {
             return isBase(t, 'boolean')
         case 'union':
             return t.options.some(holdsBoolean)
-        // any other term is not the base `boolean`, and a free `ref` is one
         default:
             return false
     }
@@ -815,10 +700,6 @@ const namedLiterals = (
     return out
 }
 
-/**
- * A pattern: the argument of the call as the row id spells it, the same argument as source text,
- * and the codec that builds it.
- */
 type Pattern = {
     readonly argument: string
     readonly source: string
@@ -888,6 +769,7 @@ const patternsOf = (
         }
         if (ls.length >= 3)
             out.push(unionPattern(ls.map((l) => member(name, stringOf(l)))))
+        // 'zz' is a literal that no pool literal holds
         out.push(
             unionPattern([
                 member(name, stringOf(...ls.slice(0, 1))),
@@ -927,7 +809,6 @@ const patternsOf = (
     return out
 }
 
-/** One slice root: the union, its options, a sample of each option, and each clause. */
 const sliceRoot = (
     slice: Slice,
     p: ReturnType<typeof printerOf>,
@@ -1073,7 +954,6 @@ const sliceRoot = (
     return { root, declarations: p.declarations, checks: b }
 }
 
-/** One draw of the codec as a literal, or nothing where the codec draws no value. */
 const decodedSample = (codec: AnyCodec, root: string): string | undefined => {
     try {
         return valueText(arbitraryOf(codec, rngFrom(1), 2), `${root} decoded`)
@@ -1084,15 +964,12 @@ const decodedSample = (codec: AnyCodec, root: string): string | undefined => {
 }
 
 /**
- * Whether the decoded type of the term is `unknown`: the term is `opaque`, or a union with an
- * `opaque` option, or a `legacy` over such a term, each read through a `ref` to its target. `unknown`
- * absorbs a union, so one option decides. The reading is of the term and not of what `encode` writes,
- * because a codec that writes much can still have a type that refuses a value, and such a codec owes
- * a row. The read passes no list and no object, so it meets no cycle that the guard of `scope` admits.
+ * A term whose decoded type is `unknown`: `opaque`, a union with an `opaque` option, or a `legacy` over
+ * one, each read through a `ref`. The read is of the term, not of what `encode` writes: a codec that
+ * writes much can still refuse a value, and owes a row. The read meets no cycle that `scope` admits.
  *
- * A `refine` and a `held` are not read through, whatever their inner term holds. A `refine` decodes the type
- * that its predicate proves, so `refine(opaque, isString)` decodes `string`. A `held` decodes the type of the
- * caller, so the type does not come from its inner term.
+ * A `refine` and a `held` are not read through. A `refine` decodes the type its predicate proves, and
+ * a `held` decodes the type of its caller.
  */
 const decodesUnknown = (term: Term): boolean => {
     const t = nodeOf(term)
@@ -1104,16 +981,10 @@ const decodesUnknown = (term: Term): boolean => {
 }
 
 /**
- * A value that the codec at a path refuses and that its decoded type does not admit, or nothing. The
- * value is a number where the draw is no number and the numeral `'1'` where it is one, so the kind
- * differs from the kind that the codec decodes. The run time confirms the refusal, because a union
- * of the two kinds writes the value and is no row.
+ * A value of another kind that the codec at a path refuses, or nothing. The run time confirms the refusal.
  *
- * **A codec that decodes `unknown` gives no row.** `opaque` refuses the JS number `1`, because it
- * holds a number exactly as a `DynamoNumber`, and it writes every other kind. That is a rule of
- * value over one kind. TypeScript has no type for "unknown except a number", so `Decoded` of
- * `opaque` is `unknown` by force of the compiler, and no type can refuse the number. A row there
- * would count a limit of the host language as a defect of the type of `at`.
+ * **A codec that decodes `unknown` gives no row.** `opaque` refuses the JS number `1`, and TypeScript
+ * cannot type "unknown except a number". A row there would count a limit of the host language as a defect.
  */
 const foreignAt = (codec: AnyCodec): number | string | undefined => {
     if (decodesUnknown(codec.def)) return undefined
@@ -1129,12 +1000,9 @@ const foreignAt = (codec: AnyCodec): number | string | undefined => {
 }
 
 /**
- * **The number of steps of the shortest prefix where the walk of `at` gives none**, or nothing.
- * The model's fold gives none where a segment has no answer: the host decision of the prefix is
- * `vacant` or `refused`. Such a prefix refuses at its last step, and each longer prefix refuses
- * too, so the first one is the hop that the path cannot take. A path of the kind `someVariants`
- * or `ambiguous` gives none at no prefix: the fold reaches a frontier, and the refusal is on use.
- * Another prefix may be in those kinds and a longer path leaves them, so those kinds find no hop.
+ * The number of steps of the shortest prefix where the walk of `at` gives none, or nothing. A prefix
+ * that refuses keeps refusing, so the first one is the hop that the path cannot take. A prefix of the
+ * kind `someVariants` or `ambiguous` gives none: the refusal is on use, and such kinds find no hop.
  */
 const noneAt = (
     codec: AnyCodec,
@@ -1147,7 +1015,6 @@ const noneAt = (
     return undefined
 }
 
-/** One path root: the codec, the item that holds it at `r`, and each path. */
 const pathRoot = (
     vectors: PathVectors,
     p: ReturnType<typeof printerOf>,
@@ -1159,20 +1026,13 @@ const pathRoot = (
         vectors.codec.def,
         `export const ${p.full('w')} = item(object({ r: optional(${p.full('root')}) }))`,
     )
-    /*
-     * The call of a path is the steps themselves: each run of segments is one `at`, and each
-     * clause is one `narrow`. A path that ends at a clause ends in `at(…, [])`, which checks that
-     * one codec stands at the place. The text comes with the offset of each step, which is the
-     * start of an element of a tuple or of the object of a clause, and with the offset of the last
-     * tuple. A refusal on use starts at the last tuple.
-     */
     const spelled = (path: readonly PathStep[]) => {
         let call = `C.${p.full('w')}`
+        // offsets[i] is the column where step i starts
         let offsets: number[] = []
         let run: { text: string; step: number }[] = [
             { text: quoted('r'), step: -1 },
         ]
-        // the offsets of the elements of a run, from the start of the first element
         const placed = (from: number, into: number[]): void => {
             let at = from
             for (const { text, step } of run) {
@@ -1260,7 +1120,6 @@ const pathRoot = (
                 },
                 `{ const c = ${call}; const d: Decoded<typeof c> = ${valueText(foreign, `${root} foreign`)}; void d }`,
             )
-        // the type of `encode` at the path admits the key of each attribute that the run time writes
         for (const key of writtenKeys(host.codec))
             assert(
                 b,
@@ -1275,25 +1134,21 @@ const pathRoot = (
     return { root, declarations: p.declarations, checks: b }
 }
 
-/** Two factors of a `meet`, as the pool pairs them. */
 export type MeetPair = {
     readonly left: AnyCodec
     readonly right: AnyCodec
-    /** A pinned pair keeps a root beside the share of {@link MEET_SHARE}, whatever its hash. */
+    /** A pinned pair keeps a root beside the share of `MEET_SHARE`, whatever its hash. */
     readonly pinned?: boolean
 }
 
-/** A codec and a value of another kind, which no decoded type of the codec admits. */
 export type ForeignSample = {
     readonly codec: AnyCodec
-    /** A value that the codec refuses, and that the decoded type of the codec does not admit. */
     readonly sample: unknown
 }
 
 /**
- * One foreign sample: the codec as a constant, and the value as a `refuse` row of the `decoded`
- * group. The value must be one that the run time refuses, so the verdict is the answer of the run
- * time and not an assumption.
+ * The value is a `refuse` row of the `decoded` group. The run time must refuse the value, so the
+ * verdict is its answer. A widened `Decoded` of `unknown` would accept the value.
  */
 const foreignRoot = (
     foreign: ForeignSample,
@@ -1323,17 +1178,12 @@ const foreignRoot = (
     return { root, declarations: p.declarations, checks: b }
 }
 
-/** The run-time meet, or nothing where the run time refuses the factors. */
 const met = (pair: MeetPair): AnyCodec | undefined => {
     const result = meetResult([pair.left, pair.right])
     return failed(result) ? undefined : result
 }
 
-/**
- * The values that the result of a meet generates, as value expressions: the seeds of
- * {@link rngFrom}. A value that the codec cannot generate, or that no expression states, adds
- * nothing.
- */
+/** The values that a meet result generates, as value expressions, from the seeds of `rngFrom`. */
 const meetSamples = (result: AnyCodec, at: string): readonly string[] => {
     const out = new Set<string>()
     for (const seed of SAMPLES) {
@@ -1354,11 +1204,7 @@ const meetSamples = (result: AnyCodec, at: string): readonly string[] => {
     return [...out]
 }
 
-/**
- * **One meet root**: the call of `meet` at two constants. The row expects `accept` where the run
- * time builds the meet, and `refuse` where the run time throws. Where the run time builds, each
- * value that the result generates must fit the decoded type of the call.
- */
+/** The row expects `accept` where the run time builds the meet, and `refuse` where it throws. */
 const meetRoot = (
     pair: MeetPair,
     result: AnyCodec | undefined,
@@ -1403,13 +1249,12 @@ const meetRoot = (
     return { root, declarations: p.declarations, checks: b }
 }
 
-/** The samples of a codec at a path: the seeds of {@link rngFrom}. */
+/** The seeds of the samples that `meetSamples` and `writtenKeys` draw. */
 const SAMPLES = [1, 2, 3, 4, 5, 6] as const
 
 /**
- * The members that a codec writes for the values it generates, in the order of the member name.
- * A value that the codec cannot generate or cannot write adds no member. The generator draws a
- * recursive union with no bound on its depth, and a draw that exhausts the stack adds no member.
+ * The members that a codec writes for its generated values, in the order of the member name. A draw
+ * that exhausts the stack adds no member.
  */
 const writtenKeys = (codec: AnyCodec): readonly string[] => {
     const keys = new Set<string>()
@@ -1429,9 +1274,6 @@ const writtenKeys = (codec: AnyCodec): readonly string[] => {
     return [...keys].sort()
 }
 
-/* ── the files ───────────────────────────────────────────────────────────────────────────── */
-
-/** The generated directory reaches the library two levels up. */
 const library = '../../src/codec'
 
 const codecsHeader = [
@@ -1444,6 +1286,7 @@ const codecsHeader = [
     `import type { Result } from '${library}/result'`,
 ]
 
+// `encodes` rejects a key that the attribute type does not write
 const checksHeader = [
     `import type { Decoded } from '${library}/codec'`,
     `import { array, at, binary, boolean, decimal, exclude, extract, fill, legacy, list, meet, narrow, number, object, opaque, optional, set, spread, string, undefinable, union } from '${library}/codec'`,
@@ -1452,16 +1295,11 @@ const checksHeader = [
     `import { native } from '${library}/native'`,
     `import { orThrow } from '${library}/result'`,
     "import * as C from './codecs'",
-    // the keys that an attribute type admits, and a check that the type of `encode` admits one key
     'type Category<A> = A extends unknown ? keyof { [K in keyof A as A[K] extends undefined ? never : K]: 0 } : never',
     'const encodes = <A extends AttributeValue>(_at: { readonly unsafeEncode: (value: never) => A }, _key: Category<A>): void => {}',
 ]
 
-/**
- * **The slice checks go to ten files**, cut at the boundary of a root. Ten files of the same
- * checks give the same errors as one file, in less time. Each file is one program, so the peak
- * memory holds one part: two programs of five files passed the heap of the checker.
- */
+/** The slice checks go to ten programs, cut at the boundary of a root, to bound the peak memory. */
 const SLICE_PROGRAMS = [
     ['slices0.ts', 'tsconfig.slices0.json'],
     ['slices1.ts', 'tsconfig.slices1.json'],
@@ -1476,35 +1314,25 @@ const SLICE_PROGRAMS = [
 ] as const
 const SLICE_FILES = SLICE_PROGRAMS.map(([file]) => file)
 
-/**
- * **The path checks go to three programs**, cut at the boundary of a root. The bridge compiles
- * the programs one after another, so its peak memory is the memory of one part. A narrowing at
- * a recursive union costs the checker more than any other check.
- */
+/** The path checks go to three programs, cut at the boundary of a root. A narrowing at a recursive union costs the checker the most. */
 const PATH_FILES = [
     ['paths0.ts', 'tsconfig.paths0.json'],
     ['paths1.ts', 'tsconfig.paths1.json'],
     ['paths2.ts', 'tsconfig.paths2.json'],
 ] as const
 
-/**
- * **The meet checks go to their own programs**, cut at the boundary of a root. The bridge compiles
- * them beside the path programs, one after another, so the peak memory holds one program.
- */
+/** The meet checks go to their own programs, cut at the boundary of a root. */
 const MEET_FILES = [['meets0.ts', 'tsconfig.meets0.json']] as const
 
 /**
- * **The meets that the bridge puts to the checker**, the pairs whose hash starts with a byte under
- * this share of 256. The type of a meet over a pair of the pool costs the checker more than a
- * slice: all 3275 pairs ran a program for over an hour and past 8 GB. A share of the hash and not
- * the first pairs in the order of the hash: a pool that loses a pair loses its root and admits no
- * other root.
+ * The meets that the bridge sends to the checker: the pairs whose hash starts with a byte under this
+ * share of 256. A meet over a pair costs the checker more than a slice. A share of the hash, not the
+ * first pairs: a pool that loses a pair loses its root.
  */
 const MEET_SHARE = 10
 const meetShared = (root: string): boolean =>
     Number.parseInt(root.slice(0, 2), 16) < MEET_SHARE
 
-/** Each block in a file of its own lines, with its rows placed in that file. */
 const placed = (
     file: string,
     header: readonly string[],
@@ -1525,7 +1353,6 @@ const placed = (
     return { text: lines.join('\n'), rows }
 }
 
-/** The blocks cut into `parts` runs of about one size, in order. */
 const split = <B extends { readonly lines: readonly string[] }>(
     blocks: readonly B[],
     parts: number,
@@ -1562,7 +1389,6 @@ const tsconfig = (files: readonly string[]): string =>
         2,
     )}\n`
 
-/** Each item once, by the hash of its identity, in the order of the hash. */
 const byHash = <T>(
     items: readonly T[],
     identity: (item: T) => string,
@@ -1576,13 +1402,8 @@ const byHash = <T>(
 }
 
 /**
- * **The type vectors of the pool**: the codecs, the slice checks in ten files, the path checks in
- * three files, the rows, and one compiler configuration for the slice program and for each path
- * program.
- *
- * **The roots go in the order of their hash**, so the files depend on the set of roots and not
- * on the order of the pool. A root that the printer refuses throws: the roots share constants,
- * so a root that stops halfway leaves constants that no check reads.
+ * A root that the printer refuses throws, except a meet: the function drops that meet. A root that
+ * stops halfway leaves shared constants that no check reads.
  */
 export const typeVectorFiles = ({
     slices,
