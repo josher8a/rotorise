@@ -1,14 +1,3 @@
-/*
- * **The selector of `at`, read from the term of a codec.** The walk of a path at the type level:
- * each segment steps each frame to its children (`StepFrames`), and the frontier names a decision
- * (`KindOfFrames`). Two frames are one frame where their types are equal (`FrameSame`), with no
- * depth: the term in a type carries no closure and no fill value, so equal data is equal types.
- *
- * A term is a tuple. `['scope', D, K]` is the entry `K` of the record `D` of the terms of a scope,
- * and `['ref', N]` is a name of the scope that holds it. A frame is `[Term, Env]`: the type keeps
- * its own stack of scopes, head first, and `Lookup` resolves a name against the stack. A segment
- * is `['name', K]` or `['pos', I]`.
- */
 import type {
     AttributeName,
     AttributeValue,
@@ -20,15 +9,13 @@ import type { GroundKind, ground, setMember } from './term'
 type Some<X> = ['some', X]
 type None = ['none']
 
-// ── μG (Lang/ScopePath.lean) at DynamoDB ──
 type KindMember<K> = K extends GroundKind ? (typeof ground)[K]['member'] : never
 type SetMember<M> = M extends keyof typeof setMember
     ? (typeof setMember)[M]
     : 'none'
 /**
- * An entry of a scope is the model's \`ref\` where the entry reaches its own name, and its definition
- * elsewhere: the emitter prints an entry that closes no cycle as its body. So the member of an
- * entry is \`none\` on a cycle, and the member of the definition otherwise.
+ * `'M'` is a named member, `'L'` a list position, and `'none'` no known member. An entry that reaches
+ * its own name is a cycle and has no member. The emitter prints any other entry as its definition.
  */
 export type StoredMember<T, Env = []> = T extends ['scope', infer D, infer K]
     ? StoredMemberEntry<D, K>
@@ -67,7 +54,6 @@ type StoredMemberEntry<D, K> = K extends Reached<
 >
     ? 'none'
     : StoredMember<D[K & keyof D], [['scope', D]]>
-/** The names that a term reads and that no scope inside the term binds. */
 type VarsOf<T> = T extends ['ref', infer N]
     ? N
     : T extends ['scope', unknown, unknown]
@@ -77,7 +63,6 @@ type VarsOf<T> = T extends ['ref', infer N]
         : T extends object
           ? VarsOf<T[keyof T]>
           : never
-/** The names of \`D\` that the names \`New\` reach, through the definitions of \`D\`. */
 type Reached<D, New, Seen> = [Exclude<New, Seen>] extends [never]
     ? Seen
     : Reached<
@@ -86,8 +71,6 @@ type Reached<D, New, Seen> = [Exclude<New, Seen>] extends [never]
           Seen | (New & keyof D)
       >
 
-// ── a wall reaches no cycle ──
-/** The scope terms that a term holds, at any depth. */
 type ScopesOf<T> = T extends ['scope', unknown, unknown]
     ? T
     : T extends readonly unknown[]
@@ -95,11 +78,6 @@ type ScopesOf<T> = T extends ['scope', unknown, unknown]
       : T extends object
         ? ScopesOf<T[keyof T]>
         : never
-/**
- * The entries on a cycle that the names \`New\` of \`D\` reach, and the entries on a cycle of each
- * earlier scope that a reached definition holds. An entry is on a cycle where it reaches its own
- * name. A record with an index signature is the erased scope, and holds no cycle that the type reads.
- */
 type CyclesFrom<D, New> = string extends keyof D
     ? never
     : CyclesAmong<D, Reached<D, New, never> & keyof D>
@@ -108,13 +86,13 @@ type CyclesAmong<D, R extends keyof D> = R extends unknown
         ? R
         : CycleEntryOf<D[R]>
     : never
-/** **The entries on a cycle that a term reaches**, through each scope term that the term holds. */
+/** An entry is on a cycle where it reaches its own name. */
 export type CycleEntryOf<T> = ScopesOf<T> extends infer S
     ? S extends ['scope', infer D, infer K]
         ? CyclesFrom<D, K>
         : never
     : never
-/** The argument of each wall that a term holds, at any depth, above each scope term. */
+/** A wall is a `held` or a `legacy`: its arguments reach no entry on a cycle. */
 type WallArgsOf<T> = T extends [
     'held',
     unknown,
@@ -133,9 +111,7 @@ type WallArgsOf<T> = T extends [
           : T extends object
             ? WallArgsOf<T[keyof T]>
             : never
-/** The entries on a cycle of the scope \`D\` that a wall of the definition \`T\` reads through a \`ref\`. */
 export type ScopeWallCycle<D, T> = CyclesFrom<D, VarsOf<WallArgsOf<T>>>
-/** `unanimous`: the first member when every member equals it (`none` included), else `none`. */
 type Unanimous<L> = L extends [infer H, ...infer R]
     ? AllEq<R, H> extends true
         ? H
@@ -146,23 +122,22 @@ type AllEq<R, H> = R extends [infer X, ...infer Rs]
         ? AllEq<Rs, H>
         : false
     : true
-/** Whether two types are mutually assignable. */
+/** Mutual assignability. Frame identity uses `FrameSame`, not `Same`. */
 export type Same<A, B> = [A] extends [B]
     ? [B] extends [A]
         ? true
         : false
     : false
 
-// ── the segment, and the store's refusal (`Seg.member`, `apartG`) ──
 type SegMember<S> = S extends ['name', unknown] ? 'M' : 'L'
 type ApartAt<S, T, Env> = StoredMember<T, Env> extends 'none'
     ? false
     : [StoredMember<T, Env>] extends [SegMember<S>]
       ? false
       : true
+/** Apart gives no children. Not apart gives a refusal. */
 type ApartOr<S, T, Env> = ApartAt<S, T, Env> extends true ? Some<[]> : None
 
-// ── the body (`slotAtG`) ──
 export type Block<W> = W extends ['some', infer T] ? T : ['never']
 export type SlotAt<F, W, N> = N extends keyof F ? F[N] : ['optional', Block<W>]
 type SlotTerm<S> = S extends [
@@ -172,12 +147,12 @@ type SlotTerm<S> = S extends [
     ? T
     : never
 
-// ── `listChildG` ──
 type At<L, I, C extends unknown[] = []> = L extends [infer H, ...infer R]
     ? C['length'] extends I
         ? Some<H>
         : At<R, I, [...C, 0]>
     : None
+/** A position past the prefix reads the spread, or `never` when no spread exists. A suffix leaves it unknown. */
 type ListChild<Pre, Sp, Suf, I> = At<Pre, I> extends ['some', infer T]
     ? Some<T>
     : Suf extends []
@@ -186,11 +161,6 @@ type ListChild<Pre, Sp, Suf, I> = At<Pre, I> extends ['some', infer T]
           : Some<['never']>
       : None
 
-/**
- * The scope of the name `N` in the stack, and the stack under it (`env[i]?`, `env.drop (i + 1)`).
- * A scope `['scope', D]` binds each name of the record `D`. The name `N` reads the definition
- * `D[N]`, by one lookup in `D`, under the scope alone: a scope is closed.
- */
 type Lookup<Env, N> = Env extends [infer H, ...infer R]
     ? H extends ['scope', infer D]
         ? // a record with an index signature is the erased scope, and binds no name
@@ -202,25 +172,13 @@ type Lookup<Env, N> = Env extends [infer H, ...infer R]
         : Lookup<R, N>
     : None
 
-/**
- * A chain of names reads each entry of a scope at most one time. `Seen` holds the entries that the
- * chain read, as `['entry', D, K]`. An entry that `Seen` holds again closes a cycle that holds no
- * container, and the chain stops there.
- */
 type Listed<P, A> = A extends [infer Q, ...infer R]
     ? FrameSame<P, Q> extends true
         ? true
         : Listed<P, R>
     : false
 
-/**
- * **One frame for one entry.** An entry of a scope, or a `ref` that a scope binds, is the frame
- * of the definition of the entry, under the scope alone. So two paths to one entry give one frame,
- * as two paths to one term object give one term.
- *
- * A reader that goes into the options of a union reads each option under the scope stack of the
- * frame that holds the union, and not under an empty stack.
- */
+/** A frame is `[Term, Env]`: a term with the scope stack that its names read. */
 export type Norm<T, Env, Seen extends unknown[] = []> = EntryOf<
     T,
     Env
@@ -230,24 +188,11 @@ export type Norm<T, Env, Seen extends unknown[] = []> = EntryOf<
         : Norm<M, ME, [E, ...Seen]>
     : [T, Env]
 
-/**
- * **The node that a term names**: the term, or the definition at the end of its chain of entries
- * and names, under the scope that binds each name. A former that inspects an argument reads this.
- */
 export type NodeOf<T> = Norm<T, []>[0]
 
 /**
- * **Whether a term holds no value**, the type of `holdsNoValue`: `never`, a union whose every
- * option holds no value, and a `held`, a `refine` or a `legacy` whose inner term holds no value,
- * each read at the node that a name names. An array of options with no fixed length decides
- * nothing. A repeated entry closes a cycle with no container, which the guard refuses, and holds a
- * value. `Env` is the scope that binds the names of `T`: a term that a walk reached inside a scope
- * reads its names there.
- *
- * **The type reads one level, and is exact at each accepted codec.** `holdsNoValue` reads the
- * least fixed point. The two differ at a list or an object that has a part that holds no value,
- * and the judgment refuses each such list and object where it is built. So a node that holds no
- * value is a bottom form, and the one level reads it.
+ * The type reads one level, not the least fixed point. A list or an object with a part that holds no
+ * value is refused at construction, so one level is exact for each accepted codec.
  */
 export type HoldsNoValue<T, Env = []> = EmptyAt<T, Env, []>
 type EmptyAt<T, Env, Seen extends unknown[]> = T extends ['never']
@@ -273,7 +218,7 @@ type EveryEmpty<Os, Env, Seen extends unknown[]> = Os extends readonly []
           : false
       : false
 
-// ── `childG`, `joinAll`, `childN`, `GFrame.child` ──
+/** An opaque term is its own child, so a name that the term does not declare reads as opaque. */
 type ChildD<S, Env extends unknown[], T, Seen extends unknown[]> = T extends [
     'never',
 ]
@@ -320,7 +265,6 @@ type FrameChild<S, F> = F extends [infer T, infer Env extends unknown[]]
     ? ChildD<S, Env, T, []>
     : None
 
-// ── `Term.at`, one segment ──
 type MapChild<S, Fs> = Fs extends [infer F, ...infer R]
     ? FrameChild<S, F> extends ['some', infer A extends unknown[]]
         ? MapChild<S, R> extends ['some', infer B extends unknown[]]
@@ -328,25 +272,20 @@ type MapChild<S, Fs> = Fs extends [infer F, ...infer R]
             : None
         : None
     : Some<[]>
-// ── `pathHeadC`, `frameNeverC` ──
 type FrameNever<F> = F extends [infer T, infer Env]
     ? Norm<T, Env> extends [['never'], unknown]
         ? true
         : false
     : false
 
-/** `frameSameC`: one datum at each position, as an exact type equality. */
+/** A term carries no closure and no fill value, so equal data gives equal types. */
 type FrameSame<F, G> = (<X>() => X extends F ? 1 : 2) extends <
     X,
 >() => X extends G ? 1 : 2
     ? true
     : false
 
-/**
- * The child terms of a node that the walks of a caller function and of a read widening share: the
- * options of a union, the element of a set, the positions of a list and the fields and the rest of an
- * object. `never` where the node has no child. The run time reads the same children with `reaches`.
- */
+/** The run time reads the same children with `reaches`. */
 type ChildTerms<T> = T extends ['union', infer Os extends unknown[]]
     ? Os
     : T extends ['set', infer E]
@@ -366,10 +305,8 @@ type ChildTerms<T> = T extends ['union', infer Os extends unknown[]]
           : never
 
 /**
- * **Whether a term holds a function of the caller** at any depth: a `held` of a caller's adapter, a
- * `refine` or a `legacy`. The run time tells two such functions apart by object identity, which no
- * type carries. A `ref` is one entry in one scope, so a `ref` holds no function of its own. A
- * library adapter reads through to its inner term.
+ * The run time tells two caller functions apart by object identity, which no type carries. A `legacy`
+ * counts as a caller function, because its older reader may be one.
  */
 type HoldsCallerFunction<T> = T extends
     | ['refine', ...unknown[]]
@@ -392,11 +329,7 @@ type HoldsCallerFunction<T> = T extends
           ? true
           : false
 
-/**
- * **Whether a term reaches a `legacy`** at any depth, the type of `widensRead`. The walk reads
- * through a `held` on both sides and through a `refine`. A `ref` is no node here: the term names an
- * entry that the type cannot read, so the answer is `false` where the run time reads the entry.
- */
+/** Whether a term reaches a `legacy` at any depth. The type answers `false` where the run time reads a ref's entry. */
 export type WidensRead<T> = T extends ['legacy', unknown, unknown]
     ? true
     : T extends ['scope', infer D, infer K]
@@ -412,10 +345,6 @@ export type WidensRead<T> = T extends ['legacy', unknown, unknown]
               : false
 type Or<A, B> = A extends true ? true : B
 
-/**
- * **Whether the node of a term, read through each `refine`, is a `legacy`**, the type of
- * `isLegacyElement`. A `ref` is no node here, and the entry of a scope is read as its term.
- */
 export type IsLegacyElement<T> = T extends ['legacy', unknown, unknown]
     ? true
     : T extends ['scope', infer D, infer K]
@@ -425,10 +354,8 @@ export type IsLegacyElement<T> = T extends ['legacy', unknown, unknown]
         : false
 
 /**
- * **Whether a term owns the null point**, the type of `ownsNullOf`: `true`, `false`, or `'unknown'`
- * where no term decides it. A `legacy` and a `held` that does not exclude null on both sides are
- * unknown, because the answer lies in a function of the caller. A `ref` is no node here, so it
- * answers `false`, and the caller reads the free names for the open case.
+ * A `legacy` is unknown, and a `held` is unknown unless both its terms own no null. The answer lies in
+ * a function of the caller. A `ref` answers `false`, so a caller reads the free names for the open case.
  */
 export type OwnsNull<T> = T extends ['prim', ['base', 'null']] | ['opaq']
     ? true
@@ -469,21 +396,16 @@ type AllSame<F, Fs> = Fs extends [infer G, ...infer R]
         : false
     : true
 
-/*
- * A node of the selector holds the frames of `Term.at` at its path, or `'refused'` where the store
- * refuses the path. The node offers a name that some head declares, an open name where a head
- * holds a rest or an opaque term, and a position where a head is a list. The decision at the node
- * is `pathKindC` of its frames.
- */
-
-/** The frames one segment down, or `'refused'`. */
 export type StepFrames<S, Fs> = Fs extends unknown[]
     ? MapChild<S, Fs> extends ['some', infer G]
         ? G
         : 'refused'
     : 'refused'
 
-/** `pathKindC` of the frames of a node. */
+/**
+ * `'someVariants'`: some frame holds no value and another does. `'ambiguous'`: the frames differ, or a
+ * caller function decides the node.
+ */
 export type KindOfFrames<Fs> = Fs extends [infer F, ...infer R]
     ? AnyNever<Fs> extends true
         ? AllNever<Fs> extends true
@@ -538,15 +460,8 @@ export type OffersAt<Fs> = Fs extends unknown[]
       }[number]
     : never
 
-/** The first frame of a node: the frame that a resolved path reads. */
 export type FirstFrame<Fs> = Fs extends [infer F, ...unknown[]] ? F : never
 
-/**
- * **The attribute that the codec at a frame writes**: the member that `μG` answers, as the one
- * attribute of that member. Where `μG` answers no member, the attribute is the union of the
- * attributes of the options, and the wide `AttributeValue` where an option has no member that the
- * type computes: `opaque`, a cycle with no container, a set whose element has no member.
- */
 export type EncodedFrame<F> = F extends [infer T, infer Env]
     ? MembersAt<T, Env, []> extends infer M
         ? 'wide' extends M
@@ -554,11 +469,7 @@ export type EncodedFrame<F> = F extends [infer T, infer Env]
             : Carrying<M & AttributeName>
         : never
     : AttributeValue
-/**
- * The members that a term writes, or `'wide'`: a name, an entry, a wall and a refinement write
- * what the term under them writes, a union writes what its options write, and `never` writes
- * nothing.
- */
+/** `'wide'` is any attribute, where the type computes no member. */
 type MembersAt<T, Env, Seen extends unknown[]> = T extends ['never']
     ? never
     : EntryOf<T, Env> extends ['some', infer E, infer M, infer ME]
@@ -608,20 +519,17 @@ type FloatLits<T> = T extends ['prim', ['literal', 'number', infer S]]
       ? { [I in keyof Os]: FloatLits<Os[I]> }[number]
       : number
 
-/**
- * The decoded type of the codec at a frame, as a function of the term. An adapter of a caller
- * decodes to the decoded type of its outer term. A refinement decodes to the type that its
- * predicate proves, and to the decoded type of its inner term where the predicate proves nothing.
- */
 export type DecodeFrame<F> = F extends [infer T, infer Env extends unknown[]]
     ? DecodeT<T, Env>
     : never
-/** The decoded type of a closed term, as of an entry of a scope. */
 export type DecodeTerm<T> = DecodeT<T, []>
 /*
- * `Seen` holds the entries that a chain of names with no list and no object between them read. A
- * guarded recursion starts a new chain at its container, where the decoded type is lazy. An
- * unguarded scope, which the run time refuses, decodes to `never` and does not recurse without end.
+ * A guarded recursion starts a new chain at its container, where the decoded type is lazy. An
+ * unguarded scope decodes to `never`, so the type does not recurse without end. The run time refuses it.
+ */
+/*
+ * A held term: I is the inner term, O the outer term, and H the foreign input when the outer is a schema.
+ * A legacy decodes to its current term, because the older reader returns the current type.
  */
 type DecodeT<
     T,
@@ -699,10 +607,8 @@ type DecodeTuple<L extends unknown[], Env extends unknown[]> = {
     [I in keyof L]: DecodeT<L[I], Env>
 }
 /*
- * An empty half is no `{}`. A `{}` in the intersection makes an object of optional names
- * no weak type, and a weak type is what keeps two members of a union apart.
+ * An empty half is not `{}`: an intersection with `{}` drops the weak type that keeps two union members apart.
  */
-/** The value of a name: an `undefinable` name stays present and can hold `undefined`. */
 type SlotValue<S, Env extends unknown[]> = S extends ['undefinable', infer T]
     ? DecodeT<T, Env> | undefined
     : DecodeT<SlotTerm<S>, Env>
@@ -724,7 +630,7 @@ export type DecodeObject<Fd, W, Env extends unknown[]> = ([
         : { readonly [K in OptNames<Fd>]?: DecodeT<SlotTerm<Fd[K]>, Env> }) &
     (W extends ['some', infer R]
         ? {
-              // the index admits the declared fields too, as `DerivedItem` does
+              // TypeScript requires each declared field to fit the index signature.
               readonly [name: string]:
                   | DecodeT<R, Env>
                   | {
@@ -734,24 +640,11 @@ export type DecodeObject<Fd, W, Env extends unknown[]> = ([
           }
         : unknown)
 
-/*
- * **The clause of `narrow`, read on the terms**, as the walk of `at` reads it. A frame gives the
- * options of its union, or itself, through names. The frames of the narrowed node are the options
- * that the clause keeps ({@link Separates}).
- */
+/** A reader of a union option keeps the scope stack of the enclosing frame. An empty stack reads the names wrong. */
 type OptionsOf<F> = F extends [['union', infer Os extends unknown[]], infer Env]
     ? { [I in keyof Os]: [Os[I], Env] }
     : [F]
 
-/*
- * **The graph decision of `narrow`, read on the terms**: the model's `Scoped.disjoint` at the
- * stored views of the clause and of an option, as `narrowAcross` reads it. The left operand is the
- * clause, and the right operand is the option. A `held` reads its inner term, an older reader on
- * the left reads any attribute, an older reader on the right is apart where both its terms are apart, as a union is, and a `fill` slot is optional. Below a guard a pair of entries is assumed apart
- * while the walk compares the two bodies: `A` holds the assumed pairs. `false` states nothing.
- * Two list shapes with no spread are ported ({@link ListApart}). A list with a spread reads as not apart.
- */
-/** An entry of a scope, as `['entry', D, K]` with its body and scope stack, or `None`. */
 type EntryOf<T, Env> = T extends ['scope', infer D, infer K]
     ? ['some', ['entry', D, K], D[K & keyof D], [['scope', D]]]
     : T extends ['ref', infer N]
@@ -759,6 +652,7 @@ type EntryOf<T, Env> = T extends ['scope', infer D, infer K]
           ? ['some', ['entry', D, N], M, [['scope', D]]]
           : None
       : None
+/** Apart means the two terms share no value. A `false` answer states nothing. */
 export type ApartG<L, LE, R, RE, A extends unknown[]> = RowG<L, LE, R, RE, A>
 type RowG<L, LE, R, RE, A extends unknown[]> = EntryOf<L, LE> extends [
     'some',
@@ -792,7 +686,6 @@ type RowG<L, LE, R, RE, A extends unknown[]> = EntryOf<L, LE> extends [
                       : L extends ['object', ['mk', infer CF, infer CW]]
                         ? RightG<L, LE, R, RE, A, ['obj', CF, CW, LE]>
                         : false
-/** The rows of the right operand alone (`rightC`), then the family `Fam` of the left row. */
 type RightG<L, LE, R, RE, A extends unknown[], Fam> = EntryOf<R, RE> extends [
     'some',
     unknown,
@@ -885,12 +778,7 @@ type FamG<Fam, R, RE, A extends unknown[]> = Fam extends ['prim', infer G]
                 ? true
                 : false
           : false
-/**
- * **Two list shapes** (`listRowG`): one position is apart in the aligned rows at each common
- * length. Two lists with no spread have one length each. Two lengths that differ share no row, so
- * the lists are apart, and two equal lengths are apart where one position pair is apart. A spread
- * on either side shares rows at many lengths, and the type answers `false` there: not apart.
- */
+/** A spread gives many lengths, so the type answers `false` there: not apart. */
 type ListApart<LP, LS, LU, LE, RP, RS, RU, RE, A extends unknown[]> = [
     LS,
     RS,
@@ -916,9 +804,8 @@ type ZipApart<Xs, XE, Ys, YE, A extends unknown[]> = Xs extends [
             : ZipApart<XR, XE, YR, YE, A>
         : false
     : false
-/** Whether a slot holds its name in the stored view: `req` only, as a `fill` may lack it. */
+/** A `fill` may lack its name, so only `req` holds it. */
 type IsReqT<S> = S extends ['req', unknown] ? true : false
-/** `pairX`: a pair of entries already assumed is apart, a new pair is assumed, and any other pair runs the row at the same fuel. */
 type PairG<X, XE, Y, YE, A extends unknown[]> = EntryOf<X, XE> extends [
     'some',
     infer I,
@@ -931,7 +818,7 @@ type PairG<X, XE, Y, YE, A extends unknown[]> = EntryOf<X, XE> extends [
             : ApartG<XM, XME, YM, YME, [[I, J], ...A]>
         : ApartG<X, XE, Y, YE, A>
     : ApartG<X, XE, Y, YE, A>
-/** `primsApart`: two kinds, or two literals of one kind with two texts. Bytes are not compared. */
+/** Bytes are not compared, so two binary literals are not apart. */
 type PrimsApartT<G, G2> = G extends ['base' | 'literal', infer K, ...unknown[]]
     ? G2 extends ['base' | 'literal', infer K2, ...unknown[]]
         ? Same<K, K2> extends true
@@ -949,12 +836,7 @@ type PrimsApartT<G, G2> = G extends ['base' | 'literal', infer K, ...unknown[]]
             : true
         : false
     : false
-/**
- * A term of a pattern, open at every object, as `opened` reads a pattern at run time: an object
- * without a declared rest holds `opaque` at every undeclared name, and the opening reads through
- * a union, a list, a `held`, an older reading and each entry of a scope. It stops at a set and at a
- * refinement. A `ref` stays a name, and the entry that the scope binds to the name is open.
- */
+/** An object without a declared rest opens to `opaq` at each undeclared name, as the run time opens a pattern. */
 export type OpenT<T> = T extends ['object', ['mk', infer F, infer W]]
     ? [
           'object',
@@ -987,13 +869,11 @@ export type OpenT<T> = T extends ['object', ['mk', infer F, infer W]]
               ? ['scope', { [N in keyof D]: OpenT<D[N]> }, K]
               : T
 
-/** The clause as a term: each key required at the open term of its codec, and an opaque block. */
 type ClauseT<CT> = [
     'object',
     ['mk', { [K in keyof CT]: ['req', OpenT<CT[K]>] }, ['some', ['opaq']]],
 ]
 
-/** Whether the clause separates an option. `CT` holds the term of the codec at each key. */
 type Separates<H, CT> = H extends [infer T0, infer E0 extends unknown[]]
     ? ApartG<ClauseT<CT>, [], T0, E0, []>
     : false
@@ -1003,10 +883,6 @@ type KeptOptions<Hs, CT> = Hs extends [infer H, ...infer R]
         : [H, ...KeptOptions<R, CT>]
     : []
 
-/**
- * The frames of a node after `narrow`, or `'refused'`: the options that the clause keeps, each one
- * a frame, as the walk of `at` carries each kept option as one codec.
- */
 export type NarrowFrames<Fs, CT> = Fs extends unknown[]
     ? NarrowEach<Fs, CT>
     : 'refused'
@@ -1017,10 +893,6 @@ type NarrowEach<Fs, CT> = Fs extends [
     ? [...KeptOptions<OptionsOf<Norm<T, Env>>, CT>, ...NarrowEach<R, CT>]
     : []
 
-/**
- * Whether an option of the frames is an unbound `ref`: a codec whose type carries no term, which a
- * clause cannot read.
- */
 export type HoldsFree<Fs> = Fs extends unknown[]
     ? [
           Extract<
@@ -1039,7 +911,6 @@ export type HoldsFree<Fs> = Fs extends unknown[]
         : true
     : true
 
-/** An option that is a `ref` that no scope of its stack binds. */
 type Unbound<O> = O extends [['ref', infer N], infer Env]
     ? Lookup<Env, N> extends ['some', unknown, unknown]
         ? never
