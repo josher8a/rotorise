@@ -38,7 +38,6 @@ import type {
     Body,
     DefOf,
     ElementMark,
-    ElementsMark,
     IndexMark,
     Itemable,
     indexMarker,
@@ -50,6 +49,7 @@ import type {
     OfParts,
     OptionsMark,
     optionsMarker,
+    PositionsMark,
     ScopeTerms,
     sliceKey,
     Term,
@@ -181,7 +181,7 @@ export type Deep<C, Defs> = TermOf<C> extends [
               readonly rest: infer Rest extends AnyCodec | undefined
           }
         ? ObjectCodec<SpecInScope<Spec, Defs>, Rest>
-        : C extends ElementsMark<infer Cs extends readonly unknown[]>
+        : C extends PositionsMark<infer Cs extends readonly unknown[]>
           ? [readonly unknown[]] extends [Cs]
               ? C
               : ListCodec<{

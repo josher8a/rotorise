@@ -26,9 +26,9 @@ import type { IsLegacyElement, StoredMember, WidensRead } from './pathModel'
 import { CodecError } from './result'
 import type {
     ElementMark,
-    ElementsMark,
-    elementsMarker,
     markedCodec,
+    PositionsMark,
+    positionsMarker,
     Term,
     TermMark,
     TermNode,
@@ -38,7 +38,7 @@ import type {
 type ListTerm = TermNode<'list'>
 
 export type FixedElements<C> = C extends {
-    readonly [elementsMarker]?: infer Cs extends readonly unknown[]
+    readonly [positionsMarker]?: infer Cs extends readonly unknown[]
 }
     ? true extends HasSpreadIn<Cs>
         ? never
@@ -46,7 +46,7 @@ export type FixedElements<C> = C extends {
     : never
 /** The run time reads the same positions: `pre` of the term. */
 export type LeadingElements<C> = C extends {
-    readonly [elementsMarker]?: infer Cs extends readonly unknown[]
+    readonly [positionsMarker]?: infer Cs extends readonly unknown[]
 }
     ? Leading<Cs>
     : never
@@ -165,7 +165,7 @@ export type ListCodec<Cs extends readonly unknown[]> = AttributeCodec<
 > &
     TermMark<ListTermOf<Cs>> &
     Free<FreeOf<Cs[number]>> &
-    ElementsMark<Cs>
+    PositionsMark<Cs>
 
 /**
  * The accumulator keeps the recursion tail-recursive. TypeScript unrolls that form to a thousand

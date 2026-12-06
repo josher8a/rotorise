@@ -379,7 +379,7 @@ p240_23_unchanged_spec_rebuilt	src/codec/scopeSlice.ts	s/if \(one === node\.body
 p240_24_union_empty_is_never	src/codec/sums.ts	s/if \(first === undefined\) return never/if (false) return never/	npx vitest --run src/codec/spec/sums/untagged.spec.ts	is the codec of never, the join of no element
 p240_25_cover_rest_unnarrowed	src/codec/scopeSlice.ts	s/^            return inner\.rest$/            return [piece]/	npx vitest --run src/codec/spec/slice	Property failed
 p240_26_cover_keep_dropped	src/codec/scopeSlice.ts	s/^            keep\.push\(\.\.\.inner\.keep\)$/            void inner.keep/	npx vitest --run src/codec/spec/slice	Property failed
-p240_27_presence_split_without_flag	src/codec/scopeSlice.ts	s/^                !presence \|\|$/                false ||/	npx vitest --run src/codec/spec/slice	Property failed
+p240_27_presence_split_without_flag	src/codec/scopeSlice.ts	s/if \(!splits \|\| declared === undefined/if \(false || declared === undefined/	npx vitest --run src/codec/spec/slice	Property failed
 p240_28_slot_fits_whole_skipped	src/codec/scopeSlice.ts	s/^        if \(below\(mine\.def, wanted\.def, 'value'\)\) continue$/        if (false) continue/	npx vitest --run src/codec/spec/slice	Property failed
 p240_29_leaf_no_fit_is_kept	src/codec/scopeSlice.ts	s/if \(!leafFits\) return \{ keep: \[\], rest: \[piece\] \}/if (!leafFits) return { keep: [piece], rest: [] }/	npx vitest --run src/codec/spec/slice	Property failed
 p240_30_rest_earlier_empty_unread	src/codec/scopeSlice.ts	s/if \(before\.some\(\(other\) => other\.keep\.length === 0\)\) break/if (false) break/	npx vitest --run src/codec/spec/slice	Property failed

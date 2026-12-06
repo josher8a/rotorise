@@ -443,7 +443,7 @@ export type DiffersSomewhere<
  * own literal stays a refusal at construction. An adapter with a wider decoded type overlaps every
  * tag, so the type refuses a pair that the run time admits.
  */
-export type DecodesTogether<
+export type RefusedPair<
     A,
     B,
     Ks extends readonly PropertyKey[],
@@ -474,7 +474,7 @@ export type SharedAssignmentsFrom<
 > = Rest extends readonly [infer Next, ...infer Tail extends readonly unknown[]]
     ?
           | (DiffersSomewhere<Head, Next, Ks> extends true
-                ? DecodesTogether<Head, Next, Ks> extends true
+                ? RefusedPair<Head, Next, Ks> extends true
                     ? `options ${At} and ${Cursor['length']}`
                     : never
                 : `options ${At} and ${Cursor['length']} (${SharedTag<Head, Next, Ks>})`)

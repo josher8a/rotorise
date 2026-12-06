@@ -936,14 +936,14 @@ export const slotRefusal = (
 export const coverOf = (
     here: Piece,
     members: readonly Term[],
-    presence: boolean,
+    splits: boolean,
 ): SpecSlice => {
     const keep: Piece[] = []
     let rest: readonly Piece[] = [here]
     for (const member of members) {
         if (member.kind !== 'object') continue
         rest = rest.flatMap((piece) => {
-            const inner = sliceSpec(piece, member, presence)
+            const inner = sliceSpec(piece, member, splits)
             keep.push(...inner.keep)
             return inner.rest
         })
@@ -959,7 +959,7 @@ export const coverOf = (
  * An object with an open key entry is refused where a field changes, because the type of a part holds
  * the declared names only, and the type cannot state the refusal.
  *
- * `presence` is `true` where the caller can replace an option by parts. It is `false` for a
+ * `splits` is `true` where the caller can replace an option by parts. It is `false` for a
  * dissection: the tag table maps each literal to one member whole, and a part is a member that
  * changed, which the table cannot key. The dissection keeps its old answer: a member that does not fit
  * whole stays out of the extraction, and the exclusion keeps the member whole.
@@ -967,7 +967,7 @@ export const coverOf = (
 export const sliceSpec = (
     piece: Piece,
     wantedObject: TermNode<'object'>,
-    presence: boolean,
+    splits: boolean,
 ): SpecSlice => {
     let leafFits = true
     type Entry = {
@@ -1009,7 +1009,7 @@ export const sliceSpec = (
             original.push(here)
             if (below(summand, wanted, 'value')) keep.push(here)
             else {
-                const inner = coverOf(here, members, presence)
+                const inner = coverOf(here, members, splits)
                 keep.push(...inner.keep)
                 rest.push(...inner.rest)
             }
@@ -1049,11 +1049,7 @@ export const sliceSpec = (
         // `value` order a `fill` slot is required, so the pattern refuses no absent row
         if (!absentBelow(mine, wanted, 'value')) {
             const declared = own(piece.fields, name)
-            if (
-                !presence ||
-                declared === undefined ||
-                declared.mark === 'req'
-            ) {
+            if (!splits || declared === undefined || declared.mark === 'req') {
                 leafFits = false
                 continue
             }

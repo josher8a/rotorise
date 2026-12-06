@@ -1494,9 +1494,9 @@ export type OptionsMark<Os> = { readonly [optionsMarker]?: Os }
 /** The index of a union: no index, or the key set that tells its members apart. */
 export declare const indexMarker: unique symbol
 export type IndexMark<Ix> = { readonly [indexMarker]?: Ix }
-/** The element codecs of a list, in declared order. A slice at a position rebuilds the codec there. */
-export declare const elementsMarker: unique symbol
-export type ElementsMark<Cs> = { readonly [elementsMarker]?: Cs }
+/** The codec of each position of a list, in declared order. A slice at a position rebuilds the codec there. */
+export declare const positionsMarker: unique symbol
+export type PositionsMark<Cs> = { readonly [positionsMarker]?: Cs }
 /**
  * The element codec of an `array` or a `spread`. The term keeps the element term, and the type drops
  * the codec. A scope that closes a `ref` below the element rebuilds the node from this mark.
