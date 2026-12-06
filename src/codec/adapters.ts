@@ -281,7 +281,8 @@ export function legacy(options: {
     readonly older: AnyCodec | OlderHalf
 }): AnyCodec {
     const { current, older } = options
-    if ('from' in older) return legacyOf(current, older.from, older.decode)
+    // A codec always has `def`, and an older half never does. A codec may carry a member named `from`.
+    if (!('def' in older)) return legacyOf(current, older.from, older.decode)
     return legacyOf(current, older, undefined)
 }
 

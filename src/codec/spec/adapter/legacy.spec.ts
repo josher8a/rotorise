@@ -131,6 +131,16 @@ describe('an older encoding held as something else', () => {
     })
 })
 
+describe('an older codec with a member named from is read as the codec', () => {
+    it('reads the older codec, although the codec has a member named from', () => {
+        const Shaped = legacy({
+            current: decimal,
+            older: { ...string, from: number },
+        })
+        expect(Shaped.unsafeDecode({ S: '1.5' })).toBe('1.5')
+    })
+})
+
 describe('an attribute the row does not have', () => {
     it('reads as the value the entity says it has', () => {
         const old: AttributeMap = { id: { S: 'o1' }, rate: { N: '1.5' } }
