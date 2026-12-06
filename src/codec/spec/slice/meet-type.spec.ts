@@ -31,10 +31,10 @@ import {
     undefinable,
     union,
 } from '../../codec'
-import { meetOrdered } from '../../meet'
 import { dynamoNumber } from '../../prisms'
 import { failed, orThrow } from '../../result'
 import { fits } from '../../separation'
+import { meetOrdered } from './meet.testkit'
 
 /** The definition of a codec, read through `AnyCodec` because a meet at `never` has the type `never`. */
 const defOf = (codec: AnyCodec) => codec.def

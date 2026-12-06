@@ -94,11 +94,11 @@ import {
     sliceableOf,
     unionAt,
 } from '../lean'
-import { meetOrdered } from '../meet'
 import { dynamoNumber } from '../prisms'
 import { Disagreement, failed, orThrow } from '../result'
 import { agrees, disjoint, storedApart, viewsDisjoint } from '../scoped'
 import { fits } from '../separation'
+import { meetOrdered } from '../spec/slice/meet.testkit'
 import type { Term } from '../term'
 import {
     holdsNoValue,

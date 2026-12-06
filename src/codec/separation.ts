@@ -723,7 +723,7 @@ export const sameForm = (a: NameForm, b: NameForm): boolean =>
 /**
  * **The order of the slice**: whether every value that the term `a` decodes, as written, is a
  * value of the opening of the pattern `p`. `fits(a, p)` holds exactly where the meet that reads `a`
- * as written and `p` open ({@link meetOrdered}) is `a`, up to a refinement, whose predicate the
+ * as written and `p` open (the open meet) is `a`, up to a refinement, whose predicate the
  * host cannot read. The order itself is {@link below} at the `value` order, and the opening is
  * {@link opened}.
  */

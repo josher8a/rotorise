@@ -34,7 +34,6 @@ import {
     undefinable,
     union,
 } from '../../codec'
-import { meetOrdered } from '../../meet'
 import { binary, dynamoNumber } from '../../prisms'
 import { failed, orThrow } from '../../result'
 import type { StandardSchemaV1 } from '../../standard'
@@ -44,6 +43,7 @@ import {
     checkRoundTrip,
     rngFrom,
 } from '../../testing'
+import { meetOrdered } from './meet.testkit'
 
 const Pet = object({ petId: string, name: string })
 const Price = object({ price: decimal, gift: optional(boolean) })

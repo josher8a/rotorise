@@ -455,7 +455,7 @@ export const fillEquals = (a: unknown, b: unknown): boolean => {
  * reads. The meet of two codecs reads it. `value` compares decoded values alone, because a pattern
  * has no decode of its own: a `fill` slot always gives a value, so the slot equals a
  * required slot, as the model's `AltClause.admitsC` reads a fill through `slotReq`. `fits`, the
- * slice and the pattern side of {@link meetOrdered} read it. The presence marks give one answer in
+ * slice and the pattern side of the open meet read it. The presence marks give one answer in
  * both orders.
  */
 export type Order = 'relation' | 'value'

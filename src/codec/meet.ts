@@ -45,7 +45,6 @@ import type {
 import {
     aligned,
     asComposed,
-    asOrdered,
     below,
     blockOf,
     summandsOf,
@@ -1006,28 +1005,13 @@ export const meetFactors = (
 }
 
 /**
- * **The meet that reads the option as written and the pattern open.** The option `o` lies below the
- * pattern `p` ({@link fits}) exactly where this meet is `o`, up to a refinement and an older
- * reading, whose functions the host cannot read, and `o` overlaps `p` exactly where this meet holds
- * a value. A pattern has no decode of its own, so the walk reads the `value` order.
- */
-export const meetOrdered = (option: AnyCodec, pattern: AnyCodec): AnyCodec =>
-    orThrow(
-        andThen(
-            meetOfTwo(
-                termOf(option),
-                termOf(pattern),
-                walkAt(asOrdered, 'value'),
-            ),
-            (met) => codecOfMeet([option, pattern], met),
-        ),
-    )
-
-/**
  * The codec of a meet, the one interpretation at the end of the walk. A meet that is the term of a
  * factor is that factor, so a factor that lies below the others is returned as it was written.
  */
-const codecOfMeet = (factors: readonly AnyCodec[], met: Term): AnyCodec =>
+export const codecOfMeet = (
+    factors: readonly AnyCodec[],
+    met: Term,
+): AnyCodec =>
     factors.find((one) => termOf(one) === met) ??
     (met === bottom ? never : codecOfTerm(met))
 
