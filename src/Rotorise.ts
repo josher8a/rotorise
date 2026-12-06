@@ -3617,7 +3617,7 @@ type DistinctIndexes<Indexes> = Indexes extends undefined
  * The arms map one to one to the sort conditions of a key condition expression: `equals` to `=`,
  * and `beginsWith` to `begins_with`. A prefix is a joined string, so it is `S`.
  */
-export type SortCondition<Name extends string = string> =
+type SortCondition<Name extends string = string> =
     | { readonly name: Name; readonly equals: Carrying<KeyMember> }
     | { readonly name: Name; readonly beginsWith: Attribute<'S'> }
 
@@ -6033,14 +6033,12 @@ export { carrying, DynamoNumber } from './codec/attribute'
  * `scripts/surface-names.sh` compares the whole name set against `scripts/surface/*.txt`.
  */
 export type {
-    AllObjects,
     AnyCodec,
     AnyObjectCodec,
     AnySpread,
     ArrayOver,
     AttributeCodec,
     AttributeOf,
-    Attributes,
     BaseT,
     BinaryCodec,
     BooleanCodec,
@@ -6057,25 +6055,19 @@ export type {
     EntryOptionSpecs,
     EntrySpec,
     EveryButNumberT,
-    FloatT,
     Free,
     HeldT,
     IsUnion,
     ItemCodec,
-    ItemSpec,
     ListCodec,
-    ListOf,
-    ListWrites,
     LiteralBase,
     LiteralValue,
     LitT,
-    LocatedCodec,
     Marks,
     MissingCodec,
     Nestable,
     NumberCodec,
     ObjectCodec,
-    ObjectEntry,
     ObjectOf,
     ObjectSlot,
     ObjectTermOf,
@@ -6089,23 +6081,15 @@ export type {
     Rng,
     ScopeTerms,
     Segment,
-    SetBase,
-    SetOf,
-    SetOver,
     SetSlot,
     Shape,
     SpecsOf,
-    SpreadCodec,
-    SpreadOnce,
     StringCodec,
     TaggedCodec,
     TermMark,
     UndefinableCodec,
     UnionCodec,
     UnionItemCodec,
-    VariantOf,
-    Writes,
-    WrittenBy,
 } from './codec/codec'
 export {
     andThen,

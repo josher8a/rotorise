@@ -1,6 +1,4 @@
-CheckOptions
 Checkable
-Difference
 Reference
 arbitraryOf
 checkAgainst

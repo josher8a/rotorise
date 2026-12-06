@@ -192,7 +192,7 @@ const shrinkCounterexample = <T>(
     return { value: best, steps }
 }
 
-export type CheckOptions<T = unknown> = {
+type CheckOptions<T = unknown> = {
     /** How many values to try. */
     count?: number
     /** Reported with any counterexample, and enough to reproduce it exactly. */
@@ -1635,7 +1635,7 @@ export const shrinkOf = (
 // ── conforming to the marshaller you already have ────────────────────
 
 /** Where two encodings first disagree, and what each put there. */
-export type Difference = {
+type Difference = {
     readonly path: readonly (string | number)[]
     readonly ours: unknown
     readonly theirs: unknown
