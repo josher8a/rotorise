@@ -53,82 +53,41 @@ import {
     storedPin,
 } from './term'
 
-/* ── the readers ──────────────────────────────────────────────────────────────────────── */
-
 /*
- * A reader here answers from the **term** and nothing else, which is what makes the term determine
- * the codec rather than describe it. `constantOf` is the one left in this file; `member` and
- * `occV` are `term.ts`'s, `agrees` is `scoped.ts`'s, and
- * `accepts` and `readsBack` ask the pair in `denote.ts`.
- *
- * They take a *codec* and read its term rather than taking the term, and that is the decision
- * rather than a leftover. A child position holds a term, so a reader recursing into one calls
- * `codecOfTerm`, which memoises on the frozen term and answers the codec that was already built.
- * A `Term` parameter instead moves the `.def` read from one place inside each of them out to
- * every call site.
- *
- * This is a section note and deliberately not a docstring: it binds to no declaration, so it
- * opens with one star rather than two. `docstring_anchor.py` is the check a doc comment here
- * would trip.
+ * `constantOf` reads a codec through its term. A `Term` parameter would move the `.def` read to every call site.
+ * This block binds to no declaration, so it is not a docstring.
  */
 
 /**
- * What one declared attribute decides, read where the field is held.
- *
- * The two presence marks answer differently and neither is the codec's answer. A name that may be absent
- * decides nothing about a key, because a key built from it would have no value to build from in the
- * rows that omit it. A fill value is written always, so what it fills still decides.
- *
- * A reader of the term alone does not answer this. A term is what a codec has, a field is not a
- * codec, and the body is what holds a field — so this reads the mark first and the term second.
+ * A name that may be absent decides no key: a key built from it lacks a value in the rows that omit it.
+ * A fill value is always written, so it still decides.
  */
 export const constantOf = (declared: Field): unknown => {
     if (declared.mark === 'optional' || declared.mark === 'undefinable')
         return undefined
     const t = declared.def
-    // **A single-valued literal decides; two admissible values narrow without deciding.** The term
-    // answers the row, deliberately *not* through the wrappers `member` descends: a constant is a claim about
-    // the value, and `refine` can reject it, `legacy` can decode an older encoding into something
-    // else, and `optional` admits absence, which is not the value. `fill` is the one that keeps
-    // it, always writing the attribute at a value typed to the same alternative.
-    //
-    // **An adapter is the second that keeps it**, and it has to be: `number` and `decimal` are
-    // adapters over the one numeric base, so a numeric discriminator is a literal under a
-    // `held` and reading only the bare row would lose every one of them. The value is the
-    // caller's rather than the carrier's, so it is the inner literal's put back through the
-    // adapter — well defined because `held` owes that the pair cancels.
-    //
-    // The walk is `storedPin`, the one reader of a term through its wrappers, and a `ref` is read as
-    // its target. A throw of the adapter of a caller is not caught here: the caller of this
-    // function names the attribute in the refusal.
+    // A single literal decides. `refine` and `legacy` change the value, and `optional` admits absence.
+    // An adapter keeps the literal, so a numeric discriminator under `held` decides too.
+    // A throw of an adapter is not caught here. The caller names the attribute in the refusal.
     const at = nodeOf(t)
     if (at.kind === 'refine') return undefined
     return pinnedValue(storedPin(at))
 }
 
-// ── presence ────────────────────────────────────────────────────────
-
 /**
- * An attribute that may be absent — which is not the same as null. `{ NULL: true }` is an attribute
- * DynamoDB *has*; use {@link nullable} for that.
+ * An attribute that may be absent, which is not null. For a stored `NULL`, use {@link nullable}.
  *
- * `undefined` is not injective in: `{ a: undefined }` and `{}` both encode without `a`.
+ * `undefined` is not injective: `{ a: undefined }` and `{}` both encode without `a`.
  *
- * **A name is the only thing this can be said of**, so the result goes in an object's spec and
- * nowhere else. A list, a set, a tuple, an open block and a union option have no name at that position for
- * anything to be missing from, and each of those refuses this because a field is not a codec — the
- * member for a value that may be stored as `NULL` in one of them is {@link nullable}. Marking a
- * marked declaration is refused the same way: `fill(c, v)` is the attribute that may be absent
- * and has a fill value, and it is what both nestings meant.
+ * Only a name can be absent, so the result goes in an object's spec. A list, a tuple, an open block
+ * or a union option has no name, so each refuses this. A marked declaration is refused: `fill(c, v)`
+ * is the form for an absent attribute with a fill value.
  */
 export const optional = <const C extends AnyCodec>(
     inner: C,
 ): OptionalCodec<Decoded<C>, AttributeOf<C>, C> &
     TermMark<['optional', TermOf<C>]> => {
-    // the field itself: the mark and the term of the codec, and no pair, because a field is not a
-    // codec. One assertion, and it cannot come off. `markField` returns `Field`, whose type holds
-    // each mark and no key `markedCodec`. Removing the assertion reports TS2322: "Types of property
-    // 'mark' are incompatible".
+    // The assertion stays. Without it the compiler reports TS2322 on the `mark` property.
     return markField('optional', termOf(inner)) as OptionalCodec<
         Decoded<C>,
         AttributeOf<C>,
@@ -139,22 +98,9 @@ export const optional = <const C extends AnyCodec>(
 /**
  * A key that is always present, holding `undefined` when the row carries no such attribute.
  *
- * The mark for a model that writes `k: T | undefined` rather than `k?: T`. Both describe the same
- * row, and they are different TypeScript types, which is the whole of the difference from
- * {@link optional}.
+ * It writes no attribute. For a stored `NULL`, use {@link nullable}.
  *
- * ```ts
- * object({ tags: undefinable(set(string)) })   // { tags: ReadonlySet<string> | undefined }
- * object({ tags: optional(set(string)) })      // { tags?: ReadonlySet<string> }
- * ```
- *
- * **It stores nothing, and never `NULL`** — {@link nullable} is the codec for a value that *is*
- * null and writes an attribute; this writes none.
- *
- * It is the stricter of the pair: `optional` reads both `{}` and `{ k: undefined }` back as `{}`,
- * so **(R)** holds for it modulo that identification, while here the round trip is an equality. It
- * takes on no premise of its own — unlike {@link fill}, which must check its fill value is
- * writable because it writes one.
+ * Unlike {@link optional}, which reads `{}` and `{ k: undefined }` alike, the round trip is an equality.
  */
 export const undefinable = <const C extends AnyCodec>(
     inner: C,
@@ -167,38 +113,11 @@ export const undefinable = <const C extends AnyCodec>(
     >
 
 /**
- * Declares how an entity is stored, once, in both directions.
+ * Declares how an entity is stored, once, in both directions. `object` builds the field map and calls this.
  *
- * The spec is the declaration, and the entity is derived from it. Nothing has to be named twice, and
- * there is no type argument to get wrong.
- *
- * Whatever else is worth checking is asked of the codec afterwards, and asked separately, because
- * they are separate questions:
- *
- * - `satisfies ItemCodec<Entity>` — the entity, up to assignability both ways. `ItemCodec` is
- *   invariant in it, sitting in `encode`'s parameter and `decode`'s return, so a required attribute
- *   that is missing or extra, and one that decodes to the wrong type, are caught. An optional key
- *   that is added or dropped is not caught: an object without `k?` is assignable to an object with
- *   it, and back. {@link pin} compares the key paths with their optional marks, and refuses it.
- * - `satisfies Writes<Row>` — the stored shape. Covariant on its own, hence {@link Writes}.
- *
- * Which is the whole reason the entity is no longer a type parameter: it never needed to be one.
- *
- * @example
- * ```ts
- * const Pet = item({
- *     PK: string,
- *     SK: string,
- *     ownerId: string,
- *     price: decimal,               // money, never a float
- *     tags: set(string),           // SS, not L
- *     adopted: boolean,
- *     soldAt: optional(string),
- * })
- *
- * // and the two questions worth asking of it, each on its own, chainable
- * const Checked = item(spec) satisfies ItemCodec<PetEntry> satisfies Writes<PetItem>
- * ```
+ * Ask two questions of the codec, each with `satisfies`: `ItemCodec<Entity>` checks the entity, and
+ * `Writes<Row>` checks the stored shape. `ItemCodec` does not catch an optional key that is added or
+ * dropped, so {@link pin} refuses it.
  */
 export const objectFromMap = <
     const Spec extends Record<string, ObjectSlot>,
@@ -207,13 +126,9 @@ export const objectFromMap = <
     spec: Spec & NoSpreadMember<Spec> & NoNeverField<Spec>,
     rest: Rest,
 ): ObjectCodec<Spec, Rest> => {
-    // the marker off each declared attribute, once — the term. What the two directions walk is
-    // the *compiled* form of it, which `bodySem` builds and which carries one thing the term does
-    // not: whether a fill value has to be copied per read, a fact about this runtime and not about
-    // the declaration.
+    // The compiled body from `bodySem` is walked, not the term. It carries whether a fill value is copied per read.
     const fields: Record<string, Field> = {}
-    // the pair of each child codec, by the term of the child: the body is composed from these, and
-    // reads no term
+    // the pair of each child codec, by the term of the child: the body is composed from these, and reads no term
     const pairs = new Map<Term, Pair>()
     const declaredSpec = spec
     for (const name in declaredSpec) {
@@ -222,8 +137,7 @@ export const objectFromMap = <
                 `the object declares the field '${name}', which has no character in its name: ${emptyNameReason}`,
             )
         }
-        // the name comes from the `for...in` of `declaredSpec`, so the read exists (TS2345 without the cast).
-        // A slot that is no codec reaches the constructor, which refuses it with a CodecError.
+        // The cast stays, because TS2345 follows without it. A slot that is no codec reaches the constructor, which refuses it.
         const slot = declaredSpec[name] as ObjectSlot
         const field = fieldOf(slot)
         setOwn(fields, name, field)
@@ -231,6 +145,7 @@ export const objectFromMap = <
     }
 
     const restTerm = rest === undefined ? undefined : termOf(rest)
+    // The second test narrows `restTerm` to `Term` for the compiler.
     if (rest !== undefined && restTerm !== undefined)
         pairs.set(restTerm, pairOfCodec(rest))
     const declaredBody: Body =
@@ -252,10 +167,8 @@ export const objectFromMap = <
         DerivedItem<Spec, Rest>,
         M<EncodedBy<Spec, Rest>>
     >(itemDef, objectPair(body))
-    // the `M` is what this codec writes; `item` is the same two directions with the wrapper taken
-    // off. Named member by member rather than spread so the cast keeps the *shape* the map carries —
-    // `Attribute<'M'>` would flatten it to "some map" — and so that a call to `object` stays a plain
-    // object literal, which is what lets a bundler drop an unused one
+    // Members are named, not spread. A spread flattens the cast shape to `Attribute<'M'>`.
+    // A plain object literal lets a bundler drop an unused `object`.
     const built = {
         encode: nested.encode,
         decode: nested.decode,
@@ -264,7 +177,6 @@ export const objectFromMap = <
         def: nested.def,
         spec,
         rest,
-        // a container reads the pair of its element here
         [pairSlot]: pairOfCodec(nested),
     }
     return built
@@ -310,9 +222,7 @@ export type EntryRest<Entries extends readonly AnyObjectEntry[]> = [
     : Extract<WildcardEntry<Entries>, AnyCodec>
 
 /**
- * The names an entry key declares, read from the node that the key names, through its `ref`s. The
- * names fix the body at the declaration, so a key that names a `ref` that no scope binds is
- * refused at the declaration.
+ * A key must be `string` or a string literal key set. The names fix the body at the declaration.
  */
 export const entryNames = (key: AnyCodec): string[] => {
     const term = nodeOf(termOf(key))
@@ -328,7 +238,7 @@ export const entryNames = (key: AnyCodec): string[] => {
                 : []
         })
         if (names.length === term.options.length) {
-            // a union with no option names no key, and an empty list of names is the wildcard
+            // An empty list of names is the wildcard, so a union with no option is refused.
             if (names.length > 0) return names
             throw new CodecError(
                 'an object entry key is a union with no option, which names no key',
@@ -369,6 +279,7 @@ export function object(
             ? (first as Record<string, ObjectSlot>)
             : {}
     const entries = isEntry ? [first, ...tail] : tail
+    // A copy: the loop adds entries to `fields`, and the caller's `spec` stays unchanged.
     const fields: Record<string, ObjectSlot> = { ...spec }
     let rest: AnyCodec | undefined
     for (const [key, slot] of entries) {
@@ -396,16 +307,14 @@ export function object(
     return objectFromMap(fields, rest)
 }
 
-/** The options a factor offers, at the type level: a union's, or the factor itself. */
-// the term is matched too: an entry of a scope is a union at the term of the entry, and a match at
-// the default term reads such an entry as one option
+// The term is matched too. An entry of a scope is a union at its term, and reads as one option.
 export type FactorOptions<F> = F extends OptionsMark<
     infer Os extends readonly unknown[]
 >
     ? Os
     : readonly [F]
 
-/** Whether any option of a factor is left open by a rest codec. */
+// `never` means no option is open. `true` means one option is open.
 export type AnyOpen<F> = FactorOptions<F>[number] extends infer O
     ? O extends { readonly rest: infer R }
         ? [R] extends [undefined]
@@ -415,8 +324,7 @@ export type AnyOpen<F> = FactorOptions<F>[number] extends infer O
     : never
 
 /**
- * The members that the attribute of a codec carries: the required keys of `Attribute`, because an
- * `Attribute` types each other member as an optional `never`.
+ * An `Attribute` types each other member as an optional `never`, so only the required keys count.
  */
 export type StoredMembers<C> = AttributeOf<C> extends infer W
     ? W extends unknown
@@ -426,16 +334,9 @@ export type StoredMembers<C> = AttributeOf<C> extends infer W
         : never
     : never
 
-// ── unions with no discriminator ────────────────────────────────────
-
 /**
- * **Whether a term holds a literal that the type does not name exactly**: the value type is a
- * union, a template literal, a whole base, or a list that is no tuple, as `string(u)` gives for
- * `u: 'a' | 'b'`. A `binary` and a `dynamoNumber` with free text are the same case, because the
- * type of their value is the whole base. The constructor keeps such an argument. The value at run
- * time is one value, or the values of the list, and the type names a set that holds it. So the type
- * cannot say which alternative the term pins ({@link FitsCodec}). A union with an option that is no
- * literal is no literal term.
+ * Whether a term holds a literal that the type does not name exactly. The constructor keeps such an
+ * argument, so the type cannot say which alternative the term pins ({@link FitsCodec}).
  */
 export type Inexact<T, Env = []> = Norm<T, Env> extends [infer N, infer E]
     ? N extends ['prim', ['literal', unknown, infer V]]
