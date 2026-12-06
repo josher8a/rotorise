@@ -1012,10 +1012,13 @@ const bySampling = <Wide, Narrow extends Wide, Context>(
             ) {
                 warned = true
                 const rate = accepted / attempts
-                onThinSearch?.(what, rate) ??
+                if (onThinSearch) {
+                    onThinSearch(what, rate)
+                } else {
                     console.warn(
                         `[rotorise] generating ${what} keeps ${Math.round(rate * 100)}% of what it tries, so a property run is smaller than it looks. Pass \`arbitrary\` to refine(...) to say what one looks like.`,
                     )
+                }
             }
             return candidate
         }

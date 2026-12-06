@@ -6,7 +6,7 @@
  * every declaration for something most of them never reach. The search filters the inner codec's
  * values instead — and reports when that thins a run enough to matter.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
     array,
     CodecError,
@@ -57,6 +57,35 @@ describe('a predicate the inner codec rarely satisfies', () => {
             seed: 2,
         })
         expect(thin).toEqual(['a sequence'])
+    })
+
+    it('reports a thin search to the callback alone, never to the console as well', () => {
+        const thin: string[] = []
+        const warn = vi
+            .spyOn(console, 'warn')
+            .mockImplementation(() => undefined)
+        const sequence = refine(decimal, isSequence, {
+            describe: 'a sequence',
+            onThinSearch: (what) => {
+                thin.push(what)
+            },
+        })
+        checkRoundTrip(item(object({ sequence })), { count: 100, seed: 1 })
+        const warnings = warn.mock.calls.length
+        warn.mockRestore()
+        expect(thin).toEqual(['a sequence'])
+        expect(warnings).toBe(0)
+    })
+
+    it('warns on the console once when no callback is given', () => {
+        const warn = vi
+            .spyOn(console, 'warn')
+            .mockImplementation(() => undefined)
+        const sequence = refine(decimal, isSequence, { describe: 'a sequence' })
+        checkRoundTrip(item(object({ sequence })), { count: 300, seed: 2 })
+        const warnings = warn.mock.calls.length
+        warn.mockRestore()
+        expect(warnings).toBe(1)
     })
 
     it('says nothing when the search is healthy', () => {
