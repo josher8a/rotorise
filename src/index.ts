@@ -1,8 +1,5 @@
 /**
- * The entry of the package: the one written statement of the published names.
- *
  * A name is published only here. A name that only the specs read stays out of this file.
- * `scripts/surface-names.sh` compares the built output with `scripts/surface/Rotorise.txt`.
  */
 
 export type {
