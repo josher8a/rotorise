@@ -1,36 +1,14 @@
-/**
- * The term language, and the functions of a term that the model computes.
- *
- * Derived from `formal/Calculus/Dynamo/Lang/Term.lean`, with `member` from `ScopePath.lean`'s `μG`.
- * {@link occV} has no counterpart there: the occupancy serves the host's union dispatch. One
- * variant per model constructor, under the model's own names, so a reader holding the two files
- * side by side is reading one language twice rather than two languages that agree.
- *
- * **Why the term is its own module.** Every constructor in the constructor files writes one of these as its
- * `def`, and `denote.ts` reads one to build the pair. The type is the model's, so a state the model
- * cannot represent — a `set` indexed by an element term, a literal whose alternatives are not
- * indexed by their base, a field where a term is wanted — is unreachable rather than checked for.
- *
- * The one place this language is **wider** than the model is `ref`, and the row says why.
- */
-
 import { type AttributeName, DynamoNumber } from './attribute'
 import { CodecError, failed } from './result'
 import type { SetSlot } from './value'
 import { asRecord, own, sameLiteral } from './value'
 
-/**
- * A deterministic source of randomness.
- *
- * Seeded rather than `Math.random`, so a counterexample found in CI reproduces exactly from the
- * seed printed alongside it.
- */
+/** A seeded source of randomness. A counterexample reproduces from its printed seed. */
 export type Rng = () => number
 
 /**
- * **The adapter that a caller gave to `held`, with each type erased.** The two halves take and give
- * values of types that the term does not carry. So the parameters read `never` and the results
- * read `unknown`.
+ * The two halves take and give values of types that the term does not carry, so the parameters read
+ * `never` and the results read `unknown`. An adapter of any input type assigns here.
  */
 export type ErasedAdapter = {
     readonly encode: (value: never) => unknown
@@ -39,7 +17,10 @@ export type ErasedAdapter = {
     readonly shrink?: ((value: never) => readonly unknown[]) | undefined
 }
 
-/** What {@link refine} narrowed with, for an arbitrary that has to satisfy it. */
+/**
+ * What {@link refine} narrowed with. `arbitrary` must satisfy `is`. `onThinSearch` runs when `is`
+ * keeps under half of the generated values.
+ */
 export type Refinement = {
     readonly is: (value: never) => boolean
     readonly what: string
@@ -47,55 +28,26 @@ export type Refinement = {
     readonly onThinSearch?: ((what: string, rate: number) => void) | undefined
 }
 
-/**
- * The ground terms a literal can sit at.
- *
- * **Named by the caller, never guessed.** `literal(...)` read its carrier off the JS type of its
- * arguments — digits meant `N`, text meant `S` — and that was the one place in this library where a
- * term's member followed from its *values* rather than from its name. That constructor is now
- * removed, not merely deprecated: a literal is a capability of the primitive that names the base,
- * so `string('A')`, `number(1)` and `decimal('1')` each say which ground term they narrow.
- *
- * The list is the model's `GroundKind` **minus `null`**. It read "plus `decimal`" while `GroundKind` was
- * `string | number | boolean | binary | null`; `decimal` is a ground base in the model now, so the
- * difference is the other way round and it is a stratification one — `nullValue` is a codec and
- * `nullValue()` is not a literal anyone can write, because the only nonempty subset of `Unit` is
- * `Unit`.
- */
+/** The ground bases that a literal can sit at. */
 export type LiteralBase = 'string' | 'number' | 'boolean' | 'binary'
 
-/** An alternative, at whichever base carries it. */
 export type LiteralValue = string | DynamoNumber | boolean | Uint8Array
 
-/* ── the term ─────────────────────────────────────────────────────────────────────────── */
-
 /**
- * A nonempty list of the options of a union that a literal call names. The model holds one value in a
- * literal, so a call of several values is a union, and the tuple head states that the call names one.
- * **Pairwise distinctness is not here**, and TypeScript cannot say it, so it stays a refusal at the
- * constructor, with a test that pins it and the reason written above the refusal.
+ * A nonempty list of the options of a union. The tuple head states that a call names one option.
+ * TypeScript cannot state pairwise distinctness, so the constructor refuses duplicates.
  */
 export type NonEmpty<T> = readonly [T, ...T[]]
 
 /**
- * The rule `(literal)`: a primitive that holds **one** inhabitant of its base's carrier, the
- * model's `Ground.literal k v`.
+ * A primitive that holds one value at its base. The base indexes the value: one variant per base.
+ * A single variant with a `base` field beside `v` would admit `{ base: 'string', v: 1 }`.
  *
- * **Four variants rather than one with a `base` field**, and that is the whole content. One
- * variant with `base: LiteralBase` beside `v: LiteralValue` admits
- * `{ base: 'string', v: 1 }` — a string literal whose value is a number, which nothing can
- * encode. The model has no such term: `v` is a `k.Carrier`, so the base *indexes* the value. This
- * is that indexing: a mapped type over the bases, so a generic base states the value of its carrier.
- *
- * **One value, and several values are a `union`.** `string('a', 'b')` builds
- * `union([string('a'), string('b')])`, whose members are separated because the values differ. The
- * builder stays because the union form costs the type checker linearly in the number of
- * alternatives where this form is flat; {@link Alternatives} is what a reader gets back from
- * either shape.
+ * Several values build a `union` of literals. The builder stays on the union form because the type
+ * checker cost of a union grows linearly in its alternatives.
  */
 export type Literal = LiteralAt<LiteralBase>
 
-/** The carrier of each base. */
 type Carrier = {
     string: string
     number: DynamoNumber
@@ -103,7 +55,6 @@ type Carrier = {
     binary: Uint8Array
 }
 
-/** The literals at the bases of `B`, one variant for each base: the base indexes the value. */
 type LiteralAt<B extends LiteralBase> = {
     [K in B]: {
         readonly kind: 'prim'
@@ -113,11 +64,8 @@ type LiteralAt<B extends LiteralBase> = {
 }[B]
 
 /**
- * **The primitive of a ground kind**, the model's `TOp.prim (g : Ground)` with `Ground = base k |
- * literal k v`. An absent `v` is `Ground.base k`, and a present `v` is `Ground.literal k v`. The base
- * indexes the value on both arms, as {@link LiteralAt} states it. `null` takes no `v`, so a literal
- * of `null` has no representation. No primitive holds `undefined` at `v`: the build refuses that
- * under `exactOptionalPropertyTypes`.
+ * The primitive of a ground kind. An absent `v` is the base alone, and a present `v` is a literal.
+ * `null` takes no `v`. The build refuses `v: undefined` under `exactOptionalPropertyTypes`.
  */
 export type Prim = {
     [K in GroundKind]: {
@@ -127,17 +75,9 @@ export type Prim = {
     }
 }[GroundKind]
 
-/**
- * A base and a nonempty set of that base's values — what a reader gets back from a literal or from
- * a union of literals at one base.
- *
- * This is what {@link Literal} was before a literal carried one value, and it survives for the
- * place the model keeps a set of alternatives too: the answer {@link literalAlternatives} gives for a
- * declared name. The model's split is the same one, `inL` against `inLs`.
- */
+/** A base and a nonempty set of its values. The answer of {@link literalAlternatives} for a declared name. */
 export type Alternatives = AlternativesAt<LiteralBase>
 
-/** The alternatives at the bases of `B`, one variant for each base, as {@link LiteralAt} states the literals. */
 type AlternativesAt<B extends LiteralBase> = {
     [K in B]: {
         readonly kind: 'alternatives'
@@ -146,60 +86,31 @@ type AlternativesAt<B extends LiteralBase> = {
     }
 }[B]
 
-/**
- * **The two numeric policies of `opaque`**, as the `via` of the `held` that builds each one.
- *
- * The term `opaq` is total and holds a number as a `DynamoNumber`. A policy converts a JS
- * number, or refuses one, over that term. The name lets a reader find the `opaq` under the
- * adapter: containment, the arbitrary, and the union refusal at the type level each read it.
- */
+/** The two numeric policies of `opaque`, as the `via` of the `held` that builds each one. */
 export type OpaqueSugar = 'opaqueLossy' | 'opaqueRefuse'
 
-/** Whether a `held` is one of the two numeric policies of `opaque`. */
 export const isOpaqueSugar = (via: string | undefined): via is OpaqueSugar =>
     via === 'opaqueLossy' || via === 'opaqueRefuse'
 
 /**
- * **Whether a `via` names one pair of functions**, which the model carries as one generator. The two
- * policies, `decimalText` and `float` each name one pair. `native` names a family: each configuration
- * of the marshaller holds its own closures, so the tag of a `native` is the pair of functions.
+ * Whether a `via` names one pair of functions. A `native` names a family, not one pair: each
+ * marshaller configuration holds its own closures.
  */
 export const namesOnePair = (
     via: string | undefined,
 ): via is 'decimalText' | 'float' | OpaqueSugar =>
     via === 'decimalText' || via === 'float' || isOpaqueSugar(via)
 
-/** The terms. One variant per `Term.lean` constructor, under the model's names. */
 export type Term =
-    /**
-     * The rule `(prim)`. The base `number` is **the one native numeric term**. Its carrier is
-     * {@link DynamoNumber}, which is DynamoDB's own `N`. `number` and `decimal` are adapters over it
-     * and are no longer terms of their own: a JS float and a decimal string are two ways a caller may
-     * hold this, not two things the service stores.
-     */
+    /** The base `number` is the one numeric term. `number` and `decimal` are adapters over it. */
     | Prim
-    /**
-     * The rule `(set)`: the finite-powerset lift of an element term. A lawful element gives a lawful set
-     * (`lawful_setCodec`), and that law reads nothing about the element's base.
-     *
-     * That a stored set holds elements of one member of `S`, `N` or `B` is the DynamoDB universe's
-     * rule, not structure here: {@link set} refuses an element that names no such member, as the
-     * model's `SetElem` obligation does. A restricted element, a literal element and an adapter
-     * element are each spelled at the element.
-     */
+    /** A set of elements. {@link set} refuses an element that is not `S`, `N` or `B`. */
     | { readonly kind: 'set'; readonly elem: Term }
     /**
-     * The rule `(list)`: the one positional container, as a prefix, at most one spread, and a suffix.
+     * A list: a prefix, at most one spread, and a suffix. A value of length `n` is admitted when
+     * `n >= pre.length + suf.length`. With no spread the length is exact.
      *
-     * A fixed arity, a homogeneous run, and the two together are shapes of one thing, and a fixed
-     * position *after* a spread — `[A, B, ...C[], D]` — is one more. A value of length
-     * `n` is admitted when `n >= pre.length + suf.length`: `pre` aligns from the left, `suf` from
-     * the right, and every position between them goes through the spread. With no spread the arity
-     * is exactly `pre.length + suf.length`.
-     *
-     * **Two spreads have no term**, because `spread` is one optional member and not a list. The
-     * constructor keeps its own refusal, because `list` takes its elements as a variadic parameter
-     * list and a parameter list can still carry two markers.
+     * The constructor refuses two spreads, because a variadic parameter list can carry two markers.
      */
     | {
           readonly kind: 'list'
@@ -207,69 +118,43 @@ export type Term =
           readonly spread?: Term
           readonly suf: readonly Term[]
       }
-    /**
-     * The rule `(held)`: a conversion between two restrictions. `inner` restricts the stored side, and
-     * `outer` restricts the held side, which is the model's second term.
-     */
+    /** A conversion between two restrictions. `inner` restricts the stored side, `outer` the held side. */
     | {
           readonly kind: 'held'
           readonly inner: Term
           /**
-           * **The held side, as a term.** The write occupancy of a `held` is the occupancy of this
-           * term, because the held side restricts every value that `f` receives. A library adapter records
-           * the base it hands to the caller. A foreign schema records `opaque`, the top, because
-           * the library cannot read which kinds of value a foreign schema admits.
+           * The write occupancy of `held` is the occupancy of this term. A foreign schema records
+           * `opaque`, because the library cannot read which kinds of value the schema admits.
            */
           readonly outer: Term
+          /** Parameter `never`: an adapter of any input type assigns here. */
           readonly f: (value: never) => unknown
           readonly g: (held: never) => unknown
           /**
-           * **Which adapter this is, where the library ships it**, so a vector can cite the pair
-           * by name. The emitter prints `held` only for a pair it recognises, the way it already
-           * prints `isNumeral` and `isStoredNumeral` for the predicates: a caller's closure has
-           * no name in the model and is refused.
-           *
-           * Separate from {@link outer} on purpose. That says which slots the conversion lands
-           * in and is read by the certificate; this says which named pair the model carries and
-           * is read by the emitter. One of them can be known without the other.
+           * The emitter prints `held` only for a recognised pair. A caller's closure has no name, so it
+           * is refused. Separate from `outer`: the certificate reads `outer`, the emitter reads `via`.
            */
           readonly via?: 'decimalText' | 'float' | OpaqueSugar | 'native'
           /**
-           * **The adapter object that the caller gave to `held`**, where the caller gave one. Two
-           * calls of `held` over one object are two terms with two pairs `f` and `g`, because each
-           * call wraps the conversions with the check of its own held side. {@link sameOrigin} reads
-           * this field, and only `meet` asks it. A library adapter has no such object.
+           * The caller's adapter object. Two calls of `held` over one object make two terms, because each
+           * call wraps the checks of its own held side. A library adapter has no object.
            */
           readonly adapt?: ErasedAdapter | undefined
           /**
-           * **The arbitrary and the shrinker, where the caller supplies them rather than the inner codec.**
-           *
-           * An adapter derives both from the codec underneath: a value is generated for the inner
-           * term and handed out through `g`, and a value is shrunk on the inner side and handed
-           * back. That is right whenever the pair is total on the inner codec's values.
-           *
-           * It is wrong when the adapter is partial. A conversion that refuses some of what the
-           * inner codec generates makes the derived arbitrary produce values the pair never
-           * makes, and the property then fails on the arbitrary rather than on the codec. So the
-           * caller states them, and states them here because a definition carries everything the
-           * caller said about a codec. Absent is the honest answer for an adapter nobody has
-           * declared, and the derivation stands there.
+           * Set when `decode` refuses part of the inner range. A derived arbitrary would produce values
+           * that the pair never makes.
            */
           readonly arbitrary?: ((rng: Rng, size: number) => unknown) | undefined
           readonly shrink?: ((value: never) => readonly unknown[]) | undefined
       }
     /**
-     * The rule `(refine)`. The model carries `q : Value → Bool`; this carries the caller's closure,
-     * with `what` as the refusal text and `arbitrary` as what an arbitrary derived from the term
-     * reads. A refinement accepts a part of what its inner term accepts, so a declaration reads
-     * through it and reads no predicate. A finite set at a ground kind is a union of literals.
+     * A refinement accepts part of what `inner` accepts. A declaration reads through it and reads no
+     * predicate. A finite set at a ground kind is a union of literals.
      */
     | { readonly kind: 'refine'; readonly inner: Term; readonly q: Refinement }
     /**
-     * The rule `(legacy)`: the older reading, which widens `p` and never `e`. `from` is the stored
-     * term of the older reading, and `r` maps a value of `from` to a value of `inner`, where it
-     * reads one. An absent `r` is the identity: the older codec holds the current type. The model
-     * states the same fact as `none`, the reader of `TOp.legacy`.
+     * An older reading of `inner`. `r` maps a value of `from` to a value of `inner`. An absent `r`
+     * is the identity.
      */
     | {
           readonly kind: 'legacy'
@@ -277,90 +162,59 @@ export type Term =
           readonly from: Term
           readonly r?: (held: unknown) => unknown
           /**
-           * The declaration rule of `legacy`, which the constructor of `legacy` brings in. A scope
-           * judges a closed copy of the node through this field, so a bundle that builds no
-           * `legacy` holds neither the rule nor its text. The field is required, so a node with
-           * no judge has no representation, and `sameTerm` ignores it.
+           * The judge rides on the node, so a bundle with no `legacy` carries neither the rule nor its
+           * text. The field is required, and `sameTerm` ignores it.
            */
           readonly judged: LegacyJudge
       }
     /**
-     * A `ref`: the name of an entry of the scope that binds the name, which is how this language
-     * spells a recursive schema. The node carries its slot, and the target is one lookup in the
-     * slot ({@link targetOf}). The model states a recursive schema as a scope graph: a scope, its
-     * entries, and `ref i` at the node that names entry `i`. The model's guard accepts a cycle
-     * when a list or an object sits on the cycle. The node is wider than `ref i` in one way: a
-     * name that no scope binds yet has no target, and the model has no free variable.
+     * A reference to an entry of a scope, which spells a recursive schema. {@link targetOf} reads the
+     * target from the slot. A name that no scope binds has no target.
      *
-     * **Everything else here reads through the node.** {@link occV} and
-     * {@link ownsNullOf} answer what the target answers, and the emitter prints an entry of a
-     * cycle as a `ref`. Only {@link member} answers `undefined`. An unknown occupancy is the
-     * unsound direction: the declaration guard refuses a union when two occupancies *meet*, so a
-     * union of a `ref` to `string` and `string` would pass, and a write would then find two
-     * options admitting one value.
+     * Every reader answers what the target answers. With a chart that keeps a `ref`, {@link member}
+     * answers `undefined` for it.
+     * An unknown occupancy is unsound: a union of a `ref` to `string` and `string` would pass.
      */
     | { readonly kind: 'ref'; readonly slot: RefSlot }
     /**
-     * The rule `(opaque)`: the universal sum, and **total**. It holds a number as {@link DynamoNumber},
-     * which holds the digits of a `WFNumeral` in the stored form, so it writes every wire value. The two numeric policies
-     * `'refuse'` and `'lossy'` are not terms of their own: each is a `held` over this term.
+     * The universal sum, and total. A number is a {@link DynamoNumber}. The two numeric policies are
+     * each a `held` over this term.
      */
     | { readonly kind: 'opaq' }
     | { readonly kind: 'object'; readonly body: Body }
     | {
           readonly kind: 'union'
           readonly options: readonly Term[]
-          /**
-           * The key set of a dissection: the host index of a sum that `viewsDisjoint` certifies,
-           * and no second sum. `Term.union` of the model has no key set, because the model reads a
-           * dissection as the union of its members, so the emit prints the options and no key.
-           * A copy of the term keeps the key set, so a dissection stays a dissection.
-           */
+          /** The keys that tell the options apart, for the host index. A copy of the term keeps them. */
           readonly keys?: readonly string[]
       }
-    /**
-     * The bottom: the term that admits no value.
-     *
-     * A constructor rather than a union over no options. The empty option list is a term a caller
-     * can build by accident, and a rule that reads it as the bottom reads that accident as intent.
-     */
+    /** The bottom. Not a union of no options: an empty option list is an accident a caller can build. */
     | { readonly kind: 'never' }
 
-/** The declaration rule of `legacy`, which a node of `legacy` carries. `identity` is true where `r` is absent. */
+/** `identity` holds where `r` is absent. */
 export type LegacyJudge = (
     inner: Term,
     from: Term,
     identity: boolean,
 ) => CodecError | undefined
 
-/** The term of one kind, or of each kind of a union of kinds. */
 export type TermNode<K extends Term['kind']> = Extract<
     Term,
     { readonly kind: K }
 >
 
 /**
- * The object payload: the declared names with the field at each, and the open block.
- *
- * A record from name to {@link Field} **is** the model's `Finset Name` paired with a function on
- * it: no repeats, no ordering for a statement to have to ignore. The model spends a paragraph
- * arguing that shape against a list of pairs, and TypeScript gives it for nothing.
+ * The declared names with the field at each, and the open block. A record from name to {@link Field}
+ * has no repeats and no order, so no statement needs to ignore an order.
  */
 export type Body = {
     readonly fields: Readonly<Record<string, Field>>
-    /**
-     * **The open block**, the model's `Option Term`: the term every undeclared name
-     * holds. A body is a partition of the key space, so a name is declared, or it falls in the
-     * block, or the body refuses it. Absent is the one closed state.
-     */
+    /** The term that every undeclared name holds. Absent means the body is closed. */
     readonly rest?: Term
 }
 
 /**
- * A field: a term with a presence mark, and **not a term**.
- *
- * No member of {@link Term} holds one, which is the field stratum as a type rather than a check.
- * `array(optional(c))` is not a thing this type can express.
+ * A field is not a {@link Term}. No `Term` holds a presence mark, so `array(optional(c))` does not type.
  */
 export type Field =
     | { readonly kind: 'field'; readonly mark: 'req'; readonly def: Term }
@@ -379,22 +233,15 @@ export type Field =
           readonly def: Term
       }
 
-/**
- * **The presence of a key in the stored row**, the model's `SlotMode`. `optional` and `undefinable`
- * are one presence: they differ only in the key that `decode` writes.
- */
+/** `optional` and `undefinable` are one presence. They differ only in the key that `decode` writes. */
 export type Presence = Exclude<Field['mark'], 'undefinable'>
 
-/**
- * The field of a mark over a term, as the model's `ObjectSlot.req` and `ObjectSlot.optional` build it. Each
- * field is built here, so the compiler checks the keys of a field once, and an inferred literal cannot add one.
- */
+/** Built here, so the compiler checks the keys of a field once. */
 export const markField = (
     mark: Exclude<Field['mark'], 'fill'>,
     def: Term,
 ): Field => ({ kind: 'field', mark, def })
 
-/** The field of `fill` over a term, with its fill value, as the model's `ObjectSlot.fill` builds it. */
 export const fillField = (def: Term, v: unknown): Field => ({
     kind: 'field',
     mark: 'fill',
@@ -402,15 +249,10 @@ export const fillField = (def: Term, v: unknown): Field => ({
     v,
 })
 
-/** The field with another term: the mark and the fill value stay. */
 export const withDef = (f: Field, def: Term): Field => ({ ...f, def })
 
 /**
- * **Whether two fill values are one value**, as the model reads them: the model states a fill value as a
- * `Value`, so two fills agree where their fill values print as one `Value`. A string, a boolean, a
- * `DynamoNumber`, a byte array, a set, an array and a plain object compare by what they hold, a set
- * without its order and an object without its names that hold `undefined`. `null` and `undefined`
- * are one value. Any other value, a JS number among them, is no `Value`, and compares by `Object.is`.
+ * Fill values compare as model values. A JS number is no model value, so it compares by `Object.is`.
  */
 export const fillEquals = (a: unknown, b: unknown): boolean => {
     if (Object.is(a, b)) return true
@@ -450,30 +292,22 @@ export const fillEquals = (a: unknown, b: unknown): boolean => {
 }
 
 /**
- * **What the order compares at the absent row of a slot.** `relation` compares pairs of a stored
- * row and a decoded value, so a `fill` slot counts the absent row that its fill value
- * reads. The meet of two codecs reads it. `value` compares decoded values alone, because a pattern
- * has no decode of its own: a `fill` slot always gives a value, so the slot equals a
- * required slot, as the model's `AltClause.admitsC` reads a fill through `slotReq`. `fits`, the
- * slice and the pattern side of the open meet read it. The presence marks give one answer in
- * both orders.
+ * `relation` compares stored rows with decoded values, so a `fill` slot pairs the absent row with its
+ * fill value. `value` compares decoded values alone. A pattern has no decode, so a `fill` slot reads
+ * as required.
  */
 export type Order = 'relation' | 'value'
 
 /**
- * **Whether the pairs of the absent row that the slot `mine` holds are pairs of the slot
- * `wanted`.** A required slot holds no absent row. At the `relation` order, a `fill` slot
- * pairs the absent row with its fill value, so it is below only a slot of the same fill value. At the
- * `value` order, a `fill` slot is a required slot. `undefinable` pairs it with
- * `{ k: undefined }`, which `optional` reads as `{}`. `optional`, and a name that a closed object
- * does not declare, pair it with a value without the key, which `undefinable` refuses.
+ * `undefinable` pairs the absent row with `{ k: undefined }`, which `optional` reads as `{}`.
+ * `optional`, and a name that a closed object does not declare, pair it with a value without the key,
+ * which `undefinable` refuses.
  */
 export const absentBelow = (
     mine: Field,
     wanted: Field,
     order: Order,
 ): boolean => {
-    // at the `value` order a fill value counts no absent row, so the slot reads as a required slot
     const read = (f: Field): Field =>
         order === 'value' && f.mark === 'fill' ? markField('req', f.def) : f
     const [m, w] = [read(mine), read(wanted)]
@@ -491,21 +325,14 @@ export const absentBelow = (
     }
 }
 
-/** Whether the row always carries this field's attribute. */
 export const alwaysWritten = (field: Field): boolean =>
     field.mark === 'req' || field.mark === 'fill'
 
-/* ── the member index ─────────────────────────────────────────────────────────────────── */
-
-/** The ground kinds: the literal bases, and `null`, which has one value and no literal. */
 export type GroundKind = LiteralBase | 'null'
 
 /**
- * **The facts of a ground kind, stated once.** `member` is the member that the kind stores, and it
- * is injective: `decimal` was the second base at `N`, and it is an adapter over `number` now rather
- * than a base, so no two kinds share a member. `ctor` is the library constructor that prints the
- * kind, which is `dynamoNumber` for `number` because `number` builds a float adapter over it. The
- * keys of the record are the kinds, so a new kind is an error here before it is anywhere else.
+ * The facts of a ground kind. `member` is injective: no two kinds share a member. `number` prints as
+ * `dynamoNumber`, because `number` builds a float adapter over it.
  */
 export const ground = {
     string: { member: 'S', ctor: 'string' },
@@ -520,24 +347,14 @@ export const ground = {
     }
 }
 
-/** The primitive of a base: `baseOf('string')` is the term of `string`. */
 export const baseOf = (base: GroundKind): Prim => ({ kind: 'prim', base })
 
-/**
- * The kind of a term, as a refusal names it: a primitive reads as its base, and a literal as
- * `literal`. Each other term reads as its `kind`.
- */
 export const kindName = (t: Term): string =>
     t.kind === 'prim' ? (t.v === undefined ? t.base : 'literal') : t.kind
 
-/** Whether a term is the primitive of `base` with no value: the model's `Ground.base base`. */
 export const isBase = (t: Term, base: GroundKind): boolean =>
     t.kind === 'prim' && t.base === base && t.v === undefined
 
-/**
- * The member a set stores, from the member its element stores: `setMember`. An element of any
- * other member has no stored set, and answers the model's `none`.
- */
 const setMemberOf = (
     element: AttributeName | undefined,
 ): AttributeName | undefined =>
@@ -545,18 +362,12 @@ const setMemberOf = (
         ? setMember[element]
         : undefined
 
-/**
- * **The model's `setMember`, as one table**: the wire set that holds an element of each scalar
- * member. The run time reads it here, the denotation of a set reads it, and the path type reads it
- * by `typeof`.
- */
+/** The wire set of each scalar member. The path type reads this table by `typeof`. */
 export const setMember = { S: 'SS', N: 'NS', B: 'BS' } as const
 
 /**
- * The rule `(union)`'s member: `μ` where every option agrees, and `⊤` otherwise.
- *
- * An empty list answers `⊤`, as the model's `unanimous` does. A list of `⊤`s answers `⊤` too, and
- * by agreement rather than by default — which is the same answer and not the same reason.
+ * An empty list answers `undefined`. A list of `undefined` answers `undefined` by agreement, not by
+ * default.
  */
 export const unanimous = (
     members: readonly (AttributeName | undefined)[],
@@ -568,25 +379,15 @@ export const unanimous = (
 }
 
 /**
- * `μG`: the member a term stores, read off the node that `chart` gives for each term.
+ * The member a term stores, read off the node that `chart` gives for each term. `undefined` means the
+ * term does not determine the member: `opaq` writes any member, and a union answers it where its
+ * options disagree. A set stores the wire set of its element's member.
  *
- * `undefined` is the model's `⊤`: *not determined by the term*. `opaque` writes whatever the value
- * turns out to be, `never` writes nothing, and a `union` answers it where its options do not agree
- * on one member. `nullable` is such a union. A set stores the wire set of the member of its
- * element, and answers `undefined` where the element is not `S`, `N` or `B`.
+ * The chart sets the level of the read. Every read of a node goes through the chart. The read ends,
+ * because `scope` refuses each cycle with no list or object on it.
  *
- * **One reader reads each level.** The chart is the level of the read. The default chart,
- * {@link nodeOf}, reads the closed graph: a `ref` that a scope binds answers the member of its
- * target, and a free `ref` answers `undefined`. A caller that reads the printed graph passes a
- * chart that answers a `ref` at an entry of a cycle, as `printedNode` of `scopePath.ts` does. Every
- * read of a node goes through the chart, the element of a set included. The read ends: the guard
- * of `scope` refuses each cycle with no list or object on it, and a list or an object answers `L`
- * or `M` without a read below.
- *
- * **This reader runs at construction.** A scope binds its names after the fragments that name them
- * are built, so a `ref` has no target while the fragments are built, and the reader answers
- * `undefined` at that `ref`. A caller that needs one member, as a DynamoDB set does, then reads the
- * free `ref` as a name that no scope has bound.
+ * The reader runs at construction. A scope binds its names after its fragments are built, so a `ref`
+ * has no target until then, and the reader answers `undefined` there.
  */
 export const member = (
     t: Term,
@@ -606,31 +407,22 @@ export const member = (
         case 'held':
         case 'refine':
             return member(at.inner, chart)
-        // a `legacy` reads the stored term as well as the current term, so its member is the member
-        // that the two agree on, as the member of a union is
+        // a `legacy` reads the stored term too, so its member is the one both terms agree on
         case 'legacy':
             return unanimous([member(at.inner, chart), member(at.from, chart)])
         // a `ref` here is free, because the chart ends a chain at a free name or at an entry
         case 'ref':
         case 'opaq':
-        // nothing is written, so there is no member stored
         case 'never':
             return undefined
         case 'union':
             return unanimous(at.options.map((one) => member(one, chart)))
-        // the return type allows `undefined`, so an arm left out would answer "no member" with no
-        // error. This arm is the build error for a kind that has no row
+        // an arm left out would answer `undefined` with no error. This arm makes that a build error
         default:
             return at satisfies never
     }
 }
 
-/* ── occupancy ────────────────────────────────────────────────────────────────────────── */
-
-/**
- * The wire family a set writes for each scalar slot its element writes, read from the element's
- * side.
- */
 const setSlotOf = (slot: SetSlot): SetSlot | undefined =>
     slot === 'string'
         ? 'strSet'
@@ -640,7 +432,6 @@ const setSlotOf = (slot: SetSlot): SetSlot | undefined =>
             ? 'binSet'
             : undefined
 
-/** The three wire set families: the occupancy of a set whose element family is not known. */
 const everySetFamily: readonly SetSlot[] = ['strSet', 'numSet', 'binSet']
 
 export const everySlot: readonly SetSlot[] = [
@@ -657,31 +448,21 @@ export const everySlot: readonly SetSlot[] = [
 ]
 
 /**
- * `occV`: which value constructors a term may write.
+ * Which value constructors a term may write. An over-approximation: a coarse answer costs a
+ * certificate, and never a wrong one.
  *
- * An over-approximation on purpose. If `X ⊆ X′`, `Y ⊆ Y′` and `X′ ∩ Y′ = ∅` then `X ∩ Y = ∅`, so a
- * coarse answer costs a certificate and never buys a wrong one.
+ * A foreign schema records `opaque` on the held side, so its answer is every slot.
  *
- * A `held` answers the occupancy of its held side, the term `outer`: the held side restricts
- * every value that `f` receives. A foreign schema records `opaque` there, so the answer is every
- * slot. `opaque` accepts every kind by design, and its row answers that closed form, not `undefined`.
- * A `ref` reads through to its target, as the model reads the entry that `ref i` names. A `ref`
- * that no scope binds yet is a free variable, and a free variable may write every slot.
- *
- * **This reader runs at construction.** A scope binds its names after the fragments that name them are built, so this reader runs while a `ref` has no target. The reader reads the term, because the flat scope of the root does not exist yet.
+ * This reader runs at construction, before a scope binds its names. A `ref` has no target then.
  */
 export const occV = (term: Term): readonly SetSlot[] => {
     const t = nodeOf(term)
     switch (t.kind) {
         case 'prim':
             return [t.base]
-        // a set writes the wire family of each scalar slot its element writes. **An element slot
-        // with no family answers every family, not none.** The model's caller carrier has no
-        // set of booleans, so the model drops the slot exactly. The host caller carrier holds
-        // sets that the stored universe has no family for: `set(refine(held(string, boolean, …),
-        // isTrue))` admits a `Set<boolean>` and writes the set. The occupancy must
-        // over-approximate, so the occupancy keeps that slot. Two such sets then overlap, and
-        // `union` refuses the pair at construction
+        // An element slot with no family answers every family, not none. A host set such as
+        // `Set<boolean>` has no family, so its occupancy keeps the slot. Two such sets overlap,
+        // and `union` refuses the pair.
         case 'set':
             return [
                 ...new Set(
@@ -694,7 +475,6 @@ export const occV = (term: Term): readonly SetSlot[] => {
             return ['array']
         case 'object':
             return ['map']
-        // the held side restricts every value `f` receives
         case 'held':
             return occV(t.outer)
         // the node of a term is a `ref` where no scope binds the name: a free variable
@@ -702,41 +482,29 @@ export const occV = (term: Term): readonly SetSlot[] => {
             return everySlot
         case 'refine':
             return occV(t.inner)
-        // a legacy occupies the union of its two terms, as a union occupies its options. The older
-        // term is read, and its slots are known
+        // a `legacy` occupies both terms. The older term's slots are known
         case 'legacy':
             return [...new Set([...occV(t.inner), ...occV(t.from)])]
         case 'union':
             return [...new Set(t.options.flatMap(occV))]
-        // **A closed form, not `⊤`.** Answering `undefined` here would say "cannot be read" about the one term whose
-        // occupancy is fully known: `opaque` accepts every kind by design.
+        // Every slot, not `undefined`: `opaque` accepts every kind, so its occupancy is known.
         case 'opaq':
             return everySlot
-        // **Empty, not `undefined`.** `undefined` is the `⊤` that says "cannot be read", and this
-        // term's occupancy is fully known: it is nothing.
+        // Empty, not `undefined`: the occupancy of `never` is known, and it is nothing.
         case 'never':
             return []
     }
 }
 
 /**
- * Whether a term reaches the null point, read off the term.
+ * Whether a term reaches the null point. `undefined` means the term does not determine the answer,
+ * and {@link nullable} refuses it at construction. `legacy` answers `undefined`: its older reader is a
+ * caller's function.
  *
- * `undefined` is *not determined by the term*, and it is what makes {@link nullable} refuse at
- * construction rather than guess. `legacy` answers it, because its older reader is the
- * caller's function. `refine` and `union` answer it through their subterms, as the next paragraph
- * says. A `held` answers from the slots it declares, and a `ref` reads through to its target. A
- * `ref` that no scope binds yet is a free variable, and the term does not determine whether a
- * free variable reaches the point.
+ * `refine` answers `false` when its subterm does not reach the point, because a predicate only
+ * narrows. A union's options are separated by construction, so at most one admits null.
  *
- * `refine` answers `false` through its subterm and `undefined` otherwise: a predicate narrows, so
- * a subterm that does not reach the point keeps not reaching it, while one that does may or may not
- * survive the predicate, and this reads no predicate.
- *
- * A union's options are separated by construction, so at most one admits null and the union reaches
- * the point exactly when one of its options does.
- *
- * **This reader runs at construction.** A scope binds its names after the fragments that name them are built, so this reader runs while a `ref` has no target. The reader reads the term, because the flat scope of the root does not exist yet.
+ * This reader runs at construction, before a scope binds its names.
  */
 export const ownsNullOf = (term: Term): boolean | undefined => {
     const t = nodeOf(term)
@@ -752,10 +520,8 @@ export const ownsNullOf = (term: Term): boolean | undefined => {
             return false
         case 'refine':
             return ownsNullOf(t.inner) === false ? false : undefined
-        // **Two questions, one per side.** The held side must not reach null, or a caller's
-        // null reaches `f`. The inner term must not reach null, or `f` can land a caller's value
-        // on `NULL`, as `held(nullable(string), …)` does. `nullable(decimal)` answers `false` on
-        // both, and a foreign schema records `opaque` on the held side, so its answer is unknown
+        // Two questions, one per side. A foreign schema records `opaque` on the held side, so its
+        // answer is unknown.
         case 'held':
             return ownsNullOf(t.outer) === false &&
                 ownsNullOf(t.inner) === false
@@ -771,28 +537,19 @@ export const ownsNullOf = (term: Term): boolean | undefined => {
             return undefined
         case 'ref':
             return undefined
-        // an arm left out would answer "unknown" with no error. This arm is the build error
+        // an arm left out would answer `undefined` with no error. This arm makes that a build error
         default:
             return t satisfies never
     }
 }
 
-/* ── the name spec, and the discriminator ─────────────────────────────────────────────── */
-
 /**
- * **The form a clause is written at**, which the base alone stopped naming.
- *
- * `extract` asks a clause and a member to agree on *which literal codec* pins a key. `decimal` is an
- * adapter over `number`, so `decimal('1')` and `number(1)` share a base and share an inner value,
- * and the base cannot tell a clause at one from a member at the other.
- *
- * The held side of the adapter is what parts them: `decimal` takes text and `number` takes a float
- * over one carrier. So the form is the base everywhere but `number`, and there it is read off the
- * held side of the adapter.
+ * The form a clause is written at. The base alone does not name it: `decimal('1')` and `number(1)`
+ * share a base. The held side of the adapter tells them apart, so the form is the base everywhere
+ * but `number`.
  */
 export type LiteralForm = LiteralBase | 'decimal' | 'dynamoNumber'
 
-/** @see {@link LiteralForm} */
 export const literalForm = (
     base: LiteralBase,
     adapter: TermNode<'held'> | undefined,
@@ -811,17 +568,15 @@ export type NameForm = {
     readonly alts: Alternatives
     readonly form: LiteralForm
     /**
-     * The outermost adapter that the literal sits under, where one does. The form names the kind of
-     * the held side and not the conversion, so a clause compares the adapter as well.
+     * The outermost adapter over the literal. The form names the kind of the held side, not the
+     * conversion, so a clause also compares the adapter.
      */
     readonly adapter?: TermNode<'held'>
 }
 
 /**
- * **The form a clause names**, reading through a declared adapter and *not* through a refinement.
- *
- * A clause is written by the caller and states exactly what it means, so a refinement is no part
- * of it: the clause side reads through the adapter alone.
+ * Reads through a declared adapter, and not through a refinement. A clause states what the caller
+ * means, so a refinement is no part of it.
  */
 export const clauseForm = (
     t: Term,
@@ -839,13 +594,8 @@ export const clauseForm = (
 }
 
 /**
- * **The alternatives a term pins, without reading through a refinement.**
- *
- * One literal pins its own value; a union of literals at one base pins theirs, which is what
- * `string('a', 'b')` builds. Everything else pins nothing.
- *
- * A reader that must produce the value the codec writes cannot look through a refinement, because
- * a predicate narrows the literal.
+ * The alternatives a term pins, without reading through a refinement. A reader that must produce the
+ * value the codec writes cannot look through a refinement, because a predicate narrows the literal.
  */
 export const literalAlternatives = (t: Term): Alternatives | undefined => {
     const at = nodeOf(t)
@@ -857,13 +607,8 @@ export const literalAlternatives = (t: Term): Alternatives | undefined => {
 }
 
 /**
- * **The node that a term names**: the term itself, or the end of its chain of `ref`s.
- *
- * The emitter prints a `ref` that closes no cycle as its target, so the model reads the node behind
- * a `ref` as the node. Each former that inspects an argument, and each reader of a literal or a tag,
- * reads the node here. A `ref` that no scope binds is its own node, so a caller reads a node of
- * kind `ref` as a free name. The guard of `scope` refuses a cycle of `ref`s alone before any read,
- * so each chain ends at a node or at a free name.
+ * The node of a term: the term itself, or the end of its chain of `ref`s. A `ref` that no scope binds
+ * is its own node. The guard of `scope` refuses a cycle of `ref`s alone, so each chain ends.
  */
 export const nodeOf = (t: Term): Term => {
     let at: Term = t
@@ -875,7 +620,6 @@ export const nodeOf = (t: Term): Term => {
     return at
 }
 
-/** The node of a term, where the node is of the given kind. */
 export const nodeAs = <K extends Term['kind']>(
     t: Term,
     kind: K,
@@ -890,12 +634,9 @@ const isKind = <K extends Term['kind']>(
 ): node is TermNode<K> => node.kind === kind
 
 /**
- * **The union whose options take the place of an option of a join**, or nothing. The model's rule
- * `(union)` splices an inner union, and a nested union means its flattening (`Term.interp_union`).
- * A dissection is a union of its members, so a dissection splices too, and its tag table is an index
- * of the host only. A bound `ref` that closes no cycle is transparent, because the emitter prints it
- * as its target, so the read passes it. Three options stay whole: a free `ref` has an open name, a
- * union on a cycle prints as an entry, and any other node is no union.
+ * The union that a join splices in place of an option, or `undefined`. A bound `ref` that closes no
+ * cycle is transparent, because the emitter prints it as its target. A union on a cycle stays whole,
+ * because it prints as an entry.
  */
 export const flattenedUnion = (t: Term): TermNode<'union'> | undefined => {
     const node = nodeOf(t)
@@ -903,12 +644,7 @@ export const flattenedUnion = (t: Term): TermNode<'union'> | undefined => {
     return onCycle(node) ? undefined : node
 }
 
-/**
- * The union of one or more options: the union that the one option is, where {@link flattenedUnion}
- * reads one through it, else the union of their options with each union among them spliced in its
- * place. The node is flat, so a union of one union is that union, and a join of one or more
- * options is always a union node.
- */
+/** The union of one or more options. A union of one union is that union. Each union option is spliced. */
 export const unionNodeOf = (
     options: readonly [Term, ...Term[]],
 ): TermNode<'union'> => {
@@ -923,7 +659,6 @@ export const unionNodeOf = (
     )
 }
 
-/** The join of the terms of some options: the bottom for none, else {@link unionNodeOf} the terms. */
 export const joinOf = (options: readonly Term[]): Term => {
     const [first, ...rest] = options
     return first === undefined
@@ -931,7 +666,6 @@ export const joinOf = (options: readonly Term[]): Term => {
         : unionNodeOf([first, ...rest])
 }
 
-/** The options of the node of a term where the node is a union, and the node itself otherwise. */
 export const optionsOf = (t: Term): readonly Term[] => {
     const node = nodeOf(t)
     return node.kind === 'union' ? node.options : [node]
@@ -940,31 +674,12 @@ export const optionsOf = (t: Term): readonly Term[] => {
 const valued = new WeakMap<Term, boolean>()
 
 /**
- * **Whether a term holds no value**: the negation of the least fixed point of the rules below. A
- * cycle writes a value only through a part that writes one without the cycle. The draw reads the
- * same fact, because the draw writes what `encode` writes. The model gives a `legacy` no held set.
- * The host reads the current term of a `legacy`, because the typed reader returns only values of
- * the current type.
+ * Whether a term holds no value: the negation of the least fixed point of the rules in `rule`. The
+ * host reads the current term of a `legacy`, because the typed reader gives values of the current
+ * type. A `refine` writes a value when its inner term does, since no function decides a predicate.
  *
- * - `never` writes none.
- * - A primitive, `opaque` and a set write one.
- * - A union writes one where an option does.
- * - An object writes one where each part that the row always writes does. A part marked `optional`
- *   or `undefinable` may be absent.
- * - A list writes one where each declared position does. The spread is no slot.
- * - A `held`, a `refine` and a `legacy` write one where the inner term does. A `legacy` widens the
- *   read and never the write. No function decides a predicate, so a `refine` over a term that
- *   writes a value writes one.
- * - A `ref` that no scope binds writes one.
- *
- * The value of a node depends on the nodes that it reaches and on nothing else. A run over a root
- * fills the cache for each node that it reaches, and a later run stops at a cached node. A graph
- * with an unbound `ref` is not cached, because the answer for the `ref` can change.
- *
- * The type `HoldsNoValue` reads one level and agrees with this reader at each accepted codec. The
- * judgment refuses each list and each object that has a part that holds no value, and so each
- * cycle with no finite value, so a node that holds no value is a bottom form: `never`, a union of
- * bottom forms, or a `held`, a `refine` or a `legacy` over a bottom form.
+ * A run fills the cache for each node that it reaches. A graph with an unbound `ref` is not cached,
+ * because the answer for that `ref` can change.
  */
 export const holdsNoValue = (t: Term): boolean => {
     const root = nodeOf(t)
@@ -1029,9 +744,8 @@ export const holdsNoValue = (t: Term): boolean => {
 }
 
 /**
- * The pin of a term, read as the model's `pinOfG` reads it: through each `refine`, then through one
- * `held`, and the term under that `held` pins itself. A second adapter or a refinement under the
- * first adapter pins nothing.
+ * The pin of a term: through each `refine`, then through one `held`. A second adapter, or a
+ * refinement under the first adapter, pins nothing.
  */
 export const storedPin = (t: Term): StoredPin => {
     const at = nodeOf(t)
@@ -1040,81 +754,57 @@ export const storedPin = (t: Term): StoredPin => {
     return { held: at, under: nodeOf(at.inner) }
 }
 
-/**
- * What {@link storedPin} reads: the `held` that the walk passed, and the term below it, which is
- * the term of the stored attribute. A `held` of a caller has no `via`.
- */
+/** The `held` that {@link storedPin} passed, and the term below it. A caller's `held` has no `via`. */
 export type StoredPin = {
     readonly held: TermNode<'held'> | undefined
     readonly under: Term
 }
 
 /**
- * **The alternatives an adapter stores**, which is not what it pins.
- *
- * {@link literalAlternatives} answers what a term pins at the *caller's* level, because that is
- * what admission compares a caller's value against. An adapter pins nothing there: `decimal('1')`
- * admits the string `'1'` and the literal beneath it holds a numeral, so reading through would
- * answer with a value no caller ever hands in.
- *
- * A tag table wants the other one. `assignmentOf` builds the lookup a *stored* attribute is
- * matched against, so it wants the alternative under the adapter, and this is that reader. The two
- * are different questions and the split is why they are two functions.
+ * The alternatives under an adapter, which a stored attribute matches. {@link literalAlternatives}
+ * reads at the caller's level instead: `decimal('1')` admits the string `'1'`, so reading through the
+ * adapter there would answer a numeral that no caller hands in.
  */
 export const storedAlternatives = (t: Term): Alternatives | undefined => {
     return literalAlternatives(storedPin(t).under)
 }
 
 /**
- * A stored literal, put back through the adapter that a pin passed: the literal itself where no
- * adapter holds the pin, and `g` of the literal where one does, because a `held` owes that the pair
- * cancels (`pinOfG` reads the pin, and the value is the one that `g` gives for it). The refusal
- * where the adapter refuses its own literal breaks the pair that the adapter owes, and the
- * refusal is the answer. A throw of `g` is not caught, and each caller decides what the throw
- * means.
+ * A stored literal, put back through the adapter of the pin. A refusal of the adapter is the answer.
+ * A throw of `g` is not caught, and each caller decides what the throw means.
  */
 export const throughAdapter = (pin: StoredPin, literal: unknown): unknown => {
     if (pin.held === undefined) return literal
+    // `g` takes `never` in the erased term, so the cast names the parameter that the pin supplies
     return (pin.held.g as (held: unknown) => unknown)(literal)
 }
 
-/**
- * The value that a pin decodes to as a constant: a `literal` under the pin, put back through the
- * adapter. `undefined` where the term below is no literal. A union of literals, one literal
- * included, decides no constant, as the type `ConstantOf` states.
- */
+/** The constant that a pin decodes to. A union of literals decides no constant, as `ConstantOf` states. */
 export const pinnedValue = (pin: StoredPin): unknown => {
     if (pin.under.kind !== 'prim' || pin.under.v === undefined) return undefined
     const value = throughAdapter(pin, pin.under.v)
+    // a refused adapter gives no constant, so the refusal folds into `undefined`
     return failed(value) ? undefined : value
 }
 
-/** Whether the adapter that {@link storedPin} passed is the adapter of a caller. */
 export const isCallerPin = (pin: StoredPin): boolean =>
     pin.held !== undefined && pin.held.via === undefined
 
-/** One literal, as the one-alternative set it pins. */
 export const oneAlternative = <B extends LiteralBase>(
     t: LiteralAt<B>,
 ): AlternativesAt<B> => ({ kind: 'alternatives', base: t.base, ls: [t.v] })
 
-/** Whether a literal is at the base `base`, which ties the value of the literal to the carrier of the base. */
 const isAt = <B extends LiteralBase>(
     t: Literal | LiteralAt<B>,
     base: B,
 ): t is LiteralAt<B> => t.base === base
 
 /**
- * A union of literals at one base, as the alternatives it pins.
+ * A union of literals at one base, as the alternatives it pins. A reader that stopped at one literal
+ * would pin nothing, and every gate over the name would answer as if the name were free. Without
+ * this the declaration gate refuses every dissection the builder makes, measured.
  *
- * `string('a', 'b')` builds this union, so a reader that stopped at one literal would see
- * a field pinned to nothing and every gate over it would answer as if the name were free. That is
- * not a fast path over a correct answer: without this the declaration gate refuses every
- * dissection the builder makes, measured.
- *
- * One option that is not a literal, or two at different bases, pins nothing — a union of
- * `string('1')` and a `dynamoNumber` literal of `1` is told apart by the member and not by the
- * value, and no single base describes it.
+ * Options at two bases pin nothing: no single base describes them.
  */
 export const unionAlternatives = (
     options: readonly Term[],
@@ -1124,7 +814,6 @@ export const unionAlternatives = (
     return alternativesOf(first.base, first, rest)
 }
 
-/** The alternatives of the literals at `base`, indexed by the base so that each value has the carrier of the base. */
 const alternativesOf = <B extends LiteralBase>(
     base: B,
     first: LiteralAt<B>,
@@ -1143,14 +832,10 @@ const alternativesOf = <B extends LiteralBase>(
     return { kind: 'alternatives', base, ls }
 }
 
-/* ── the declaration guard ────────────────────────────────────────────────────────────── */
-
 /**
- * **Whether a term reaches a subterm of one of these kinds**, at any depth, or reaches a `ref`
- * that the walk cannot read.
- *
- * The walk reads through each `ref` once. A `ref` that the walk meets again is recursive, and a
- * `ref` with no target names a codec that is not yet declared. Each answers "reaches".
+ * Whether a term reaches a subterm of the given kinds, or a `ref` that the walk cannot read. A `ref`
+ * that the walk meets again is recursive. A `ref` with no target names a codec not yet declared. Both
+ * answer "reaches".
  */
 const reaches = (
     t: Term,
@@ -1168,18 +853,11 @@ const reaches = (
     return childrenOf(t, 'wire').some(on)
 }
 
-/**
- * **The target of a `ref`**: one lookup in the definitions of the scope that binds the name, or
- * nothing while no scope binds the name. The caller refuses, declines, or reads the `ref` as a
- * free variable.
- */
+/** One lookup in the scope that binds the name. `undefined` while no scope binds the name. */
 export const targetOf = (t: TermNode<'ref'>): Term | undefined =>
     t.slot.bound?.[t.slot.name]
 
-/**
- * The target of a `ref` that a use reads, where only a closed codec has a meaning. A name that no
- * scope binds throws a `ReferenceError`, and each reader that needs a term propagates the throw.
- */
+/** A name that no scope binds throws a `ReferenceError`. Each reader that needs a term propagates the throw. */
 export const usedTargetOf = (t: TermNode<'ref'>): Term => {
     const target = targetOf(t)
     if (target === undefined)
@@ -1189,10 +867,7 @@ export const usedTargetOf = (t: TermNode<'ref'>): Term => {
     return target
 }
 
-/**
- * The slot of a `ref`: the name, and the record of the scope that binds the name. `ref` builds a
- * slot with no record. A scope binds a closed copy of each `ref`, and changes no slot of a caller.
- */
+/** A scope binds a closed copy of each `ref`, and changes no slot of a caller. */
 export type RefSlot = {
     readonly name: string
     bound?: Readonly<Record<string, Term>>
@@ -1200,10 +875,7 @@ export type RefSlot = {
 
 /**
  * The slots of the `ref`s that the terms reach and that no scope binds yet. A bound `ref` belongs
- * to the closed scope that bound it, so the walk stops there.
- *
- * **This reader defines open.** A term is open where this reader finds a slot, and a flat scope
- * assumes a closed term, so this reader cannot read one.
+ * to its closed scope, so the walk stops there. A term is open where this reader finds a slot.
  */
 export const unboundRefs = (roots: readonly Term[]): ReadonlySet<RefSlot> => {
     const slots = new Set<RefSlot>()
@@ -1221,13 +893,10 @@ export const unboundRefs = (roots: readonly Term[]): ReadonlySet<RefSlot> => {
     return slots
 }
 
-/** Each term that {@link freeNamesOf} found closed. No slot changes, so a closed term stays closed. */
+/** No slot changes, so a closed term stays closed. */
 const closedTerms = new WeakSet<Term>()
 
-/**
- * **The free names of a term**: the names of the `ref`s that the term reaches and that no scope
- * binds. The run-time side of the free names that the type of a codec carries.
- */
+/** The run-time side of the free names that a codec's type carries. */
 export const freeNamesOf = (t: Term): readonly string[] => {
     if (closedTerms.has(t)) return []
     const names = [...new Set([...unboundRefs([t])].map((slot) => slot.name))]
@@ -1235,10 +904,7 @@ export const freeNamesOf = (t: Term): readonly string[] => {
     return names
 }
 
-/**
- * **A read of a closed term, kept for each root.** A closed term stays closed, so the read of a
- * closed root does not change. A read of an open term is not kept.
- */
+/** A closed term stays closed, so its read is kept. An open term is read each time. */
 export const memoClosed = <V>(read: (root: Term) => V): ((root: Term) => V) => {
     const known = new WeakMap<Term, { readonly value: V }>()
     return (root) => {
@@ -1252,17 +918,16 @@ export const memoClosed = <V>(read: (root: Term) => V): ((root: Term) => V) => {
 }
 
 /**
- * **Whether a term is on a cycle**: a child path leads back to the term. A closed term keeps its
- * answer, because a closed term stays closed. An open term is read each time, because a scope that
- * binds a name later can close a cycle through the term.
+ * Whether a term is on a cycle: a child path leads back to the term. An open term is read each time.
+ * A scope that binds a name later can close a cycle through the term.
  */
 export const onCycle: (t: Term) => boolean = memoClosed((t) =>
     componentsOf([t]).some(({ members }) => members.has(t)),
 )
 
 /**
- * **A use needs a closed codec.** Nothing, or the refusal of a term that reads a name through a
- * \`ref\` that no scope binds: the codec of such a term has no meaning until a scope binds the name.
+ * A use needs a closed codec. A term that reads a name through a `ref` that no scope binds has no
+ * meaning until a scope binds the name.
  */
 export const openRefusal = (t: Term): CodecError | undefined => {
     const names = freeNamesOf(t)
@@ -1274,18 +939,15 @@ export const openRefusal = (t: Term): CodecError | undefined => {
 }
 
 /**
- * **How a recursion in the term reads its own input**, read from the order of the entries of each
- * cycle ({@link entryOrder}). The level is the model's:
+ * How a recursion reads its own input, from the order of the entries of each cycle ({@link entryOrder}).
  *
- * - `0`: the term has no recursion;
- * - `1`: each cycle has an order, so each stage reads a shallower input;
- * - `2`: a cycle has no container on its path, so the recursion reads the input of its own entry;
- * - `3`: a cycle has an adapter on its path. Caller code makes the input of the inner term, at any
- *   depth. A `held` converts the value, and a `legacy` writes the older reader's answer.
+ * - `0`: no recursion.
+ * - `1`: each cycle has an order, so each stage reads a shallower input.
+ * - `2`: a cycle has no container on its path, so the recursion reads the input of its own entry.
+ * - `3`: a cycle has an adapter on its path. A `held` converts the value, and a `legacy` writes the
+ *   older reader's answer.
  *
- * The model's guard refuses `2` and `3`. **A `ref` that no scope binds is a free variable**, and
- * closes no cycle: an open fragment holds no recursion yet, and the {@link scope} that binds the
- * name runs the walk with every name bound.
+ * A `ref` that no scope binds closes no cycle. An open fragment holds no recursion yet.
  */
 export const recursionUse = (root: Term): number => {
     const components = componentsOf([root])
@@ -1298,11 +960,7 @@ export const recursionUse = (root: Term): number => {
     return use
 }
 
-/**
- * **The refusal of a former whose term the model's guard refuses.** The refusal carries the term,
- * so a checker states the model's guard on the term that the host refused. The refusal carries the
- * level of {@link recursionUse}, so a walk that reads through the `ref` reads the cause.
- */
+/** Carries the refused term and the level of {@link recursionUse}, so a caller reads the cause. */
 export class RecursionRefused extends CodecError {
     readonly term: Term
     readonly use: 2 | 3
@@ -1315,9 +973,7 @@ export class RecursionRefused extends CodecError {
 }
 
 /**
- * The term with each child replaced by its view, for the children that {@link childrenOf} lists.
- * A `ref` has no child here, because the view of a `ref` is the choice of the caller. `wire` leaves
- * `held.outer` as it is.
+ * A `ref` has no child here: its view is the caller's choice. `wire` leaves `held.outer` as it is.
  */
 export const mapChildren = (
     t: Term,
@@ -1361,7 +1017,6 @@ export const mapChildren = (
             return { ...t, inner: view(t.inner) }
         case 'legacy':
             return { ...t, inner: view(t.inner), from: view(t.from) }
-        // a term with no child term reads as itself in every view
         case 'prim':
         case 'opaq':
         case 'never':
@@ -1374,13 +1029,9 @@ export const mapChildren = (
 }
 
 /**
- * **The closed copy of the terms of a scope.** The copy shares each closed subterm, and copies each
- * node on a path to a free `ref`. Each `ref` copy is bound in `record`, so a cycle stays a `ref`.
- * The map holds each copy, keyed by the node that the copy replaces.
- *
- * **Lexical scope.** `record` is the recursive binding of the scope (`letrec`): the record holds
- * the copy of each entry, and each `ref` of a copy binds in that record. No slot of an input term
- * changes, so a fragment stays open, and a cycle is a `ref` into the record.
+ * The closed copy of a scope's terms. The copy shares each closed subterm, and copies each node on a
+ * path to a free `ref`. `record` is the recursive binding of the scope, so a cycle stays a `ref`.
+ * No slot of an input term changes.
  */
 export const closedCopy = (
     record: Readonly<Record<string, Term>>,
@@ -1401,14 +1052,10 @@ export const closedCopy = (
 }
 
 /**
- * **A view that reads through a `ref`**, as the model's views read through `ref`: the view of a
- * `ref` is a `ref` whose slot binds the name to the view of the target. Each term object has one
- * view object, so a cycle of the term is a cycle of the view, closed at the view of the same term.
- * The emitter then prints the view as a scope whose entries are the views of the entries, and a
- * `ref` of the view at the `ref`.
- *
- * The build ends: the view of a `ref` is in the table before the build reads the target, so a
- * cycle meets the view that it started. The view of a `ref` with no target has no target.
+ * A view that reads through each `ref`: the view of a `ref` binds its name to the view of the target.
+ * Each term has one view, so a cycle of the term is a cycle of the view. The view of a `ref` with no
+ * target has no target. The table holds each view before its target is built, so the build ends on a
+ * cycle.
  */
 export const throughRefs =
     (row: (t: Term, view: (t: Term) => Term) => Term) =>
@@ -1433,17 +1080,16 @@ export const throughRefs =
     }
 
 /**
- * **Whether a `legacy` occurs in the term.** The model states the read widening as
- * `Term.legacy`, and the rule `TOp.rule` of the judgement answers `none` at it, because the pair is not a partial
- * bijection. `set` refuses an element that reaches a `legacy` and is not one ({@link isLegacyElement}).
+ * Whether a `legacy` occurs in the term. The pair of a `legacy` is not a partial bijection, so the
+ * rule gives no answer at it. `set` refuses an element that reaches a `legacy` and is not one
+ * ({@link isLegacyElement}).
  */
 export const widensRead = (t: Term): boolean => reaches(t, ['legacy'])
 
 /**
- * **Whether the node of a term, read through each `refine`, is a `legacy`.** A set accepts such an
- * element: the set read takes the alias at the element, and a merge of an older value with a current
- * value is the migration. An element that only reaches a `legacy`, as a `held` over one does, is no
- * such element.
+ * Whether the node of a term, read through each `refine`, is a `legacy`. A set accepts this element,
+ * because a merge of an older value with a current value is the migration. A `held` over a `legacy`
+ * is no such element.
  */
 export const isLegacyElement = (t: Term): boolean => {
     const node = nodeOf(t)
@@ -1453,10 +1099,9 @@ export const isLegacyElement = (t: Term): boolean => {
 }
 
 /**
- * **Whether two `held` terms are one adapter**: the tag test of the held row. The tag of a
- * library adapter that names one pair is its `via` name, and the model carries one generator for each
- * name. The tag of any other adapter is the pair of functions, which `held` and `native` build once
- * for each call, so two terms of one call are one adapter.
+ * Whether two `held` terms are one adapter. A library adapter that names one pair is equal by its
+ * `via` name. Any other adapter is equal by its pair of functions, which `held` and `native` build
+ * once for each call.
  */
 export const sameAdapter = (
     x: TermNode<'held'>,
@@ -1465,24 +1110,19 @@ export const sameAdapter = (
     (namesOnePair(x.via) && x.via === y.via) || (x.f === y.f && x.g === y.g)
 
 /**
- * **Whether two `held` terms were built over one adapter object of a caller**: two calls of `held`
- * with one object. The terms differ in the inner part and in the outer part, and each wraps the
- * object with its own held side check. Only `meet` reads this test, and it rebuilds the held side
- * of its result from the meet of the two outer parts. `below`, `fits` and `agree` keep
- * {@link sameAdapter}: their premise is one outer part for each call.
+ * Whether two `held` terms were built over one adapter object of a caller. Only `meet` reads this
+ * test. It rebuilds the held side from the meet of the two outer parts. `below`, `fits` and `agree`
+ * use {@link sameAdapter}, because their premise is one outer part for each call.
  */
 export const sameOrigin = (x: TermNode<'held'>, y: TermNode<'held'>): boolean =>
     x.adapt !== undefined && x.adapt === y.adapt
 
 /**
- * **Whether two terms are one term**: one structure, with each `ref` read as its target, and each
- * function that a term holds the same function object. A literal compares by its base, and a
- * fill value by {@link fillEquals}.
+ * Whether two terms are one term: one structure, with each `ref` read as its target, and each
+ * function the same object. Two codecs built by two calls of one constructor are one term.
  *
- * Two codecs built by two calls of one constructor are two objects and one term, and the model
- * reads only the term. A `ref` that closes a cycle makes the walk meet a pair again, and the walk
- * assumes that pair equal: each test is a conjunction, so a pair that differs makes the answer
- * `false` wherever the walk meets it. A `ref` with no target is equal to itself only.
+ * The walk assumes a pair equal when it meets the pair again. Each test is a conjunction, so a
+ * difference anywhere gives `false`.
  */
 export const sameTerm = (x: Term, y: Term): boolean => {
     const assumed: [Term, Term][] = []
@@ -1569,7 +1209,6 @@ export const sameTerm = (x: Term, y: Term): boolean => {
             // a `ref` with no target is equal to itself only, which the identity test above answers
             case 'ref':
                 return false
-            // a kind that carries nothing is equal to the same kind
             case 'opaq':
             case 'never':
                 return l.kind === r.kind
@@ -1582,7 +1221,6 @@ export const sameTerm = (x: Term, y: Term): boolean => {
     return same(x, y)
 }
 
-/** Two predicates: the same closure, field by field. */
 const samePredicate = (p: Refinement, q: Refinement): boolean =>
     p.is === q.is &&
     p.what === q.what &&
@@ -1590,11 +1228,9 @@ const samePredicate = (p: Refinement, q: Refinement): boolean =>
     p.onThinSearch === q.onThinSearch
 
 /**
- * A term that the term graph and the type vectors read as a leaf. A component of the term graph never
- * holds one. The record has a row for each kind, so a new kind is a build error until the row says
- * whether the kind is a leaf. A `prim` is a leaf where it holds no `v`. A literal holds no term and is
- * not a leaf: the type vectors declare each literal as a constant, and a literal read as a leaf
- * prints in place, which moves the declaration lines of `.pool.types` and the rows of the type bridge.
+ * A literal is not a leaf. The type vectors declare each literal as a constant, and a literal read as
+ * a leaf prints in place, which moves declaration lines in the emitted vectors. A `ref` has a child,
+ * its target, so it is not a leaf.
  */
 const leafRow = {
     opaq: true,
@@ -1613,10 +1249,8 @@ export const isLeaf = (t: Term): boolean =>
     t.kind === 'prim' ? t.v === undefined : leafRow[t.kind]
 
 /**
- * The terms that a term reads one step down, through a `ref` that has a target.
- *
- * A `ref` with no target holds no cycle. A scope binds each `ref` of its closed copy, so the guard
- * of the scope reads each cycle of the copy.
+ * A `ref` with no target holds no cycle. A scope binds each `ref` of its closed copy, so the guard of
+ * the scope reads each cycle.
  */
 export const childrenOf = (
     t: Term,
@@ -1650,7 +1284,6 @@ export const childrenOf = (
             return [t.inner]
         case 'legacy':
             return [t.inner, t.from]
-        // a primitive, `opaque` and `never` hold no child term
         case 'prim':
         case 'opaq':
         case 'never':
@@ -1662,10 +1295,9 @@ export const childrenOf = (
 }
 
 /**
- * **One cycle of a term graph**: its members, and the entries. An entry is a member that a `ref`
- * names, that a term outside the component names, that a root names, or that has more than one
- * parent. Each other member has one parent in the component, and prints in place inside that
- * parent. The key of an entry is its name in the print.
+ * One cycle of a term graph. An entry is a member that a `ref` names, that a term outside the
+ * component names, that a root names, or that has more than one parent. `keys` names each entry in
+ * the print.
  */
 export type Component = {
     readonly members: ReadonlySet<Term>
@@ -1673,13 +1305,10 @@ export type Component = {
 }
 
 /**
- * **The cycles of a term graph**, as its strongly connected components (Tarjan), in the order that
- * Tarjan closes them: a component comes after each component that it reaches. So an earlier
- * component is an earlier scope. `roots` holds each term that a root names. A term on no cycle is
- * in no component.
+ * The cycles of a term graph, as strongly connected components in Tarjan's close order. A component
+ * comes after each component that it reaches. A term on no cycle is in no component.
  *
- * **This reader builds the flat scope** ({@link flatOf} runs it), and the guard of `scope` runs it
- * before the flat scope of the entries exists. So this reader reads the term.
+ * The guard of `scope` runs this reader before the flat scope exists, so the reader reads the term.
  */
 export const componentsOf = (roots: readonly Term[]): readonly Component[] => {
     const index = new Map<Term, number>()
@@ -1740,21 +1369,16 @@ export const componentsOf = (roots: readonly Term[]): readonly Component[] => {
     return out
 }
 
-/**
- * **The entry on a cycle that the terms reach**, read through each `ref` that has a target, or
- * nothing where the terms reach no cycle. A cycle of the term graph passes through a `ref`, and
- * the name of that `ref` names the entry.
- */
+/** The name of a `ref` on a cycle that the terms reach, or `undefined` where they reach no cycle. */
 export const cycleEntryOf = (roots: readonly Term[]): string | undefined =>
     componentsOf(roots)
         .flatMap(({ members }) => [...members])
         .find((m): m is TermNode<'ref'> => m.kind === 'ref')?.slot.name
 
 /**
- * **The order of the entries of one component**: an entry names an earlier entry above every
- * guard, and any entry below a guard. A container is a guard. A wall reads its terms at any depth,
- * so an entry below a wall names no entry of its own component. The order is the reason of a
- * refusal where an unguarded cycle or a cycle through a wall has no order.
+ * The order of the entries of one component. An entry names an earlier entry above every guard. A
+ * container is a guard. A wall reads its terms at any depth, so an entry below a wall names no entry
+ * of its component.
  */
 export type EntryOrder =
     | { readonly kind: 'order'; readonly entries: readonly Term[] }
@@ -1765,10 +1389,8 @@ export type EntryOrder =
       }
 
 /**
- * The order of the entries of a component, or the reason that it has none.
- *
- * **This reader builds the flat scope**: the order is the order of the entries of the flat scope,
- * and the guard of `scope` runs this reader before that scope exists. So this reader reads the term.
+ * The order of the entries of a component, or the reason it has none. The guard of `scope` runs this
+ * reader before the flat scope exists, so the reader reads the term.
  */
 export const entryOrder = (component: Component): EntryOrder => {
     const { members, keys } = component
@@ -1834,14 +1456,9 @@ export const entryOrder = (component: Component): EntryOrder => {
     return { kind: 'order', entries }
 }
 
-/** The four formers of the term language, as classes of root shapes: the model's `Former`. */
 export type Former = 'prim' | 'set' | 'list' | 'object'
 
-/**
- * **The former class of a term**, or `undefined` for a term that is no former. The classes of two
- * formers are disjoint, because the carrier is a coproduct (`Shapes`), so a former beside a
- * former of another class shares no value.
- */
+/** Former classes are disjoint, so a former shares no value with a former of another class. */
 export const formerOf = (t: Term): Former | undefined =>
     t.kind === 'prim' ||
     t.kind === 'set' ||
@@ -1850,75 +1467,48 @@ export const formerOf = (t: Term): Former | undefined =>
         ? t.kind
         : undefined
 
-/**
- * **Two primitives apart**, the model's `Ground.apart`: two bases of different kinds,
- * a literal beside another base, and two literals of different values.
- */
 export const primsApart = (x: Prim, y: Prim): boolean =>
     x.base !== y.base ||
     (x.v !== undefined && y.v !== undefined && !sameLiteral(x.v, y.v))
 
 /**
- * Type-level only: the codec that a field or a spread marks. The term at `def` carries the codec at
- * run time, so no run-time reader asks for the key, and no wrapper can forget to copy it.
- *
- * A string literal key, and no `unique symbol`. The declaration of a constant that holds a marked
- * field prints the key in place, and the declaration emitter of a consumer cannot write a symbol key
- * there.
+ * Type-level only. The codec sits on the term at run time, so no wrapper drops it.
+ * A string literal key, not a `unique symbol`: a consumer's declaration emitter cannot write a symbol key.
  */
 export declare const markedCodec: ' markedCodec'
 
-/**
- * **The field of the mark `M` over the codec `C`.** The mark is the one statement of the presence of
- * the key. A reader of the type reads `mark`, as a reader of the value does.
- */
+/** The `mark` is the one statement of the key's presence, for the type and the value alike. */
 export type MarkedField<M extends Field['mark'], C> = Extract<
     Field,
     { readonly mark: M }
 > & { readonly [markedCodec]: C }
 
 /*
- * **The model's term of a codec, in its type.** Optional, so no value carries it and no
- * constructor body changes. A codec with no term in its type, as a thunk with an annotation, is an
- * unbound `ref`.
+ * Optional, so no value carries it and no constructor body changes. A codec with no term marker reads
+ * as one free name. Each marker is a unique symbol, and the emitter never prints its key.
  */
 export declare const termMarker: unique symbol
-/**
- * **The options of a union, in declared order**, which a reader reads off the codec as it reads a
- * term: by the property, and not through the alias of the type. Optional and type-level only.
- */
+/** The options of a union, in declared order. A reader reads the property, not the alias. */
 export declare const optionsMarker: unique symbol
 export type OptionsMark<Os> = { readonly [optionsMarker]?: Os }
-/**
- * **The index of a union**: no index, or the key set that tells its members apart. A reader reads the
- * property and not the alias. Optional and type-level only.
- */
+/** The index of a union: no index, or the key set that tells its members apart. */
 export declare const indexMarker: unique symbol
 export type IndexMark<Ix> = { readonly [indexMarker]?: Ix }
-/**
- * **The element codecs of a list, in declared order**, which a pattern reaches by position. The term
- * of a list keeps the terms of its elements, and a slice at a position rebuilds the codec there.
- * Optional and type-level only.
- */
+/** The element codecs of a list, in declared order. A slice at a position rebuilds the codec there. */
 export declare const elementsMarker: unique symbol
 export type ElementsMark<Cs> = { readonly [elementsMarker]?: Cs }
 /**
- * **The element codec of an `array` or a `spread`.** The term keeps the term of the element and the
- * type drops the codec, so a scope that closes a `ref` below the element rebuilds the node from the
- * codec that the mark keeps. Optional and type-level only.
+ * The element codec of an `array` or a `spread`. The term keeps the element term, and the type drops
+ * the codec. A scope that closes a `ref` below the element rebuilds the node from this mark.
  */
 export declare const elementMarker: unique symbol
 export type ElementMark<C> = { readonly [elementMarker]?: C }
 export type TermMark<T> = { readonly [termMarker]?: T }
 export type FreeTerm = ['ref', '#free']
 /**
- * The default of the term and of the decoded type of {@link ObjectCodec}, {@link ItemCodec} and
- * {@link UnionCodec}: the type that the spec or the options give, computed where a member reads it.
- *
- * A string literal, and no `unique symbol`. The declaration of an `item(...)` constant prints the
- * default, and the declaration emitter of a consumer cannot name a symbol that no entry publishes.
- * The decoded type of such a codec is an object type, and the term is a tuple, so neither is this
- * literal.
+ * The default term and decoded type of {@link ObjectCodec}, {@link ItemCodec} and {@link UnionCodec}.
+ * A string literal, not a `unique symbol`: a consumer's declaration emitter cannot name a symbol that
+ * no entry publishes.
  */
 export declare const ofParts: ' ofParts'
 export type OfParts = typeof ofParts
@@ -1929,21 +1519,16 @@ export type TermOf<C> = C extends { readonly [termMarker]?: infer T }
     : FreeTerm
 export type TermsOf<Cs> = { -readonly [I in keyof Cs]: TermOf<Cs[I]> }
 /*
- * **What `item` returns for a union, in its type.** A union has no member for the reading: the
- * reading sits at a slot at run time, and this tuple is the one place where the type names it.
- * Required, so a codec that has no reading does not match, and wrapped in a tuple, so a reading
- * that is a message stays a message.
+ * What `item` returns for a union. A union reading sits at a slot at run time, so the type names it
+ * here. Required, so a codec with no reading does not match. Wrapped in a tuple, so a reading that is
+ * a message stays a message.
  */
 export declare const itemMarker: unique symbol
 export type Itemable<X> = { readonly [itemMarker]: [X] }
 /*
- * **The union that a reading reads, in its type.** The reading of a union holds the options of the
- * union as specs, and holds no term, so `at` cannot walk the reading. The marker carries the union,
- * and the term and the members of the union are the term and the members of the reading. Optional,
- * so no value carries it. The marker tells no item from a codec: {@link itemMark} tells that.
- *
- * A string literal key, and no `unique symbol`. The declaration of an `item(...)` of a union prints
- * the key in place, and the declaration emitter of a consumer cannot write a symbol key there.
+ * The union that a reading reads. A reading holds the options as specs and no term, so `at` cannot
+ * walk it. The marker alone does not tell an item from a codec. A string literal key, not a
+ * `unique symbol`: a consumer's declaration emitter cannot write a symbol key.
  */
 export declare const itemOfMarker: ' itemOfMarker'
 export type ReadingOf<C> = C extends Itemable<infer X>
@@ -1952,8 +1537,9 @@ export type ReadingOf<C> = C extends Itemable<infer X>
 export type BaseT<K extends string> = ['prim', ['base', K]]
 export type LitT<K extends string, V> = ['prim', ['literal', K, V]]
 /**
- * The term of a `held`. `H` is the held type of a foreign schema, in a tuple: the schema is the top
- * at run time, so only this marker carries its input, and `DecodeT` reads it from here.
+ * The term of a `held`, as a tuple: the tag, a `false` flag, the inner `I`, the outer `O`, the caller
+ * term `G` with a `false` flag, and the held type `H`. The schema is the top at run time, so only this
+ * marker carries its input.
  */
 export type HeldT<I, O, G, H extends unknown[] = []> = [
     'held',
@@ -1967,10 +1553,7 @@ export type NumText<N> = N extends DynamoNumber<infer S> ? S : string
 export type NumTexts<L extends readonly unknown[]> = {
     -readonly [I in keyof L]: NumText<L[I]>
 }
-/**
- * The stored text of a number literal: the text that {@link DynamoNumber.from} gives the print of
- * the number. A print with an exponent is `string`, which the type reads as inexact.
- */
+/** A print with an exponent is `string`, which the type reads as inexact. */
 export type FloatText<N extends number> = NumText<
     Extract<ReturnType<typeof DynamoNumber.from<`${N}`>>, DynamoNumber>
 >
@@ -1992,9 +1575,8 @@ export type ObjectTermOf<Spec, Rest> = [
 
 export type ScopeTerms<Defs> = { -readonly [K in keyof Defs]: TermOf<Defs[K]> }
 /**
- * **The definition that a codec names in a scope**: the codec, or the definition at the end of its
- * chain of `ref`s. A chain that returns to a name it passed keeps the codec, and the guard refuses
- * the scope.
+ * The definition at the end of a chain of `ref`s. A chain that returns to a name it passed keeps the
+ * codec, and the scope guard refuses it.
  */
 export type DefOf<Defs, C, Seen = never> = TermOf<C> extends [
     'ref',
@@ -2005,57 +1587,40 @@ export type DefOf<Defs, C, Seen = never> = TermOf<C> extends [
         : DefOf<Defs, Defs[N], Seen | N>
     : C
 
-/**
- * Type-level only, for the same reason as {@link markedCodec}. Wrapped in a tuple, because a
- * reader infers an optional `never` as `string`.
- */
+/** Type-level only. Wrapped in a tuple, because a reader infers an optional `never` as `string`. */
 export declare const itemTermMarker: unique symbol
 
-/**
- * Type-level only, for the same reason as {@link markedCodec}.
- *
- * A string literal key, and no `unique symbol`. The declaration of a located codec prints the key
- * in place, and the declaration emitter of a consumer cannot write a symbol key there.
- */
+/** A string literal key, not a `unique symbol`: a consumer's declaration emitter cannot write a symbol key. */
 export declare const locatedFrom: ' locatedFrom'
 
 /**
- * The key of the slice in the scope that its term holds. A declaration prints a string key in
- * place and cannot print a symbol key, so the key is a string with a leading space, as the other
- * markers are. A string is a name that a caller can give, so `scope` refuses an entry at this name.
+ * The key of the slice in the scope that its term holds. A declaration cannot print a symbol key, so
+ * the key is a string with a leading space. `scope` refuses an entry at this name, because a caller can
+ * give that name.
  */
 export declare const sliceKey: ' sliceKey'
 
 /**
- * Type-level only, and a function *pair* rather than a value, for one reason: invariance.
- *
- * A property whose type is `Written` is covariant, so a codec writing a subset of the pinned shape
- * would be accepted — which is the whole thing the pin exists to refuse. Naming `Written` in both a
- * parameter and a return position makes the comparison mutual, and mutual is what "the same shape"
- * means. `in out` is not an alternative: it constrains instantiations of one generic against each
- * other, and a `satisfies` compares two different types.
+ * Type-level only. A property typed by one covariant type accepts a subset of the pinned shape. A
+ * function pair in a parameter and a return makes the check mutual. `in out` does not apply: it
+ * constrains one generic, and `satisfies` compares two different types.
  */
 export declare const writesMarker: unique symbol
 
 /**
- * **Where a located codec sits, at run time only**: the root that {@link at} walked, the steps of
- * the path, the path, and the frontier that the walk reached. No type names the slot, so no codec
- * type carries the root. {@link at}, {@link narrow}, {@link path} and {@link preconditions} are the
- * readers. The slot is a property, so a spread keeps it.
+ * The location of a located codec, at run time only. No type names the slot, so no codec type carries
+ * the root. A property, so a spread keeps it.
  */
 export const locatedSlot = Symbol('located')
 
 /**
- * **The readers of a path that an item codec carries, at run time only**: `at` and `reachAt`. The
- * codec layer fills the slot where the item codec and the tagged codec are built, so `tableEntry`
- * reads a path through the codec that the caller passes and imports no reader. A bundle that builds
- * `tableEntry` and no codec then holds no interpreter. The slot is a property, so a spread keeps it.
+ * The readers of a path that an item codec carries, at run time only. The codec layer fills the slot,
+ * so `tableEntry` imports no reader. A bundle with `tableEntry` and no codec holds no interpreter.
  */
 export const readSlot = Symbol('read')
 
 /**
- * The slot where a codec carries its pair, the two halves that take a level. A container reads the
- * pair of a child codec here, so a constructor of a container holds no reference to the switch
- * that denotes a term of any other kind. The slot is a symbol, so a spread of the codec copies it.
+ * The slot where a codec carries its pair. A container reads the pair of a child here, so its
+ * constructor holds no reference to the term switch. A symbol, so a spread copies it.
  */
 export const pairSlot = Symbol('pair')
