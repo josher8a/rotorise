@@ -700,14 +700,6 @@ export type EveryFits<A, P> = BelowT<
     [],
     []
 >
-/** Whether a member spec fits a pattern codec: the pattern must hold objects. */
-export type FitsSpec<A, P> = BelowT<
-    SpecTerm<A>,
-    OpenT<TermOf<Marks<P>>>,
-    [],
-    [],
-    []
->
 
 /** Whether the extraction (`Keep` true) or the exclusion keeps a codec with this fit. */
 export type KeepsFit<Keep extends boolean, F extends Fit> = Keep extends true
