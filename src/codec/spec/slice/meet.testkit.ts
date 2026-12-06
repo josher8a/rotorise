@@ -5,10 +5,10 @@ import { andThen, orThrow } from '../../result'
 import { asOrdered, walkAt } from '../../separation'
 
 /**
- * **The meet that reads the option as written and the pattern open.** The option `o` lies below the
- * pattern `p` (`fits`) exactly where this meet is `o`, up to a refinement and an older
- * reading, whose functions the host cannot read, and `o` overlaps `p` exactly where this meet holds
- * a value. A pattern has no decode of its own, so the walk reads the `value` order.
+ * The option `o` fits the pattern `p` exactly where the meet of the option and the pattern is `o`,
+ * up to a refinement or an older reading, whose functions the host cannot read. `o` overlaps `p`
+ * exactly where this meet holds a value.
+ * A pattern has no decode, so the walk reads the `value` order.
  */
 export const meetOrdered = (option: AnyCodec, pattern: AnyCodec): AnyCodec =>
     orThrow(
