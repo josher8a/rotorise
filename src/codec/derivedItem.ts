@@ -13,47 +13,33 @@ import type { Norm } from './pathModel'
 import type { Field, Itemable, OfParts } from './term'
 import { markField } from './term'
 
-// ── items ───────────────────────────────────────────────────────────
-
-/** The decoded type `T` of an object codec, or the entity that its spec describes. */
 export type ItemOf<T, Spec, Rest> = [T] extends [OfParts]
     ? DerivedItem<Spec, Rest>
     : T
 
-/**
- * The entity a spec describes.
- *
- * An absent rest says the row holds nothing else, so the entity is closed. A rest codec says it
- * holds anything that codec can read, which is exactly an index signature — the mirror of
- * what {@link EncodedBy} does to the stored shape.
- */
 export type DerivedItem<Spec, Rest> = [Rest] extends [undefined]
     ? show<ObjectOf<Spec>>
     : show<ObjectOf<Spec>> & {
-          // TypeScript checks each declared key against the index of an intersection, so the index
-          // admits the declared fields too. An optional field adds `undefined`, as the key may hold it
+          // TypeScript checks each declared key against the index, so the index admits the declared
+          // fields too. An optional field adds `undefined`, because the key may hold it.
           readonly [name: string]:
               | Decoded<Rest>
               | ObjectOf<Spec>[keyof ObjectOf<Spec>]
       }
 
 /**
- * The keys a type states, without an index signature's.
+ * `keyof` of an index type gives `string` or `number`, which are not declared keys.
  *
- * The value is `0` and not `T[K]`: only the keys are read back out, and naming the property type
- * instantiates one per key of every entity every spec is checked against, to be thrown away.
+ * The value is `0`, not `T[K]`: naming the property type instantiates it for every key of every
+ * entity that a spec is checked against, and only the keys are read.
  */
 export type KnownKeys<T> = keyof {
     [K in keyof T as string extends K ? never : number extends K ? never : K]: 0
 }
 
 /**
- * The marker taken off, once, at the declaration.
- *
- * A field names the codec it marks, so the two halves are that codec's and taking the mark off
- * changes nothing about what the member encodes or decodes. What it changes is that the mark is
- * *named* rather than left to be recovered from a definition kind, which is what {@link Field} is
- * for.
+ * Taking the mark off changes no encode or decode of the member. A definition that is not a field
+ * gets the `req` mark here.
  */
 export const fieldOf = (declared: ObjectSlot): Field => {
     const def = defOf(declared)
@@ -75,6 +61,7 @@ export type UnionToIntersection<Value> = (
     ? Intersection
     : never
 
+// An index key cannot name a property, so it contributes no member.
 export type EntrySpec<Entry> = Entry extends readonly [
     AttributeCodec<infer Key extends string, Attribute<'S'>>,
     infer Value extends ObjectSlot,
@@ -88,10 +75,9 @@ export type EntrySpecs<Entries extends readonly AnyObjectEntry[]> = show<
     UnionToIntersection<EntrySpec<Entries[number]>>
 >
 
+// A slot with a `kind` holds a definition. Any other slot is already a codec.
 export const entryCodec = (slot: ObjectSlot): AnyCodec =>
     'kind' in slot ? codecOfTerm(slot.def) : slot
-
-// ── unions ─────────────────────────────────────────────────────────
 
 export type IsUnion<T, U = T> = T extends unknown
     ? [U] extends [T]
@@ -100,11 +86,7 @@ export type IsUnion<T, U = T> = T extends unknown
     : never
 
 /**
- * The member a tag selects.
- *
- * `Extract<T, { [D]: V }>` is not enough: a variant may span several tags — a `Vendor` member
- * typed `vendorId: 'ACME' | 'GLOBEX'` does not extend `{ vendorId: 'ACME' }`. Asking whether the
- * tag is *among* the member's tags does reach it.
+ * `Extract<T, { [D]: V }>` misses a variant that spans several tags. The tag must be among `T[D]`.
  */
 export type VariantOf<T, D extends keyof T, V> = T extends unknown
     ? V extends T[D]
@@ -117,11 +99,13 @@ export type OptionInexact<O, E> = Norm<O, E>[0] extends [
 ]
     ? InexactValue<V>
     : 'other'
+// `'other'` is tested first: one option of unknown literal makes the whole result `false`.
 export type InexactAll<X> = 'other' extends X
     ? false
     : true extends X
       ? true
       : false
+// A wide key admits an index signature. An empty record extends `Record<V, 1>` only then.
 export type InexactValue<V> = IsUnion<V> extends true
     ? true
     : [V] extends [PropertyKey]
@@ -131,43 +115,32 @@ export type InexactValue<V> = IsUnion<V> extends true
       : false
 
 /**
- * An object codec with its spec forgotten — the constraint form, as {@link AnyCodec} is for codecs.
- *
- * Structural, and deliberately: it asks for the members that say "I am an object codec and this is
- * what I declare": a spec beside a decode of one attribute. A bare spec record has no decode, so
- * passing one where an option is expected is refused rather than silently read as a codec. An item
- * reading decodes a whole item and not an attribute, so an item reading is refused too.
+ * Structural on purpose. A bare spec record has no decode, so it is refused, not read as a codec.
+ * An item reading decodes a whole item, not an attribute, so it is refused too.
  */
 export type AnyObjectCodec = {
-    // `never` in and `unknown` out, the same erasure {@link AnyCodec} uses, so every object codec
-    // fits and none of them has to be named
+    // `never` in and `unknown` out, the same erasure as `AnyCodec`, so every object codec fits
+    // unnamed
     readonly encode: (value: never) => unknown
     readonly decode: (attribute: AttributeValue) => unknown
     readonly spec: Record<string, ObjectSlot>
 }
 
-/** The entity a list of options describes: whatever any one of them reads back. */
 export type DerivedUnion<Options extends readonly unknown[]> = {
     [I in keyof Options]: Decoded<Options[I]>
 }[number]
 
-/** What each option declares, read off the options. */
 export type SpecsOf<Options extends readonly unknown[]> = {
     [I in keyof Options]: Options[I] extends Declares<infer S> ? S : never
 }
 
-/**
- * A codec that declares a spec: an object declares its own, and a union declares the spec of its
- * reading, which is a tag map or a list of the specs of its options.
- */
 export type Declares<Spec> =
     | { readonly spec: Spec }
     | Itemable<{ readonly spec: Spec }>
 
 /**
- * The values that a variant decodes its tag to. The table is keyed by the stored literal, and the
- * entity holds the decoded value, so a member of the entity is found by the second and not by the
- * first. The two are one value except under the adapter of a caller.
+ * The entity keys a member by the decoded tag, not the stored literal. The two differ only under
+ * a caller's `held` adapter.
  */
 export type DecodedTags<Spec, D> = D extends keyof Spec
     ? Spec[D] extends AttributeCodec<infer Tag, AttributeValue>
@@ -176,11 +149,8 @@ export type DecodedTags<Spec, D> = D extends keyof Spec
     : never
 
 /**
- * Whether a tag set has more than one member.
- *
- * The intersection of a union of distinct literals is `never`, and of a single literal is itself —
- * so this is the one distinction a conditional cannot make directly, because `extends` on a naked
- * type parameter distributes and every branch then sees one member.
+ * A conditional cannot tell a union from one literal, because `extends` distributes over a naked
+ * type parameter. The intersection gives `never` for a union and the literal for one.
  */
 export type TagIntersection<Tags> = (
     Tags extends unknown
