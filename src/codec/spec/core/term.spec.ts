@@ -52,7 +52,6 @@ import {
     openRefusal,
     optionsOf,
     ownsNullOf,
-    readMember,
     recursionUse,
     sameOrigin,
     sameTerm,
@@ -204,8 +203,8 @@ describe('the member a term stores', () => {
     })
 
     it('reads a union by the members of its options', () => {
-        expect(readMember(unionOf(string.def, A))).toBe('S')
-        expect(readMember(unionOf(string.def, flag))).toBeUndefined()
+        expect(member(unionOf(string.def, A))).toBe('S')
+        expect(member(unionOf(string.def, flag))).toBeUndefined()
     })
 
     it('a set stores the set member of the member that the target of its element stores', () => {

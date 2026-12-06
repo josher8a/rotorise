@@ -625,27 +625,6 @@ export const member = (
     }
 }
 
-/**
- * **The member that a term reads**, the bound of the stored side that a union's read filter needs.
- * The model's union reads through the first option that acts (`select`), so the filter keeps each
- * option that can act. A `legacy` reads its older form through caller code, so its read is
- * not bounded by a member. Every other term reads the member that it writes, which {@link member}
- * answers at a bound `ref` as the member of its target.
- */
-export const readMember = (t: Term): AttributeName | undefined => {
-    switch (t.kind) {
-        case 'legacy':
-            return undefined
-        case 'held':
-        case 'refine':
-            return readMember(t.inner)
-        case 'union':
-            return unanimous(t.options.map(readMember))
-        default:
-            return member(t)
-    }
-}
-
 /* ── occupancy ────────────────────────────────────────────────────────────────────────── */
 
 /**

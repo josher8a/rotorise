@@ -70,7 +70,6 @@ import {
     openRefusal,
     pairSlot,
     RecursionRefused,
-    readMember,
     recursionUse,
     setMember as setMembers,
     storedAlternatives,
@@ -2968,7 +2967,7 @@ export const optionFrom = (
             (def.base === 'string' || def.base === 'boolean')
                 ? (value) => value === def.v
                 : (value) => accepts(codec, value),
-        member: objectLike ? 'M' : readMember(def),
+        member: objectLike ? 'M' : termMember(def),
         carries: objectLike ? ['map'] : valueKinds(def),
         item: undefined,
         describe: describeOf(def),
