@@ -50,7 +50,7 @@ export const codecOfTerm = <T, A extends AttributeValue>(
  * `literalOf` refuses a non-homogeneous value set at construction, because a spread of a plain array defeats the type.
  * `DynamoNumber` refuses a numeric value that DynamoDB does not store.
  */
-export const literalCodec = <T extends LiteralValue>(
+const literalCodec = <T extends LiteralValue>(
     base: LiteralBase,
     allowed: readonly T[],
 ): AttributeCodec<T, AttributeValue> => {
@@ -73,7 +73,7 @@ export const slotsOf = (body: Body) => ({
 /**
  * TypeScript cannot say that a tuple holds distinct values, so the refusal is at construction.
  */
-export const someAlternatives = <T extends LiteralValue>(
+const someAlternatives = <T extends LiteralValue>(
     base: LiteralBase,
     allowed: readonly T[],
     former: string = base,
@@ -106,7 +106,7 @@ export const literalCapability =
 /**
  * `opaque` is not here: its call chooses a codec by a policy, and a term holds no policy.
  */
-export const equip = (codec: AnyCodec, term: Term): unknown => {
+const equip = (codec: AnyCodec, term: Term): unknown => {
     if (term.kind === 'object') {
         // read at the first use: a scope binds its names after the terms that name them are built
         let slots: ReturnType<typeof slotsOf> | undefined
@@ -162,7 +162,7 @@ export const codecOfGround = <T, A extends AttributeValue>(
  * takes the properties of the codec, so one function shared by two terms would carry the `def` of
  * the last.
  */
-export const literalCallOf = (
+const literalCallOf = (
     term: Term,
 ): ((...allowed: never[]) => AnyCodec) | undefined => {
     switch (term.kind) {
@@ -227,7 +227,7 @@ export const storedOnly = (value: string): Result<DynamoNumber> =>
                 `'${value}' is not a numeral DynamoDB stores unchanged; it accepts at most 38 significant digits, magnitude 1e-130 to 9.9e125, and returns the normalised form (no leading or trailing zeros, no exponent, no '+')`,
             )
 
-export const decimalCall = (...allowed: readonly string[]) => {
+const decimalCall = (...allowed: readonly string[]) => {
     const stored = allowed.map((one) => orThrow(storedOnly(one)))
     return numericAdapter<string>(
         literalCapability('number', 'decimal')(...stored),
@@ -249,7 +249,7 @@ export const asFloat = (value: number): Result<DynamoNumber> =>
  * A value that is not a number is about the caller's type, so this check names the type. Without the
  * check, `DynamoNumber` answers for the type, and `number(0, 'A')` reports a `NaN` rule.
  */
-export const numericAlternatives = (
+const numericAlternatives = (
     allowed: readonly number[],
 ): readonly DynamoNumber[] => {
     const held: DynamoNumber[] = []
@@ -291,7 +291,7 @@ export const asJsNumber = (held: DynamoNumber): Result<number> => {
         : value
 }
 
-export const numberCall = (...allowed: readonly number[]) =>
+const numberCall = (...allowed: readonly number[]) =>
     numericAdapter<number>(
         literalCapability('number')(...numericAlternatives(allowed)),
         baseOf('number'),

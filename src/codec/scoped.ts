@@ -16,7 +16,7 @@ import type {
     TermNode,
 } from './term'
 
-export type StoredLiteral =
+type StoredLiteral =
     | Attribute<'S'>
     | Attribute<'N'>
     | Attribute<'BOOL'>
@@ -163,7 +163,7 @@ export type Entry = { readonly kind: 'entry'; readonly j: number }
 
 type Free = { readonly kind: 'free' }
 
-export type Side = {
+type Side = {
     readonly bodies: readonly Term[]
     readonly cycles: ReadonlyMap<Term, number>
     readonly index: ReadonlyMap<Term, number>
@@ -256,7 +256,7 @@ const reachesAdapter = (table: readonly boolean[], at: At): boolean => {
 }
 
 /** A position below the top reaches no adapter. */
-export const belowTopAt = (side: Side, at: At): boolean =>
+const belowTopAt = (side: Side, at: At): boolean =>
     side.stable && !reachesAdapter(side.adapts, at)
 
 export const body = (side: Side, j: number): At => {
@@ -279,7 +279,7 @@ export const closedAt = (side: Side, t: Term): At => {
     return node.kind === 'ref' ? { kind: 'free' } : viewAt(side, node, true)
 }
 
-export const inPlace = (side: Side, t: Term, closed: boolean): At =>
+const inPlace = (side: Side, t: Term, closed: boolean): At =>
     closed ? closedAt(side, t) : place(side, t)
 
 /**

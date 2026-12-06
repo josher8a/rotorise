@@ -256,7 +256,7 @@ const textsOf = (tags: readonly Tag[]): Record<string, string> => {
 }
 
 /** Walks the keys and never renders. A rendering encodes an order, and the term carries no order. */
-export const sameAssignment = (
+const sameAssignment = (
     ks: readonly string[],
     a: Readonly<Record<string, string>>,
     b: Readonly<Record<string, string>>,
@@ -305,7 +305,7 @@ export type Option<Item = unknown> = {
 export type OpaqueNumbers = 'refuse' | 'lossy'
 
 /** The shape test calls `shapeOf`, the function that `accepts` calls, so the two cannot disagree. */
-export const groundCodec = (
+const groundCodec = (
     shape: Shape,
     member: AttributeName,
     noun: string,
@@ -325,7 +325,7 @@ export const groundCodec = (
  *
  * `set` is not an instance of this pair: its attribute side picks one of three wire sets, not one member.
  */
-export const carriedCodec = <Payload, Written, Read>(
+const carriedCodec = <Payload, Written, Read>(
     holds: (value: unknown) => value is Payload,
     member: AttributeName,
     refuse: (value: unknown) => CodecError,
@@ -483,7 +483,7 @@ export const bodySem = (
  * **A throw is a refusal like any other.** The two functions are caller code, so either may throw.
  * The guard turns that throw into a value.
  */
-export const heldThrough = (
+const heldThrough = (
     inner: Pair,
     adapt: {
         readonly encode: (value: never) => unknown
@@ -536,7 +536,7 @@ const ask = (
  *
  * **The predicate runs on the write too.** A brand whose predicate a write skips is a brand that a cast can forge.
  */
-export const restrict = (
+const restrict = (
     base: Pair,
     holds: (value: unknown) => boolean,
     refuse: (value: unknown) => CodecError,
@@ -1119,7 +1119,7 @@ export const groundOf = (
     }
 }
 
-export const literalPair = (def: Literal): Pair => {
+const literalPair = (def: Literal): Pair => {
     const allowed: readonly LiteralValue[] = [def.v]
     // JS has two objects for one binary value. The member returns the declared one, so `===` holds.
     const member = (value: unknown): LiteralValue | undefined =>
@@ -1148,9 +1148,7 @@ export const literalPair = (def: Literal): Pair => {
  * A membership test on the ground pair of one base. The general union shares the refusal text of
  * `naming` and `unmatchedAmong`, so both routes give one text.
  */
-export const literalsPair = (
-    options: readonly [Literal, ...Literal[]],
-): Pair => {
+const literalsPair = (options: readonly [Literal, ...Literal[]]): Pair => {
     const [head] = options
     const base = head.base
     const values = options.map((one) => one.v)
@@ -1764,7 +1762,7 @@ const storedTooDeep = (enclosing: number): CodecError =>
  * The decode refuses at the bound where the encode refuses, so the value read writes back. The walk
  * stops at the bound, so a deep attribute is a refusal and not a stack overflow.
  */
-export const storedTooDeeply = (
+const storedTooDeeply = (
     attribute: AttributeValue,
     enclosing: number,
 ): CodecError | undefined => {
@@ -1841,7 +1839,7 @@ const unrecoverable = (what: string, instead: string) =>
  * attribute has one value here, so `decode ∘ encode` is the identity on accepted values. A JS number
  * is refused, because a float is not the exact number that `N` stores.
  */
-export const encodeUnknown = (
+const encodeUnknown = (
     value: unknown,
     enclosing = 0,
 ): Result<AttributeValue> => {
@@ -1953,7 +1951,7 @@ export const encodeUnknown = (
  * The read admits the stored form only. The carrier normalises, so `'1.0'` would read as `1` and
  * write back as `'1'`. The read refuses the numeral instead.
  */
-export const storedNumber = (carried: string): Result<DynamoNumber> =>
+const storedNumber = (carried: string): Result<DynamoNumber> =>
     isNumeral(carried)
         ? andThen(DynamoNumber.from(carried), (read) =>
               isStoredNumeral(carried)
@@ -1999,7 +1997,7 @@ const setFaultError = (family: SetFamily, fault: SetFault): CodecError =>
  * DynamoDB has no empty `SS`, `NS` or `BS`, and no set that repeats a member. An attribute that holds
  * one was written by something else, so the read refuses it.
  */
-export const decodeWith = (
+const decodeWith = (
     read: (digits: string) => Result<unknown>,
 ): ((attribute: AttributeValue, enclosing?: number) => Result<unknown>) => {
     const walk = (
@@ -2054,7 +2052,7 @@ export const decodeWith = (
 }
 
 /** `N` and `NS` read exactly, so a read-modify-write keeps the stored type. */
-export const decodeUnknown = decodeWith(storedNumber)
+const decodeUnknown = decodeWith(storedNumber)
 
 /** A `Set` goes to `set`, because a policy decides what a numeric set does. */
 export const mapNumberLeaves = (
@@ -2324,7 +2322,7 @@ const isObjectUnion = (def: Term): def is TermNode<'union'> =>
     def.options.length > 0 &&
     def.options.every((o) => o.kind === 'object')
 
-export const describeOf = (def: Term): string => {
+const describeOf = (def: Term): string => {
     if (isObjectUnion(def)) {
         const bodies = def.options.map(
             // `every` carries no guard, so `o` stays a `Term` (TS2339 on `body`). A predicate that narrows `def.options` fails the same way.

@@ -824,7 +824,7 @@ const leanSlotOf = (field: TermField, at: string, scope: Cursor): string => {
  *
  * `'equation'` diverges on maps: `Attr.m` holds a function, so `isDefEq` runs to the heartbeat limit.
  */
-export type Protocol = 'equation' | 'check'
+type Protocol = 'equation' | 'check'
 
 export type Vector = {
     readonly name: string
@@ -903,7 +903,7 @@ export type Refusal = {
  * The `src/` side of a refusal is checked here, not emitted. A refusal for an admitted value would be
  * a green theorem over a real divergence, so this throws.
  */
-export const leanRefusal = ({ name, codec, value }: Refusal): string => {
+const leanRefusal = ({ name, codec, value }: Refusal): string => {
     refusedBoth(name, codec, value)
     return [
         `/-- \`${name}\` — refused on both sides -/`,
@@ -938,11 +938,7 @@ export type Separation = {
  * union decision disagrees with the guard or with `agrees`, no form states the host, so the emitter
  * refuses the pair.
  */
-export type SeparationForm =
-    | 'accepted'
-    | 'acceptedShared'
-    | 'refused'
-    | 'guardRefused'
+type SeparationForm = 'accepted' | 'acceptedShared' | 'refused' | 'guardRefused'
 
 export const separationForm = ({
     name,
@@ -1059,7 +1055,7 @@ export type DisjointPair = {
     readonly right: AnyCodec
 }
 
-export const disjointAnswers = ({
+const disjointAnswers = ({
     name,
     left,
     right,
@@ -1075,7 +1071,7 @@ export const disjointAnswers = ({
     return [disjoint(one, other), viewsDisjoint(one, other)]
 }
 
-export type RowTerms = {
+type RowTerms = {
     readonly l: string
     readonly r: string
 }
@@ -1298,7 +1294,7 @@ type Row<F extends string> = {
     readonly row: string
 }
 
-export type RowFile<F extends string = string> = {
+type RowFile<F extends string = string> = {
     readonly forms: Readonly<Record<F, RowForm>>
     readonly rows: (shapes: Shapes) => readonly Row<F>[]
 }
@@ -1548,7 +1544,7 @@ export type MeetCover = {
     readonly attribute: AttributeValue
 }
 
-export const meetCoverRows = (
+const meetCoverRows = (
     covers: readonly MeetCover[],
 ): RowFile<'meetCovers'> => ({
     forms: {
@@ -1604,7 +1600,7 @@ export type FitRow = {
     readonly holds: boolean
 }
 
-export const fitRows = (fits: readonly FitRow[]): RowFile<'fits'> => ({
+const fitRows = (fits: readonly FitRow[]): RowFile<'fits'> => ({
     forms: {
         fits: {
             type: '(Nat × Closed × Closed × Value × Attr × Bool)',
@@ -2582,7 +2578,7 @@ end Calculus
     })
 }
 
-export const readVerdictOf = (
+const readVerdictOf = (
     one: ReadVerdict,
 ): {
     readonly decodes: boolean
@@ -3599,7 +3595,7 @@ end Calculus
 `)
 }
 
-export type UpdateArm =
+type UpdateArm =
     | {
           readonly kind: 'components'
           readonly names: readonly (readonly string[])[]

@@ -67,10 +67,10 @@ const refuse = (at: string, reason: string): never => {
     throw new TypeUnemittable(at, reason)
 }
 
-export type Verdict = 'accept' | 'refuse'
+type Verdict = 'accept' | 'refuse'
 
 /** A row with `after` gives no verdict where the row that `after` names disagrees. */
-export type TypeRow = {
+type TypeRow = {
     readonly id: string
     readonly file: string
     readonly line: number

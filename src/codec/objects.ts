@@ -119,7 +119,7 @@ export const undefinable = <const C extends AnyCodec>(
  * `Writes<Row>` checks the stored shape. `ItemCodec` does not catch an optional key that is added or
  * dropped, so {@link pin} refuses it.
  */
-export const objectFromMap = <
+const objectFromMap = <
     const Spec extends Record<string, ObjectSlot>,
     const Rest extends AnyCodec | undefined = undefined,
 >(
@@ -182,12 +182,12 @@ export const objectFromMap = <
     return built
 }
 
-export type OptionalObjectSlot = Extract<
+type OptionalObjectSlot = Extract<
     Field,
     { readonly mark: 'optional' | 'undefinable' }
 >
 
-export type EntryAdmission<Entry> = Entry extends readonly [
+type EntryAdmission<Entry> = Entry extends readonly [
     AttributeCodec<infer Key, Attribute<'S'>>,
     infer Value extends ObjectSlot,
 ]
@@ -200,10 +200,10 @@ export type EntryAdmission<Entry> = Entry extends readonly [
         : ErrorMessage<'[object] an entry key must be a string codec'>
     : ErrorMessage<'[object] an entry must contain a string codec and an object slot'>
 
-export type EntriesAdmission<Entries extends readonly AnyObjectEntry[]> =
+type EntriesAdmission<Entries extends readonly AnyObjectEntry[]> =
     UnionToIntersection<EntryAdmission<Entries[number]>>
 
-export type WildcardEntry<Entries extends readonly AnyObjectEntry[]> =
+type WildcardEntry<Entries extends readonly AnyObjectEntry[]> =
     Entries[number] extends infer Entry
         ? Entry extends readonly [
               AttributeCodec<infer Key, Attribute<'S'>>,
@@ -215,7 +215,7 @@ export type WildcardEntry<Entries extends readonly AnyObjectEntry[]> =
             : never
         : never
 
-export type EntryRest<Entries extends readonly AnyObjectEntry[]> = [
+type EntryRest<Entries extends readonly AnyObjectEntry[]> = [
     WildcardEntry<Entries>,
 ] extends [never]
     ? undefined

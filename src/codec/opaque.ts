@@ -42,25 +42,25 @@ const policyCodec = (term: TermNode<'held'>): AttributeCodec<unknown> => {
     )
 }
 
-export const opaquePolicies: {
+const opaquePolicies: {
     readonly [Of in opaque.Numbers]: AttributeCodec<unknown>
 } = {
     lossy: /* @__PURE__ */ policyCodec(lossyOpaqueTerm),
     refuse: /* @__PURE__ */ policyCodec(refuseOpaqueTerm),
 }
 
-export function opaqueOf(): AttributeCodec<unknown> & TermMark<['opaq']>
+function opaqueOf(): AttributeCodec<unknown> & TermMark<['opaq']>
 // The outer term: `opaq` for `'lossy'`, every kind but a number for `'refuse'`.
-export function opaqueOf(
+function opaqueOf(
     numbers: 'lossy',
 ): AttributeCodec<unknown> &
     TermMark<HeldT<['opaq'], ['opaq'], ['caller', 'opaqueLossy']>>
-export function opaqueOf(
+function opaqueOf(
     numbers: 'refuse',
 ): AttributeCodec<unknown> &
     TermMark<HeldT<['opaq'], EveryButNumberT, ['caller', 'opaqueRefuse']>>
-export function opaqueOf(numbers?: opaque.Numbers): AttributeCodec<unknown>
-export function opaqueOf(numbers?: opaque.Numbers): AttributeCodec<unknown> {
+function opaqueOf(numbers?: opaque.Numbers): AttributeCodec<unknown>
+function opaqueOf(numbers?: opaque.Numbers): AttributeCodec<unknown> {
     return numbers === undefined ? canonicalOpaque : opaquePolicies[numbers]
 }
 

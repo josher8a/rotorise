@@ -67,7 +67,7 @@ type LiteralAt<B extends LiteralBase> = {
  * The primitive of a ground kind. An absent `v` is the base alone, and a present `v` is a literal.
  * `null` takes no `v`. The build refuses `v: undefined` under `exactOptionalPropertyTypes`.
  */
-export type Prim = {
+type Prim = {
     [K in GroundKind]: {
         readonly kind: 'prim'
         readonly base: K
@@ -87,7 +87,7 @@ type AlternativesAt<B extends LiteralBase> = {
 }[B]
 
 /** The two numeric policies of `opaque`, as the `via` of the `held` that builds each one. */
-export type OpaqueSugar = 'opaqueLossy' | 'opaqueRefuse'
+type OpaqueSugar = 'opaqueLossy' | 'opaqueRefuse'
 
 export const isOpaqueSugar = (via: string | undefined): via is OpaqueSugar =>
     via === 'opaqueLossy' || via === 'opaqueRefuse'
@@ -192,7 +192,7 @@ export type Term =
     | { readonly kind: 'never' }
 
 /** `identity` holds where `r` is absent. */
-export type LegacyJudge = (
+type LegacyJudge = (
     inner: Term,
     from: Term,
     identity: boolean,
@@ -434,7 +434,7 @@ const setSlotOf = (slot: SetSlot): SetSlot | undefined =>
 
 const everySetFamily: readonly SetSlot[] = ['strSet', 'numSet', 'binSet']
 
-export const everySlot: readonly SetSlot[] = [
+const everySlot: readonly SetSlot[] = [
     'string',
     'number',
     'boolean',
@@ -548,7 +548,7 @@ export const ownsNullOf = (term: Term): boolean | undefined => {
  * share a base. The held side of the adapter tells them apart, so the form is the base everywhere
  * but `number`.
  */
-export type LiteralForm = LiteralBase | 'decimal' | 'dynamoNumber'
+type LiteralForm = LiteralBase | 'decimal' | 'dynamoNumber'
 
 export const literalForm = (
     base: LiteralBase,
@@ -638,7 +638,7 @@ const isKind = <K extends Term['kind']>(
  * cycle is transparent, because the emitter prints it as its target. A union on a cycle stays whole,
  * because it prints as an entry.
  */
-export const flattenedUnion = (t: Term): TermNode<'union'> | undefined => {
+const flattenedUnion = (t: Term): TermNode<'union'> | undefined => {
     const node = nodeOf(t)
     if (node.kind !== 'union') return undefined
     return onCycle(node) ? undefined : node
@@ -1380,7 +1380,7 @@ export const cycleEntryOf = (roots: readonly Term[]): string | undefined =>
  * container is a guard. A wall reads its terms at any depth, so an entry below a wall names no entry
  * of its component.
  */
-export type EntryOrder =
+type EntryOrder =
     | { readonly kind: 'order'; readonly entries: readonly Term[] }
     | {
           readonly kind: 'refused'
@@ -1510,7 +1510,7 @@ export type FreeTerm = ['ref', '#free']
  * A string literal, not a `unique symbol`: a consumer's declaration emitter cannot name a symbol that
  * no entry publishes.
  */
-export declare const ofParts: ' ofParts'
+declare const ofParts: ' ofParts'
 export type OfParts = typeof ofParts
 export type TermOf<C> = C extends { readonly [termMarker]?: infer T }
     ? unknown extends T

@@ -11,7 +11,7 @@ export type StandardSchemaV1<Input = unknown, Output = Input> = {
 }
 
 /** `types` is optional, as the standard declares it. A foreign schema may omit it. */
-export type StandardSchemaProps<Input = unknown, Output = Input> = {
+type StandardSchemaProps<Input = unknown, Output = Input> = {
     readonly version: 1
     readonly vendor: string
     readonly validate: (
@@ -20,11 +20,11 @@ export type StandardSchemaProps<Input = unknown, Output = Input> = {
     readonly types?: StandardTypes<Input, Output> | undefined
 }
 
-export type StandardResult<Output> =
+type StandardResult<Output> =
     | { readonly value: Output; readonly issues?: undefined }
     | { readonly issues: readonly StandardIssue[] }
 
-export type StandardIssue = {
+type StandardIssue = {
     readonly message: string
     readonly path?:
         | readonly (PropertyKey | { readonly key: PropertyKey })[]
@@ -32,7 +32,7 @@ export type StandardIssue = {
 }
 
 /** The input type and the output type, which exist at the type level only. */
-export type StandardTypes<Input, Output> = {
+type StandardTypes<Input, Output> = {
     readonly input: Input
     readonly output: Output
 }

@@ -68,9 +68,7 @@ export const fillRefusal = (
 }
 
 /** `held` and `legacy` are walls: an argument of a wall reaches no entry on a cycle. */
-export type WallOver<W extends string, C> = [CycleEntryOf<TermOf<C>>] extends [
-    never,
-]
+type WallOver<W extends string, C> = [CycleEntryOf<TermOf<C>>] extends [never]
     ? unknown
     : ErrorMessage<`\`${W}\` reads '${CycleEntryOf<TermOf<C>> & string}', an entry on a cycle. A wall reaches no cycle`>
 
@@ -136,11 +134,9 @@ export const heldTerm = (
 }
 
 /** The input of a foreign schema: the output of a transforming schema fails its own `validate`. */
-export type HeldOf<O> = O extends StandardSchemaV1
-    ? StandardInput<O>
-    : Decoded<O>
+type HeldOf<O> = O extends StandardSchemaV1 ? StandardInput<O> : Decoded<O>
 
-export const heldSide = (
+const heldSide = (
     outer: AnyCodec | StandardSchemaV1,
 ): {
     readonly term: Term

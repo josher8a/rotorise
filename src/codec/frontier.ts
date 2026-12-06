@@ -107,7 +107,7 @@ export type Narrowed<T, C> = T extends unknown
         : T
     : never
 
-export type SeparatedAt<T, C> = {
+type SeparatedAt<T, C> = {
     [K in keyof C]: K extends keyof T
         ? [T[K] & Decoded<C[K]>] extends [never]
             ? true
@@ -115,7 +115,7 @@ export type SeparatedAt<T, C> = {
         : true
 }
 
-export declare const pathValue: unique symbol
+declare const pathValue: unique symbol
 
 /**
  * The optional phantom lets `ItemCodec.at` infer the type of a path from the return of a selector. It

@@ -213,10 +213,7 @@ export const copiedPerRead = (value: unknown): boolean => {
     }
 }
 
-export const readTag = (
-    item: StoredItem,
-    discriminator: string,
-): Result<string> => {
+const readTag = (item: StoredItem, discriminator: string): Result<string> => {
     const attribute = own(item, discriminator)
     if (attribute === undefined) {
         return new CodecError(

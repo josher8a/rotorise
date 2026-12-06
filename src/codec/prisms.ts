@@ -47,13 +47,13 @@ import type {
 import { baseOf, fillField, kindName, unboundRefs } from './term'
 
 // a one-element list is a plain `LitT`, which `ConstantOf` reads
-export type LitsT<
+type LitsT<
     K extends string,
     L extends readonly unknown[],
 > = L extends readonly [infer One]
     ? LitT<K, One>
     : ['union', { -readonly [I in keyof L]: LitT<K, L[I]> }]
-export type DecimalT = HeldT<BaseT<'number'>, BaseT<'string'>, 'decimalText'>
+type DecimalT = HeldT<BaseT<'number'>, BaseT<'string'>, 'decimalText'>
 export type FloatT<I> = HeldT<I, BaseT<'number'>, ['caller', 'asFloat']>
 // a set of numbers is a member: the term excludes only a bare number
 export type EveryButNumberT = [
@@ -98,9 +98,9 @@ export type ConstantOf<C> = TermOf<C> extends [
       ? ConstantPair<V, Decoded<C>>
       : never
 // a union literal names no one constant, so the pair is `never`
-export type ConstantPair<V, D> = IsUnion<V> extends true ? never : [V, D]
+type ConstantPair<V, D> = IsUnion<V> extends true ? never : [V, D]
 
-export type SomeValue<
+type SomeValue<
     Former extends string,
     L extends readonly unknown[],
 > = L extends readonly []
@@ -155,7 +155,7 @@ export const dynamoNumber: AttributeCodec<DynamoNumber, Attribute<'N'>> &
  * A `string` that is no literal passes, so a spread of `string[]` stays legal. The run time of
  * `decimal` refuses a text that `DynamoNumber.from` prints differently.
  */
-export type StoredSpelling<T extends string> = string extends T
+type StoredSpelling<T extends string> = string extends T
     ? unknown
     : [
             NumText<

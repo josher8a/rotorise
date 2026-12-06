@@ -70,7 +70,7 @@ const outsideSafeRange = (
     return undefined
 }
 
-export const nativeNumber = (
+const nativeNumber = (
     value: number | bigint,
     options: NativeOptions,
     ranged = true,

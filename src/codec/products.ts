@@ -50,7 +50,7 @@ export type LeadingElements<C> = C extends {
 }
     ? Leading<Cs>
     : never
-export type Leading<Cs extends readonly unknown[]> = Cs extends readonly [
+type Leading<Cs extends readonly unknown[]> = Cs extends readonly [
     infer Head,
     ...infer Tail,
 ]
@@ -58,8 +58,11 @@ export type Leading<Cs extends readonly unknown[]> = Cs extends readonly [
         ? []
         : [Head, ...Leading<Tail>]
     : []
-export type HasSpreadIn<Cs extends readonly unknown[]> =
-    Cs[number] extends infer E ? (E extends AnySpread ? true : false) : false
+type HasSpreadIn<Cs extends readonly unknown[]> = Cs[number] extends infer E
+    ? E extends AnySpread
+        ? true
+        : false
+    : false
 
 /**
  * A `never` element is admitted. The spread is not a slot, so the empty list is a value.
@@ -94,7 +97,7 @@ export type ArrayOver<C extends AnyCodec> = AttributeCodec<
  * The spread is not asked: it is not a slot. A value of exactly the declared length omits every
  * spread position.
  */
-export type ListNeverSlot<Cs extends readonly unknown[]> = Cs extends readonly [
+type ListNeverSlot<Cs extends readonly unknown[]> = Cs extends readonly [
     infer H,
     ...infer T extends readonly unknown[],
 ]
@@ -110,10 +113,9 @@ export type ListNeverSlot<Cs extends readonly unknown[]> = Cs extends readonly [
  * unconstructible, and `never` already names that term. Two spellings, one a trap, is the shape a
  * constructor should not have.
  */
-export type NoNeverSlot<Cs extends readonly unknown[]> =
-    ListNeverSlot<Cs> extends true
-        ? ErrorMessage<'[list] a declared position is `never`, so nothing fills it and the list holds no value at all. Use `never` itself if that is what you meant'>
-        : unknown
+type NoNeverSlot<Cs extends readonly unknown[]> = ListNeverSlot<Cs> extends true
+    ? ErrorMessage<'[list] a declared position is `never`, so nothing fills it and the list holds no value at all. Use `never` itself if that is what you meant'>
+    : unknown
 
 export const list = <const Cs extends readonly (AnyCodec | AnySpread)[]>(
     // asked of the union of the elements, not mapped per position: one instantiation. The
@@ -298,7 +300,7 @@ export type SpreadOver<C extends AnyCodec> = SpreadCodec<
  * intersection makes inference drop the alias of the codec, and a consumer then names
  * `ErrorMessage`, which no entry publishes.
  */
-export type SetElement<C> = [SetAttribute<AttributeOf<C>>] extends [never]
+type SetElement<C> = [SetAttribute<AttributeOf<C>>] extends [never]
     ? ErrorMessage<'[set] the element writes no `S`, `N` or `B`, and a stored set holds only those. Use `array(...)` for the list `L`'>
     : WidensRead<TermOf<C>> extends true
       ? IsLegacyElement<TermOf<C>> extends true

@@ -45,7 +45,7 @@ export type IsRefine<N> = N extends ['refine', ...unknown[]] ? true : false
 export type MeetReading = 'written' | 'open'
 
 /** The reading of each side of a meet, the left side first. */
-export type MeetReadings = readonly [MeetReading, MeetReading]
+type MeetReadings = readonly [MeetReading, MeetReading]
 
 /** Both sides as declared: the reading of `below`, whose pattern side is an opened term. */
 export const asWritten: MeetReadings = ['written', 'written']
@@ -69,7 +69,7 @@ export const walkAt = (readings: MeetReadings, order: Order): MeetWalk => ({
 })
 
 /** The term that admits every value: the open block of a closed object read open. */
-export const opaqueTerm: Term = { kind: 'opaq' }
+const opaqueTerm: Term = { kind: 'opaq' }
 
 export const blockOf = (body: Body, reading: MeetReading): Term =>
     body.rest ?? (reading === 'open' ? opaqueTerm : never.def)
@@ -94,7 +94,7 @@ export const aligned = (
 export type KeyTuple<U, Last = LastOf<U>> = [U] extends [never]
     ? []
     : [...KeyTuple<Exclude<U, Last>>, Last]
-export type LastOf<U> = UnionToIntersection<
+type LastOf<U> = UnionToIntersection<
     U extends unknown ? () => U : never
 > extends () => infer R
     ? R
@@ -104,8 +104,8 @@ export type LastOf<U> = UnionToIntersection<
  * The type bounds the parts at 64, and the run time at 1024. A term at the type bound has the fit
  * `'u'`, so the slice keeps the option.
  */
-export type PartsCap = Repeat<64>
-export type Repeat<
+type PartsCap = Repeat<64>
+type Repeat<
     N extends number,
     T extends readonly unknown[] = [],
 > = T['length'] extends N ? T : Repeat<N, [...T, unknown]>
@@ -124,7 +124,7 @@ export type FitsCodec<A, P> = BelowT<
     []
 >
 /** The walk stops at this depth, and answers `'u'` there. The compiler fails a deeper walk with TS5115, so the bound stays below that limit. */
-export type BelowDepth = Repeat<14>
+type BelowDepth = Repeat<14>
 /**
  * Rule for rule the `below` order of the run time. `A` is the option and `P` the pattern, each under
  * its scope (`EA`, `EP`). A pair on `Seen` is below, because the order is a greatest fixed point.
@@ -155,12 +155,12 @@ export type IsRef<T> = T extends ['ref', unknown] | ['scope', unknown, unknown]
  * A cycle passes through a name. The walk records a pair at a name step only, and keys a name by its
  * text and scope.
  */
-export type RefKey<T, N, E> = IsRef<T> extends true ? [T, E] : N
+type RefKey<T, N, E> = IsRef<T> extends true ? [T, E] : N
 /**
  * The rules at two nodes. On equal node types the answer is `'u'`, because `Same` cannot tell one
  * codec from two equal codecs.
  */
-export type BelowStep<NA, NP, EA, EP, Seen extends readonly unknown[]> = BelowN<
+type BelowStep<NA, NP, EA, EP, Seen extends readonly unknown[]> = BelowN<
     NA,
     NP,
     EA,
@@ -171,11 +171,7 @@ export type BelowStep<NA, NP, EA, EP, Seen extends readonly unknown[]> = BelowN<
         ? 'u'
         : 'f'
     : BelowN<NA, NP, EA, EP, Seen>
-export type SeenPair<
-    Seen extends readonly unknown[],
-    A,
-    P,
-> = Seen extends readonly [
+type SeenPair<Seen extends readonly unknown[], A, P> = Seen extends readonly [
     [infer SA, infer SP],
     ...infer Rest extends readonly unknown[],
 ]
@@ -185,13 +181,10 @@ export type SeenPair<
             : SeenPair<Rest, A, P>
         : SeenPair<Rest, A, P>
     : false
-export type BelowN<
+type BelowN<A, P, EA, EP, Seen extends readonly unknown[]> = HoldsNoValue<
     A,
-    P,
-    EA,
-    EP,
-    Seen extends readonly unknown[],
-> = HoldsNoValue<A, EA> extends true
+    EA
+> extends true
     ? 't'
     : P extends ['opaq']
       ? 't'
@@ -240,11 +233,7 @@ export type BelowN<
                   : [ClauseOf<P>] extends [never]
                     ? BelowShape<A, P, EA, EP, Seen>
                     : BelowClause<A, P>
-export type SomeOf<U extends Fit> = 't' extends U
-    ? 't'
-    : 'u' extends U
-      ? 'u'
-      : 'f'
+type SomeOf<U extends Fit> = 't' extends U ? 't' : 'u' extends U ? 'u' : 'f'
 export type AllOf<U extends Fit> = 'f' extends U
     ? 'f'
     : 'u' extends U
@@ -254,7 +243,7 @@ export type AllOf<U extends Fit> = 'f' extends U
  * A `held` node carries the inner term at `I`, the outer term at `O`, and the adapter tag at `G`.
  * An adapter whose held side is `opaque` names no form.
  */
-export type ClauseOf<N, Tags extends readonly unknown[] = []> = N extends [
+type ClauseOf<N, Tags extends readonly unknown[] = []> = N extends [
     'prim',
     ['literal', infer K, infer V],
 ]
@@ -272,7 +261,7 @@ export type ClauseOf<N, Tags extends readonly unknown[] = []> = N extends [
           : ClauseOf<NodeOf<I>, [...Tags, G]>
       : never
 /** A literal whose value type is not one value gives `'u'`, or `'f'` where the value types are disjoint. */
-export type BelowClause<A, P> = ClauseOf<A> extends [
+type BelowClause<A, P> = ClauseOf<A> extends [
     'form',
     infer AT,
     infer AK,
@@ -294,7 +283,7 @@ export type BelowClause<A, P> = ClauseOf<A> extends [
               : 'f'
         : 'f'
     : 'f'
-export type SameTags<A, B> = Same<A, B> extends true
+type SameTags<A, B> = Same<A, B> extends true
     ? [A] extends [readonly []]
         ? 't'
         : true extends (
@@ -307,13 +296,10 @@ export type SameTags<A, B> = Same<A, B> extends true
           ? 'u'
           : 't'
     : 'f'
-export type BelowShape<
-    A,
-    P,
-    EA,
-    EP,
-    Seen extends readonly unknown[],
-> = P extends ['object', ['mk', infer PF, infer PW]]
+type BelowShape<A, P, EA, EP, Seen extends readonly unknown[]> = P extends [
+    'object',
+    ['mk', infer PF, infer PW],
+]
     ? A extends ['object', ['mk', infer AF, infer AW]]
         ? AllOf<
               | {
@@ -379,10 +365,7 @@ export type BelowShape<
                   : 'f'
               : 'f'
 /** The type level encodes the `value` order only, so a `fill` slot reads as `req`: a fill value counts no absent row. */
-export type BelowSlot<M, W, EA, EP, Seen extends readonly unknown[]> = [
-    M,
-    W,
-] extends [
+type BelowSlot<M, W, EA, EP, Seen extends readonly unknown[]> = [M, W] extends [
     [infer MM extends string, infer MT],
     [infer WM extends string, infer WT],
 ]
@@ -408,7 +391,7 @@ export type AbsentBelow<M extends string, W extends string> = W extends 'req'
           ? 't'
           : 'f'
       : 't'
-export type BelowList<
+type BelowList<
     AP extends unknown[],
     AS,
     AU extends unknown[],
@@ -488,11 +471,10 @@ export type JoinParts<A, Ps, EP> = A extends [
             ]
           ? ListParts<Pre, Sp, Suf, PatternElems<Ps, EP>, EP>
           : [A]
-export type FlatParts<
-    Os extends readonly unknown[],
-    Ps,
-    EP,
-> = Os extends readonly [infer H, ...infer R extends readonly unknown[]]
+type FlatParts<Os extends readonly unknown[], Ps, EP> = Os extends readonly [
+    infer H,
+    ...infer R extends readonly unknown[],
+]
     ? JoinParts<H, Ps, EP> extends infer HP extends readonly unknown[]
         ? FlatParts<R, Ps, EP> extends infer RP extends readonly unknown[]
             ? Capped<[...HP, ...RP]>
@@ -500,13 +482,13 @@ export type FlatParts<
         : 'over'
     : []
 /** A string marks a parts list over the bound. `BelowN` reads it as `'u'`. */
-export type Capped<T extends readonly unknown[]> = T extends readonly [
+type Capped<T extends readonly unknown[]> = T extends readonly [
     ...PartsCap,
     ...unknown[],
 ]
     ? 'over'
     : T
-export type ObjectParts<
+type ObjectParts<
     F,
     W,
     Keys extends readonly unknown[],
@@ -535,7 +517,7 @@ export type ObjectParts<
               ['mk', Omit<F, keyof Rows[I]> & Rows[I], W],
           ]
       }
-export type CrossFields<
+type CrossFields<
     Rows extends readonly unknown[],
     K,
     Slots extends readonly unknown[],
@@ -546,12 +528,12 @@ export type CrossFields<
       ]
     : []
 
-export type PresenceSlots<M, Parts extends readonly unknown[]> = M extends
+type PresenceSlots<M, Parts extends readonly unknown[]> = M extends
     | 'optional'
     | 'undefinable'
     ? [[M, ['never']], ...{ [I in keyof Parts]: ['req', Parts[I]] }]
     : { [I in keyof Parts]: [M, Parts[I]] }
-export type PatternSlotNodes<Ps, K, EP> = Ps extends [
+type PatternSlotNodes<Ps, K, EP> = Ps extends [
     'object',
     ['mk', infer F, unknown],
 ]
@@ -561,7 +543,7 @@ export type PatternSlotNodes<Ps, K, EP> = Ps extends [
             : never
         : never
     : never
-export type PatternElems<Ps, EP> = Ps extends [
+type PatternElems<Ps, EP> = Ps extends [
     'list',
     infer Pre extends readonly unknown[],
     infer Sp,
@@ -572,7 +554,7 @@ export type PatternElems<Ps, EP> = Ps extends [
           EP
       >
     : never
-export type ListParts<
+type ListParts<
     Pre extends readonly unknown[],
     Sp,
     Suf extends readonly unknown[],
@@ -585,7 +567,7 @@ export type ListParts<
         ? Capped<CrossLists<PreRows, SufRows, Sp>>
         : 'over'
     : 'over'
-export type PositionRows<
+type PositionRows<
     Items extends readonly unknown[],
     Ps,
     EP,
@@ -598,7 +580,7 @@ export type PositionRows<
             : 'over'
         : 'over'
     : Rows
-export type CrossRows<
+type CrossRows<
     Rows extends readonly unknown[],
     Parts extends readonly unknown[],
 > = Rows extends readonly [
@@ -607,7 +589,7 @@ export type CrossRows<
 ]
     ? [...{ [I in keyof Parts]: [...Row, Parts[I]] }, ...CrossRows<Rest, Parts>]
     : []
-export type CrossLists<
+type CrossLists<
     PreRows extends readonly unknown[],
     SufRows extends readonly unknown[],
     Sp,
@@ -621,11 +603,11 @@ export type CrossLists<
       ]
     : []
 
-export type SpecTerm<S> = ObjectTermOf<S, undefined>
-export type SpecsTerm<P> = true extends IsUnion<P>
+type SpecTerm<S> = ObjectTermOf<S, undefined>
+type SpecsTerm<P> = true extends IsUnion<P>
     ? ['union', SpecTerms<KeyTuple<P>>]
     : SpecTerm<P>
-export type SpecTerms<Ps extends readonly unknown[]> = {
+type SpecTerms<Ps extends readonly unknown[]> = {
     [I in keyof Ps]: SpecTerm<Ps[I]>
 }
 export type EveryFits<A, P> = BelowT<
@@ -645,7 +627,7 @@ export type KeepsFit<Keep extends boolean, F extends Fit> = Keep extends true
       ? false
       : true
 
-export const sameForm = (a: NameForm, b: NameForm): boolean =>
+const sameForm = (a: NameForm, b: NameForm): boolean =>
     a.form === b.form &&
     (a.adapter === undefined || b.adapter === undefined
         ? a.adapter === b.adapter
@@ -693,7 +675,7 @@ export const below = (
  * Splits a slot that may be absent into its absent row and its present values. This is the one place
  * that states the split: `joinParts` reads it as terms, and `underMark` writes a held part as a field.
  */
-export const presenceParts = (
+const presenceParts = (
     field: Field,
 ): { readonly absent?: Field; readonly present: Field } =>
     field.mark === 'optional' || field.mark === 'undefinable'
@@ -711,7 +693,7 @@ export const underMark = (mark: Field['mark'], held: Term): Field =>
  * `n` boolean fields give `2^n` parts, and the union rule walks each part against each option. A term
  * past the limit stays one part, so `fits` errs towards no fit.
  */
-export const PARTS_LIMIT = 1024
+const PARTS_LIMIT = 1024
 
 /**
  * The parts of the normal form in the value order: a finite join of join-prime terms. The union rule
@@ -719,7 +701,7 @@ export const PARTS_LIMIT = 1024
  * is join-prime. A refinement, an older reading, an adapter, a `ref` and a set are one part: the host
  * cannot read the first two, and the others hold no split of their own.
  */
-export const joinParts = (t: Term): Term[] => {
+const joinParts = (t: Term): Term[] => {
     const product = <T>(slots: readonly T[][]): T[][] | undefined => {
         let count = 1
         for (const one of slots) {
@@ -790,7 +772,7 @@ export const joinParts = (t: Term): Term[] => {
     }
 }
 
-export const fitsNode = (
+const fitsNode = (
     A: Term,
     P: Term,
     order: Order,
