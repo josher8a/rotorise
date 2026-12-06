@@ -5,24 +5,15 @@ import { CodecError, setOwn } from './result'
 import type { Field, Term, TermNode } from './term'
 import { mapChildren, throughRefs, withDef } from './term'
 
-/**
- * **The clause of `narrow`**, the `φ` of the model's `narrowC`: an object term whose keys are each
- * required at the term of a codec, and whose open block is `opaque` at every depth.
- */
 export type Clause = TermNode<'object'>
 
-/** **The pattern of `narrow`**: an object codec, each key at a codec that writes the key. */
 export type ClausePattern = {
     readonly def: Term
     readonly spec: Readonly<Record<string, AnyCodec>>
 }
 
-/**
- * **The opening of a pattern**: the term of the pattern, open at every object, so every undeclared
- * name of the pattern holds `opaque`. A pattern of `extract`, `exclude` and `narrow` names the keys
- * that it constrains and no other key, so each of the three reads the pattern through this opening.
- * The opening reads through each `ref`, and a cycle of the term is a cycle of the opening.
- */
+/** A pattern names only the keys that it constrains. The opening makes each undeclared key `opaque`, at every object. */
+// 'wire' skips the outer view of a term, so the opening reads the wire side only.
 export const opened = throughRefs((t, opened): Term => {
     switch (t.kind) {
         case 'object': {
@@ -38,7 +29,6 @@ export const opened = throughRefs((t, opened): Term => {
                 },
             }
         }
-        // the opening stops at these two, which stay as the pattern wrote them
         case 'set':
         case 'refine':
             return t
@@ -47,10 +37,10 @@ export const opened = throughRefs((t, opened): Term => {
     }
 })
 
-/** The term of a clause, built one time when the path records the clause. */
+/** `narrowResult` calls this once and stores the term in the path, so the term is built once per clause. */
 export const clauseOf = (pattern: ClausePattern): Result<Clause> => {
     const t = opened(termOf(pattern))
-    // the type admits an object codec only, so the term of the pattern is an object
+    // A pattern whose term is no object is refused here. ClausePattern does not state the object kind.
     if (t.kind !== 'object')
         return new CodecError('a pattern of `narrow` is an object codec')
     return t
