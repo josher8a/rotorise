@@ -368,7 +368,9 @@ describe('the variants of a tagged codec decide a constant that they all state',
 
 describe('the type a codec reads as', () => {
     it('is the type its decode returns, and an attribute member names no other type', () => {
-        type Named = AttributeCodec<string, S> & { readonly attribute: AttributeCodec<number, N> }
+        type Named = AttributeCodec<string, S> & {
+            readonly attribute: AttributeCodec<number, N>
+        }
         attest<[Decoded<Named>], [string]>()
         attest<[AttributeOf<Named>], [S]>()
     })
