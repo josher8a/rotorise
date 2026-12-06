@@ -1,13 +1,9 @@
 /**
- * The one place a codec is constructed.
+ * The one place a codec is constructed, and the home of the codec types.
  *
- * Its own module for one reason: it must be reachable from `native.ts`, which builds the SDK's
- * marshaller, and it must *not* be reachable from the package's public surface, which lists each
- * published value of `./codec` by name in `src/Rotorise.ts`.
- *
- * The types of a codec are here too: {@link AttributeCodec}, {@link AnyCodec} and {@link ObjectSlot}.
- * Each file that reads one imports it from this file, and `./codec` names the published ones again.
- * No file of a lower layer imports a type from `./codec`: `formal/scripts/layer_order.py` checks it.
+ * `native.ts` must reach this module. The public surface must not, because it lists each published
+ * value of `./codec` by name.
+ * No lower layer imports a type from `./codec`.
  */
 
 import type { show } from '../utils'
@@ -27,15 +23,14 @@ import type {
 import { pairSlot } from './term'
 
 /*
- * **The free names of a codec, in its type**: the names that its term reads through a `ref` and
- * that no scope binds. Optional, so no value carries it. Wrapped in a tuple, because a reader
- * infers an optional `never` as `string`. A field carries the names of the codec that it marks.
+ * The `freeMarker` key of a codec type: the names that a `ref` reads and no scope binds.
+ * Optional, so no value carries the key. Wrapped in a tuple, because a reader infers an optional `never` as `string`.
  */
 export declare const freeMarker: unique symbol
 
 /**
- * The `this` of each use: **a use needs a closed codec**, with no free name. `encode` is a
- * member of each codec, and keeps the type from being weak, so a codec with no mark is closed.
+ * The `this` of each use. A use needs a closed codec: a codec with no `freeMarker` key.
+ * `encode` is a required member, so the type is not weak, and an open codec does not fit.
  */
 export type Closed = {
     readonly encode: unknown
@@ -43,45 +38,30 @@ export type Closed = {
 }
 
 /**
- * The capabilities a codec has, with the two directions named separately.
+ * The capabilities of a codec, with the two directions named separately.
  *
- * One record, instantiated twice. {@link AttributeCodec} is the concrete form, where both
- * directions are the same `T`; {@link AnyCodec} is the erased one, where `In` is `never` and `Out`
- * is `unknown` so every concrete codec is assignable to it.
- *
- * Written once because it was written twice: the erased form was a field-for-field copy, and a
- * capability added to one and not the other simply stops being visible through the erased form —
- * which is the form `at`, `set` and `keyUpdates` all read through. Nothing would fail; the fact
- * would just never arrive.
+ * One record, instantiated twice: {@link AttributeCodec} and {@link AnyCodec}. A capability added to
+ * one instance only would vanish from the erased form without an error. The erased form is what `at`,
+ * `set` and `keyUpdates` read. Each member takes `this: Closed`, so a codec with a free name fails at a call.
  */
 type CodecShape<In, Out, A extends AttributeValue> = {
     /**
-     * The attribute this value is written as, or why it cannot be.
+     * The attribute this value is written as, or the failure.
      *
-     * A {@link Result}: the failure is returned, not thrown, because a row is data somebody else
-     * wrote and failing to read one is an ordinary outcome rather than an exception. `CodecError`
-     * extends `Error`, so a bare union is enough to tell the two apart and `isError` narrows it.
+     * The failure is a value, not a throw: a row that another writer produced can fail to read as an
+     * ordinary outcome. `CodecError` extends `Error`, so `isError` narrows the union.
      */
     readonly encode: (this: Closed, value: In) => Result<A>
-    /** The value this attribute holds, or why it cannot be read. */
     readonly decode: (this: Closed, attribute: AttributeValue) => Result<Out>
     /**
-     * The same, throwing.
-     *
-     * What every codec calls to compose with another: a nested decode that returned a union would
-     * have to be unwrapped at each of the fifty-odd places one codec reaches into the next, and the
-     * unwrapping is the part that gets forgotten. So composition throws and the boundary converts,
-     * which is why these are the ones the composites are built from.
+     * Throws instead of returning a failure. Composite codecs call these, and the boundary converts a throw
+     * into a value. A returned failure would need an unwrap at each nested call, and that unwrap is the step
+     * that gets forgotten.
      */
     readonly unsafeEncode: (this: Closed, value: In) => A
-    /** The same, throwing. */
     readonly unsafeDecode: (this: Closed, attribute: AttributeValue) => Out
     /**
-     * What this codec is — see {@link Term}.
-     *
-     * A term and not a declaration: the two field kinds denote a field, a field is not a codec,
-     * and so no codec's definition is one. It is what makes each reader total over the kinds it can
-     * be handed rather than over the kinds that exist.
+     * The codec's term, the structure its readers traverse. A field is not a codec, so the term is not a declaration.
      */
     readonly def: Term
 }
@@ -89,27 +69,20 @@ type CodecShape<In, Out, A extends AttributeValue> = {
 /**
  * Reads and writes one attribute.
  *
- * `A` is the attribute type produced, not the member name: a codec may write more than one member
- * (see {@link nullable}), and naming the members instead would collapse to a value carrying all of
- * them at once.
+ * `A` is the attribute, not the member name. One codec may write several members.
  */
 export type AttributeCodec<
     T,
     A extends AttributeValue = AttributeValue,
 > = CodecShape<T, T, A>
 
-/** Any codec, both directions erased — `never` in and `unknown` out, so every codec fits. */
 export type AnyCodec = CodecShape<never, unknown, AttributeValue>
 
 /**
- * Writes any value with an erased codec.
- *
- * `encode` of {@link AnyCodec} takes `never`, because a parameter is contravariant and `never` is the
- * one parameter that every codec fits. A codec does not trust the parameter. The codec checks the
- * kind of a value before the codec reads the value, and answers a {@link CodecError} for a value that
- * the codec does not write. So the cast states a check that the codec makes, and a caller states it
- * here one time. A throw comes only from an accessor of the value that the codec reads, never from
- * the codec. `core/routes.spec.ts` pins the claim over the drawn pool.
+ * `encode` of {@link AnyCodec} takes `never`, the one parameter that every codec fits, because a parameter is contravariant.
+ * With `unknown`, a codec that takes a narrow value would not fit. Do not change it.
+ * The codec checks the kind of a value, and answers a {@link CodecError} for a value it does not write. The cast states that check.
+ * A throw comes only from an accessor of the value, never from the codec.
  */
 export const encodeAny = (
     codec: Pick<AnyCodec, 'encode'>,
@@ -117,23 +90,17 @@ export const encodeAny = (
 ): Result<AttributeValue> => codec.encode(value as never)
 
 /**
- * Anything an object member can be declared as: a codec, or a field that marks one.
+ * A codec, or a field that marks one.
  *
- * `optional` and `fill` state that the attribute at a *name* may be absent, and the name belongs
- * to the object rather than to the thing declared at it. So a field is not a codec, and the pair a
- * member is read and written through is the one the field marks.
- *
- * A codec and a field each hold a term at `def`. A codec is the field of mark `req` that a caller
- * writes in short, so `fieldOf` reads the mark where the declaration has one, and `req` otherwise.
+ * `optional` and `fill` state that the attribute at a name may be absent. The name belongs to the
+ * object, so a field is not a codec. A codec is a field with the `mark` property `req`: `fieldOf` reads
+ * the `mark` property, and uses `req` where the declaration has none.
  */
 export type ObjectSlot = AnyCodec | Field
 
 /**
- * What has to be said to build a codec; the rest of {@link CodecShape} follows from it.
- *
- * Spelled out rather than `Pick`ed from {@link AttributeCodec}. It is the argument type of the one
- * construction site, so it is instantiated once per codec *written*, and a `Pick & Partial<Pick>`
- * instantiates the record it selects from twice over to answer the same five fields.
+ * The arguments of {@link codec}. Spelled out, not picked from {@link AttributeCodec}: a `Pick` with a
+ * `Partial` instantiates the record it selects from twice over, once per codec written.
  */
 export type Codec<T, A extends AttributeValue> = {
     readonly encode: (value: T) => Result<A>
@@ -144,14 +111,11 @@ export type Codec<T, A extends AttributeValue> = {
 /**
  * A codec from the two directions that can fail, with the throwing pair derived.
  *
- * The one construction site. The {@link orThrow} pairing is written once here, so no constructor can
- * end up with `unsafeEncode` disagreeing with `encode` — a divergence nothing else would catch, since
- * both round-trip perfectly on their own.
+ * The one construction site. A divergence between `encode` and `unsafeEncode` would pass every round-trip test.
  */
 export const codec = <T, A extends AttributeValue>(
     { encode, decode, def }: Codec<T, A>,
-    // the pair of the codec, written into the one object that this builds: a container reads it
-    // from {@link pairSlot}, and a write after the build costs a second shape per codec
+    // stored under `pairSlot`, and read only through `pairSlot`, so it looks unused. Keep it. A write after the build adds a second shape per codec.
     pair?: unknown,
 ): AttributeCodec<T, A> => {
     const built = {
@@ -173,6 +137,9 @@ export type FreeOf<C> = C extends {
     : C extends { readonly [markedCodec]: infer Marked }
       ? FreeOf<Marked>
       : never
+/**
+ * The term of a list. `['some', T]` marks its one spread, of element `T`. `['none']` marks a list with no spread.
+ */
 export type ListTermOf<
     Items,
     Pre extends unknown[] = [],
@@ -183,13 +150,10 @@ export type ListTermOf<
     : ['list', Pre, ['none'], []]
 
 /**
- * Anything a {@link spread} produced, whatever it marks — {@link AnyCodec}'s counterpart for the one
- * thing that is a position rather than a codec, and the only element type {@link list} accepts that
- * is not a codec.
+ * What a {@link spread} produced. The only element of {@link list} that is not a codec.
  *
- * Written as the marked shape rather than as `SpreadCodec<unknown, AttributeValue>`, for the reason
- * {@link ListWrites} records: `AttributeCodec` names its value on both sides, so it is invariant
- * and the `unknown` instantiation matches no real one.
+ * Written as the marked shape, not as `SpreadCodec<unknown, AttributeValue>`. `AttributeCodec` is invariant
+ * in its value, so the `unknown` instance matches no real spread.
  */
 export type AnySpread = {
     readonly kind: 'spread'
@@ -198,41 +162,34 @@ export type AnySpread = {
 }
 
 /**
- * A declaration that fills a **slot** with a term holding no value.
+ * A declaration that fills a slot with a term holding no value. `true` means the term holds no value,
+ * so no value can fill the slot.
  *
- * A slot is a position a value must fill: a declared element of a list, and a `req` or `fill`
- * field. `optional` and `undefinable` are not slots, because the key may be absent. A list's
- * spread is not one either, because a value of the declared length omits it.
+ * A slot is a declared list element, or a `req` or `fill` field. `optional` and `undefinable` are not
+ * slots, because the key may be absent. A list's spread is not a slot either.
  */
 export type IsNeverSlot<D> = [D] extends [
     { readonly mark: 'optional' | 'undefinable' },
 ]
     ? false
-    : // `never`, the node that a `ref` names, and each other form that holds no value
-      HoldsNoValue<
+    : HoldsNoValue<
             TermOf<D extends { readonly [markedCodec]: infer C } ? C : D>
         > extends true
       ? true
       : false
 
 /**
- * Anything that can sit where an attribute codec is expected — which is every codec.
- *
- * There used to be a second thing: an item, tagged or untagged codec, which *was* one `M` attribute
- * but exposed it as `.attribute`, so specs had to accept both shapes and every combinator had to
- * convert. The distinction was never about attributes. It was about the top-level map, and the top
- * level is the one place a map is not written — so it belongs to the *view*, not to the codec.
- * {@link object} writes its `M` like anything else, and offers {@link item} for the one place that does
- * not: the top level.
+ * The type of a codec that nests as one attribute. A scope field of an object takes this type
+ * (`scope.ts`). The top-level map belongs to the view, not to the codec.
+ * {@link object} writes its map like any codec. {@link item} writes the top level, which has no map.
  */
 export type Nestable<T> = AttributeCodec<T>
 
 /**
  * The codec a declaration marks, and the declaration itself where it is already one.
  *
- * A body hands out codecs and never fields. The mark is a statement about a name, the name is the
- * body's, and a caller that asked for the attribute at a name wants the thing that reads and writes
- * it — so this is what {@link ItemCodec.field} answers with.
+ * A body hands out codecs and never fields. The mark belongs to a name of the body, and a caller that
+ * asks for a name wants the codec that reads and writes it.
  */
 export type Marks<C> = C extends { readonly [markedCodec]: infer Marked }
     ? Marked
@@ -242,49 +199,32 @@ export type Decoded<C> = C extends {
     readonly attribute: AttributeCodec<infer T>
 }
     ? T
-    : // a field marks a codec and has none of its own, so the value it carries is the marked one's
-      C extends { readonly [markedCodec]: AttributeCodec<infer T> }
+    : C extends { readonly [markedCodec]: AttributeCodec<infer T> }
       ? T
       : C extends AttributeCodec<infer T, AttributeValue>
         ? T
         : never
 
-/** A map of attribute name to codec — what `item`, `map` and each `tagged` variant hold. */
 export type Attributes = Readonly<Record<string, AnyCodec>>
 
 /**
- * The shape a codec puts in the table, asked of the codec itself.
+ * The item shape that a user states with `satisfies Writes<Row>`, on the value a constructor returns.
  *
- * ```ts
- * const Pet = item(spec) satisfies Writes<PetItem>
- * ```
- *
- * Kept off {@link ItemCodec} and intersected onto what a constructor returns instead. On `ItemCodec`
- * the phantom would be invariant there too, and `satisfies ItemCodec<Pet>` — which leaves `Spec` at
- * its default — would then refuse every real codec. The two questions are separate and ask
- * separately: `satisfies ItemCodec<Pet>` is the entity, `satisfies Writes<PetItem>` is the row, and
- * they chain.
+ * Not carried by `item`: that path carries {@link WritesPin}. On {@link ItemCodec} this phantom would be
+ * invariant, and `satisfies ItemCodec<Pet>` would refuse every real codec.
  */
 export type Writes<Written> = {
     readonly [writesMarker]?: (written: Written) => Written
 }
 
 /**
- * The pin as {@link ItemCodec} carries it: inert until something asks.
+ * The pin as {@link ItemCodec} carries it. Inert until a caller names a shape.
  *
- * `unknown` is what the phantom is when no shape is named, and every function is assignable to
- * `unknown` — so `satisfies ItemCodec<Pet>`, which leaves `Spec` at its default, is untouched by
- * this and stays a question about the entity alone.
+ * `item` carries this pin on the codec, under `writesMarker`. An intersection breaks the inference
+ * that `tableEntry` makes from the codec, so `Rest` falls back to its default.
  *
- * Carried on the codec rather than intersected onto what `item` returns, which is where this
- * started: `tableEntry` infers `CodecSpec` and `CodecRest` from the codec it is handed, and an
- * intersection is a source those inferences do not survive — `Rest` fell back to its default, and a
- * row that really does carry an open policy's attributes typed as though it did not.
- *
- * `Row` is what the codec writes, which the caller names: {@link EncodedBy} for an object, and
- * {@link EncodedVariants} for a union, whose row is one variant's attributes or another's. A union
- * has no single encoded shape to name, because which attributes are written depends on which variant
- * the value is, so the phantom is the only place the shape appears.
+ * `Row` is named by the caller: {@link EncodedBy} for an object, {@link EncodedVariants} for a union.
+ * A union has no single shape, so the phantom is the only place its variant shape appears.
  */
 export type WritesPin<Spec, Row> = unknown extends Spec
     ? unknown
@@ -293,21 +233,16 @@ export type WritesPin<Spec, Row> = unknown extends Spec
 /**
  * What a union of variants writes: one variant's attributes, or another's.
  *
- * A row of a tagged or untagged entity is exactly one variant, so the shape is the union rather than
- * the merge — which is what lets a pin catch a variant that has drifted while the others have not.
- * Handles a record of variants (`tagged`) and a list of them (`untagged`); the two differ only in
- * how they are keyed.
+ * A row holds exactly one variant. The shape is the union, not the merge, so a pin catches a variant
+ * that drifted while the others did not. A record (`tagged`) is indexed by key, and a list (`untagged`)
+ * by number: the two differ only in how they are keyed.
  */
 export type EncodedVariants<Variants> = Variants extends readonly unknown[]
     ? { [V in keyof Variants]: Encoded<Variants[V]> }[number]
     : { [V in keyof Variants]: Encoded<Variants[V]> }[keyof Variants]
 
 /**
- * Which set an element reaches, from what the element writes.
- *
- * The runtime asks `term.ts`'s `member`; this is the same question of the type, so a spec can pin `SS`
- * and be told when the element stops being a string. `L` and `SS` are the distinction a marshaller
- * that guesses gets wrong, so a shape that could not tell them apart would pin very little.
+ * A spec can pin `SS` and be told when the element stops being a string. The type form of the runtime question `member`.
  */
 export type SetOf<C> = SetAttribute<AttributeOf<C>>
 
@@ -319,18 +254,13 @@ export type SetAttribute<A> = {
 }[keyof typeof setMember]
 
 /**
- * The attribute a codec writes, as a type.
- *
- * The mirror of {@link Decoded}: that side says what the entity holds, this side says what the
- * *table* holds. A codec has carried both since the beginning — `AttributeCodec<T, A>` — so this
- * reads the half nobody was reading.
+ * The attribute a codec writes, as a type. The mirror of {@link Decoded}: the stored item holds this.
  */
 export type AttributeOf<C> = C extends {
     readonly attribute: AttributeCodec<infer _Nested, infer Nesting>
 }
     ? Nesting
-    : // the same for a field: the attribute is the one the codec it marks writes
-      C extends {
+    : C extends {
             readonly [markedCodec]: AttributeCodec<infer _Marked, infer MarkOf>
         }
       ? MarkOf
@@ -341,17 +271,10 @@ export type AttributeOf<C> = C extends {
 /**
  * The attributes a patch writes, read off the patch rather than off the whole spec.
  *
- * `Partial<Encoded<Spec>>` is the weaker answer and it loses the thing a patch knows: which
- * attributes are being written. Naming them means an `UpdateItem` built from this is checked
- * against the attributes it actually sets, not against every attribute the entity could have.
+ * Optional exactly where the patch's value admits `undefined`, because the implementation skips that
+ * value: a key present with no value writes no attribute.
  *
- * Optional exactly where the patch's own value admits `undefined`, because that is the value the
- * implementation skips — a key present with no value writes no attribute.
- *
- * Based on {@link Encoded} and *not* {@link EncodedBy}, so the type is a lower bound. The
- * implementation writes a name that the spec does not declare through the open entry, as `encode`
- * writes it, and refuses the name where the codec has no open entry. The type keeps the declared
- * names only, so a name of the open entry has no type in the result.
+ * A lower bound on {@link Encoded}, not on {@link EncodedBy}. The type keeps the declared names only.
  */
 export type EncodedPatch<Spec, Patch> = Encoded<Spec> extends infer Full
     ? show<
@@ -372,30 +295,18 @@ export type EncodedPatch<Spec, Patch> = Encoded<Spec> extends infer Full
     : never
 
 /**
- * The attribute at `K`, without the `undefined` that optionality adds.
- *
- * Indexing an optional key of {@link Encoded} yields `Attribute<'S'> | undefined`, which is a fact
- * about whether the attribute is *there* rather than about what it carries — and a patch that names
- * it has settled that question. Carrying the `undefined` through would put it back, so every read
- * of a patched attribute would need a `?.` for a value the patch just supplied.
+ * The attribute at `K`, without the `undefined` that optionality adds. A patch that names the key has
+ * settled whether the attribute is present.
  */
 export type Written<Full, K> = Exclude<Full[K & keyof Full], undefined>
 
 /**
- * What an item writes: the attributes the spec declares, plus whatever a rest policy adds.
+ * What an item writes: the declared attributes, plus what a rest policy adds.
  *
- * {@link Encoded} alone is a *lower bound* rather than the answer. With no rest nothing else
- * is written and the two agree; a rest codec emits attributes the spec never named, so
- * claiming `Encoded<Spec>` exactly would be a promise the compiler then enforces against the
- * caller — refusing to read an attribute the codec really did write.
- *
- * The closed state is matched rather than the codec: an {@link AttributeCodec} is
- * invariant in its value, so `Rest extends AttributeCodec<unknown, infer A>` fails for every codec
- * of a narrower value and quietly takes the wrong branch. {@link AttributeOf} infers both
- * parameters, so the open block's attribute is exact. The index also admits each declared
- * attribute, because an index signature intersects with every declared key. The index takes no
- * `undefined` from an optional key: an absent field writes no entry, so no entry holds `undefined`,
- * and the map stays an attribute that nests in another codec.
+ * With a rest policy, `Rest` is the value of the open entry, and the type is a lower bound: the rest
+ * codec writes names that the spec never declares. `Rest` matches the codec's closed state, because
+ * {@link AttributeCodec} is invariant in its value.
+ * The index takes no `undefined`: an absent field writes no entry, so the map nests as an attribute.
  */
 export type EncodedBy<Spec, Rest> = [Rest] extends [undefined]
     ? Encoded<Spec>
@@ -406,12 +317,7 @@ export type EncodedBy<Spec, Rest> = [Rest] extends [undefined]
       }
 
 /**
- * The item a spec writes, as a shape you could have written by hand.
- *
- * The fixed point. `Encoded<typeof Pet>` is what the codec puts in the table; a `PetItem` written
- * out by hand is what the table is believed to hold; pinning one against the other is what makes a
- * migration checkable rather than hoped for. Optional attributes are optional keys, because an
- * attribute a codec may omit is one the item may not have.
+ * Optional attributes are optional keys. Pinning a hand-written item against this type checks a migration.
  */
 export type Encoded<Spec> = show<
     {
@@ -432,20 +338,21 @@ export type Encoded<Spec> = show<
     }
 >
 
+/**
+ * The object a codec decodes to. `undefinable` differs from {@link Encoded}, which makes it an optional key.
+ * Here the key stays, because a decoded object keeps the key, and the value may be `undefined`.
+ */
 export type ObjectOf<Spec> = {
-    // required key, and the attribute is always there
     [K in keyof Spec as Spec[K] extends { readonly mark: 'undefinable' }
         ? never
         : Spec[K] extends { readonly mark: 'optional' | 'undefinable' }
           ? never
           : K]: Decoded<Spec[K]>
 } & {
-    // required key, and the attribute may not be there — so `undefined` joins the value
     [K in keyof Spec as Spec[K] extends { readonly mark: 'undefinable' }
         ? K
         : never]: Decoded<Spec[K]> | undefined
 } & {
-    // the key itself may not be there
     [K in keyof Spec as Spec[K] extends { readonly mark: 'undefinable' }
         ? never
         : Spec[K] extends { readonly mark: 'optional' | 'undefinable' }
