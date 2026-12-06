@@ -1,12 +1,6 @@
 /**
- * The codec of a term, with the capabilities that the term decides.
- *
- * `codecOfTerm` and `equip` are one recursion. `equip` reads the codec of each slot of an object
- * term. So the memo, the capabilities and the builders that they call live in one module, and a
- * module above this one builds a codec at load with no order to keep.
- *
- * **The capabilities are the literal call, `.spec` and `.rest`.** Each is a function of the term.
- * A codec that a slice or a meet builds from a term is therefore the codec that the caller wrote.
+ * `codecOfTerm` and `equip` recurse into each other, so both live in this module.
+ * Each capability is a function of the term, so a slice or a meet builds the same codec.
  */
 import type { Attribute, AttributeValue } from './attribute'
 import { DynamoNumber, isStoredNumeral } from './attribute'
@@ -32,19 +26,12 @@ import { baseOf, isBase } from './term'
 import { describeShape, namedLiteral, sameLiteral } from './value'
 
 /**
- * **One codec per term, for the life of the term.**
- *
- * A term is immutable by design and frozen at construction, so a codec built from one is a function
- * of it and can be built once. The freeze is what the cache rests on: a mutation fails loudly
- * instead of poisoning it.
+ * A term is frozen at construction, so its cached codec cannot change.
  */
 // Each read of this cache casts `<never, AttributeValue>` to the `<T, A>` of the caller through `unknown`. No argument fixes `T` and `A`, and a single cast fails with TS2352.
 const codecs = new WeakMap<Term, AttributeCodec<never, AttributeValue>>()
 
-/**
- * The codec of a term, built once, with the capabilities that {@link equip} adds. A term that the
- * judgment refuses throws.
- */
+/** A term that the judgment refuses throws. */
 export const codecOfTerm = <T, A extends AttributeValue>(
     def: Term,
 ): AttributeCodec<T, A> => {
@@ -60,41 +47,19 @@ export const codecOfTerm = <T, A extends AttributeValue>(
 }
 
 /**
- * A literal at a named base — the one builder every literal in this library goes through.
- *
- * The premises of the rule `(literal)`, checked where the rule states them:
- *
- * - **`ℓ` is non-empty.** Checked by each caller, because the message wants to name the
- *   constructor the caller actually wrote.
- * - **`ℓ` is homogeneous at the base.** Free in the model, where a literal holds one value of
- *   `k.Carrier`, and not free here, because a spread of a plain array defeats the type. So it is a
- *   construction-time refusal.
- * - **`ℓ ⊆ D`** at `number`. The carrier `DynamoNumber` discharges it where the value is made.
- *
- * Each premise is decided when the codec is built, because `ℓ` is data this library owns.
+ * `literalOf` refuses a non-homogeneous value set at construction, because a spread of a plain array defeats the type.
+ * `DynamoNumber` refuses a numeric value that DynamoDB does not store.
  */
 export const literalCodec = <T extends LiteralValue>(
     base: LiteralBase,
     allowed: readonly T[],
 ): AttributeCodec<T, AttributeValue> => {
-    /**
-     * **`ℓ ⊆ D`** — the premise on the numeric base, and the defect that made it more than
-     * bookkeeping. `literal(NaN)` produced `{ N: 'NaN' }` and `literal(1e400)` produced
-     * `{ N: 'Infinity' }`, both reachable with no cast and both rejected by the service.
-     *
-     * **The carrier discharges it, and there is nothing left to check here.** A numeric
-     * alternative is a `DynamoNumber`, which cannot be built from a value the service refuses, so
-     * the refusal happens where the value is made. The `decimal` premise went the same way, and it
-     * was narrower still: a stored spelling is what the carrier normalises to.
-     */
     const { def, pair } = literalOf(base, allowed)
     return codecOfPair<T, AttributeValue>(def, pair)
 }
 
 /**
- * The slots of an object term, as a caller reads them: the codec of each field term where the mark
- * is `req`, and the field itself otherwise. The rest is the codec of the open term. Each codec is the
- * one that `codecOfTerm` gives the term, so a slot is what the caller wrote, from one source.
+ * Each codec comes from `codecOfTerm`, so each slot has one source. An optional field stays a field, not a codec: do not wrap it.
  */
 export const slotsOf = (body: Body) => ({
     spec: Object.fromEntries(
@@ -106,17 +71,7 @@ export const slotsOf = (body: Body) => ({
 })
 
 /**
- * The alternatives of a literal call, checked: non-empty and pairwise distinct.
- *
- * **A literal of the model holds one value**, `Term.literal k v`. A call of several values is a
- * union of one-value literals, and `literalTermOf` builds that union. A repeated value gives a union
- * of two options that admits one value. {@link constantOf} reads a union as a term that decides no
- * constant, so `string('dog', 'dog')` would decide none where `string('dog')` decides one. The call
- * refuses the repeat, so one set of values has one term. TypeScript cannot say distinctness of a
- * tuple, so the refusal is at construction, and this is where it lives.
- *
- * Compared with {@link sameLiteral}, which compares the way the base compares: bytes for `binary`,
- * `===` otherwise.
+ * TypeScript cannot say that a tuple holds distinct values, so the refusal is at construction.
  */
 export const someAlternatives = <T extends LiteralValue>(
     base: LiteralBase,
@@ -149,16 +104,7 @@ export const literalCapability =
         literalCodec(base, someAlternatives(base, allowed, former))
 
 /**
- * **The capabilities that a term decides**, added to the codec that `codecOfTerm` denotes for it.
- *
- * - The literal call: the four bases at the term of the base (`string('A')`), the two numeric
- *   adapters at the term of the adapter (`decimal('1.5')`, `number(5)`).
- * - `.spec` and `.rest`: the slots of an object term.
- *
- * The constants are the codecs that this gives for their own term, so a codec that a slice or a meet
- * builds from a term is the codec that the caller wrote. `opaque` is not here: its call chooses
- * among three codecs by a policy, and the canonical term holds no policy, so the policy would be a
- * fact outside the term.
+ * `opaque` is not here: its call chooses a codec by a policy, and a term holds no policy.
  */
 export const equip = (codec: AnyCodec, term: Term): unknown => {
     if (term.kind === 'object') {
@@ -179,16 +125,13 @@ export const equip = (codec: AnyCodec, term: Term): unknown => {
     return literalEquip(codec, term)
 }
 
-/** The literal call of a term that has one, over the codec of the term. */
 const literalEquip = (codec: AnyCodec, term: Term): unknown => {
     const call = literalCallOf(term)
     return call === undefined ? codec : Object.assign(call, codec)
 }
 
 /**
- * The codec of a term, from the pair that the constructor of its kind holds, with the literal call
- * that the constructor names. The judgment of a ground term and of a literal choice has no premise
- * that the constructor leaves open, so this skips it, and no switch over the other kinds is reached.
+ * Skips the judgment: a ground term and a literal choice have no premise that the constructor leaves open.
  */
 export const codecOfPair = <T, A extends AttributeValue>(
     def: Term,
@@ -208,7 +151,6 @@ export const codecOfPair = <T, A extends AttributeValue>(
     return made as unknown as AttributeCodec<T, A>
 }
 
-/** The codec of a ground term that has the literal call of its own kind. */
 export const codecOfGround = <T, A extends AttributeValue>(
     base: 'string' | 'boolean' | 'binary',
     pair: Pair,
@@ -242,14 +184,8 @@ export const literalCallOf = (
 }
 
 /**
- * An adapter over {@link dynamoNumber}, one conversion wide, on both halves. `held` is built in
- * `adapters.ts`, which imports this file, so the term is built directly here; the two are the same
- * construction.
- *
- * `outer` is the base the adapter hands to the caller, as a write occupancy. The conversion
- * checks the held side itself: `storedOnly` refuses a value that is not a string, and the carrier
- * refuses a value that is not a number. The term of `number` holds a `DynamoNumber`, so the term
- * cannot be the membership test for a JS float.
+ * `held` is built in `adapters.ts`, which imports this file, so the term is built here directly.
+ * The term of `number` holds a `DynamoNumber`, so it cannot be the membership test for a JS float.
  */
 export const numericAdapter = <T>(
     inner: AnyCodec,
@@ -277,12 +213,8 @@ export const numericAdapter = <T>(
 }
 
 /**
- * The digits a caller wrote, refused rather than re-spelled.
- *
- * **The type is checked here and not by `isStoredNumeral`.** That predicate tests a pattern, and a
- * pattern coerces: `['1']` and any object whose `toString` spells a numeral both match it, so
- * `decimal` admitted values its own type excludes and wrote them as `N`. The predicate is right to
- * stay a predicate on `string` — the emitter recognises it by reference — so the boundary is here.
+ * The type is checked here, not in `isStoredNumeral`. A pattern coerces, so `['1']` would match it.
+ * The emitter recognises the predicate by reference, so the predicate stays on `string`.
  */
 export const storedOnly = (value: string): Result<DynamoNumber> =>
     typeof value !== 'string'
@@ -295,7 +227,6 @@ export const storedOnly = (value: string): Result<DynamoNumber> =>
                 `'${value}' is not a numeral DynamoDB stores unchanged; it accepts at most 38 significant digits, magnitude 1e-130 to 9.9e125, and returns the normalised form (no leading or trailing zeros, no exponent, no '+')`,
             )
 
-/** The literal call of {@link decimal}: the digits are refused unless they are the stored spelling. */
 export const decimalCall = (...allowed: readonly string[]) => {
     const stored = allowed.map((one) => orThrow(storedOnly(one)))
     return numericAdapter<string>(
@@ -311,21 +242,12 @@ export const decimalCall = (...allowed: readonly string[]) => {
     )
 }
 
-/** A JS number, as the carrier refuses it. */
 export const asFloat = (value: number): Result<DynamoNumber> =>
     DynamoNumber.fromNumber(value)
 
 /**
- * The alternatives a numeric literal names, refused at the caller's level first.
- *
- * **Two refusals, and the adapter owes both.** A value that is not a number at all is
- * `literalTerm`'s sentence one base down, and it is about the caller's type. A number outside what
- * `N` holds is the carrier's. The conversion runs before the native literal is built, so without
- * this the carrier would answer for the type and `number(0, 'A')` would report a `NaN` rule.
- *
- * **Every value outside the range is named, not the first.** A caller who writes three bad
- * alternatives fixes three. One bad alternative keeps the carrier's own sentence, which already
- * says which rule it broke.
+ * A value that is not a number is about the caller's type, so this check names the type. Without the
+ * check, `DynamoNumber` answers for the type, and `number(0, 'A')` reports a `NaN` rule.
  */
 export const numericAlternatives = (
     allowed: readonly number[],
@@ -357,13 +279,8 @@ export const numericAlternatives = (
 }
 
 /**
- * …and back, refused where the rounding leaves the range `N` holds.
- *
- * `N` carries 38 significant digits and a JS `number` about 15, so reading rounds. Rounding is this
- * codec's declared cost and not a failure. Rounding *out of the range DynamoDB stores* is a
- * different fact: the value read back is one this same codec would refuse to write, so the round
- * trip breaks on a numeral the service genuinely returns. The write half already refuses it, and
- * this half says the same thing rather than hand back a number that cannot go home.
+ * Reading rounds. Rounding is a declared cost. Rounding out of the stored range is refused, because
+ * the number could not be written back.
  */
 export const asJsNumber = (held: DynamoNumber): Result<number> => {
     const value = held.toNumber()
@@ -374,7 +291,6 @@ export const asJsNumber = (held: DynamoNumber): Result<number> => {
         : value
 }
 
-/** The literal call of {@link number}: each alternative is refused at the caller's level first. */
 export const numberCall = (...allowed: readonly number[]) =>
     numericAdapter<number>(
         literalCapability('number')(...numericAlternatives(allowed)),
