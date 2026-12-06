@@ -46,6 +46,7 @@ import type {
 } from './term'
 import { baseOf, fillField, kindName, unboundRefs } from './term'
 
+// a one-element list is a plain `LitT`, which `ConstantOf` reads
 export type LitsT<
     K extends string,
     L extends readonly unknown[],
@@ -54,6 +55,7 @@ export type LitsT<
     : ['union', { -readonly [I in keyof L]: LitT<K, L[I]> }]
 export type DecimalT = HeldT<BaseT<'number'>, BaseT<'string'>, 'decimalText'>
 export type FloatT<I> = HeldT<I, BaseT<'number'>, ['caller', 'asFloat']>
+// a set of numbers is a member: the term excludes only a bare number
 export type EveryButNumberT = [
     'union',
     [
@@ -69,24 +71,16 @@ export type EveryButNumberT = [
     ],
 ]
 
-// ── scalars ─────────────────────────────────────────────────────────
-
 /**
- * The bases a native set can be built from — `SetBase`.
- *
- * `boolean` is the one base with no set: DynamoDB has `SS`, `NS` and `BS`, and no `BOOLS`. Four
- * bases onto three wire members, because `number` and `decimal` are both real and neither is a
- * legacy spelling of the other.
+ * `boolean` has no set: DynamoDB has `SS`, `NS` and `BS`, and no boolean set. Four bases map onto
+ * three wire members, because `number` and `decimal` are both real, and neither is a legacy spelling
+ * of the other.
  */
 export type SetBase = Exclude<LiteralBase, 'boolean'>
 
 /**
- * **The constant that the term of a codec decides**, the type of {@link constantOf}, row for row: a
- * literal of one value, and a `held` over a literal of one value, a caller's adapter included. The
- * answer is the pair of the text that the literal names and the value that the codec decodes to, or
- * `never` where the term decides none. The text tells two variants apart where their decoded types
- * are one type, because the value of a caller's adapter is caller code and the type cannot read it.
- * A literal whose value type is a union, a union of literals and any other term decide none.
+ * The constant that the term of a codec decides: a literal, or a `held` over a literal, a caller's adapter included.
+ * The text is the `string` of the literal term. It tells two variants apart where their decoded types are one type. The type cannot read the value of a caller's adapter, which is caller code.
  */
 export type ConstantOf<C> = TermOf<C> extends [
     'prim',
@@ -103,9 +97,9 @@ export type ConstantOf<C> = TermOf<C> extends [
         ]
       ? ConstantPair<V, Decoded<C>>
       : never
+// a union literal names no one constant, so the pair is `never`
 export type ConstantPair<V, D> = IsUnion<V> extends true ? never : [V, D]
 
-/** Nothing, or why a literal former names no value: a literal admits one of a non-empty set. */
 export type SomeValue<
     Former extends string,
     L extends readonly unknown[],
@@ -114,17 +108,9 @@ export type SomeValue<
     : unknown
 
 /**
- * A string, as `S`. Exact in both directions: DynamoDB does not normalise strings.
+ * DynamoDB does not normalise strings, so the codec is exact in both directions.
  *
- * ```ts
- * string              // any string
- * string('A')         // exactly 'A', and its type says so
- * string('A', 'B')    // one of two
- * ```
- *
- * Callable *and* a codec, the same {@link opaque} trick and for the same reason: `string.encode`
- * and `string('A')` are one name for one ground term, rather than a codec and a constructor that
- * have to be kept in step.
+ * One name is both the codec and the constructor, so the two cannot drift apart.
  */
 export type StringCodec = AttributeCodec<string, Attribute<'S'>> &
     TermMark<BaseT<'string'>> & {
@@ -137,33 +123,15 @@ export type StringCodec = AttributeCodec<string, Attribute<'S'>> &
             TermMark<LitsT<'string', L>>
     }
 
-/* ── the terms, denoted ───────────────────────────────────────────────────────────────── */
-
-/** @see {@link StringCodec} */
 export const string: StringCodec = /* @__PURE__ */ codecOfGround(
     'string',
     /* @__PURE__ */ groundOf('string'),
 ) as StringCodec
 
 /**
- * **`N` itself, and the one native numeric term.** DynamoDB's own number, held as
- * {@link DynamoNumber}: exact to 38 significant digits, validated once at construction, and
- * already in the spelling the store returns.
+ * The one native numeric term: DynamoDB's own number, held as {@link DynamoNumber}.
  *
- * ```ts
- * dynamoNumber                       // an exact number
- * dynamoNumber(DynamoNumber.from('1.5'))   // …and a literal at it
- * ```
- *
- * **Three carriers write `N`, and the other two are adapters over this one.** They are no longer
- * terms of their own: a JS float and a decimal string are two ways a caller may hold this, not two
- * things the service stores.
- *
- * | codec | holds | exact | what it costs |
- * | --- | --- | --- | --- |
- * | `dynamoNumber` | {@link DynamoNumber} | yes, 38 digits | the caller builds one |
- * | {@link decimal} | `string` | yes, 38 digits | text the caller re-validates, and refuses a denormal spelling |
- * | {@link number} | JS `number` | no, about 15 digits | rounding, by construction |
+ * {@link decimal} and {@link number} are adapters over this codec, because the service stores one number type.
  */
 export const dynamoNumber: AttributeCodec<DynamoNumber, Attribute<'N'>> &
     TermMark<BaseT<'number'>> & {
@@ -171,8 +139,8 @@ export const dynamoNumber: AttributeCodec<DynamoNumber, Attribute<'N'>> &
             only: T,
         ): AttributeCodec<T, Attribute<'N'>> &
             TermMark<LitT<'number', NumText<T>>>
-        // a tuple, because inference unions no two object candidates: `readonly T[]` reads `T` off
-        // the first numeral, and refuses a second numeral with another text
+        // a tuple, because inference unions no two object candidates: `readonly T[]` reads `T` from
+        // the first numeral and refuses a second numeral with another text
         <const T extends readonly DynamoNumber[]>(
             ...allowed: T & SomeValue<'dynamoNumber', T>
         ): AttributeCodec<T[number], Attribute<'N'>> &
@@ -184,9 +152,8 @@ export const dynamoNumber: AttributeCodec<DynamoNumber, Attribute<'N'>> &
 ) as never
 
 /**
- * The refusal in the type of a decimal literal that is not the stored spelling: the run time of
- * {@link decimal} refuses the text that {@link DynamoNumber.from} gives another print. A text that
- * is no literal reads as the stored spelling, so a spread of `string[]` stays legal.
+ * A `string` that is no literal passes, so a spread of `string[]` stays legal. The run time of
+ * `decimal` refuses a text that `DynamoNumber.from` prints differently.
  */
 export type StoredSpelling<T extends string> = string extends T
     ? unknown
@@ -199,24 +166,11 @@ export type StoredSpelling<T extends string> = string extends T
       : ErrorMessage<`[decimal] '${T}' is not the spelling DynamoDB stores, which returns the normalised form: no leading or trailing zeros, no exponent, no '+'`>
 
 /**
- * A decimal held as a string, stored as `N`. The codec for money — nothing becomes a JS number, so
- * nothing rounds.
+ * No value becomes a JS number, so no value rounds.
  *
- * **An adapter over {@link dynamoNumber}, not a base of its own.** `decimal` was a second ground
- * base at `N` and is a change of carrier now: the same number, handed to the caller as text.
- *
- * **Only the form DynamoDB stores.** It normalises what it accepts — `'1.50'` becomes `'1.5'`,
- * `'007'` becomes `'7'`, `'1e5'` becomes `'100000'` — and this codec hands back the digits, so
- * anything else would come back as a different string from the one written. That is a round trip
- * failing across the database, where neither the type nor the law suite can see it, so it is
- * refused at the point where it is still local: `encode` rejects a denormal numeral rather than
- * quietly rewriting it, because rewriting is how you lose track of which value was meant.
- *
- * That refusal is this codec's and not the carrier's. {@link DynamoNumber} normalises, because it
- * holds a number; this hands back text, so it refuses instead.
- *
- * `'1.50'` is not a price this codec will write. `'1.5'` is. Where exact digits matter more than
- * numeric ordering — trailing zeros that mean something — use {@link string}.
+ * `encode` refuses a denormal numeral, such as `'1.50'`, and never rewrites it. DynamoDB returns the
+ * normalised form, so a denormal numeral would not round-trip. {@link DynamoNumber} normalises,
+ * because it holds a number. This codec hands back text, so it refuses instead.
  */
 export type DecimalCodec = AttributeCodec<string, Attribute<'N'>> &
     TermMark<DecimalT> & {
@@ -242,12 +196,9 @@ export const decimal: DecimalCodec = /* @__PURE__ */ numericAdapter<string>(
 ) as never
 
 /**
- * A JS number, stored as `N`. Lossy by construction — `N` carries 38 digits, `number` about 15.
- * Right for enums, counts and flags; wrong for money, which is {@link decimal}.
+ * Lossy: a JS number holds about 15 digits, and `N` holds 38.
  *
- * **An adapter over {@link dynamoNumber}, not a base of its own**, and the conversion is where the
- * loss is: the float has already rounded before this codec sees it. `set(number)` and
- * `set(decimal)` are two carriers over one wire set: each is the set of its adapter.
+ * The caller's JS number is already rounded, so this codec cannot restore the digits.
  */
 export type NumberCodec = AttributeCodec<number, Attribute<'N'>> &
     TermMark<FloatT<BaseT<'number'>>> & {
@@ -269,11 +220,7 @@ export const number: NumberCodec = /* @__PURE__ */ numericAdapter<number>(
 ) as never
 
 /**
- * A boolean, as `BOOL`.
- *
- * `boolean(true)` is a literal at `BOOL`, which nothing on the old surface could spell —
- * `literal(...)` took a string or a number and there was no third option. There is deliberately no
- * `set(boolean)`: DynamoDB has `SS`, `NS` and `BS`, and no set of booleans.
+ * There is no `set(boolean)`: DynamoDB has `SS`, `NS` and `BS`, and no boolean set.
  */
 export type BooleanCodec = AttributeCodec<boolean, Attribute<'BOOL'>> &
     TermMark<BaseT<'boolean'>> & {
@@ -286,29 +233,15 @@ export type BooleanCodec = AttributeCodec<boolean, Attribute<'BOOL'>> &
             TermMark<LitsT<'boolean', L>>
     }
 
-/** @see {@link BooleanCodec} */
 export const boolean: BooleanCodec = /* @__PURE__ */ codecOfGround(
     'boolean',
     /* @__PURE__ */ groundOf('boolean'),
 ) as BooleanCodec
 
 /**
- * The `NULL` point: the one value `null`, stored as `⟨NULL, ∗⟩`.
+ * Named `nullValue`: `null` is a keyword, and `NULL` is the attribute type.
  *
- * Named `nullValue` because `null` is a keyword and `NULL` is already the attribute type. It says
- * what it holds, which is the whole of it — one value.
- *
- * What it is for: a tombstone, and a payload-free option of a discriminated union. Before it, a
- * schema could say "this attribute is a string" or "this attribute is optional", and could not say
- * "this attribute is exactly `NULL`" — the value language had `null` and the attribute domain had
- * `NULL`, and no codec denoted either. That gap was found by asking whether `nullable(c)` could be
- * written as `union(c, nullValue)`; it could not, because the right-hand side was not expressible.
- *
- * Distinct from {@link nullable}, which *adds* `null` to another codec's held set. This holds
- * nothing else.
- *
- * Not callable, and there is nothing for it to be: the model's `GroundKind.null` has carrier `Unit`,
- * so `literal .null` can say nothing this codec does not already say.
+ * Not callable: `null` has one value, so a call adds nothing.
  */
 export const nullValue: AttributeCodec<null, Attribute<'NULL'>> &
     TermMark<BaseT<'null'>> = /* @__PURE__ */ codecOfPair(
@@ -317,64 +250,38 @@ export const nullValue: AttributeCodec<null, Attribute<'NULL'>> &
 )
 
 /**
- * Binary, as `B`.
- *
- * `binary(bytes)` compares **by bytes**, not by reference — two `Uint8Array`s holding the same
- * octets are the same alternative, and a decoded value comes back as the member of `ℓ` rather than
- * as the array that was read off the wire.
+ * `binary(bytes)` compares by bytes, not by reference: two arrays with the same octets are one alternative.
  */
 export type BinaryCodec = AttributeCodec<Uint8Array, Attribute<'B'>> &
     TermMark<BaseT<'binary'>> & {
-        // a `Uint8Array` has no literal type: the bytes are unknown text at the type level
+        // a `Uint8Array` has no literal type, so its bytes are `string` at the type level
         (
             only: Uint8Array,
         ): AttributeCodec<Uint8Array, Attribute<'B'>> &
             TermMark<LitT<'binary', string>>
+        // `LitsT` would name the array, not its bytes, so the text is `string`
         <const L extends readonly Uint8Array[]>(
             ...allowed: L & SomeValue<'binary', L>
         ): AttributeCodec<Uint8Array, Attribute<'B'>> &
             TermMark<['union', LitT<'binary', string>[]]>
     }
 
-/** @see {@link BinaryCodec} */
 export const binary: BinaryCodec = /* @__PURE__ */ codecOfGround(
     'binary',
     /* @__PURE__ */ groundOf('binary'),
 ) as BinaryCodec
 
-// ── narrowing ───────────────────────────────────────────────────────
-
 /**
- * Narrows what a codec decodes to, checking it on the way in.
+ * A row is data that another writer stored, so the predicate parses it. A cast would skip that check.
  *
- * Where a brand gets applied. `decimal` cannot stand in for a `Price` because `decode` returns a
- * bare `string` — and a row is data somebody else wrote, so running the brand's own predicate is
- * the right way to get one back, rather than asserting.
+ * **The obligation is `is`, and it is yours.** `refine` is sound *iff* the predicate honestly decides
+ * `Narrow`. Nothing here can check that, because `Narrow` is a type and `is` is a claim about it.
  *
- * @example
- * ```ts
- * const price = refine(decimal, isPrice, {
- *     // `decimal` generates negatives, which are not Prices; say what a valid one looks like
- *     arbitrary: (rng) => pick(rng, ['0', '1', '0.5']) as Price,
- * })
- * const petId = refine(string, isPetId)
- * ```
+ * - **`decode` runs `is`.** A stored value was never type-checked, so the predicate is the only check.
+ * - **`encode` runs `is`.** A value that an upstream `as` forces past the type is refused, and never written.
  *
- * **The obligation is `is`, and it is yours.** Like `held`'s pair and `custom`'s two functions,
- * `refine` is sound *iff* the predicate honestly decides `Narrow` — nothing here can check that,
- * because `Narrow` is a type and `is` is a claim about it. Both directions run the predicate:
- *
- * - **`decode` runs `is`.** A stored value was never type-checked — a row is data somebody else
- *   wrote — so the predicate is the only thing between the database and `Narrow`.
- * - **`encode` runs `is`.** The argument is a `Narrow` by its type, and a value that an `as` upstream
- *   forces past the type is refused with a `CodecError` of kind `refused`, and never written. This is
- *   `Codec.restrict` of the model, which restricts the graph in both directions.
- *
- * A codec narrowed by a predicate. The term `['refine', Tm, () => Narrow]` keeps the term under
- * the predicate, so the members of a slice and the walk of `at` read a literal through a
- * refinement. It keeps the narrowed type too, so a path and a scope decode the brand that the
- * predicate proves. The type sits behind a function, where a walk of the term stops: a recursive
- * type names its own term.
+ * The term keeps the inner term, so `at` reads a literal through the refinement. The type sits
+ * behind a function, where a walk of the term stops: a recursive type names its own term.
  */
 export function refine<
     Wide,
@@ -395,21 +302,10 @@ export function refine<Wide, Narrow extends Wide, A extends AttributeValue>(
     const what = options.describe ?? 'the expected form'
 
     /**
-     * Generation falls back to filtering the inner codec's values, and reports when that thins the
-     * search badly.
-     *
-     * `decimal` generates negatives, which are not prices, and fractions, which are not sequence numbers —
-     * so a run of a hundred cases can quietly be a run of forty. The declaration is not the place to
-     * fix that: a predicate is what a brand *is*, and demanding an example of one beside it would
-     * tax every codec for something only a property run cares about. But a run that has been halved
-     * without saying so is worth a word, and this can only be reached from an arbitrary, so the word
-     * only ever lands in a test.
+     * Generation filters the inner values. A thin filter reports through `onThinSearch`, so a short run is not silent.
      */
-    // `member` reads through a refinement, which is what lets a set of a brand work; `constantOf`
-    // does not, because the predicate may be exactly what rejects the constant.
-    //
-    // `set(amount)` decodes as `ReadonlySet<Price>` because the set is built from
-    // `amount`, where the predicate that produces a `Price` already lives.
+    // `member` reads through a refinement, so a set of a brand works. `constantOf` does not, because
+    // the predicate may reject the constant.
     const term: TermNode<'refine'> = {
         kind: 'refine',
         inner: termOf(inner),
@@ -427,45 +323,26 @@ export function refine<Wide, Narrow extends Wide, A extends AttributeValue>(
 }
 
 /**
- * Reads a missing attribute as a value, and writes the attribute always.
+ * Not {@link optional}: the entity always has the attribute, and the data may not.
  *
- * Not {@link optional}: the entity always has it, the *data* may not — a row written before the
- * attribute existed. Replaces `item.channel ?? 'IN_STORE'` at every read site.
+ * **The fill value must be writable by the codec it fills, and that is checked here, at the declaration.**
+ * A row without the attribute reads as the fill value. A value that the codec refuses cannot be written back.
  *
- * **The fill value must be writable by the codec it fills**, and that is checked here, at the
- * declaration. The model carries it as the premise `hfill` of `carrier_objectCodec`: the fill value of a
- * `.fill` slot is in the write domain of its codec. The premise exists because the proof failed
- * without it: a row missing the attribute reads back as the fill value, and if the inner codec cannot write that value the item cannot be written back —
- * **(C)** broken at the read, with the refusal surfacing on some later write rather than at the
- * declaration responsible for it. `fill(string('A'), 'B')` is the whole of it.
- *
- * The fill value is a **value and not a thunk**, which is what makes the check possible here rather
- * than on whichever read happens to need it first. A fill value that the codec writes through a
- * {@link ref} that no scope binds is checked by the {@link scope} that binds the name. It does not become shared state for that: the
- * declaration holds one value and each read that needs one gets a copy of it, so a mutable fill value
- * still cannot leak between entities. The copy keeps the class of each value, because a decode must
- * be writable: a `DynamoNumber` is shared, being immutable. Primitives are handed over as they are,
- * being unable to leak anything.
+ * The fill value is a value, not a thunk, so the check runs at the declaration. A fill value that
+ * writes through a {@link ref} that no scope binds is checked by the {@link scope} that binds it.
+ * Each read that needs the value gets a copy, so a mutable fill value cannot leak between entities.
  */
 export const fill = <const C extends AnyCodec>(
-    // the *argument's own* type, not a re-declared `AttributeCodec<T, A>`: the guard has to see the
-    // marker the caller passed, and a parameter written in terms of inferred `T` and `A` reconstructs
-    // a plain codec that never carries one
+    // keep the argument type, marker included. A re-declared `AttributeCodec<T, A>` drops the marker.
     inner: C,
-    // `NoInfer` so the codec is the only thing that says what it holds. Inferring from both sites
-    // unified them, and a fill value written `'A'` widens to `string`, which then refused the very
-    // codec it fills — invisible while the entity was declared first and pinned it itself
+    // `NoInfer` keeps the codec the only source of the type. Otherwise a fill value `'A'` widens to
+    // `string`, and the codec refuses it.
     value: NoInfer<Decoded<C>>,
 ): MissingCodec<Decoded<C>, AttributeOf<C> & AttributeValue, C> &
     TermMark<['fill', TermOf<C>]> &
     Free<FreeOf<C>> => {
-    // The rule `(fill)`: the fill value must be *writable*, or a row missing the name decodes to a
-    // value the item cannot be written back as — (C) broken at the read, with the refusal arriving
-    // on the next write instead of at the declaration that caused it. Decidable from the
-    // declaration alone, which is why the fill value is a value and not a thunk
     const filledCodec = inner
-    // **A fill value that the codec writes through an unbound `ref` is checked by the scope**, on the
-    // closed copy, because the write reads through the ref
+    // a fill value that writes through an unbound `ref` is checked by the scope that binds the ref
     if (unboundRefs([termOf(filledCodec)]).size === 0)
         checkFill(filledCodec, value)
     return fillField(termOf(inner), value) as MissingCodec<
@@ -477,7 +354,7 @@ export const fill = <const C extends AnyCodec>(
         Free<FreeOf<C>>
 }
 
-/** Throws the refusal of a fill value that the codec it fills cannot write. */
+// throws at the declaration, where the refusal belongs: a later write would show it instead
 export const checkFill = (filledCodec: AnyCodec, value: unknown): void => {
     const refusal = fillRefusal(filledCodec, value)
     if (refusal) {
@@ -487,8 +364,7 @@ export const checkFill = (filledCodec: AnyCodec, value: unknown): void => {
     }
 }
 /**
- * The inner term of an adapter of the library, as `decimal('1')` and `number(1)` build, or `never`.
- * A caller's adapter (`['caller']`) pins nothing at the type: its decoded type is the caller's.
+ * A caller's adapter pins nothing at the type, so its inner term is `never`.
  */
 export type LibraryInner<N> = N extends [
     'held',
@@ -504,20 +380,11 @@ export type LibraryInner<N> = N extends [
     : never
 
 /**
- * **The term that admits no value**, the bottom that the meet and the slice return.
+ * The term that admits no value: the bottom that `meet` and `slice` return.
  *
- * `Term.never` on both sides. The model types it — `TOp.rule` gives it the held set `HNever`,
- * which is `False` — and denotes it as `Codec.empty`, whose laws hold vacuously because both
- * domains are empty.
+ * A constructor, not an empty `discriminatedUnion`. An empty list is often a typo, so `never` is the one name for the bottom.
  *
- * **A constructor rather than a `discriminatedUnion` over no options.** The derived form works and
- * costs a structural test: an empty option list is a term a caller can build by accident, so every
- * rule reading it as the bottom reads that accident as intent, and the term carries a discriminator
- * no value will ever name. `discriminatedUnion` stays refused on an empty list — that list is a
- * typo or a `map` over an empty array — and this is the one name that reaches the bottom.
- *
- * It is the zero of `union`: an empty option is compatible with every option
- * (`Closed.pairwiseCompat_never_left`, `Closed.pairwiseCompat_never_right`), so `union([X, never])` is `X`.
+ * `union` treats `never` as its zero, so `union([X, never])` is `X`.
  */
 export const never: AttributeCodec<never, never> & TermMark<['never']> =
     /* @__PURE__ */ codecOfPair<never, never>({ kind: 'never' }, neverPair)
