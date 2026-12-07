@@ -292,15 +292,15 @@ type RefuseAny<Schema> = {
     : unknown
 
 /** The run time refuses the same property in `checkComponents`. */
-type ValidateRecords<Schema> = string extends keyof Schema
+type ValidateRecords<Schema> = [
+    SpecFacts<Schema[keyof Schema]>['stray'],
+] extends [never]
     ? unknown
-    : [SpecFacts<Schema[keyof Schema]>['stray']] extends [never]
-      ? unknown
-      : {
-            [K in keyof Schema]: [SpecFacts<Schema[K]>['stray']] extends [never]
-                ? Schema[K]
-                : MarkStray<Schema[K]>
-        }
+    : {
+          [K in keyof Schema]: [SpecFacts<Schema[K]>['stray']] extends [never]
+              ? Schema[K]
+              : MarkStray<Schema[K]>
+      }
 
 type joinable = string | number | bigint | boolean | null | undefined
 
@@ -1201,11 +1201,11 @@ type SpecMatch<S> = S extends { discriminator: string; spec: unknown }
     ? S
     : never
 
-type ValidateDeadArms<Schema, E> = string extends keyof Schema
+type ValidateDeadArms<Schema, E> = [SpecMatch<Schema[keyof Schema]>] extends [
+    never,
+]
     ? unknown
-    : [SpecMatch<Schema[keyof Schema]>] extends [never]
-      ? unknown
-      : { [K in keyof Schema]: DeadArms<E, Schema[K]> }
+    : { [K in keyof Schema]: DeadArms<E, Schema[K]> }
 
 type ArmOfCases<C> = C extends readonly (readonly [unknown, infer Branch])[]
     ? Branch
@@ -1533,54 +1533,65 @@ type ValidateKeyCarrier<
 /**
  * The codec writes no key name: a key is written over a field of that name and removed before a read.
  */
-type ValidateKeyNames<Schema, CodecSpec, CodecRest> =
-    string extends keyof Schema
-        ? unknown
-        : [CodecSpec] extends [undefined]
-          ? unknown
-          : string extends keyof EncodedAttributes<CodecSpec, CodecRest>
-            ? unknown // an open entry states no name that can be found
-            : {
-                  [K in keyof Schema]: K extends keyof EncodedAttributes<
-                      CodecSpec,
-                      CodecRest
-                  >
-                      ? ErrorMessage<`[tableEntry] '${K & string}' is a key of the schema and a field of the codec. The codec writes no key name, because the item holds each key name once. Rename the key or the field`>
-                      : unknown
-              }
+type ValidateKeyNames<Schema, CodecSpec, CodecRest> = [CodecSpec] extends [
+    undefined,
+]
+    ? unknown
+    : string extends keyof EncodedAttributes<CodecSpec, CodecRest>
+      ? unknown // an open entry states no name that can be found
+      : {
+            [K in keyof Schema]: K extends keyof EncodedAttributes<
+                CodecSpec,
+                CodecRest
+            >
+                ? ErrorMessage<`[tableEntry] '${K & string}' is a key of the schema and a field of the codec. The codec writes no key name, because the item holds each key name once. Rename the key or the field`>
+                : unknown
+        }
 
 /**
  * Short-circuits to `unknown` when the schema holds no key attribute, so a schema of lists pays nothing.
  */
-type ValidateCarriers<Schema, E, CodecSpec, CodecRest> =
+type ValidateCarriers<Schema, E, CodecSpec, CodecRest> = [
+    SpecFacts<Schema[keyof Schema]>['leaf'],
+] extends [never]
+    ? unknown
+    : CodecRefused<E, CodecSpec> extends true
+      ? unknown
+      : {
+            [K in keyof Schema]: ValidateKeyCarrier<
+                E,
+                [CodecSpec] extends [undefined]
+                    ? never
+                    : EncodedAttributes<CodecSpec, CodecRest>,
+                CodecSpec,
+                K & string,
+                Schema[K]
+            >
+        }
+
+/**
+ * The checker evaluates the parameter at each step of inference, where the schema is still the
+ * constraint. One test here passes that constraint, in place of one test in each check.
+ */
+type ValidateSchema<Schema, E, CodecSpec, CodecRest> =
     string extends keyof Schema
         ? unknown
-        : [SpecFacts<Schema[keyof Schema]>['leaf']] extends [never]
-          ? unknown
-          : CodecRefused<E, CodecSpec> extends true
-            ? unknown
-            : {
-                  [K in keyof Schema]: ValidateKeyCarrier<
-                      E,
-                      [CodecSpec] extends [undefined]
-                          ? never
-                          : EncodedAttributes<CodecSpec, CodecRest>,
-                      CodecSpec,
-                      K & string,
-                      Schema[K]
-                  >
-              }
+        : ValidatePaths<Schema, E> &
+              ValidateRecords<Schema> &
+              ValidateCarriers<Schema, E, CodecSpec, CodecRest> &
+              ValidateKeyNames<Schema, CodecSpec, CodecRest> &
+              ValidateComponents<Schema, E, CodecSpec, CodecRest>
 
 /**
  * A schema with no path reads only the dead arms of its matches with the form `spec`.
  */
-type ValidatePaths<Schema, E> = string extends keyof Schema // the constraint, before a schema is inferred
-    ? unknown
-    : [SpecFacts<Schema[keyof Schema]>['exact']] extends [never]
-      ? ValidateDeadArms<Schema, E>
-      : 'any' extends SpecFacts<Schema[keyof Schema]>['exact']
-        ? RefuseAny<Schema>
-        : { [K in keyof Schema]: ValidateSpec<E, Schema[K]> }
+type ValidatePaths<Schema, E> = [
+    SpecFacts<Schema[keyof Schema]>['exact'],
+] extends [never]
+    ? ValidateDeadArms<Schema, E>
+    : 'any' extends SpecFacts<Schema[keyof Schema]>['exact']
+      ? RefuseAny<Schema>
+      : { [K in keyof Schema]: ValidateSpec<E, Schema[K]> }
 
 /**
  * The constraint on `A` matters: a string has a method `at`, so a bare name matches `{ at: unknown }`.
@@ -3846,35 +3857,29 @@ type RefuseComponent<E, Enc, CodecSpec, Name extends string> = [Enc] extends [
         : ErrorMessage<`[tableEntry] '${ShownPath<Name>}' is a component, and the codec writes it as ${Exclude<CodecMember<Enc, Name>, 'S' | 'N'> & string}. A component is text or a number: write the attribute as S or N`>
 
 /** `unknown` passes, because the check cannot read it. One test of the union of names is the cheap path. */
-type ValidateComponents<Schema, E, CodecSpec, CodecRest> =
-    string extends keyof Schema
+type ValidateComponents<Schema, E, CodecSpec, CodecRest> = [CodecSpec] extends [
+    undefined,
+]
+    ? [ValuesOfNames<E, ComponentNames<Schema>>] extends [PlainComponent]
         ? unknown
-        : [CodecSpec] extends [undefined]
-          ? [ValuesOfNames<E, ComponentNames<Schema>>] extends [PlainComponent]
-              ? unknown
-              : {
-                    [K in keyof Schema]: RefuseComponents<
-                        E,
-                        never,
-                        never,
-                        Schema[K]
-                    >
-                }
-          : string extends keyof EncodedAttributes<CodecSpec, CodecRest>
+        : {
+              [K in keyof Schema]: RefuseComponents<E, never, never, Schema[K]>
+          }
+    : string extends keyof EncodedAttributes<CodecSpec, CodecRest>
+      ? unknown
+      : [
+              Exclude<
+                  CodecMember<
+                      EncodedAttributes<CodecSpec, CodecRest>,
+                      ComponentNames<Schema>
+                  >,
+                  'S' | 'N'
+              >,
+          ] extends [never]
+        ? [Extract<ComponentNames<Schema>, AnyPath>] extends [never]
             ? unknown
-            : [
-                    Exclude<
-                        CodecMember<
-                            EncodedAttributes<CodecSpec, CodecRest>,
-                            ComponentNames<Schema>
-                        >,
-                        'S' | 'N'
-                    >,
-                ] extends [never]
-              ? [Extract<ComponentNames<Schema>, AnyPath>] extends [never]
-                  ? unknown
-                  : RefuseEach<Schema, E, CodecSpec, CodecRest>
-              : RefuseEach<Schema, E, CodecSpec, CodecRest>
+            : RefuseEach<Schema, E, CodecSpec, CodecRest>
+        : RefuseEach<Schema, E, CodecSpec, CodecRest>
 
 type RefuseEach<Schema, E, CodecSpec, CodecRest> = {
     [K in keyof Schema]: RefuseComponents<
@@ -3990,12 +3995,7 @@ export const tableEntry =
             | Readonly<Record<string, KeyRoles<keyof Schema & string>>>
             | undefined = undefined,
     >(
-        schema: Schema &
-            ValidatePaths<Schema, KeyedBy> &
-            ValidateRecords<Schema> &
-            ValidateCarriers<Schema, KeyedBy, CodecSpec, CodecRest> &
-            ValidateKeyNames<Schema, CodecSpec, CodecRest> &
-            ValidateComponents<Schema, KeyedBy, CodecSpec, CodecRest>,
+        schema: Schema & ValidateSchema<Schema, KeyedBy, CodecSpec, CodecRest>,
         ...[options]: [Separator] extends ['']
             ? [ErrorMessage<'Separator must not be an empty string'>]
             : ManyCharacters<Separator> extends true
