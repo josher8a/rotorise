@@ -3913,15 +3913,16 @@ type BuiltCodecOnly<S> = [S] extends [undefined]
 
 /**
  * The decode side is covariant. The encode parameters are not compared, because a narrower codec refuses a value at run time.
+ * The encode members are `unknown`, not signatures: the comparison of a signature builds the type that the encode returns.
  */
 type NarrowerItemCodec<Entity, Spec, Rest> = Omit<
     ItemCodec<Entity, Spec, Rest>,
     'encode' | 'unsafeEncode' | 'encodePartial' | 'unsafeEncodePartial'
 > & {
-    readonly encode: (this: Closed, item: never) => unknown
-    readonly unsafeEncode: (this: Closed, item: never) => unknown
-    readonly encodePartial: (this: Closed, patch: never) => unknown
-    readonly unsafeEncodePartial: (this: Closed, patch: never) => unknown
+    readonly encode: unknown
+    readonly unsafeEncode: unknown
+    readonly encodePartial: unknown
+    readonly unsafeEncodePartial: unknown
 }
 
 type FieldsCheck<E, S> = [S] extends [undefined]

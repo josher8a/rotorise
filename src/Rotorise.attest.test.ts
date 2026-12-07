@@ -165,8 +165,9 @@ describe('Rotorise Performance Baseline', () => {
             { PK: ['id'], SK: ['kind'] },
             { codec: kennelCodec },
         )
-        attest.instantiations([6175, 'instantiations'])
-        floor(6175)
+        // 6175 -> 4641: the check compares no signature of the encode side, so the checker builds no type that an encode returns
+        attest.instantiations([4641, 'instantiations'])
+        floor(4641)
     })
 
     it('verifies type outputs with snapshots', () => {
