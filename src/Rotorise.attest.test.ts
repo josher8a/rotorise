@@ -345,3 +345,77 @@ describe('a key element that two rules refuse', () => {
         )
     })
 })
+
+describe('the type refuses a part of a key spec that has the type any', () => {
+    // `JSON.parse` returns `any`, as a spec built from untyped data does
+    const untyped = () => JSON.parse('["n"]')
+
+    it('refuses a whole key spec of type any', () => {
+        attest(() =>
+            // @ts-expect-error the type cannot check a part of type any
+            tableEntry<{ a: 'x' | 'y'; id: string; n: string }>()({
+                PK: ['id'],
+                SK: untyped(),
+            }),
+        ).type.errors.snap(
+            "Argument of type '{ PK: [\"id\"]; SK: any; }' is not assignable to parameter of type '{ readonly PK: [\"id\"]; readonly SK: any; } & ErrorMessage<\"the type cannot check a part of a key spec that has the type any: 'SK'. Give the part a literal type\">'.Property '[errorMessage]' is missing in type '{ PK: [\"id\"]; SK: any; }' but required in type 'ErrorMessage<\"the type cannot check a part of a key spec that has the type any: 'SK'. Give the part a literal type\">'.",
+        )
+    })
+
+    it('refuses an element of type any', () => {
+        attest(() =>
+            // @ts-expect-error the type cannot check a part of type any
+            tableEntry<{ a: 'x' | 'y'; id: string; n: string }>()({
+                PK: ['id'],
+                SK: ['n', untyped()[0]],
+            }),
+        ).type.errors.snap(
+            'Argument of type \'{ PK: ["id"]; SK: ["n", any]; }\' is not assignable to parameter of type \'{ readonly PK: ["id"]; readonly SK: ["n", any]; } & ErrorMessage<"the type cannot check a part of a key spec that has the type any: \'SK[1]\'. Give the part a literal type"> & { ...; }\'.Property \'[errorMessage]\' is missing in type \'{ PK: ["id"]; SK: ["n", any]; }\' but required in type \'ErrorMessage<"the type cannot check a part of a key spec that has the type any: \'SK[1]\'. Give the part a literal type">\'.',
+        )
+    })
+
+    it('refuses an arm of type any', () => {
+        attest(() =>
+            // @ts-expect-error the type cannot check a part of type any
+            tableEntry<{ a: 'x' | 'y'; id: string; n: string }>()({
+                PK: ['id'],
+                SK: { discriminator: 'a', spec: { y: ['n'], x: untyped() } },
+            }),
+        ).type.errors.snap(
+            'Argument of type \'{ PK: ["id"]; SK: { discriminator: "a"; spec: { y: ["n"]; x: any; }; }; }\' is not assignable to parameter of type \'{ readonly PK: ["id"]; readonly SK: { readonly discriminator: "a"; readonly spec: { readonly y: ["n"]; readonly x: any; }; }; } & ErrorMessage<"the type cannot check a part of a key spec that has the type any: \'SK.spec.x\'. Give the part a literal type">\'.Property \'[errorMessage]\' is missing in type \'{ PK: ["id"]; SK: { discriminator: "a"; spec: { y: ["n"]; x: any; }; }; }\' but required in type \'ErrorMessage<"the type cannot check a part of a key spec that has the type any: \'SK.spec.x\'. Give the part a literal type">\'.',
+        )
+    })
+
+    it('refuses a discriminator of type any', () => {
+        attest(() =>
+            // @ts-expect-error the type cannot check a part of type any
+            tableEntry<{ a: 'x' | 'y'; id: string; n: string }>()({
+                PK: ['id'],
+                SK: {
+                    discriminator: untyped()[0],
+                    spec: { y: ['n'], x: ['n'] },
+                },
+            }),
+        ).type.errors.snap(
+            'Argument of type \'{ PK: ["id"]; SK: { discriminator: any; spec: { y: ["n"]; x: ["n"]; }; }; }\' is not assignable to parameter of type \'{ readonly PK: ["id"]; readonly SK: { readonly discriminator: any; readonly spec: { readonly y: ["n"]; readonly x: ["n"]; }; }; } & ErrorMessage<"the type cannot check a part of a key spec that has the type any: \'SK.discriminator\'. Give the part a literal type">\'.Property \'[errorMessage]\' is missing in type \'{ PK: ["id"]; SK: { discriminator: any; spec: { y: ["n"]; x: ["n"]; }; }; }\' but required in type \'ErrorMessage<"the type cannot check a part of a key spec that has the type any: \'SK.discriminator\'. Give the part a literal type">\'.',
+        )
+    })
+
+    it('refuses a branch of type any', () => {
+        attest(() =>
+            // @ts-expect-error the type cannot check a part of type any
+            tableEntry<{ a: 'x' | 'y'; id: string; n: string }>()({
+                PK: ['id'],
+                SK: {
+                    discriminator: 'a',
+                    cases: [
+                        [['x'], untyped()],
+                        [['y'], ['n']],
+                    ],
+                },
+            }),
+        ).type.errors.snap(
+            'Argument of type \'{ PK: ["id"]; SK: { discriminator: "a"; cases: [[["x"], any], [["y"], ["n"]]]; }; }\' is not assignable to parameter of type \'{ readonly PK: ["id"]; readonly SK: { readonly discriminator: "a"; readonly cases: [[["x"], any], [["y"], ["n"]]]; }; } & ErrorMessage<"the type cannot check a part of a key spec that has the type any: \'SK.cases[0]\'. Give the part a literal type">\'.Property \'[errorMessage]\' is missing in type \'{ PK: ["id"]; SK: { discriminator: "a"; cases: [[["x"], any], [["y"], ["n"]]]; }; }\' but required in type \'ErrorMessage<"the type cannot check a part of a key spec that has the type any: \'SK.cases[0]\'. Give the part a literal type">\'.',
+        )
+    })
+})

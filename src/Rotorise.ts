@@ -237,20 +237,23 @@ type StrayOf<C> = C extends
       ? Exclude<keyof C, (typeof componentPropertyNames)[number]>
       : never
 
-type StrayIn<S> = S extends readonly unknown[]
-    ? StrayOf<S[number]>
-    : S extends { discriminator: unknown; spec: infer Arms }
-      ? StrayIn<Arms[keyof Arms]>
-      : S extends {
-              discriminator: unknown
-              cases: infer C extends readonly unknown[]
-          }
-        ? C[number] extends infer Case
-            ? Case extends readonly [unknown, infer Branch]
-                ? StrayIn<Branch>
-                : never
-            : never
-        : never
+// `ValidateNoAny` refuses a part of type `any`, and the walk stops there
+type StrayIn<S> = 0 extends 1 & S
+    ? never
+    : S extends readonly unknown[]
+      ? StrayOf<S[number]>
+      : S extends { discriminator: unknown; spec: infer Arms }
+        ? StrayIn<Arms[keyof Arms]>
+        : S extends {
+                discriminator: unknown
+                cases: infer C extends readonly unknown[]
+            }
+          ? C[number] extends infer Case
+              ? Case extends readonly [unknown, infer Branch]
+                  ? StrayIn<Branch>
+                  : never
+              : never
+          : never
 
 type MarkStray<S> = S extends readonly unknown[]
     ? {
@@ -262,6 +265,53 @@ type MarkStray<S> = S extends readonly unknown[]
                 }
       }
     : ErrorMessage<`a component record holds at, tag, value and default, and no '${StrayIn<S> & string}'`>
+
+/** The path of each part of a key spec that has the type `any`: the spec, an element, a discriminator, an arm, or a branch. */
+type AnyPaths<S, P extends string> = 0 extends 1 & S
+    ? P
+    : S extends readonly unknown[]
+      ? {
+            [I in keyof S & `${number}`]: 0 extends 1 & S[I]
+                ? `${P}[${I}]`
+                : never
+        }[keyof S & `${number}`]
+      : S extends { readonly discriminator: infer D }
+        ? 0 extends 1 & D
+            ? `${P}.discriminator`
+            : S extends { readonly spec: infer Arms }
+              ? {
+                    [L in keyof Arms & string]-?: AnyPaths<
+                        Arms[L],
+                        `${P}.spec.${L}`
+                    >
+                }[keyof Arms & string]
+              : S extends {
+                      readonly cases: infer C extends readonly unknown[]
+                  }
+                ? {
+                      [I in keyof C & `${number}`]: C[I] extends readonly [
+                          unknown,
+                          infer Branch,
+                      ]
+                          ? AnyPaths<Branch, `${P}.cases[${I}]`>
+                          : never
+                  }[keyof C & `${number}`]
+                : never
+        : never
+
+/**
+ * The type checks no part of type `any`. An intersection with `any` is `any`, so the refusal lands on
+ * the schema and names the path of each such part.
+ */
+type ValidateNoAny<Schema> = string extends keyof Schema
+    ? unknown
+    : 'any' extends NeedsExactCheck<Schema[keyof Schema]>
+      ? {
+            [K in keyof Schema & string]: AnyPaths<Schema[K], K>
+        }[keyof Schema & string] extends infer Paths extends string
+          ? ErrorMessage<`the type cannot check a part of a key spec that has the type any: '${Paths}'. Give the part a literal type`>
+          : unknown
+      : unknown
 
 /** The run time refuses the same property in `checkComponents`. */
 type ValidateRecords<Schema> = string extends keyof Schema
@@ -917,31 +967,34 @@ type InputSpec<E> =
 
 /**
  * The marks that only the exact check reads. A record with a transform and a default is marked too,
- * because the constraint types the default as part of the value.
+ * because the constraint types the default as part of the value. A part of type `any` gives the mark
+ * `'any'` and ends the walk there: a union that holds `any` is `any`, so the walk meets each such part.
  */
-type NeedsExactCheck<S> = S extends string
-    ? S extends `${infer Head}.${string}`
-        ? string extends Head // the pattern of the constraint, which names no path
-            ? never
-            : S
-        : S extends `${infer Head}${Sep}${string}`
-          ? string extends Head
+type NeedsExactCheck<S> = 0 extends 1 & S
+    ? 'any'
+    : S extends string
+      ? S extends `${infer Head}.${string}`
+          ? string extends Head // the pattern of the constraint, which names no path
               ? never
               : S
-          : never
-    : S extends readonly unknown[]
-      ? NeedsExactCheck<S[number]>
-      : S extends { readonly at: infer A }
-        ? A extends PathTuple
-            ? 'tuple'
-            : S extends { readonly value: unknown; readonly default: unknown }
-              ? 'default'
-              : NeedsExactCheck<A>
-        : S extends { discriminator: infer D; spec: infer Arms }
-          ? NeedsDiscriminator<D> | NeedsExactCheck<Arms[keyof Arms]>
-          : S extends { discriminator: infer D; cases: infer C }
-            ? 'cases' | NeedsDiscriminator<D> | NeedsExactCheck<ArmOfCases<C>>
+          : S extends `${infer Head}${Sep}${string}`
+            ? string extends Head
+                ? never
+                : S
             : never
+      : S extends readonly unknown[]
+        ? NeedsExactCheck<S[number]>
+        : S extends { readonly at: infer A }
+          ? A extends PathTuple
+              ? 'tuple'
+              : S extends { readonly value: unknown; readonly default: unknown }
+                ? 'default'
+                : NeedsExactCheck<A>
+          : S extends { discriminator: infer D; spec: infer Arms }
+            ? NeedsDiscriminator<D> | NeedsExactCheck<Arms[keyof Arms]>
+            : S extends { discriminator: infer D; cases: infer C }
+              ? 'cases' | NeedsDiscriminator<D> | NeedsExactCheck<ArmOfCases<C>>
+              : never
 
 type NeedsDiscriminator<D> = D extends PathTuple ? 'tuple' : NeedsExactCheck<D>
 
@@ -1551,7 +1604,9 @@ type ValidatePaths<Schema, E> = string extends keyof Schema // the constraint, b
     ? unknown
     : [NeedsExactCheck<Schema[keyof Schema]>] extends [never]
       ? ValidateDeadArms<Schema, E>
-      : { [K in keyof Schema]: ValidateSpec<E, Schema[K]> }
+      : 'any' extends NeedsExactCheck<Schema[keyof Schema]>
+        ? unknown // `ValidateNoAny` refuses the schema
+        : { [K in keyof Schema]: ValidateSpec<E, Schema[K]> }
 
 /**
  * The constraint on `A` matters: a string has a method `at`, so a bare name matches `{ at: unknown }`.
@@ -3972,6 +4027,7 @@ export const tableEntry =
             | undefined = undefined,
     >(
         schema: Schema &
+            ValidateNoAny<Schema> &
             ValidatePaths<Schema, KeyedBy> &
             ValidateRecords<Schema> &
             ValidateCarriers<Schema, KeyedBy, CodecSpec, CodecRest> &
