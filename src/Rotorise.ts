@@ -884,38 +884,36 @@ type DefaultOf<T> = T extends Record<string, unknown> ? Partial<T> : T
 
 type InputSpec<E> =
     | {
-          [key in keyof E]:
-              | (undefined extends E[key]
-                    ? {
-                          readonly at: key
-                          readonly tag?: string | false
-                          readonly value?: (
-                              key: Exclude<E[key], undefined>,
-                          ) => joinable
-                          readonly default: DefaultOf<
-                              Exclude<E[key], undefined>
-                          >
-                      }
-                    : null extends E[key]
-                      ? {
-                            readonly at: key
-                            readonly tag?: string | false
-                            readonly value: (key: E[key]) => joinable
-                            readonly default?: never
-                        }
-                      : {
-                            readonly at: key
-                            readonly tag?: string | false
-                            readonly value?: (key: E[key]) => joinable
-                            readonly default?: never
-                        })
-              | (undefined extends E[key]
-                    ? never
-                    : null extends E[key]
-                      ? never
-                      : key)
+          [key in keyof E]: KeyRecord<key, E[key]>
       }[keyof E]
     | PathComponent
+
+/**
+ * The alias reads the name and its value only, so the variants of a union entity that hold one value
+ * at a name share one instantiation of the record.
+ */
+type KeyRecord<key, V> =
+    | (undefined extends V
+          ? {
+                readonly at: key
+                readonly tag?: string | false
+                readonly value?: (key: Exclude<V, undefined>) => joinable
+                readonly default: DefaultOf<Exclude<V, undefined>>
+            }
+          : null extends V
+            ? {
+                  readonly at: key
+                  readonly tag?: string | false
+                  readonly value: (key: V) => joinable
+                  readonly default?: never
+              }
+            : {
+                  readonly at: key
+                  readonly tag?: string | false
+                  readonly value?: (key: V) => joinable
+                  readonly default?: never
+              })
+    | (undefined extends V ? never : null extends V ? never : key)
 
 /**
  * The mark of one name or component that only the exact check reads. A record with a transform and
