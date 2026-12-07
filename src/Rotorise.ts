@@ -3936,7 +3936,13 @@ type FieldsCheck<E, S> = [S] extends [undefined]
 
 type LackedBy<E, S> = Exclude<keyof S, keyof E>
 
-type MismatchedIn<E, S> = {
+type MismatchedIn<E, S> = [
+    Pick<ObjectOf<S>, keyof S & keyof E & keyof ObjectOf<S>>,
+] extends [Pick<E, keyof S & keyof E>]
+    ? never
+    : MismatchedField<E, S>
+
+type MismatchedField<E, S> = {
     [K in keyof S & keyof E]: [
         Pick<ObjectOf<S>, K & keyof ObjectOf<S>>,
     ] extends [Pick<E, K>]

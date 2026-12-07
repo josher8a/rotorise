@@ -53,6 +53,49 @@ type WideVariant<Tag extends string> = {
     kind: string
 } & { [name in WideNames]: string }
 
+type Kennel = {
+    id: string
+    kind: string
+    f0: string
+    f1: string
+    f2: string
+    f3: string
+    f4: string
+    f5: string
+    f6: string
+    f7: string
+    f8: string
+    f9: string
+    f10: string
+    f11: string
+    f12: string
+    f13: string
+    f14: string
+    f15: string
+}
+const kennelCodec = itemOf(
+    object({
+        id: string,
+        kind: string,
+        f0: string,
+        f1: string,
+        f2: string,
+        f3: string,
+        f4: string,
+        f5: string,
+        f6: string,
+        f7: string,
+        f8: string,
+        f9: string,
+        f10: string,
+        f11: string,
+        f12: string,
+        f13: string,
+        f14: string,
+        f15: string,
+    }),
+)
+
 const wideEntry = tableEntry<
     WideVariant<'A'> | WideVariant<'B'> | WideVariant<'C'> | WideVariant<'D'>
 >()({
@@ -113,6 +156,17 @@ describe('Rotorise Performance Baseline', () => {
         wideEntry.unsafeKey('PK', { id: '1' })
         attest.instantiations([4478, 'instantiations'])
         floor(4478)
+    })
+
+    it('measures an entry with the codec of a record of many fields, because the codec and the entity are compared as one object', () => {
+        // the check of the codec compares the fields of the codec with the entity. A walk of one field at a
+        // time builds a pick of each field, so the check runs the walk only to name a field that fails
+        tableEntry<Kennel>()(
+            { PK: ['id'], SK: ['kind'] },
+            { codec: kennelCodec },
+        )
+        attest.instantiations([6175, 'instantiations'])
+        floor(6175)
     })
 
     it('verifies type outputs with snapshots', () => {
@@ -312,6 +366,16 @@ describe('an entity that is a union', () => {
         ).type.errors.snap(
             'Type \'{ petId: StringCodec; species: AttributeCodec<"CAT" | "DOG", Attribute<"S">> & TermMark<["union", [LitT<"string", "CAT">, LitT<"string", "DOG">]]>; adopted: AttributeCodec<...> & ... 1 more ... & Free<...>; }\' is not assignable to type \'ErrorMessage<"[tableEntry] an entity that is a union takes a codec `union` built with a discriminator, because a record of codecs states the attributes of one variant"> & { ...; }\'.Property \'[errorMessage]\' is missing in type \'{ petId: StringCodec; species: AttributeCodec<"CAT" | "DOG", Attribute<"S">> & TermMark<["union", [LitT<"string", "CAT">, LitT<"string", "DOG">]]>; adopted: AttributeCodec<...> & ... 1 more ... & Free<...>; }\' but required in type \'ErrorMessage<"[tableEntry] an entity that is a union takes a codec `union` built with a discriminator, because a record of codecs states the attributes of one variant">\'.',
         )
+    })
+
+    it('names the field that decodes to a type that the entity does not admit, because the codec states the field', () => {
+        attest(() =>
+            tableEntry<{ id: string; age: number }>()(
+                { PK: ['id'] },
+                // @ts-expect-error age decodes to a string
+                { codec: itemOf(object({ id: string, age: string })) },
+            ),
+        ).type.errors("'age' decodes to a type that the entity does not admit")
     })
 
     it('refuses a record of attributes where the entity is no union, because a record carries no reader of paths', () => {
