@@ -1224,3 +1224,4 @@ p325_the_exact_check_marks_a_part_of_type_any	src/Rotorise.ts	s/^    \? 'any'$/ 
 p325_the_refusal_names_a_discriminator_of_type_any	src/Rotorise.ts	s/\? `\$\{P\}\.discriminator`/? P/	npx vitest --run src/Rotorise.attest.test.ts	refuses a discriminator of type any
 p326_one_test_passes_the_schema_before_inference	src/Rotorise.ts	s/^    string extends keyof Schema$/    0 extends 1/	npx vitest --run src/Rotorise.attest.test.ts	measures instantiation count for tableEntry
 p327_inference_reads_no_branch_of_the_checks	src/Rotorise.ts	s/^          : NoInfer<$/          : NonNullable</	npx vitest --run src/Rotorise.attest.test.ts	measures instantiation count for tableEntry
+p328_the_pick_of_one_name_does_not_distribute_over_the_names	src/utils.d.ts	s/^    \? \[K\] extends \[keyof T\]$/    ? K extends keyof T/	npx vitest --run src/Rotorise.attest.test.ts	the first key of a union entity of many names

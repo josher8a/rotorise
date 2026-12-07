@@ -11,8 +11,13 @@ export type show<T> = T extends unknown
     ? { [K in keyof T]: T[K] } & unknown
     : never
 
+/**
+ * The pick distributes over `T` only. `K` is one name at the one caller. Where the checker computes the
+ * constraint of a generic spec, `K` holds the union of the names, and a distribution over `K` builds one
+ * record for each name of each variant.
+ */
 export type DistributivePick<T, K> = T extends unknown
-    ? K extends keyof T
+    ? [K] extends [keyof T]
         ? Pick<T, K>
         : never
     : never

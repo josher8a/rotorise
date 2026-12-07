@@ -1158,8 +1158,9 @@ describe('DynamoDB Utils', () => {
         // derives the case from the value of the component
         // 33286 -> 36454: a component is a record that holds its tag, function and default, so the constraint of a name is one record in place of three function arms, and the key type reads the label, the value and the default from named properties. The measured count at the base was 36702.
         // refreshed 2026-11-23: the literal drifted under the 20 percent threshold
-        attest.instantiations([37593, 'instantiations'])
-        floor(37593)
+        // 37593 -> 31580: the pick of a name distributes over the variants only, so the constraint of the attributes of a generic spec builds one record for each variant, not one for each name of each variant.
+        attest.instantiations([31580, 'instantiations'])
+        floor(31580)
     })
 
     test('schema allows for nullish values if has transform', () => {

@@ -45,6 +45,24 @@ const userSchema = tableEntry<User>()({
     GSI1PK: [{ at: 'role', value: (role: string) => `ROLE:${role}` }],
 })
 
+type WideNames =
+    `${'a' | 'b' | 'c' | 'd' | 'e'}${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`
+type WideVariant<Tag extends string> = {
+    id: string
+    tag: Tag
+    kind: string
+} & { [name in WideNames]: string }
+
+const wideEntry = tableEntry<
+    WideVariant<'A'> | WideVariant<'B'> | WideVariant<'C'> | WideVariant<'D'>
+>()({
+    PK: ['id'],
+    SK: {
+        discriminator: 'tag',
+        spec: { A: ['kind'], B: ['kind'], C: ['id'], D: ['id', 'kind'] },
+    },
+})
+
 describe('Rotorise Performance Baseline', () => {
     it('measures instantiation count for tableEntry', () => {
         // the block declares its own entity: an entry outside the block over the same type pays
@@ -87,6 +105,14 @@ describe('Rotorise Performance Baseline', () => {
         // refreshed 2026-11-23: the literal drifted under the 20 percent threshold
         attest.instantiations([3636, 'instantiations'])
         floor(3636)
+    })
+
+    it('measures the first key of a union entity of many names, because the attributes pick each name once', () => {
+        // the first call computes the constraint of the attributes of a generic spec. A pick there
+        // that distributes over the names builds one record for each name of each variant
+        wideEntry.unsafeKey('PK', { id: '1' })
+        attest.instantiations([4478, 'instantiations'])
+        floor(4478)
     })
 
     it('verifies type outputs with snapshots', () => {
