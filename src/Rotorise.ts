@@ -237,22 +237,20 @@ type StrayOf<C> = C extends
       ? Exclude<keyof C, (typeof componentPropertyNames)[number]>
       : never
 
-type StrayIn<S, Depth extends unknown[] = []> = Depth['length'] extends 4
-    ? never
-    : S extends readonly unknown[]
-      ? StrayOf<S[number]>
-      : S extends { discriminator: unknown; spec: infer Arms }
-        ? StrayIn<Arms[keyof Arms], [...Depth, 0]>
-        : S extends {
-                discriminator: unknown
-                cases: infer C extends readonly unknown[]
-            }
-          ? C[number] extends infer Case
-              ? Case extends readonly [unknown, infer Branch]
-                  ? StrayIn<Branch, [...Depth, 0]>
-                  : never
-              : never
-          : never
+type StrayIn<S> = S extends readonly unknown[]
+    ? StrayOf<S[number]>
+    : S extends { discriminator: unknown; spec: infer Arms }
+      ? StrayIn<Arms[keyof Arms]>
+      : S extends {
+              discriminator: unknown
+              cases: infer C extends readonly unknown[]
+          }
+        ? C[number] extends infer Case
+            ? Case extends readonly [unknown, infer Branch]
+                ? StrayIn<Branch>
+                : never
+            : never
+        : never
 
 type MarkStray<S> = S extends readonly unknown[]
     ? {
@@ -921,7 +919,7 @@ type InputSpec<E> =
  * The marks that only the exact check reads. A record with a transform and a default is marked too,
  * because the constraint types the default as part of the value.
  */
-type NeedsExactCheck<S, Depth extends unknown[] = []> = S extends string
+type NeedsExactCheck<S> = S extends string
     ? S extends `${infer Head}.${string}`
         ? string extends Head // the pattern of the constraint, which names no path
             ? never
@@ -932,31 +930,20 @@ type NeedsExactCheck<S, Depth extends unknown[] = []> = S extends string
               : S
           : never
     : S extends readonly unknown[]
-      ? NeedsExactCheck<S[number], Depth>
+      ? NeedsExactCheck<S[number]>
       : S extends { readonly at: infer A }
         ? A extends PathTuple
             ? 'tuple'
             : S extends { readonly value: unknown; readonly default: unknown }
               ? 'default'
-              : NeedsExactCheck<A, Depth>
+              : NeedsExactCheck<A>
         : S extends { discriminator: infer D; spec: infer Arms }
-          ? Depth['length'] extends 4
-              ? never
-              :
-                    | NeedsDiscriminator<D, Depth>
-                    | NeedsExactCheck<Arms[keyof Arms], [...Depth, 0]>
+          ? NeedsDiscriminator<D> | NeedsExactCheck<Arms[keyof Arms]>
           : S extends { discriminator: infer D; cases: infer C }
-            ? Depth['length'] extends 4
-                ? never
-                :
-                      | 'cases'
-                      | NeedsDiscriminator<D, Depth>
-                      | NeedsExactCheck<ArmOfCases<C>, [...Depth, 0]>
+            ? 'cases' | NeedsDiscriminator<D> | NeedsExactCheck<ArmOfCases<C>>
             : never
 
-type NeedsDiscriminator<D, Depth extends unknown[]> = D extends PathTuple
-    ? 'tuple'
-    : NeedsExactCheck<D, Depth>
+type NeedsDiscriminator<D> = D extends PathTuple ? 'tuple' : NeedsExactCheck<D>
 
 type TupleText<T extends string> = T extends `${infer Head}.${infer Tail}`
     ? `'${Head}', ${TupleText<Tail>}`

@@ -1559,6 +1559,101 @@ describe('DynamoDB Utils', () => {
             'ID#x#DATA#legacy',
         )
     })
+
+    describe('the type checks a key spec at each level of nested matches', () => {
+        type Nested = {
+            a: 'x' | 'y'
+            b: 'x' | 'y'
+            c: 'x' | 'y'
+            d: 'x' | 'y'
+            e: 'x' | 'y'
+            id: string
+            n: string
+            o: { p: string }
+        }
+
+        it('refuses a stray property of a component record in the arm of a fourth nested match', () => {
+            const build = () =>
+                tableEntry<Nested>()({
+                    PK: ['id'],
+                    // @ts-expect-error a component record holds at, tag, value and default
+                    SK: {
+                        discriminator: 'a',
+                        spec: {
+                            y: ['n'],
+                            x: {
+                                discriminator: 'b',
+                                spec: {
+                                    y: ['n'],
+                                    x: {
+                                        discriminator: 'c',
+                                        spec: {
+                                            y: ['n'],
+                                            x: {
+                                                discriminator: 'd',
+                                                spec: {
+                                                    y: ['n'],
+                                                    x: [{ at: 'n', tagg: 'T' }],
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                })
+            expect(build).toThrow("and no 'tagg'")
+        })
+
+        it('refuses a path that the entity lacks in the arm of a fifth nested match', () => {
+            const build = () =>
+                tableEntry<Nested>()({
+                    PK: ['id'],
+                    SK: {
+                        discriminator: 'a',
+                        spec: {
+                            y: ['n'],
+                            x: {
+                                discriminator: 'b',
+                                spec: {
+                                    y: ['n'],
+                                    x: {
+                                        discriminator: 'c',
+                                        spec: {
+                                            y: ['n'],
+                                            x: {
+                                                discriminator: 'd',
+                                                spec: {
+                                                    y: ['n'],
+                                                    x: {
+                                                        discriminator: 'e',
+                                                        spec: {
+                                                            y: ['n'],
+                                                            x: [
+                                                                // @ts-expect-error 'o' holds no 'zz'
+                                                                {
+                                                                    at: [
+                                                                        'o',
+                                                                        'zz',
+                                                                    ],
+                                                                },
+                                                            ],
+                                                        },
+                                                    },
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                })
+            // the run time reads no entity type, so only the type refuses the path
+            expect(build).not.toThrow()
+        })
+    })
 })
 
 /**
