@@ -237,7 +237,7 @@ type StrayOf<C> = C extends
       ? Exclude<keyof C, (typeof componentPropertyNames)[number]>
       : never
 
-// `ValidateNoAny` refuses a part of type `any`, and the walk stops there
+// a part of type `any` is refused in `ValidatePaths`, and the walk stops there
 type StrayIn<S> = 0 extends 1 & S
     ? never
     : S extends readonly unknown[]
@@ -303,15 +303,11 @@ type AnyPaths<S, P extends string> = 0 extends 1 & S
  * The type checks no part of type `any`. An intersection with `any` is `any`, so the refusal lands on
  * the schema and names the path of each such part.
  */
-type ValidateNoAny<Schema> = string extends keyof Schema
-    ? unknown
-    : 'any' extends NeedsExactCheck<Schema[keyof Schema]>
-      ? {
-            [K in keyof Schema & string]: AnyPaths<Schema[K], K>
-        }[keyof Schema & string] extends infer Paths extends string
-          ? ErrorMessage<`the type cannot check a part of a key spec that has the type any: '${Paths}'. Give the part a literal type`>
-          : unknown
-      : unknown
+type RefuseAny<Schema> = {
+    [K in keyof Schema & string]: AnyPaths<Schema[K], K>
+}[keyof Schema & string] extends infer Paths extends string
+    ? ErrorMessage<`the type cannot check a part of a key spec that has the type any: '${Paths}'. Give the part a literal type`>
+    : unknown
 
 /** The run time refuses the same property in `checkComponents`. */
 type ValidateRecords<Schema> = string extends keyof Schema
@@ -1605,7 +1601,7 @@ type ValidatePaths<Schema, E> = string extends keyof Schema // the constraint, b
     : [NeedsExactCheck<Schema[keyof Schema]>] extends [never]
       ? ValidateDeadArms<Schema, E>
       : 'any' extends NeedsExactCheck<Schema[keyof Schema]>
-        ? unknown // `ValidateNoAny` refuses the schema
+        ? RefuseAny<Schema>
         : { [K in keyof Schema]: ValidateSpec<E, Schema[K]> }
 
 /**
@@ -4027,7 +4023,6 @@ export const tableEntry =
             | undefined = undefined,
     >(
         schema: Schema &
-            ValidateNoAny<Schema> &
             ValidatePaths<Schema, KeyedBy> &
             ValidateRecords<Schema> &
             ValidateCarriers<Schema, KeyedBy, CodecSpec, CodecRest> &

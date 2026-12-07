@@ -1220,6 +1220,6 @@ p323_pin_reports_a_model_only_path	src/codec/pin.ts	s/\| `-\$\{P\}\$\{Exclude<LT
 p323_pin_reports_a_codec_only_path	src/codec/pin.ts	s/\| `\+\$\{P\}\$\{Exclude<LA, LT>\}`/| never/	node ./node_modules/typescript-7/bin/tsc --noEmit	TS2578
 p324_the_stray_refusal_reaches_each_level_of_nested_matches	src/Rotorise.ts	s/\? StrayIn<Arms\[keyof Arms\]>/? StrayOf<Extract<Arms[keyof Arms], readonly unknown[]>[number]>/	node ./node_modules/typescript-7/bin/tsc --noEmit	Rotorise.spec.ts(
 p324_the_exact_check_reaches_each_level_of_nested_matches	src/Rotorise.ts	s/\? NeedsDiscriminator<D> \| NeedsExactCheck<Arms\[keyof Arms\]>/? NeedsDiscriminator<D> | NeedsExactCheck<Extract<Arms[keyof Arms], readonly unknown[]>>/	node ./node_modules/typescript-7/bin/tsc --noEmit	Rotorise.spec.ts(
-p325_the_type_refuses_a_key_spec_part_of_type_any	src/Rotorise.ts	s/^( *)ValidateNoAny<Schema> &$/\1unknown \&/	node ./node_modules/typescript-7/bin/tsc --noEmit	TS2578
+p325_the_type_refuses_a_key_spec_part_of_type_any	src/Rotorise.ts	s/\? RefuseAny<Schema>$/? unknown/	node ./node_modules/typescript-7/bin/tsc --noEmit	TS2578
 p325_the_exact_check_marks_a_part_of_type_any	src/Rotorise.ts	s/^    \? 'any'$/    ? never/	node ./node_modules/typescript-7/bin/tsc --noEmit	TS2578
 p325_the_refusal_names_a_discriminator_of_type_any	src/Rotorise.ts	s/\? `\$\{P\}\.discriminator`/? P/	npx vitest --run src/Rotorise.attest.test.ts	refuses a discriminator of type any
