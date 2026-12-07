@@ -71,8 +71,9 @@ describe('Rotorise Performance Baseline', () => {
         // 1203 -> 1314: the type of the schema refuses a property of a component record that the record does not have, as the run time does. The owner ruled that the pin rises by this count.
         // 1314 -> 1329: the untagged union codec is refused at the codec, where the key reads a held codec. Owner ruling 2026-11-23.
         // 1329 -> 1368: the gate of the exact check reads whether each component record holds a transform and a default.
-        attest.instantiations([1368, 'instantiations'])
-        floor(1368)
+        // 1368 -> 1392: the type refuses a part of a key spec that has the type any. Owner ruling 2026-12-07.
+        attest.instantiations([1392, 'instantiations'])
+        floor(1392)
     })
 
     it('measures instantiation count for key generation', () => {
