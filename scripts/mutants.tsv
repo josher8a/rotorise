@@ -234,7 +234,7 @@ p157_L3_default_is_ignored_by_the_builder	src/Rotorise.ts	s/const value = found 
 p157_T1_name_reads_the_method_at_of_a_string	src/Rotorise.ts	s/^    readonly at: infer A extends PropertyKey$/    readonly at: infer A/	node ./node_modules/typescript-7/bin/tsc --noEmit	error TS
 p157_T2_label_is_the_name_where_the_tag_is_a_literal	src/Rotorise.ts	/^type LabelOf</,/^\/\*\* What a component prints/s/^        \? T$/        ? Name/	node ./node_modules/typescript-7/bin/tsc --noEmit	error TS
 p157_T3_tag_false_prints_a_label_in_the_type	src/Rotorise.ts	/^type LabelOf</,/^\/\*\* What a component prints/s/^        : never$/        : Name/	node ./node_modules/typescript-7/bin/tsc --noEmit	error TS
-p157_T4_key_names_check_is_no_homomorphic_mapped_type	src/Rotorise.ts	s/^( +)\[K in keyof Schema\]: K extends keyof EncodedAttributes</\1[K in keyof Schema \& keyof EncodedAttributes<CodecSpec, CodecRest>]: K extends keyof EncodedAttributes</	node ./node_modules/typescript-7/bin/tsc --noEmit	error TS
+p157_T4_inference_reads_no_check_so_a_transform_keeps_its_contextual_type	src/Rotorise.ts	s/^( +)\[K in keyof Schema\]: K extends keyof EncodedAttributes</\1[K in keyof Schema \& keyof EncodedAttributes<CodecSpec, CodecRest>]: K extends keyof EncodedAttributes</; s/^          : NoInfer<$/          : NonNullable</	node ./node_modules/typescript-7/bin/tsc --noEmit	TS7006
 p160_hole_is_refused	src/Rotorise.ts	s/if \(later < 0\) break/break/	npx vitest --run src/codec/spec/key	to throw error matching /would drop
 p160_open_key_of_no_component_is_refused	src/Rotorise.ts	s/printed === 0 \&\& !config\?\.enforceBoundary \&\& fullLength > 0/false/	npx vitest --run src/codec/spec/key	to throw an error
 p160_closed_key_of_no_component_without_tag_is_refused	src/Rotorise.ts	s/label === undefined \&\& printed === 0/false/	npx vitest --run src/codec/spec/key	to throw an error
@@ -1223,3 +1223,4 @@ p325_the_type_refuses_a_key_spec_part_of_type_any	src/Rotorise.ts	s/\? RefuseAny
 p325_the_exact_check_marks_a_part_of_type_any	src/Rotorise.ts	s/^    \? 'any'$/    ? never/	node ./node_modules/typescript-7/bin/tsc --noEmit	TS2578
 p325_the_refusal_names_a_discriminator_of_type_any	src/Rotorise.ts	s/\? `\$\{P\}\.discriminator`/? P/	npx vitest --run src/Rotorise.attest.test.ts	refuses a discriminator of type any
 p326_one_test_passes_the_schema_before_inference	src/Rotorise.ts	s/^    string extends keyof Schema$/    0 extends 1/	npx vitest --run src/Rotorise.attest.test.ts	measures instantiation count for tableEntry
+p327_inference_reads_no_branch_of_the_checks	src/Rotorise.ts	s/^          : NoInfer<$/          : NonNullable</	npx vitest --run src/Rotorise.attest.test.ts	measures instantiation count for tableEntry

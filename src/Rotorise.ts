@@ -1572,15 +1572,22 @@ type ValidateCarriers<Schema, E, CodecSpec, CodecRest> = [
 /**
  * The checker evaluates the parameter at each step of inference, where the schema is still the
  * constraint. One test here passes that constraint, in place of one test in each check.
+ * Inference reads both branches of each check, and `NoInfer` stops it there, so no check can take
+ * the contextual type of a transform. The print of a refusal at the top keeps `NoInfer`, so the
+ * refusal of `any` stands outside it.
  */
 type ValidateSchema<Schema, E, CodecSpec, CodecRest> =
     string extends keyof Schema
         ? unknown
-        : ValidatePaths<Schema, E> &
-              ValidateRecords<Schema> &
-              ValidateCarriers<Schema, E, CodecSpec, CodecRest> &
-              ValidateKeyNames<Schema, CodecSpec, CodecRest> &
-              ValidateComponents<Schema, E, CodecSpec, CodecRest>
+        : 'any' extends SpecFacts<Schema[keyof Schema]>['exact']
+          ? RefuseAny<Schema>
+          : NoInfer<
+                ValidatePaths<Schema, E> &
+                    ValidateRecords<Schema> &
+                    ValidateCarriers<Schema, E, CodecSpec, CodecRest> &
+                    ValidateKeyNames<Schema, CodecSpec, CodecRest> &
+                    ValidateComponents<Schema, E, CodecSpec, CodecRest>
+            >
 
 /**
  * A schema with no path reads only the dead arms of its matches with the form `spec`.
@@ -1589,9 +1596,7 @@ type ValidatePaths<Schema, E> = [
     SpecFacts<Schema[keyof Schema]>['exact'],
 ] extends [never]
     ? ValidateDeadArms<Schema, E>
-    : 'any' extends SpecFacts<Schema[keyof Schema]>['exact']
-      ? RefuseAny<Schema>
-      : { [K in keyof Schema]: ValidateSpec<E, Schema[K]> }
+    : { [K in keyof Schema]: ValidateSpec<E, Schema[K]> }
 
 /**
  * The constraint on `A` matters: a string has a method `at`, so a bare name matches `{ at: unknown }`.

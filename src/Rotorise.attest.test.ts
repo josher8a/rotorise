@@ -73,8 +73,9 @@ describe('Rotorise Performance Baseline', () => {
         // 1329 -> 1368: the gate of the exact check reads whether each component record holds a transform and a default.
         // 1368 -> 1392: the type refuses a part of a key spec that has the type any. Owner ruling 2026-12-07.
         // 1392 -> 1192: one test passes the schema before inference, in place of one test in each of the five checks.
-        attest.instantiations([1192, 'instantiations'])
-        floor(1192)
+        // 1192 -> 1030: the checks of the schema sit inside `NoInfer`, so inference does not read their branches.
+        attest.instantiations([1030, 'instantiations'])
+        floor(1030)
     })
 
     it('measures instantiation count for key generation', () => {
@@ -372,7 +373,7 @@ describe('the type refuses a part of a key spec that has the type any', () => {
                 SK: ['n', untyped()[0]],
             }),
         ).type.errors.snap(
-            'Argument of type \'{ PK: ["id"]; SK: ["n", any]; }\' is not assignable to parameter of type \'{ readonly PK: ["id"]; readonly SK: ["n", any]; } & ErrorMessage<"the type cannot check a part of a key spec that has the type any: \'SK[1]\'. Give the part a literal type"> & { ...; }\'.Property \'[errorMessage]\' is missing in type \'{ PK: ["id"]; SK: ["n", any]; }\' but required in type \'ErrorMessage<"the type cannot check a part of a key spec that has the type any: \'SK[1]\'. Give the part a literal type">\'.',
+            'Argument of type \'{ PK: ["id"]; SK: ["n", any]; }\' is not assignable to parameter of type \'{ readonly PK: ["id"]; readonly SK: ["n", any]; } & ErrorMessage<"the type cannot check a part of a key spec that has the type any: \'SK[1]\'. Give the part a literal type">\'.Property \'[errorMessage]\' is missing in type \'{ PK: ["id"]; SK: ["n", any]; }\' but required in type \'ErrorMessage<"the type cannot check a part of a key spec that has the type any: \'SK[1]\'. Give the part a literal type">\'.',
         )
     })
 
