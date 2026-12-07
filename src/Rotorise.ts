@@ -237,24 +237,6 @@ type StrayOf<C> = C extends
       ? Exclude<keyof C, (typeof componentPropertyNames)[number]>
       : never
 
-// a part of type `any` is refused in `ValidatePaths`, and the walk stops there
-type StrayIn<S> = 0 extends 1 & S
-    ? never
-    : S extends readonly unknown[]
-      ? StrayOf<S[number]>
-      : S extends { discriminator: unknown; spec: infer Arms }
-        ? StrayIn<Arms[keyof Arms]>
-        : S extends {
-                discriminator: unknown
-                cases: infer C extends readonly unknown[]
-            }
-          ? C[number] extends infer Case
-              ? Case extends readonly [unknown, infer Branch]
-                  ? StrayIn<Branch>
-                  : never
-              : never
-          : never
-
 type MarkStray<S> = S extends readonly unknown[]
     ? {
           [I in keyof S]: [StrayOf<S[I]>] extends [never]
@@ -264,7 +246,7 @@ type MarkStray<S> = S extends readonly unknown[]
                         string]: ErrorMessage<`a component record holds at, tag, value and default, and no '${P}'`>
                 }
       }
-    : ErrorMessage<`a component record holds at, tag, value and default, and no '${StrayIn<S> & string}'`>
+    : ErrorMessage<`a component record holds at, tag, value and default, and no '${SpecFacts<S>['stray'] & string}'`>
 
 /** The path of each part of a key spec that has the type `any`: the spec, an element, a discriminator, an arm, or a branch. */
 type AnyPaths<S, P extends string> = 0 extends 1 & S
@@ -312,10 +294,10 @@ type RefuseAny<Schema> = {
 /** The run time refuses the same property in `checkComponents`. */
 type ValidateRecords<Schema> = string extends keyof Schema
     ? unknown
-    : [StrayIn<Schema[keyof Schema]>] extends [never]
+    : [SpecFacts<Schema[keyof Schema]>['stray']] extends [never]
       ? unknown
       : {
-            [K in keyof Schema]: [StrayIn<Schema[K]>] extends [never]
+            [K in keyof Schema]: [SpecFacts<Schema[K]>['stray']] extends [never]
                 ? Schema[K]
                 : MarkStray<Schema[K]>
         }
@@ -962,11 +944,10 @@ type InputSpec<E> =
     | PathComponent
 
 /**
- * The marks that only the exact check reads. A record with a transform and a default is marked too,
- * because the constraint types the default as part of the value. A part of type `any` gives the mark
- * `'any'` and ends the walk there: a union that holds `any` is `any`, so the walk meets each such part.
+ * The mark of one name or component that only the exact check reads. A record with a transform and
+ * a default is marked too, because the constraint types the default as part of the value.
  */
-type NeedsExactCheck<S> = 0 extends 1 & S
+type ExactMark<S> = 0 extends 1 & S
     ? 'any'
     : S extends string
       ? S extends `${infer Head}.${string}`
@@ -978,21 +959,68 @@ type NeedsExactCheck<S> = 0 extends 1 & S
                 ? never
                 : S
             : never
-      : S extends readonly unknown[]
-        ? NeedsExactCheck<S[number]>
-        : S extends { readonly at: infer A }
-          ? A extends PathTuple
-              ? 'tuple'
-              : S extends { readonly value: unknown; readonly default: unknown }
-                ? 'default'
-                : NeedsExactCheck<A>
-          : S extends { discriminator: infer D; spec: infer Arms }
-            ? NeedsDiscriminator<D> | NeedsExactCheck<Arms[keyof Arms]>
-            : S extends { discriminator: infer D; cases: infer C }
-              ? 'cases' | NeedsDiscriminator<D> | NeedsExactCheck<ArmOfCases<C>>
-              : never
+      : S extends { readonly at: infer A }
+        ? A extends PathTuple
+            ? 'tuple'
+            : S extends { readonly value: unknown; readonly default: unknown }
+              ? 'default'
+              : ExactMark<A>
+        : never
 
-type NeedsDiscriminator<D> = D extends PathTuple ? 'tuple' : NeedsExactCheck<D>
+type NeedsDiscriminator<D> = D extends PathTuple ? 'tuple' : ExactMark<D>
+
+type Facts = {
+    exact: unknown
+    /** A property that a component record does not hold. */
+    stray: unknown
+    /** A name that stands alone. */
+    leaf: unknown
+    /** The stored name of a component. */
+    names: unknown
+    /** `'S'` when an arm is a list, because a list of components gives text. */
+    list: unknown
+}
+
+/**
+ * The facts of a key spec that the checks of `tableEntry` read, from one walk. A check reads only
+ * its own property, so the type evaluates no other fact. A part of type `any` gives the mark `'any'`
+ * and ends the walk there: a union that holds `any` is `any`, so the walk meets each such part.
+ */
+type SpecFacts<S> = 0 extends 1 & S
+    ? { exact: 'any'; stray: never; leaf: never; names: never; list: never }
+    : S extends readonly unknown[]
+      ? {
+            exact: ExactMark<S[number]>
+            stray: StrayOf<S[number]>
+            leaf: never
+            names: StoredName<S[number]>
+            list: 'S'
+        }
+      : S extends { discriminator: infer D; spec: infer Arms }
+        ? ArmFacts<NeedsDiscriminator<D>, SpecFacts<Arms[keyof Arms]>>
+        : S extends { discriminator: infer D; cases: infer C }
+          ? ArmFacts<'cases' | NeedsDiscriminator<D>, SpecFacts<ArmOfCases<C>>>
+          : {
+                exact: ExactMark<S>
+                stray: never
+                leaf: string extends S
+                    ? never
+                    : S extends string
+                      ? S
+                      : S extends { readonly at: infer A extends PathTuple }
+                        ? AtText<A>
+                        : never
+                names: never
+                list: never
+            }
+
+type ArmFacts<Mark, F extends Facts> = {
+    exact: Mark | F['exact']
+    stray: F['stray']
+    leaf: F['leaf']
+    names: F['names']
+    list: F['list']
+}
 
 type TupleText<T extends string> = T extends `${infer Head}.${infer Tail}`
     ? `'${Head}', ${TupleText<Tail>}`
@@ -1255,7 +1283,10 @@ type ExpandSpec<S> = S extends readonly unknown[]
 type ExpandCases<Schema> = string extends keyof Schema
     ? Schema
     : [
-            Extract<NeedsExactCheck<Schema[keyof Schema]>, 'cases' | 'tuple'>,
+            Extract<
+                SpecFacts<Schema[keyof Schema]>['exact'],
+                'cases' | 'tuple'
+            >,
         ] extends [never]
       ? Schema
       : {
@@ -1415,35 +1446,9 @@ type MemberOfName<E, Enc, CodecSpec, Name extends string> = [Enc] extends [
         ? NativeMember<ValueOfKey<E, Name>>
         : CodecMember<Enc, Name>
 
-type KeyLeaves<Spec> = string extends Spec
-    ? never
-    : Spec extends string
-      ? Spec
-      : Spec extends readonly unknown[]
-        ? never
-        : Spec extends { readonly at: infer A extends PathTuple }
-          ? AtText<A>
-          : Spec extends { spec: infer Arms }
-            ? KeyLeaves<Arms[keyof Arms]>
-            : Spec extends { cases: infer C }
-              ? KeyLeaves<ArmOfCases<C>>
-              : never
-
-type KeyListArms<Spec> = string extends Spec
-    ? never
-    : Spec extends string
-      ? never
-      : Spec extends readonly unknown[]
-        ? 'S'
-        : Spec extends { spec: infer Arms }
-          ? KeyListArms<Arms[keyof Arms]>
-          : Spec extends { cases: infer C }
-            ? KeyListArms<ArmOfCases<C>>
-            : never
-
 type KeyMembers<E, Enc, CodecSpec, Spec> =
-    | KeyListArms<Spec>
-    | (KeyLeaves<Spec> extends infer N
+    | SpecFacts<Spec>['list']
+    | (SpecFacts<Spec>['leaf'] extends infer N
           ? N extends string
               ? MemberOfName<E, Enc, CodecSpec, N>
               : never
@@ -1577,7 +1582,7 @@ type ValidateKeyNames<Schema, CodecSpec, CodecRest> =
 type ValidateCarriers<Schema, E, CodecSpec, CodecRest> =
     string extends keyof Schema
         ? unknown
-        : [KeyLeaves<Schema[keyof Schema]>] extends [never]
+        : [SpecFacts<Schema[keyof Schema]>['leaf']] extends [never]
           ? unknown
           : CodecRefused<E, CodecSpec> extends true
             ? unknown
@@ -1598,9 +1603,9 @@ type ValidateCarriers<Schema, E, CodecSpec, CodecRest> =
  */
 type ValidatePaths<Schema, E> = string extends keyof Schema // the constraint, before a schema is inferred
     ? unknown
-    : [NeedsExactCheck<Schema[keyof Schema]>] extends [never]
+    : [SpecFacts<Schema[keyof Schema]>['exact']] extends [never]
       ? ValidateDeadArms<Schema, E>
-      : 'any' extends NeedsExactCheck<Schema[keyof Schema]>
+      : 'any' extends SpecFacts<Schema[keyof Schema]>['exact']
         ? RefuseAny<Schema>
         : { [K in keyof Schema]: ValidateSpec<E, Schema[K]> }
 
@@ -3806,17 +3811,7 @@ type StoredName<C> = C extends string | number
       : never
 
 /** A name that stands alone is a key of one attribute, and `ValidateLeaf` checks it, so it is no component here. */
-type ComponentsOf<Spec> = Spec extends readonly unknown[]
-    ? StoredName<Spec[number]>
-    : Spec extends { readonly spec: infer Arms }
-      ? ComponentsOf<Arms[keyof Arms]>
-      : Spec extends { readonly cases: infer C }
-        ? ComponentsOf<ArmOfCases<C>>
-        : never
-
-type ComponentNames<Schema> = {
-    [K in keyof Schema]: ComponentsOf<Schema[K]>
-}[keyof Schema]
+type ComponentNames<Schema> = SpecFacts<Schema[keyof Schema]>['names']
 
 type ValuesOfNames<E, Names> = Names extends unknown
     ? ValueOfKey<E, Names>
