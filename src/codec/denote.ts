@@ -61,8 +61,9 @@ import {
     occV,
     openRefusal,
     pairSlot,
+    type RecursionRefusal,
     RecursionRefused,
-    recursionUse,
+    recursionRefusal,
     setMember as setMembers,
     storedAlternatives,
     storedPin,
@@ -1458,22 +1459,22 @@ export const guard = (
     t: Term,
     entry?: string,
 ): RecursionRefused | undefined => {
-    const use = recursionUse(t)
-    if (use !== 2 && use !== 3) return undefined
+    const cause = recursionRefusal(t)
+    if (cause === undefined) return undefined
     return new RecursionRefused(
         t,
-        use,
+        cause,
         guardReason(
             entry === undefined
                 ? `this \`${t.kind}\` term`
                 : `[scope] '${entry}'`,
-            use,
+            cause,
         ),
     )
 }
 
-const guardReason = (subject: string, use: 2 | 3): string =>
-    use === 3
+const guardReason = (subject: string, cause: RecursionRefusal): string =>
+    cause === 'wall'
         ? `${subject} reaches a recursion with an adapter (\`held\` or \`legacy\`) on its path. Caller code makes the input of the inner term at any depth, so the model's guard refuses the recursion. Put no adapter on the path of a recursion`
         : `${subject} reaches a recursion with no list or object on its path. The model's guard refuses a recursion that reads the input of its own entry. Put the recursion below a list or an object`
 
@@ -1529,10 +1530,10 @@ export const judgeObject = (t: TermNode<'object'>): CodecError | undefined => {
 export const judgeUnion = (t: TermNode<'union'>): CodecError | undefined => {
     if (unboundRefs(t.options).size > 0) return undefined
     for (const [at, option] of t.options.entries()) {
-        const use = recursionUse(option)
-        if (use === 2 || use === 3)
+        const cause = recursionRefusal(option)
+        if (cause !== undefined)
             return new CodecError(
-                guardReason(`option ${at + 1} of this union`, use),
+                guardReason(`option ${at + 1} of this union`, cause),
             )
     }
     for (const [at, x] of t.options.entries())

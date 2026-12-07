@@ -41,7 +41,7 @@ import {
     union,
 } from '../../codec'
 import type { RefSlot, Term } from '../../term'
-import { freeNamesOf, recursionUse, sameTerm } from '../../term'
+import { freeNamesOf, recursionRefusal, sameTerm } from '../../term'
 
 type TA = { readonly v: string; readonly b?: TB }
 type TB = { readonly a?: TA; readonly n: null }
@@ -193,7 +193,7 @@ describe('a ref as a union option', () => {
         type TV = { readonly u: TU }
 
         // the recursion is guarded: an object is on its path
-        expect(recursionUse(Scoped.U.def)).toBe(1)
+        expect(recursionRefusal(Scoped.U.def)).toBeUndefined()
         const values: readonly TU[] = [
             { a: 'x' },
             { u: { a: 'y' } },
@@ -226,7 +226,7 @@ describe('a ref as a union option', () => {
         type TT = string | readonly TT[]
 
         // the recursion is guarded: a list is on its path
-        expect(recursionUse(Scoped.T.def)).toBe(1)
+        expect(recursionRefusal(Scoped.T.def)).toBeUndefined()
         const values: readonly TT[] = ['a', ['b', ['c']], []]
         const stored: readonly AttributeValue[] = [
             { L: [{ S: 'b' }, { L: [{ S: 'c' }] }] },

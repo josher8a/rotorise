@@ -52,7 +52,7 @@ import {
     openRefusal,
     optionsOf,
     ownsNullOf,
-    recursionUse,
+    recursionRefusal,
     sameOrigin,
     sameTerm,
     storedPin,
@@ -860,14 +860,14 @@ describe('a clause reads the literals that a field pins', () => {
     })
 })
 
-describe('the use of a recursion is the highest use among its cycles', () => {
-    it('reads use 0 for a term that names itself nowhere, and use 1 for a guarded cycle', () => {
-        expect(recursionUse(string.def)).toBe(0)
+describe('the refusal of a recursion names the adapter first', () => {
+    it('refuses neither a term that names itself nowhere nor a guarded cycle', () => {
+        expect(recursionRefusal(string.def)).toBeUndefined()
         const { Node } = scope({ Node: object({ next: array(ref('Node')) }) })
-        expect(recursionUse(Node.def)).toBe(1)
+        expect(recursionRefusal(Node.def)).toBeUndefined()
     })
 
-    it('reads a wall cycle as use 3 whatever the order of the cycles', () => {
+    it('reads a wall cycle before an unguarded cycle whatever the order of the cycles', () => {
         const record: Record<string, Term> = {}
         const [close] = closedCopy(record)
         const wall = held(object({ x: ref('W') }), string, {
@@ -878,8 +878,8 @@ describe('the use of a recursion is the highest use among its cycles', () => {
         record.U = close(unionOf(string.def, ref('U').def))
         const pair = (first: string, second: string): Term =>
             close(object({ [first]: ref(first), [second]: ref(second) }).def)
-        expect(recursionUse(pair('W', 'U'))).toBe(3)
-        expect(recursionUse(pair('U', 'W'))).toBe(3)
+        expect(recursionRefusal(pair('W', 'U'))).toBe('wall')
+        expect(recursionRefusal(pair('U', 'W'))).toBe('wall')
     })
 })
 

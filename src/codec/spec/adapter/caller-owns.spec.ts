@@ -176,7 +176,7 @@ describe('the refusal of a union write', () => {
             encode: () =>
                 new RecursionRefused(
                     { kind: 'never' } as never,
-                    2,
+                    'unguarded',
                     'the cycle has no guard',
                 ),
             decode: (text) => text,
@@ -186,9 +186,9 @@ describe('the refusal of a union write', () => {
         } as never)
         expect(wrote).toBeInstanceOf(RecursionRefused)
         const refused = wrote as RecursionRefused
-        expect([refused.term, refused.use, refused.path]).toEqual([
+        expect([refused.term, refused.refusal, refused.path]).toEqual([
             { kind: 'never' },
-            2,
+            'unguarded',
             ['name'],
         ])
         expect(refused.reason).toMatch(
@@ -209,14 +209,14 @@ describe('a refusal at a deeper level', () => {
     it('keeps its class and the fields that its class carries', () => {
         const refused = new RecursionRefused(
             { kind: 'never' } as never,
-            2,
+            'unguarded',
             'the cycle has no guard',
         )
         const deeper = refused.under('owner').under(0)
         expect(deeper).toBeInstanceOf(RecursionRefused)
-        expect([deeper.term, deeper.use, deeper.path]).toEqual([
+        expect([deeper.term, deeper.refusal, deeper.path]).toEqual([
             { kind: 'never' },
-            2,
+            'unguarded',
             [0, 'owner'],
         ])
         expect(refused.path).toEqual([])

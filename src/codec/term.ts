@@ -939,36 +939,32 @@ export const openRefusal = (t: Term): CodecError | undefined => {
 }
 
 /**
- * How a recursion reads its own input, from the order of the entries of each cycle ({@link entryOrder}).
- *
- * - `0`: no recursion.
- * - `1`: each cycle has an order, so each stage reads a shallower input.
- * - `2`: a cycle has no container on its path, so the recursion reads the input of its own entry.
- * - `3`: a cycle has an adapter on its path. A `held` converts the value, and a `legacy` writes the
- *   older reader's answer.
+ * Why the guard refuses a recursion of the term, from the order of the entries of each cycle
+ * ({@link entryOrder}), or `undefined` where each cycle has an order. A `wall` wins over an
+ * `unguarded` cycle, so the reason names the adapter whatever the order of the cycles.
  *
  * A `ref` that no scope binds closes no cycle. An open fragment holds no recursion yet.
  */
-export const recursionUse = (root: Term): number => {
-    const components = componentsOf([root])
-    let use = components.length === 0 ? 0 : 1
-    for (const component of components) {
+export const recursionRefusal = (root: Term): RecursionRefusal | undefined => {
+    let cause: RecursionRefusal | undefined
+    for (const component of componentsOf([root])) {
         const order = entryOrder(component)
-        if (order.kind === 'refused')
-            use = Math.max(use, order.cause === 'wall' ? 3 : 2)
+        if (order.kind !== 'refused') continue
+        if (order.cause === 'wall') return 'wall'
+        cause = order.cause
     }
-    return use
+    return cause
 }
 
-/** Carries the refused term and the level of {@link recursionUse}, so a caller reads the cause. */
+/** Carries the refused term and the refusal of {@link recursionRefusal}. */
 export class RecursionRefused extends CodecError {
     readonly term: Term
-    readonly use: 2 | 3
+    readonly refusal: RecursionRefusal
 
-    constructor(term: Term, use: 2 | 3, reason: string) {
+    constructor(term: Term, refusal: RecursionRefusal, reason: string) {
         super(reason)
         this.term = term
-        this.use = use
+        this.refusal = refusal
     }
 }
 
@@ -1376,6 +1372,12 @@ export const cycleEntryOf = (roots: readonly Term[]): string | undefined =>
         .find((m): m is TermNode<'ref'> => m.kind === 'ref')?.slot.name
 
 /**
+ * A cycle with no container on its path reads the input of its own entry: `unguarded`. A cycle with
+ * an adapter on its path reads its terms at any depth: `wall`.
+ */
+export type RecursionRefusal = 'unguarded' | 'wall'
+
+/**
  * The order of the entries of one component. An entry names an earlier entry above every guard. A
  * container is a guard. A wall reads its terms at any depth, so an entry below a wall names no entry
  * of its component.
@@ -1384,7 +1386,7 @@ type EntryOrder =
     | { readonly kind: 'order'; readonly entries: readonly Term[] }
     | {
           readonly kind: 'refused'
-          readonly cause: 'unguarded' | 'wall'
+          readonly cause: RecursionRefusal
           readonly reason: string
       }
 

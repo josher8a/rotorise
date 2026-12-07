@@ -728,7 +728,9 @@ describe('a union refuses a thunk it must read at its own input, because the mod
                 return 'open fragment'
             } catch (thrown) {
                 if (thrown instanceof RecursionRefused)
-                    return thrown.use === 3 ? 'scope' : 'scope, no container'
+                    return thrown.refusal === 'wall'
+                        ? 'scope'
+                        : 'scope, no container'
                 return String(thrown)
             }
         }

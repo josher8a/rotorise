@@ -64,13 +64,14 @@ import { fits } from '../separation'
 import { meetOrdered } from '../spec/slice/meet.testkit'
 import type { Term } from '../term'
 import {
+    componentsOf,
     holdsNoValue,
     kindName,
     nodeOf,
     openRefusal,
     optionsOf,
     RecursionRefused,
-    recursionUse,
+    recursionRefusal,
     sameTerm,
     targetOf,
 } from '../term'
@@ -824,7 +825,9 @@ const pool = (seed: number, at: number): readonly PoolPair[] => {
         } catch {
             declared = false
         }
-        const guarded = recursionUse(x) < 2 && recursionUse(y) < 2
+        const guarded =
+            recursionRefusal(x) === undefined &&
+            recursionRefusal(y) === undefined
         const host = [
             disjoint(x, y),
             viewsDisjoint(x, y),
@@ -1814,7 +1817,7 @@ const meetCoversOf = (pairs: readonly PoolPair[]): MeetCover[] => {
                 drop('meet: a refinement, the stated limit')
                 continue
             }
-            if (three.some((c) => recursionUse(c.def as Term) > 0)) {
+            if (three.some((c) => componentsOf([c.def as Term]).length > 0)) {
                 drop(
                     'meet: a cycle, which the diagnostic `#eval` cannot afford',
                 )
@@ -1906,7 +1909,7 @@ const fitRowsOf = (pairs: readonly PoolPair[]): FitRow[] => {
                 drop('fit: a refinement, the stated limit')
                 continue
             }
-            if (two.some((c) => recursionUse(c.def as Term) > 0)) {
+            if (two.some((c) => componentsOf([c.def as Term]).length > 0)) {
                 drop('fit: a cycle, which the diagnostic `#eval` cannot afford')
                 continue
             }
@@ -2982,7 +2985,7 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
     const stated = (c: AnyCodec): boolean =>
         !('mark' in c.def) &&
         ![...reachable(c.def)].some((t) => t.kind === 'refine') &&
-        recursionUse(c.def as Term) === 0
+        componentsOf([c.def as Term]).length === 0
     const shown = (value: unknown): string =>
         JSON.stringify(value, (_, x) =>
             typeof x === 'bigint' ? `${x}n` : x instanceof Set ? [...x] : x,

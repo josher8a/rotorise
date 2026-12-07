@@ -61,7 +61,7 @@ import {
     occV,
     openRefusal,
     optionsOf,
-    recursionUse,
+    recursionRefusal,
     storedAlternatives,
     storedPin,
     targetOf,
@@ -946,7 +946,7 @@ export const separationForm = ({
     right,
 }: Separation): SeparationForm => {
     const guarded = [left, right].every(
-        (option) => recursionUse(option.def) < 2,
+        (option) => recursionRefusal(option.def) === undefined,
     )
     // `union` throws the judgment of its node, so the judgment of the node is the refusal of the pair
     const joined = unionNodeOf([left.def, right.def])
@@ -991,7 +991,7 @@ export type FormerGuard = {
 
 export const leanFormerGuard = ({ name, term }: FormerGuard): string => {
     // a `ref` can name a codec declared later, so the host may accept the term now: then the vector is false
-    if (recursionUse(term) < 2) {
+    if (recursionRefusal(term) === undefined) {
         return refuse(
             name,
             "the host's guard accepts this term now, so a vector that the model's guard refuses it states no host refusal",

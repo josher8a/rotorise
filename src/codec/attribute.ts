@@ -134,13 +134,16 @@ type NumeralValue = {
 
 const ZERO = 48
 const NINE = 57
+const MINUS = 45
+const PLUS = 43
+const POINT = 46
 
 /** Reads the plain forms without a regular expression. `null` sends other text to the expression in {@link numeralValue}. */
 const plainNumeralValue = (s: string): NumeralValue | undefined | null => {
     const end = s.length
     const signed = s.charCodeAt(0)
-    const negative = signed === 45
-    let at = negative || signed === 43 ? 1 : 0
+    const negative = signed === MINUS
+    let at = negative || signed === PLUS ? 1 : 0
     const wholeAt = at
     while (at < end && s.charCodeAt(at) >= ZERO && s.charCodeAt(at) <= NINE)
         at++
@@ -149,7 +152,7 @@ const plainNumeralValue = (s: string): NumeralValue | undefined | null => {
     let fractionAt = end
     let fractionEnd = end
     if (at < end) {
-        if (s.charCodeAt(at) !== 46) return null
+        if (s.charCodeAt(at) !== POINT) return null
         fractionAt = ++at
         while (at < end && s.charCodeAt(at) >= ZERO && s.charCodeAt(at) <= NINE)
             at++
