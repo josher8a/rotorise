@@ -1136,10 +1136,9 @@ type LacksValueAt<E, D> = E extends unknown
  */
 type PresentRaw<E, D, Raw> = [LacksValueAt<E, D>] extends [never]
     ? Raw
-    : Raw &
-          ErrorMessage<`'${D & string}' can be absent, and a match selects its arm by the value of '${D & string}'`>
+    : AbsentDiscriminator<D, Raw>
 
-type AbsentDiscriminator<D> = D &
+type AbsentDiscriminator<D, Raw = D> = Raw &
     ErrorMessage<`'${D & string}' can be absent, and a match selects its arm by the value of '${D & string}'`>
 
 type ValidateMatchPaths<E, D extends string, Arms, Raw = D> = {
@@ -1150,7 +1149,14 @@ type ValidateMatchPaths<E, D extends string, Arms, Raw = D> = {
             : ErrorMessage<`'${D}' has the literal '${Literal & string}', and this match has no arm for it`>
     }
 } & {
-    spec: DeadArmMessages<D, Arms, ValueOfKey<E, D>>
+    spec: {
+        [Literal in Exclude<
+            keyof Arms,
+            ValueOfKey<E, D>
+        > as Arms[Literal] extends null
+            ? never
+            : Literal]: ErrorMessage<`'${D}' never holds '${Literal & string}'`>
+    }
 } & DeadNullArms<D, Arms, ValueOfKey<E, D>>
 
 /**
@@ -1163,14 +1169,12 @@ type DeadArms<E, S> = S extends {
     ? DeadArmsOf<E, D, Arms, ValueOfKey<E, D>>
     : unknown
 
-type DeadArmMessages<D extends string, Arms, Live> = {
-    [Literal in Exclude<keyof Arms, Live> as Arms[Literal] extends null
-        ? never
-        : Literal]: ErrorMessage<`'${D}' never holds '${Literal & string}'`>
-}
-
 type DeadArmsOf<E, D extends string, Arms, Live> = {
-    spec: DeadArmMessages<D, Arms, Live> & {
+    spec: {
+        [Literal in Exclude<keyof Arms, Live> as Arms[Literal] extends null
+            ? never
+            : Literal]: ErrorMessage<`'${D}' never holds '${Literal & string}'`>
+    } & {
         [Literal in keyof Arms & Live as Arms[Literal] extends {
             discriminator: string
         }

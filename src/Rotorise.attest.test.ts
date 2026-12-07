@@ -419,3 +419,46 @@ describe('the type refuses a part of a key spec that has the type any', () => {
         )
     })
 })
+
+describe('a match arm that the discriminator never holds', () => {
+    type Boarder = {
+        petId: string
+        status: 'IN' | 'OUT'
+        kennel: string
+        owner: { id: string }
+    }
+
+    it('names the literal in the head of the error, for a schema with no path, because the head is the line that a user reads', () => {
+        attest(() =>
+            tableEntry<Boarder>()({
+                PK: ['petId'],
+                SK: {
+                    discriminator: 'status',
+                    // @ts-expect-error `status` never holds 'HELD'
+                    spec: { IN: ['kennel'], OUT: ['petId'], HELD: null },
+                },
+            }),
+        ).type.errors.snap(
+            "Type '{ IN: [\"kennel\"]; OUT: [\"petId\"]; HELD: null; }' is not assignable to type '{ readonly IN: [\"kennel\"]; readonly OUT: [\"petId\"]; readonly HELD: null; } & {} & {} & ErrorMessage<\"'status' never holds 'HELD'\">'.Property '[errorMessage]' is missing in type '{ IN: [\"kennel\"]; OUT: [\"petId\"]; HELD: null; }' but required in type 'ErrorMessage<\"'status' never holds 'HELD'\">'.",
+        )
+    })
+
+    it('names the literal in the head of the error, for a schema with a path, because the head is the line that a user reads', () => {
+        attest(() =>
+            tableEntry<Boarder>()({
+                PK: ['petId'],
+                SK: {
+                    discriminator: 'status',
+                    // @ts-expect-error `status` never holds 'HELD'
+                    spec: {
+                        IN: [{ at: ['owner', 'id'] }],
+                        OUT: ['petId'],
+                        HELD: null,
+                    },
+                },
+            }),
+        ).type.errors.snap(
+            'Type \'{ IN: [{ at: ["owner", "id"]; }]; OUT: ["petId"]; HELD: null; }\' is not assignable to type \'{ readonly IN: [{ readonly at: readonly ["owner", "id"]; }]; readonly OUT: ["petId"]; readonly HELD: null; } & { IN: [{ readonly at: readonly ["owner", "id"]; }]; OUT: ["petId"]; } & {} & ErrorMessage<"\'status\' never holds \'HELD\'">\'.Property \'[errorMessage]\' is missing in type \'{ IN: [{ at: ["owner", "id"]; }]; OUT: ["petId"]; HELD: null; }\' but required in type \'ErrorMessage<"\'status\' never holds \'HELD\'">\'.',
+        )
+    })
+})
