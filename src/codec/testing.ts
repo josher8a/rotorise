@@ -40,7 +40,7 @@ import {
     usedTargetOf,
 } from './term'
 
-/** Deterministic: the same seed gives the same sequence. The generator is not cryptographic. */
+/** Deterministic: the same seed gives the same sequence. The generator is mulberry32. It is not cryptographic. */
 export const rngFrom = (seed: number): Rng => {
     let a = seed >>> 0
     return () => {
@@ -156,6 +156,9 @@ type CheckOptions<T = unknown> = {
     filter?: (value: T) => boolean
 }
 
+const MIN_DISCARDS = 100
+const DISCARDS_PER_CASE = 10
+
 /**
  * A run that discards too many values is reported, not spun on. A count is a positive integer,
  * because a check that runs no case is no green run.
@@ -174,7 +177,7 @@ const resolved = <T>({
         )
     }
     const rng = rngFrom(seed)
-    const maxDiscards = Math.max(100, count * 10)
+    const maxDiscards = Math.max(MIN_DISCARDS, count * DISCARDS_PER_CASE)
     let discards = 0
     const discard = (why: string): void => {
         if (++discards > maxDiscards) {
@@ -887,6 +890,10 @@ const shrinkThrough = (
 const noValueToGenerate =
     '`never` admits no value, so there is nothing to generate'
 
+/** Choices for the length of a drawn collection. A list holds zero to two members, a set one to three. */
+const DRAWN_LENGTHS = 3
+const BINARY_LENGTHS = 4
+
 // the index exists where `values` holds a member (TS2322). An empty list returns `undefined`, so the caller owns the length.
 const pickFrom = <T>(rng: Rng, values: readonly T[]): T =>
     values[Math.floor(rng() * values.length)] as T
@@ -930,14 +937,14 @@ const someUnknown = (
     if (size <= 0) return scalar()
     return pickFrom(rng, [
         scalar(),
-        Array.from({ length: Math.floor(rng() * 3) }, () =>
+        Array.from({ length: Math.floor(rng() * DRAWN_LENGTHS) }, () =>
             someUnknown(rng, size - 1, numbers),
         ),
         Object.fromEntries(
-            Array.from({ length: Math.floor(rng() * 3) }, (_, i) => [
-                `k${i}`,
-                someUnknown(rng, size - 1, numbers),
-            ]),
+            Array.from(
+                { length: Math.floor(rng() * DRAWN_LENGTHS) },
+                (_, i) => [`k${i}`, someUnknown(rng, size - 1, numbers)],
+            ),
         ),
         numbers === 'exact' && rng() < 0.5
             ? new Set([orThrow(DynamoNumber.from(someDecimal(rng)))])
@@ -983,6 +990,7 @@ const SAMPLE_LIMIT = 200
 
 /** Below this keep-rate, a property run is quietly smaller than it looks. */
 const THIN_SEARCH = 0.5
+const MIN_ACCEPTED_FOR_RATE = 20
 
 /**
  * Draws from a wider codec until the predicate accepts. A predicate that rejects most draws does not
@@ -1007,7 +1015,7 @@ const bySampling = <Wide, Narrow extends Wide, Context>(
             accepted++
             if (
                 !warned &&
-                accepted >= 20 &&
+                accepted >= MIN_ACCEPTED_FOR_RATE &&
                 accepted / attempts < THIN_SEARCH
             ) {
                 warned = true
@@ -1080,7 +1088,7 @@ const drawBase = (base: GroundKind, rng: Rng): unknown => {
             return null
         case 'binary':
             return Uint8Array.from(
-                Array.from({ length: Math.floor(rng() * 4) }, () =>
+                Array.from({ length: Math.floor(rng() * BINARY_LENGTHS) }, () =>
                     Math.floor(rng() * 256),
                 ),
             )
@@ -1143,7 +1151,7 @@ const draw = (
             // the length is drawn before the bound is read, so a draw at the bound leaves the
             // stream of the others as it was. At `size <= 0` the spread is empty, which stops a
             // recursion through a list
-            const length = spread ? Math.floor(rng() * 3) : 0
+            const length = spread ? Math.floor(rng() * DRAWN_LENGTHS) : 0
             const middle =
                 spread === undefined
                     ? []
@@ -1166,7 +1174,11 @@ const draw = (
             // nothing to generate
             const restCodec = rest && codecOfTerm(rest)
             if (restCodec) {
-                for (let extra = Math.floor(rng() * 3); extra > 0; extra--) {
+                for (
+                    let extra = Math.floor(rng() * DRAWN_LENGTHS);
+                    extra > 0;
+                    extra--
+                ) {
                     out[`rest${extra}`] = draw(
                         restCodec,
                         rng,
@@ -1253,7 +1265,7 @@ const someSet = (
     one: () => unknown,
 ): ReadonlySet<unknown> => {
     const member = termMember(element.def)
-    const count = 1 + Math.floor(rng() * 3)
+    const count = 1 + Math.floor(rng() * DRAWN_LENGTHS)
     const byStored = new Map<string, unknown>()
     for (let i = 0; i < count; i++) {
         const value = one()
