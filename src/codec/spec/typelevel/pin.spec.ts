@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { AttributeCodec } from '../../codec'
-import { array, object, optional, string, union } from '../../codec'
+import { array, object, optional, ref, scope, string, union } from '../../codec'
 import { pin } from '../../pin'
 
 describe('the pin accepts a codec that has the key paths of the model', () => {
@@ -39,6 +39,16 @@ describe('the pin accepts a codec that has the key paths of the model', () => {
         const codec = object({ rows: array(object({ id: string })) })
         expect(pin<{ rows: readonly { id: string }[] }>()(codec)).toBe(codec)
     })
+    it('accepts a recursive codec against its recursive model', () => {
+        type Category = { name: string; children?: readonly Category[] }
+        const { Category } = scope({
+            Category: object({
+                name: string,
+                children: optional(array(ref('Category'))),
+            }),
+        })
+        expect(pin<Category>()(Category)).toBe(Category)
+    })
 })
 
 describe('the pin refuses a codec that differs from the model in a key path', () => {
@@ -62,6 +72,26 @@ describe('the pin refuses a codec that differs from the model in a key path', ()
         codec satisfies AttributeCodec<Model>
         // @ts-expect-error the model has the path '.o.n?' and the codec has not
         pin<Model>()(codec)
+    })
+    it('refuses a codec that stops 13 levels down against a recursive model', () => {
+        type Node = { a: string; next?: Node }
+        const n0 = object({ a: string })
+        const n1 = object({ a: string, next: optional(n0) })
+        const n2 = object({ a: string, next: optional(n1) })
+        const n3 = object({ a: string, next: optional(n2) })
+        const n4 = object({ a: string, next: optional(n3) })
+        const n5 = object({ a: string, next: optional(n4) })
+        const n6 = object({ a: string, next: optional(n5) })
+        const n7 = object({ a: string, next: optional(n6) })
+        const n8 = object({ a: string, next: optional(n7) })
+        const n9 = object({ a: string, next: optional(n8) })
+        const n10 = object({ a: string, next: optional(n9) })
+        const n11 = object({ a: string, next: optional(n10) })
+        const n12 = object({ a: string, next: optional(n11) })
+        const n13 = object({ a: string, next: optional(n12) })
+        n13 satisfies AttributeCodec<Node>
+        // @ts-expect-error the model has a 14th '.next?', and the codec has not
+        pin<Node>()(n13)
     })
     it('refuses a required key against an optional key', () => {
         // @ts-expect-error '.a' and '.a?' are different paths
