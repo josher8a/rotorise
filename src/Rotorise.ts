@@ -863,34 +863,8 @@ type JoinedAt<C> = C extends { readonly at: infer A extends PathTuple }
     ? { [K in keyof C]: K extends 'at' ? JoinPath<A> : C[K] }
     : C
 
-type JoinSpec<S> = S extends readonly unknown[]
-    ? { [I in keyof S]: JoinedAt<S[I]> }
-    : S extends { readonly at: infer A extends PathTuple }
-      ? JoinPath<A>
-      : S extends { discriminator: infer D; spec: infer Arms }
-        ? {
-              [K in keyof S]: K extends 'discriminator'
-                  ? AtText<D>
-                  : K extends 'spec'
-                    ? { [L in keyof Arms]: JoinSpec<Arms[L]> }
-                    : S[K]
-          }
-        : S extends { discriminator: infer D; cases: infer C }
-          ? {
-                [K in keyof S]: K extends 'discriminator'
-                    ? AtText<D>
-                    : K extends 'cases'
-                      ? {
-                            [I in keyof C]: C[I] extends readonly [
-                                infer Literals,
-                                infer Branch,
-                            ]
-                                ? readonly [Literals, JoinSpec<Branch>]
-                                : C[I]
-                        }
-                      : S[K]
-            }
-          : S
+/** The list is a type parameter, so the mapped type keeps the tuple. */
+type JoinedList<L> = { [I in keyof L]: JoinedAt<L[I]> }
 
 /**
  * The transform parameter has no contextual type, so the parameter needs an annotation.
@@ -1262,7 +1236,7 @@ type ArmOfLiteral<C, L> = C extends readonly unknown[]
  * The arm is a mutable tuple here, because the types of a key read a mutable list of components.
  */
 type ExpandSpec<S> = S extends readonly unknown[]
-    ? JoinSpec<DeepMutable<S>>
+    ? JoinedList<DeepMutable<S>>
     : S extends { readonly at: infer A extends PathTuple }
       ? JoinPath<A>
       : S extends { discriminator: infer D; cases: infer C }
