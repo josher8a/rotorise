@@ -137,6 +137,14 @@ const NINE = 57
 const MINUS = 45
 const PLUS = 43
 const POINT = 46
+/** DynamoDB stores at most this many significant digits of a number. */
+const MAX_DIGITS = 38
+/**
+ * A value is `0.digits × 10^point`. The least accepted value, 1E-130, has point -129, so the bound is exclusive.
+ */
+const MIN_POINT_EXCLUSIVE = -130
+/** The point of the greatest accepted value, 9.9E+125. */
+const MAX_POINT = 126
 
 /** Reads the plain forms without a regular expression. `null` sends other text to the expression in {@link numeralValue}. */
 const plainNumeralValue = (s: string): NumeralValue | undefined | null => {
@@ -192,16 +200,19 @@ const plainNumeralValue = (s: string): NumeralValue | undefined | null => {
 const numeralValue = (s: string): NumeralValue | undefined => {
     const plain = plainNumeralValue(s)
     if (plain !== null) return plain
-    const parts = /^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(s)
-    if (!parts) return undefined
-    // group 2 takes part in each match, so the capture exists
-    const whole = parts[2] as string
-    const all = whole + (parts[3] ?? '')
+    const parts =
+        /^(?<sign>[+-]?)(?<whole>\d+)(?:\.(?<fraction>\d+))?(?:[eE](?<exponent>[+-]?\d+))?$/.exec(
+            s,
+        )
+    if (parts?.groups === undefined) return undefined
+    const { sign, whole, fraction, exponent } = parts.groups
+    if (whole === undefined) return undefined
+    const all = whole + (fraction ?? '')
     const lead = all.length - all.replace(/^0+/, '').length
     return {
-        sign: parts[1] === '-' ? '-' : '',
+        sign: sign === '-' ? '-' : '',
         digits: all.slice(lead).replace(/0+$/, ''),
-        point: whole.length + Number(parts[4] ?? '0') - lead,
+        point: whole.length + Number(exponent ?? '0') - lead,
     }
 }
 
@@ -210,8 +221,9 @@ const numeralValue = (s: string): NumeralValue | undefined => {
  * Zero has no digits, so the magnitude does not apply to it.
  */
 const accepted = (value: NumeralValue): boolean =>
-    value.digits.length <= 38 &&
-    (value.digits === '' || (value.point > -130 && value.point <= 126))
+    value.digits.length <= MAX_DIGITS &&
+    (value.digits === '' ||
+        (value.point > MIN_POINT_EXCLUSIVE && value.point <= MAX_POINT))
 
 /**
  * DynamoDB returns a smaller set than it accepts: no `+`, no extra zeros at the ends, no exponent, and one
