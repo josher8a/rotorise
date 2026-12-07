@@ -3930,6 +3930,9 @@ type NarrowerItemCodec<Entity, Spec, Rest> = Omit<
     readonly unsafeEncodePartial: unknown
 }
 
+/**
+ * The entry passes the spec without `NoInfer`. `ObjectOf` of a `NoInfer` spec is a second instantiation, and the codec already built `ObjectOf` of the spec.
+ */
 type FieldsCheck<E, S> = [S] extends [undefined]
     ? unknown
     : [LackedBy<E, S>] extends [never]
@@ -4028,7 +4031,7 @@ export const tableEntry =
                             :
                                   | (CodecSpec &
                                         BuiltCodecOnly<NoInfer<CodecSpec>>)
-                                  | (FieldsCheck<Entity, NoInfer<CodecSpec>> &
+                                  | (FieldsCheck<Entity, CodecSpec> &
                                         NarrowerItemCodec<
                                             Entity,
                                             CodecSpec,
