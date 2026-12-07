@@ -38,7 +38,7 @@ import { setOwn } from './codec/result'
 import type { itemMark } from './codec/scope'
 import type { ChildAt, CodecAt, PathReads } from './codec/scopePath'
 import type { KeyText } from './codec/sums'
-import type { Field, markedCodec, Term } from './codec/term'
+import type { Field, markedCodec, Term, writesMarker } from './codec/term'
 import {
     isCallerPin,
     member,
@@ -3914,10 +3914,15 @@ type BuiltCodecOnly<S> = [S] extends [undefined]
 /**
  * The decode side is covariant. The encode parameters are not compared, because a narrower codec refuses a value at run time.
  * The encode members are `unknown`, not signatures: the comparison of a signature builds the type that the encode returns.
+ * The pin of the written attributes is omitted: the codec and the check build the pin from one spec, so the pins are equal.
  */
 type NarrowerItemCodec<Entity, Spec, Rest> = Omit<
     ItemCodec<Entity, Spec, Rest>,
-    'encode' | 'unsafeEncode' | 'encodePartial' | 'unsafeEncodePartial'
+    | 'encode'
+    | 'unsafeEncode'
+    | 'encodePartial'
+    | 'unsafeEncodePartial'
+    | typeof writesMarker
 > & {
     readonly encode: unknown
     readonly unsafeEncode: unknown

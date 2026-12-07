@@ -166,8 +166,9 @@ describe('Rotorise Performance Baseline', () => {
             { codec: kennelCodec },
         )
         // 6175 -> 4641: the check compares no signature of the encode side, so the checker builds no type that an encode returns
-        attest.instantiations([4641, 'instantiations'])
-        floor(4641)
+        // 4641 -> 3908: the check omits the pin of the written attributes, which the codec and the check build from one spec
+        attest.instantiations([3908, 'instantiations'])
+        floor(3908)
     })
 
     it('verifies type outputs with snapshots', () => {
