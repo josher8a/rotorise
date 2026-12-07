@@ -892,28 +892,28 @@ type InputSpec<E> =
  * The alias reads the name and its value only, so the variants of a union entity that hold one value
  * at a name share one instantiation of the record.
  */
-type KeyRecord<key, V> =
-    | (undefined extends V
-          ? {
-                readonly at: key
-                readonly tag?: string | false
-                readonly value?: (key: Exclude<V, undefined>) => joinable
-                readonly default: DefaultOf<Exclude<V, undefined>>
-            }
-          : null extends V
-            ? {
-                  readonly at: key
-                  readonly tag?: string | false
-                  readonly value: (key: V) => joinable
-                  readonly default?: never
-              }
-            : {
+type KeyRecord<key, V> = undefined extends V
+    ? {
+          readonly at: key
+          readonly tag?: string | false
+          readonly value?: (key: Exclude<V, undefined>) => joinable
+          readonly default: DefaultOf<Exclude<V, undefined>>
+      }
+    : null extends V
+      ? {
+            readonly at: key
+            readonly tag?: string | false
+            readonly value: (key: V) => joinable
+            readonly default?: never
+        }
+      :
+            | {
                   readonly at: key
                   readonly tag?: string | false
                   readonly value?: (key: V) => joinable
                   readonly default?: never
-              })
-    | (undefined extends V ? never : null extends V ? never : key)
+              }
+            | key
 
 /**
  * The mark of one name or component that only the exact check reads. A record with a transform and
