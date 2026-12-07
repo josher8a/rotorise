@@ -1201,6 +1201,9 @@ type Shapes = ReturnType<typeof leanShapes>
 
 /** One list of a whole file exceeds `maxRecDepth`. */
 const rowsPerList = 100
+const leanMaxRecDepth = 20000
+const pathsMaxRecDepth = 8192
+const leanMaxHeartbeats = 1000000
 
 const listsOf = <T>(rows: readonly T[]): readonly (readonly T[])[] =>
     Array.from({ length: Math.ceil(rows.length / rowsPerList) }, (_, i) =>
@@ -2569,7 +2572,7 @@ set_option linter.unusedVariables false
 
 namespace Calculus
 
-set_option maxRecDepth 8192
+set_option maxRecDepth ${pathsMaxRecDepth}
 
 ${[...defs, ...theorems].join('\n\n')}
 
@@ -3560,8 +3563,8 @@ open DerivedKey
 
 ${listsOf(lines)
     .map(
-        (list, index) => `set_option maxRecDepth 20000 in
-set_option maxHeartbeats 1000000 in
+        (list, index) => `set_option maxRecDepth ${leanMaxRecDepth} in
+set_option maxHeartbeats ${leanMaxHeartbeats} in
 def keyRows${index} : List KeyRow := [
 ${list.join(',\n')}]
 
@@ -3735,8 +3738,8 @@ namespace Calculus
 
 open DerivedKey
 
-set_option maxRecDepth 20000 in
-set_option maxHeartbeats 1000000 in
+set_option maxRecDepth ${leanMaxRecDepth} in
+set_option maxHeartbeats ${leanMaxHeartbeats} in
 def updateRows : List UpdateRow := [
 ${lines.join(',\n')}]
 

@@ -550,8 +550,11 @@ const assertBare = (b: Block, row: Omit<Check, 'at'>, text: string): void => {
     b.checks.push({ ...row, at: b.lines.length })
 }
 
+/** The hex digits of a hash that name a row. */
+const HASH_DIGITS = 10
+
 const hash = (text: string): string =>
-    createHash('sha256').update(text).digest('hex').slice(0, 10)
+    createHash('sha256').update(text).digest('hex').slice(0, HASH_DIGITS)
 
 const rowId = (
     group: string,
@@ -577,6 +580,9 @@ const keptOptions = (
 /** A fixed seed set: the same seeds give the same rows. */
 const VALUE_SEEDS = 40
 
+/** The size of one value that `arbitraryOf` draws for a codec. */
+const VALUE_SIZE = 2
+
 /** One draw of each option serves all its rows. */
 const drawsOfOption = new WeakMap<
     Term,
@@ -590,7 +596,7 @@ const drawn = (option: Term, root: string) => {
     const draws: { readonly value: unknown; readonly text: string }[] = []
     for (let seed = 1; seed <= VALUE_SEEDS; seed++) {
         try {
-            const value = arbitraryOf(codec, rngFrom(seed), 2)
+            const value = arbitraryOf(codec, rngFrom(seed), VALUE_SIZE)
             const text = valueText(value, `${root} value`)
             if (seen.has(text)) continue
             seen.add(text)
@@ -683,7 +689,10 @@ const holdsBoolean = (term: Term): boolean => {
     }
 }
 
-/** The literals of each name that the options of a union hold, at most four for each name. */
+/** The most literals that `namedLiterals` keeps for each name. */
+const LITERALS_PER_NAME = 4
+
+/** The literals of each name that the options of a union hold, at most {@link LITERALS_PER_NAME} for each name. */
 const namedLiterals = (
     options: readonly Term[],
 ): ReadonlyMap<string, readonly string[]> => {
@@ -693,7 +702,8 @@ const namedLiterals = (
         for (const [name, f] of Object.entries(o.body.fields)) {
             const seen = out.get(name) ?? []
             for (const l of literalsOf(f.def))
-                if (!seen.includes(l) && seen.length < 4) seen.push(l)
+                if (!seen.includes(l) && seen.length < LITERALS_PER_NAME)
+                    seen.push(l)
             out.set(name, seen)
         }
     }
@@ -956,7 +966,10 @@ const sliceRoot = (
 
 const decodedSample = (codec: AnyCodec, root: string): string | undefined => {
     try {
-        return valueText(arbitraryOf(codec, rngFrom(1), 2), `${root} decoded`)
+        return valueText(
+            arbitraryOf(codec, rngFrom(1), VALUE_SIZE),
+            `${root} decoded`,
+        )
     } catch (error) {
         if (error instanceof CodecError) return undefined
         throw error
@@ -990,7 +1003,7 @@ const foreignAt = (codec: AnyCodec): number | string | undefined => {
     if (decodesUnknown(codec.def)) return undefined
     let drawn: unknown
     try {
-        drawn = arbitraryOf(codec, rngFrom(1), 2)
+        drawn = arbitraryOf(codec, rngFrom(1), VALUE_SIZE)
     } catch (error) {
         if (error instanceof CodecError) return undefined
         throw error
@@ -1188,7 +1201,7 @@ const meetSamples = (result: AnyCodec, at: string): readonly string[] => {
     const out = new Set<string>()
     for (const seed of SAMPLES) {
         try {
-            const value = arbitraryOf(result, rngFrom(seed), 3)
+            const value = arbitraryOf(result, rngFrom(seed), SAMPLE_SIZE)
             // a value that the run-time codec itself cannot write is no sample of the result
             if (!failed(encodeAny(result, value))) out.add(valueText(value, at))
         } catch (error) {
@@ -1252,6 +1265,9 @@ const meetRoot = (
 /** The seeds of the samples that `meetSamples` and `writtenKeys` draw. */
 const SAMPLES = [1, 2, 3, 4, 5, 6] as const
 
+/** The size of each sample that `arbitraryOf` draws for `SAMPLES`. */
+const SAMPLE_SIZE = 3
+
 /**
  * The members that a codec writes for its generated values, in the order of the member name. A draw
  * that exhausts the stack adds no member.
@@ -1261,7 +1277,7 @@ const writtenKeys = (codec: AnyCodec): readonly string[] => {
     for (const seed of SAMPLES) {
         let value: unknown
         try {
-            value = arbitraryOf(codec, rngFrom(seed), 3)
+            value = arbitraryOf(codec, rngFrom(seed), SAMPLE_SIZE)
         } catch (error) {
             if (!(error instanceof CodecError)) throw error
             continue
