@@ -58,4 +58,7 @@ STUB_AT=5.4.5 probe 'with no option, a failing compiler leaves the later compile
 STUB_AT=5.4.5 TSC_MATRIX_FAIL_FAST=1 ABSENT='typescript@7.1.0-beta' probe 'with TSC_MATRIX_FAIL_FAST a failing compiler stops the run' 1 'FAIL  typescript@5.4.5' 6.0.3
 STUB_AT=5.4.5 TSC_MATRIX_FAIL_FAST=1 ABSENT='PASS  stub' probe 'with TSC_MATRIX_FAIL_FAST the identity scripts do not run after a failure' 1 'FAIL  typescript@5.4.5' 6.0.3
 TSC_MATRIX_FAIL_FAST=1 probe 'with TSC_MATRIX_FAIL_FAST a run with no failure prints each line' 0 'PASS  typescript@7.1.0-beta' ''
+# The option keeps the one compiler of the list, and refuses a version that the list does not hold.
+TSC_MATRIX_ONLY=7.1.0-beta ABSENT='typescript@5.4.5' probe 'with TSC_MATRIX_ONLY only the named compiler runs' 0 'PASS  typescript@7.1.0-beta' ''
+TSC_MATRIX_ONLY=6.0.3 ABSENT='PASS' probe 'with TSC_MATRIX_ONLY a version outside the list exits 2' 2 'is not in the list' ''
 exit "$failed"

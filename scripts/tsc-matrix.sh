@@ -5,6 +5,7 @@
 #   scripts/tsc-matrix.sh            read `dist/` as it stands, compile the consumer project
 #   scripts/tsc-matrix.sh --build    run `npm run build` first
 #   TSC_MATRIX_FAIL_FAST=1 scripts/tsc-matrix.sh    stop at the first compiler that fails
+#   TSC_MATRIX_ONLY=<version> scripts/tsc-matrix.sh  run the one compiler of the list
 #
 # A consumer compiles the published types with its own compiler, and a type can reach a limit there
 # that the compiler of the lockfile does not reach. The project resolves `rotorise` through the
@@ -16,7 +17,9 @@
 # in CJS, and one script per format checks that a class has one identity across the entries.
 # Exit 1 on any failure. A row of `scripts/mutants.tsv` needs one failing line, so it sets
 # TSC_MATRIX_FAIL_FAST=1: the run stops after the first line that fails, and the later compilers
-# and the identity scripts do not run.
+# and the identity scripts do not run. A row that every compiler of the list kills sets
+# TSC_MATRIX_ONLY to the fastest compiler. A version that the list does not hold exits 2, so a row
+# whose version leaves the list cannot pass on a compiler that the package does not support.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,12 +28,18 @@ cd "$ROOT" || exit 2
 # The versions, which `scripts/emit-check.sh` reads too.
 . scripts/ts-versions.sh || exit 2
 . scripts/packed.sh || exit 2
+if [ -n "${TSC_MATRIX_ONLY:-}" ]; then
+  case " ${VERSIONS[*]} " in
+    *" $TSC_MATRIX_ONLY "*) VERSIONS=("$TSC_MATRIX_ONLY") ;;
+    *) echo "tsc-matrix.sh: TSC_MATRIX_ONLY=$TSC_MATRIX_ONLY is not in the list of scripts/ts-versions.sh" >&2; exit 2 ;;
+  esac
+fi
 
 DO_BUILD=0
 for arg in "$@"; do
   case "$arg" in
     --build) DO_BUILD=1 ;;
-    -h|--help) sed -n '2,7p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "tsc-matrix.sh: unknown argument: $arg" >&2
        echo "usage: tsc-matrix.sh [--build]" >&2
        exit 2 ;;
