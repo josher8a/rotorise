@@ -1707,6 +1707,9 @@ describe('DynamoDB Utils', () => {
         expect(held.unsafeKey('PK', { toyId: 't1' })).toBe(
             first.unsafeKey('PK', { toyId: 't1' }),
         )
+        // the parameters of an entry are invariant by annotation, so the compare measures no variance
+        attest.instantiations([5419, 'instantiations'])
+        floor(5419)
     })
 })
 

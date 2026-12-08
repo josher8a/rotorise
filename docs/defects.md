@@ -1059,10 +1059,26 @@ What remains. A compare of the method `key` or of its twin unsafeKey alone still
 of two entries of two entities, for example an entry of Toy assigned to an entry of an entity where
 the field color is `string | number`, stops at TS5114 on TypeScript 7.1.0-beta and TS2589 on
 TypeScript 6.0.3, where a refusal by TS2322 is due. That compare stops the same way at the parent
-commit. The first compare of two entries in a program measures the variance of TableEntryDefinition:
-about 191000 instantiations, 57 ms on TypeScript 7.1.0-beta and 0.33 s on TypeScript 6.0.3.
+commit.
 
 **Pin.** `src/Rotorise.spec.ts` assigns one entry to the type of the other, in the test "two entries
 of one entity and one schema are one type, so one holds the other". The row p346 of
 `scripts/mutants.tsv` makes TableEntryDefinition an intersection, and the check fails with TS5114.
 No test pins the compare of the method `key` alone.
+
+## Suspected: a refused annotation of an entry type changes the key type of a call in another file
+
+**Observation.** Each parameter of TableEntryDefinition is invariant by annotation. A program that
+holds `const held: TableEntryDefinition<Toy, Spec, '#'> = loose`, where loose is a parameter of type
+`TableEntryDefinition<Toy, Spec, string>`, refuses that line. With the line under `@ts-expect-error`
+in `src/Rotorise.spec.ts`, `tsc --noEmit` on TypeScript 7.1.0-beta also refuses
+`src/codec/spec/key/path.spec.ts`: the key of `Notes.unsafeKey('SK', { meta: { grams: 255 } })`
+types as the literal `255` where the spec expects `string`. Measured 2026-12-08 in the container.
+Without the annotation, or without the line, the other file checks clean.
+
+**Effect.** Not established. The trigger is a line that the checker refuses, so a program that
+compiles holds no trigger. The observation shows that a cached type of the key builder depends on
+the order of the check.
+
+**Pin.** None. The repository holds no such line, because the line changes the result of another
+spec.

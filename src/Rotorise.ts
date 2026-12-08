@@ -2795,15 +2795,19 @@ type SingleText<Entity, Spec extends keyof Entity, CodecSpec> = [
  * checker relates each method, and the relation of two generic `key` signatures unrolls the key type
  * past the depth limit of the compiler. Two calls with one schema then give two entries that refuse
  * to compare.
+ *
+ * Each parameter is invariant. An entry writes a row and reads the row back, so an entry with one
+ * separator, role or index does not hold another. The annotation also spares the checker the
+ * measurement of the variance, which walks each method of the entry at the first compare.
  */
 export type TableEntryDefinition<
-    Entity,
-    Schema,
-    Separator extends string,
-    CodecSpec = undefined,
-    CodecRest = undefined,
-    Roles = undefined,
-    Indexes = undefined,
+    in out Entity,
+    in out Schema,
+    in out Separator extends string,
+    in out CodecSpec = undefined,
+    in out CodecRest = undefined,
+    in out Roles = undefined,
+    in out Indexes = undefined,
 > = {
     [K in keyof TableEntryBody<
         Entity,
