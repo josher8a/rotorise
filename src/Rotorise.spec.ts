@@ -181,6 +181,36 @@ describe('DynamoDB Utils', () => {
         floor(22587)
     })
 
+    it('refuses key parameters that the variant of a nested match does not hold', () => {
+        type Pet =
+            | { kind: 'cat'; mood: 'calm'; id: string; lives: number }
+            | { kind: 'cat'; mood: 'wild'; id: string; claws: number }
+            | { kind: 'dog'; mood: 'calm'; id: string; breed: string }
+        const Pets = tableEntry<Pet>()({
+            PK: 'id',
+            GSI: {
+                discriminator: 'kind',
+                spec: {
+                    cat: {
+                        discriminator: 'mood',
+                        spec: {
+                            calm: ['mood', 'lives'],
+                            wild: ['mood', 'claws'],
+                        },
+                    },
+                    dog: ['kind', 'breed'],
+                },
+            },
+        })
+        attest<'MOOD#calm#LIVES#9'>(
+            Pets.unsafeKey('GSI', { kind: 'cat', mood: 'calm', lives: 9 }),
+        )
+        // @ts-expect-error the calm cat holds lives as a number
+        Pets.key('GSI', { kind: 'cat', mood: 'calm', lives: 'nine' })
+        // @ts-expect-error claws belongs to the wild cat
+        Pets.key('GSI', { kind: 'cat', mood: 'calm', claws: 3 })
+    })
+
     it('refuses key parameters that mix the components of two variants of the entity', () => {
         type Union =
             | { a: 'a1'; b: 1; nested: { q: 'x1' } }
