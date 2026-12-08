@@ -673,6 +673,40 @@ describe('a name of a key that holds a dot is a path', () => {
             ),
         ).toThrow(/writes it as BOOL/)
     })
+
+    it('refuses a component of a match arm that only its variant holds, where the codec writes it as BOOL', () => {
+        type Row =
+            | { id: string; kind: 'dog'; breed: string }
+            | { id: string; kind: 'cat'; indoor: boolean }
+        expect(() =>
+            tableEntry<Row>()(
+                {
+                    PK: ['id'],
+                    SK: {
+                        discriminator: 'kind',
+                        // @ts-expect-error the codec writes indoor as BOOL, and only the cat holds indoor
+                        spec: { dog: ['breed'], cat: ['indoor'] },
+                    },
+                },
+                {
+                    codec: item(
+                        discriminatedUnion('kind', [
+                            object({
+                                id: string,
+                                kind: string('dog'),
+                                breed: string,
+                            }),
+                            object({
+                                id: string,
+                                kind: string('cat'),
+                                indoor: boolean,
+                            }),
+                        ]),
+                    ),
+                },
+            ),
+        ).toThrow(/writes it as BOOL/)
+    })
     it('types the key of toEntry at the path, for a key of one attribute and for a list', () => {
         const Pets = tableEntry<Kennel>()({
             PK: ['petId'],
