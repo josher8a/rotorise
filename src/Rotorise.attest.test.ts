@@ -3,6 +3,7 @@ import { describe, it } from 'vitest'
 import { floor } from './attestPin'
 import {
     array,
+    discriminatedUnion,
     held,
     item as itemOf,
     never,
@@ -96,6 +97,35 @@ const kennelCodec = itemOf(
     }),
 )
 
+const variantOf = <const Tag extends string>(tag: Tag) =>
+    object({
+        id: string,
+        tag: string(tag),
+        kind: string,
+        f0: string,
+        f1: string,
+        f2: string,
+        f3: string,
+        f4: string,
+        f5: string,
+        f6: string,
+        f7: string,
+        f8: string,
+        f9: string,
+        f10: string,
+        f11: string,
+        f12: string,
+        f13: string,
+        f14: string,
+        f15: string,
+    })
+const [variantA, variantB, variantC, variantD] = [
+    variantOf('A'),
+    variantOf('B'),
+    variantOf('C'),
+    variantOf('D'),
+] as const
+
 const wideEntry = tableEntry<
     WideVariant<'A'> | WideVariant<'B'> | WideVariant<'C'> | WideVariant<'D'>
 >()({
@@ -170,6 +200,16 @@ describe('Rotorise Performance Baseline', () => {
         // 3908 -> 3256: the check reads the spec without NoInfer, so the decoded object of the codec is one instantiation
         attest.instantiations([3256, 'instantiations'])
         floor(3256)
+    })
+
+    it('measures the codec of a union of many fields, because the decoded type of each option reads no encode result', () => {
+        // the decoded type of a codec matches the decode side and the parameters of the encode side. The result
+        // of encode is the stored item, and a match against it builds the item of each option
+        itemOf(
+            discriminatedUnion('tag', [variantA, variantB, variantC, variantD]),
+        )
+        attest.instantiations([6787, 'instantiations'])
+        floor(6787)
     })
 
     it('verifies type outputs with snapshots', () => {
