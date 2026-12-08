@@ -3850,9 +3850,22 @@ type StoredName<C> = C extends string | number
 /** A name that stands alone is a key of one attribute, and `ValidateLeaf` checks it, so it is no component here. */
 type ComponentNames<Schema> = SpecFacts<Schema[keyof Schema]>['names']
 
-type ValuesOfNames<E, Names> = Names extends unknown
-    ? ValueOfKey<E, Names>
-    : never
+/** A name with the separator is a path, and a number name can find a number key. */
+type PathOrNumberName = `${string}${Sep}${string}` | `${number}`
+
+/**
+ * Each other name is a key of the variant or reads nothing, so one indexed access reads all of them.
+ * A read of each name in each variant costs the product of the two counts.
+ */
+type ValuesOfNames<E, Names> =
+    | (E extends unknown
+          ? E[Extract<Exclude<Names, PathOrNumberName>, keyof E>]
+          : never)
+    | (Extract<Names, PathOrNumberName> extends infer Rest
+          ? Rest extends unknown
+              ? ValueOfKey<E, Rest>
+              : never
+          : never)
 
 /** An object prints as its `toString`, so it is refused. `Own` names the kind of entry in the message. */
 type RefuseObject<

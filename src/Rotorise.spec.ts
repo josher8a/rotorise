@@ -1730,6 +1730,50 @@ describe('DynamoDB Utils', () => {
     })
 })
 
+describe('the check of the components reads each variant one time', () => {
+    it('checks the components of a match of twelve variants, and builds the key of one variant', () => {
+        type Toy =
+            | { toyId: string; kind: 'K1'; a1: string; b1: number }
+            | { toyId: string; kind: 'K2'; a2: string; b2: number }
+            | { toyId: string; kind: 'K3'; a3: string; b3: number }
+            | { toyId: string; kind: 'K4'; a4: string; b4: number }
+            | { toyId: string; kind: 'K5'; a5: string; b5: number }
+            | { toyId: string; kind: 'K6'; a6: string; b6: number }
+            | { toyId: string; kind: 'K7'; a7: string; b7: number }
+            | { toyId: string; kind: 'K8'; a8: string; b8: number }
+            | { toyId: string; kind: 'K9'; a9: string; b9: number }
+            | { toyId: string; kind: 'K10'; a10: string; b10: number }
+            | { toyId: string; kind: 'K11'; a11: string; b11: number }
+            | { toyId: string; kind: 'K12'; a12: string; b12: number }
+        const Toys = tableEntry<Toy>()({
+            PK: ['toyId'],
+            SK: {
+                discriminator: 'kind',
+                spec: {
+                    K1: ['a1', 'b1'],
+                    K2: ['a2', 'b2'],
+                    K3: ['a3', 'b3'],
+                    K4: ['a4', 'b4'],
+                    K5: ['a5', 'b5'],
+                    K6: ['a6', 'b6'],
+                    K7: ['a7', 'b7'],
+                    K8: ['a8', 'b8'],
+                    K9: ['a9', 'b9'],
+                    K10: ['a10', 'b10'],
+                    K11: ['a11', 'b11'],
+                    K12: ['a12', 'b12'],
+                },
+            },
+        })
+        expect(Toys.unsafeKey('SK', { kind: 'K7', a7: 'x', b7: 1 })).toBe(
+            'A7#x#B7#1',
+        )
+        // 19989 -> 16427: each name that is no path reads each variant in one indexed access, not one read per name and variant
+        attest.instantiations([16427, 'instantiations'])
+        floor(16427)
+    })
+})
+
 /**
  * **The published surface, pinned — both what is on it and what is deliberately not.**
  *
