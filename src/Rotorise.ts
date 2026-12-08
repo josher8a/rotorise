@@ -626,38 +626,35 @@ type HeldKey<Text, Members> = [Members] extends [never]
           ? number | bigint
           : Uint8Array
 
+/**
+ * The type of each key of the schema. Each reader indexes the result by a key of the schema, so the
+ * result holds no attribute of the entity.
+ */
 type TableEntryImpl<
     Entity,
     Schema,
     Separator extends string = '#',
     CodecSpec = undefined,
 > = Entity extends unknown
-    ? show<
-          {
-              readonly [Key in keyof Schema]: Schema[Key] extends DiscriminatedSchemaShape
-                  ? ComputeTableKeyType<
-                        Entity,
-                        ValueOf<
-                            Schema[Key]['spec'],
-                            ValueOfKey<Entity, Schema[Key]['discriminator']>
-                        >,
-                        Separator,
-                        CodecSpec
-                    >
-                  : Schema[Key] extends
-                          | keyof Entity
-                          | InputSpecShape
-                          | AnyPath
-                          | null
-                    ? ComputeTableKeyType<
-                          Entity,
-                          Schema[Key],
-                          Separator,
-                          CodecSpec
-                      >
-                    : ErrorMessage<'Invalid schema definition'>
-          } & Entity
-      >
+    ? show<{
+          readonly [Key in keyof Schema]: Schema[Key] extends DiscriminatedSchemaShape
+              ? ComputeTableKeyType<
+                    Entity,
+                    ValueOf<
+                        Schema[Key]['spec'],
+                        ValueOfKey<Entity, Schema[Key]['discriminator']>
+                    >,
+                    Separator,
+                    CodecSpec
+                >
+              : Schema[Key] extends
+                      | keyof Entity
+                      | InputSpecShape
+                      | AnyPath
+                      | null
+                ? ComputeTableKeyType<Entity, Schema[Key], Separator, CodecSpec>
+                : ErrorMessage<'Invalid schema definition'>
+      }>
     : never
 
 type HeldEntry<
