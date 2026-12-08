@@ -1036,3 +1036,33 @@ drop. The compiler limit forces the bound, so a greater depth is not available.
 
 **Pin.** `src/codec/spec/slice/fit.spec.ts` decides a fit that enters 13 entries and answers `'u'` for
 a fit that enters 14. With the bound at 13, 15 or 16, `tsc --noEmit` fails on that test.
+
+## Partially mitigated: two methods `key` of two entries of one schema do not compare
+
+**Observation.** Two calls of `tableEntry<Toy>()({ PK: ['toyId'] })` give two types, because each
+call infers a schema type of its own. The checker relates two generic signatures of `key` through
+OptimizedBuiltKey over the schema of each entry, and that relation unrolls past the depth limit of
+the compiler. Measured 2026-12-08 on the packed tarball, in a consumer project with
+`skipLibCheck: true`:
+
+    const held: (typeof first)['key'] = second.key
+      TypeScript 7.1.0-beta:   TS5114 and TS5115, instantiations of 'OptimizedBuiltKey' and
+                               'ProcessKey' appear infinitely circular
+      TypeScript 6.0.3:        TS2589, type instantiation is excessively deep and possibly infinite
+
+**What is mitigated.** TableEntryDefinition is a mapped type over the body of the entry, so the
+checker relates two whole entries by their type arguments and relates no method. Measured with the
+same project: `const held: typeof first = second` and `[first, second]` give no error on TypeScript
+7.1.0-beta, 6.0.3 and 5.4.5. Before, each refused, with TS2589 on TypeScript 5.4.5.
+
+What remains. A compare of the method `key` or of its twin unsafeKey alone still refuses. A compare
+of two entries of two entities, for example an entry of Toy assigned to an entry of an entity where
+the field color is `string | number`, stops at TS5114 on TypeScript 7.1.0-beta and TS2589 on
+TypeScript 6.0.3, where a refusal by TS2322 is due. That compare stops the same way at the parent
+commit. The first compare of two entries in a program measures the variance of TableEntryDefinition:
+about 191000 instantiations, 57 ms on TypeScript 7.1.0-beta and 0.33 s on TypeScript 6.0.3.
+
+**Pin.** `src/Rotorise.spec.ts` assigns one entry to the type of the other, in the test "two entries
+of one entity and one schema are one type, so one holds the other". The row p346 of
+`scripts/mutants.tsv` makes TableEntryDefinition an intersection, and the check fails with TS5114.
+No test pins the compare of the method `key` alone.

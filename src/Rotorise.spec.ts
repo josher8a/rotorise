@@ -1698,6 +1698,16 @@ describe('DynamoDB Utils', () => {
             expect(build).not.toThrow()
         })
     })
+
+    it('two entries of one entity and one schema are one type, so one holds the other', () => {
+        type Toy = { toyId: string; color: string }
+        const first = tableEntry<Toy>()({ PK: ['toyId'] })
+        const second = tableEntry<Toy>()({ PK: ['toyId'] })
+        const held: typeof first = second
+        expect(held.unsafeKey('PK', { toyId: 't1' })).toBe(
+            first.unsafeKey('PK', { toyId: 't1' }),
+        )
+    })
 })
 
 /**

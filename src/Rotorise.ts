@@ -2789,7 +2789,42 @@ type SingleText<Entity, Spec extends keyof Entity, CodecSpec> = [
           >
       >
 
+/**
+ * The entry that `tableEntry` returns. The mapped form makes the alias an object type, so the checker
+ * relates two entries by their type arguments, and so by their schemas. Over an intersection, the
+ * checker relates each method, and the relation of two generic `key` signatures unrolls the key type
+ * past the depth limit of the compiler. Two calls with one schema then give two entries that refuse
+ * to compare.
+ */
 export type TableEntryDefinition<
+    Entity,
+    Schema,
+    Separator extends string,
+    CodecSpec = undefined,
+    CodecRest = undefined,
+    Roles = undefined,
+    Indexes = undefined,
+> = {
+    [K in keyof TableEntryBody<
+        Entity,
+        Schema,
+        Separator,
+        CodecSpec,
+        CodecRest,
+        Roles,
+        Indexes
+    >]: TableEntryBody<
+        Entity,
+        Schema,
+        Separator,
+        CodecSpec,
+        CodecRest,
+        Roles,
+        Indexes
+    >[K]
+}
+
+type TableEntryBody<
     Entity,
     Schema,
     Separator extends string,
