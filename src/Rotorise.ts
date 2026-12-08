@@ -3357,9 +3357,9 @@ type ExactAt<Shape, Candidate> = Candidate extends readonly unknown[]
     : Candidate extends object
       ? [Shape] extends [Leaf]
           ? Candidate
-          : [Shape] extends [object]
-            ? ExactDeep<Shape, Candidate>
-            : Candidate
+          : unknown extends Shape
+            ? Candidate
+            : ExactDeep<Shape, Candidate>
       : Candidate
 
 /** A name that the shape does not hold is refused at each depth, because the codec refuses the same object. */

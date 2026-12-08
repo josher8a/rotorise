@@ -196,6 +196,29 @@ describe('toEntry refuses an item whose value or name is wrong', () => {
         void refused
     })
 
+    it('refuses a name in excess below an object that a union with a text admits', () => {
+        type Tagged = { id: string; tag: string | { label: string } }
+        const Tags = tableEntry<Tagged>()({ PK: ['id'] })
+        expect(Tags.unsafeToEntry({ id: 't', tag: { label: 'l' } }).PK).toBe(
+            'ID#t',
+        )
+        const refused = () =>
+            Tags.unsafeToEntry({
+                id: 't',
+                // @ts-expect-error the object of the union holds label only
+                tag: { label: 'l', other: 2 },
+            })
+        void refused
+    })
+
+    it('accepts any object at a name that the entity types as unknown', () => {
+        type Note = { id: string; meta: unknown }
+        const Notes = tableEntry<Note>()({ PK: ['id'] })
+        expect(Notes.unsafeToEntry({ id: 'n', meta: { any: 1 } }).PK).toBe(
+            'ID#n',
+        )
+    })
+
     it('refuses a wrong value at an entry with a codec', () => {
         const refused = () =>
             // @ts-expect-error the type of the value is wrong
