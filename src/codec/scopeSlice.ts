@@ -883,11 +883,9 @@ type RefinedAmong<
 > = Slots extends unknown ? RefinedSlot<Slots, Seen> : never
 
 /** Rejects a pattern that holds a part no meet reads, at the call rather than on the result. */
-type ValidatePattern<P> = [PatternSpecs<P>] extends [never]
+type ValidatePattern<P> = [BadPatternKey<PatternSpecs<P>>] extends [never]
     ? unknown
-    : [BadPatternKey<PatternSpecs<P>>] extends [never]
-      ? unknown
-      : ErrorMessage<`[extract] the pattern at '${BadPatternKey<PatternSpecs<P>> & string}' holds a refinement, and the host cannot decide whether a member lies inside a predicate`>
+    : ErrorMessage<`[extract] the pattern at '${BadPatternKey<PatternSpecs<P>> & string}' holds a refinement, and the host cannot decide whether a member lies inside a predicate`>
 
 /** A pattern that no member fits is an answer: the extraction keeps nothing, and the exclusion keeps all. */
 const patternRefusal = (

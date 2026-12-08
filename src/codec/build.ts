@@ -354,11 +354,11 @@ export type Encoded<Spec> = show<
  * Here the key stays, because a decoded object keeps the key, and the value may be `undefined`.
  */
 export type ObjectOf<Spec> = {
-    [K in keyof Spec as Spec[K] extends { readonly mark: 'undefinable' }
+    [K in keyof Spec as Spec[K] extends {
+        readonly mark: 'optional' | 'undefinable'
+    }
         ? never
-        : Spec[K] extends { readonly mark: 'optional' | 'undefinable' }
-          ? never
-          : K]: Decoded<Spec[K]>
+        : K]: Decoded<Spec[K]>
 } & {
     [K in keyof Spec as Spec[K] extends { readonly mark: 'undefinable' }
         ? K

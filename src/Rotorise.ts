@@ -495,7 +495,7 @@ type ExtractPathPair<
     : Spec extends string
       ? [
             NameOf<Spec>,
-            Printed<ValueOfKey<Entity, Spec> & joinable, Partial>,
+            Printed<ValueOfKey<Entity, Spec>, Partial>,
             true extends Partial
                 ? Absence<ValueOfKey<Entity, Spec>, false>
                 : 'never',

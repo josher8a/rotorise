@@ -6,7 +6,7 @@
  * while here the round trip is an equality.
  */
 import { describe, expect, it } from 'vitest'
-import type { Decoded, Encoded } from '../../codec'
+import type { Decoded, Encoded, ObjectOf } from '../../codec'
 import {
     boolean,
     CodecError,
@@ -110,6 +110,19 @@ describe('the types', () => {
 
         // @ts-expect-error the key is required: leaving it out is not a Pet
         const _missing: Pet = { id: 'p1', chipped: undefined }
+        void _missing
+    })
+
+    it('reads the key as required and holding undefined in the public object type', () => {
+        type Value = ObjectOf<{
+            id: typeof string
+            nickname: ReturnType<typeof undefinable<typeof string>>
+        }>
+        const held: Value = { id: 'p1', nickname: undefined }
+        expect(held.nickname).toBeUndefined()
+
+        // @ts-expect-error the key is required: leaving it out is not the object type
+        const _missing: Value = { id: 'p1' }
         void _missing
     })
 
