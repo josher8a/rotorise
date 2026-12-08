@@ -200,7 +200,8 @@ export type Marks<C> = C extends { readonly [markedCodec]: infer Marked }
  * decoded type, so the erased codec decodes to `never`. The match relates no result of encode: that
  * result is the stored item, and a relation of the item to `AttributeValue` walks each field.
  * The match reads no other member: no codec of the program decodes to another type when the match
- * also reads `def` or `unsafeDecode`. Two conditionals, because an `infer` is in scope in the true branch only.
+ * also reads `def`, `unsafeDecode` or `unsafeEncode`. Two conditionals, because an `infer` is in scope in
+ * the true branch only.
  */
 export type Decoded<C> = C extends {
     readonly [markedCodec]: AttributeCodec<infer T>
@@ -214,7 +215,6 @@ export type Decoded<C> = C extends {
         }
       ? C extends {
             readonly encode: (this: Closed, value: T) => void
-            readonly unsafeEncode: (this: Closed, value: T) => void
         }
           ? T
           : never
