@@ -1711,6 +1711,23 @@ describe('DynamoDB Utils', () => {
         attest.instantiations([5419, 'instantiations'])
         floor(5419)
     })
+
+    it('the key methods of two entries of one entity and one schema are one type, so one holds the other', () => {
+        type Toy = { toyId: string; color: string }
+        const first = tableEntry<Toy>()({ PK: ['toyId'] })
+        const second = tableEntry<Toy>()({ PK: ['toyId'] })
+        const key: typeof first.key = second.key
+        const unsafeKey: typeof first.unsafeKey = second.unsafeKey
+        expect(key('PK', { toyId: 't1' })).toEqual(
+            first.key('PK', { toyId: 't1' }),
+        )
+        expect(unsafeKey('PK', { toyId: 't1' })).toBe(
+            first.unsafeKey('PK', { toyId: 't1' }),
+        )
+        // the parameters of a key method are invariant by annotation, so the compare measures no variance
+        attest.instantiations([7785, 'instantiations'])
+        floor(7785)
+    })
 })
 
 /**

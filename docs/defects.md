@@ -1037,48 +1037,33 @@ drop. The compiler limit forces the bound, so a greater depth is not available.
 **Pin.** `src/codec/spec/slice/fit.spec.ts` decides a fit that enters 13 entries and answers `'u'` for
 a fit that enters 14. With the bound at 13, 15 or 16, `tsc --noEmit` fails on that test.
 
-## Partially mitigated: two methods `key` of two entries of one schema do not compare
+## Known: a refused compare of two entries passes the depth limit, and changes a key type in another file
 
-**Observation.** Two calls of `tableEntry<Toy>()({ PK: ['toyId'] })` give two types, because each
-call infers a schema type of its own. The checker relates two generic signatures of `key` through
-OptimizedBuiltKey over the schema of each entry, and that relation unrolls past the depth limit of
-the compiler. Measured 2026-12-08 on the packed tarball, in a consumer project with
-`skipLibCheck: true`:
+**Observation.** The checker relates two entries by their type arguments, and each argument is
+invariant by annotation. Where an argument differs, the checker refuses, and then relates the two
+bodies member by member to elaborate the error. That walk relates two generic signatures of `key`,
+and the relation unrolls the key type past the depth limit of the compiler. Measured 2026-12-08 on
+the packed tarball, in a consumer project with `skipLibCheck: true`, where loose has the type
+`TableEntryDefinition<{ id: string; n: number }, S, '#'>`:
 
-    const held: (typeof first)['key'] = second.key
-      TypeScript 7.1.0-beta:   TS5114 and TS5115, instantiations of 'OptimizedBuiltKey' and
-                               'ProcessKey' appear infinitely circular
-      TypeScript 6.0.3:        TS2589, type instantiation is excessively deep and possibly infinite
+    const held: TableEntryDefinition<{ id: string; n: number | string }, S, '#'> = loose
+      TypeScript 7.1.0-beta:   TS2322, then TS5114 and TS5115, instantiations of 'OptimizedBuiltKey'
+                               and 'ProcessKey' appear infinitely circular
+      TypeScript 6.0.3:        TS2322, then TS2589
 
-**What is mitigated.** TableEntryDefinition is a mapped type over the body of the entry, so the
-checker relates two whole entries by their type arguments and relates no method. Measured with the
-same project: `const held: typeof first = second` and `[first, second]` give no error on TypeScript
-7.1.0-beta, 6.0.3 and 5.4.5. Before, each refused, with TS2589 on TypeScript 5.4.5.
+The same compare in a conditional type, where the checker elaborates no error, gives the false branch
+with no error. Two generic signatures of `key` do not relate member by member: two type parameters
+of the method, for the spec and for the config, appear in no parameter of the call, so the checker
+fixes them to their defaults on one side only.
 
-What remains. A compare of the method `key` or of its twin unsafeKey alone still refuses. A compare
-of two entries of two entities, for example an entry of Toy assigned to an entry of an entity where
-the field color is `string | number`, stops at TS5114 on TypeScript 7.1.0-beta and TS2589 on
-TypeScript 6.0.3, where a refusal by TS2322 is due. That compare stops the same way at the parent
-commit.
-
-**Pin.** `src/Rotorise.spec.ts` assigns one entry to the type of the other, in the test "two entries
-of one entity and one schema are one type, so one holds the other". The row p346 of
-`scripts/mutants.tsv` makes TableEntryDefinition an intersection, and the check fails with TS5114.
-No test pins the compare of the method `key` alone.
-
-## Suspected: a refused annotation of an entry type changes the key type of a call in another file
-
-**Observation.** Each parameter of TableEntryDefinition is invariant by annotation. A program that
-holds `const held: TableEntryDefinition<Toy, Spec, '#'> = loose`, where loose is a parameter of type
-`TableEntryDefinition<Toy, Spec, string>`, refuses that line. With the line under `@ts-expect-error`
-in `src/Rotorise.spec.ts`, `tsc --noEmit` on TypeScript 7.1.0-beta also refuses
-`src/codec/spec/key/path.spec.ts`: the key of `Notes.unsafeKey('SK', { meta: { grams: 255 } })`
-types as the literal `255` where the spec expects `string`. Measured 2026-12-08 in the container.
-Without the annotation, or without the line, the other file checks clean.
-
-**Effect.** Not established. The trigger is a line that the checker refuses, so a program that
-compiles holds no trigger. The observation shows that a cached type of the key builder depends on
-the order of the check.
+**Effect.** A refusal carries errors that name no cause. The walk also changes a type in another
+file. With `const held: TableEntryDefinition<Toy, Spec, '#'> = loose` in `src/Rotorise.spec.ts`,
+where loose has the type `TableEntryDefinition<Toy, Spec, string>`, `tsc --noEmit` on TypeScript
+7.1.0-beta also refuses `src/codec/spec/key/path.spec.ts`: the key of
+`Notes.unsafeKey('SK', { meta: { grams: 255 } })` types as the literal `255` where the spec expects
+`string`. The line under `@ts-expect-error` gives the same result. The same compare in a conditional
+type leaves the other file clean. The trigger is a line that the checker refuses, so a program that
+compiles holds no trigger.
 
 **Pin.** None. The repository holds no such line, because the line changes the result of another
 spec.

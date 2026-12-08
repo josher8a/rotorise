@@ -2790,11 +2790,9 @@ type SingleText<Entity, Spec extends keyof Entity, CodecSpec> = [
       >
 
 /**
- * The entry that `tableEntry` returns. The mapped form makes the alias an object type, so the checker
- * relates two entries by their type arguments, and so by their schemas. Over an intersection, the
- * checker relates each method, and the relation of two generic `key` signatures unrolls the key type
- * past the depth limit of the compiler. Two calls with one schema then give two entries that refuse
- * to compare.
+ * The entry that `tableEntry` returns. The mapped form makes the alias an object type, so the alias
+ * can state the variance of each parameter, and the checker relates two entries by their type
+ * arguments. The checker refuses a variance annotation on an alias of an intersection.
  *
  * Each parameter is invariant. An entry writes a row and reads the row back, so an entry with one
  * separator, role or index does not hold another. The annotation also spares the checker the
@@ -2827,6 +2825,58 @@ export type TableEntryDefinition<
         Indexes
     >[K]
 }
+
+/**
+ * The type of the method `key`. Two generic signatures of `key` do not relate: `Spec` and `Config_`
+ * appear in no parameter, so the checker fixes them to their defaults on one side only. An alias makes
+ * the checker relate two methods by their type arguments. Each parameter is invariant, as on the entry.
+ */
+type KeyMethod<
+    in out Entity,
+    in out Schema,
+    in out Separator extends string,
+    in out CodecSpec,
+> = <
+    const Key extends keyof Schema,
+    const Config extends SpecConfig<Spec>,
+    const Attributes extends OptimizedAttributes<Entity, Spec, Config_>,
+    Spec = Schema[Key],
+    Config_ extends SpecConfigShape = [SpecConfigShape] extends [Config]
+        ? {
+              depth?: undefined
+              allowPartial?: undefined
+              enforceBoundary?: boolean
+          }
+        : Config,
+>(
+    key: Key,
+    attributes: Attributes,
+    config?: Config & ConfigRefusal<Config>,
+) => Result<OptimizedBuiltKey<Attributes, Spec, Separator, Config_, CodecSpec>>
+
+/** The type of the method `unsafeKey`, an alias for the reason of KeyMethod. */
+type UnsafeKeyMethod<
+    in out Entity,
+    in out Schema,
+    in out Separator extends string,
+    in out CodecSpec,
+> = <
+    const Key extends keyof Schema,
+    const Config extends SpecConfig<Spec>,
+    const Attributes extends OptimizedAttributes<Entity, Spec, Config_>,
+    Spec = Schema[Key],
+    Config_ extends SpecConfigShape = [SpecConfigShape] extends [Config]
+        ? {
+              depth?: undefined
+              allowPartial?: undefined
+              enforceBoundary?: boolean
+          }
+        : Config,
+>(
+    key: Key,
+    attributes: Attributes,
+    config?: Config & ConfigRefusal<Config>,
+) => OptimizedBuiltKey<Attributes, Spec, Separator, Config_, CodecSpec>
 
 type TableEntryBody<
     Entity,
@@ -2872,44 +2922,10 @@ type TableEntryBody<
      * Returns a `CodecError` when a segment of the print holds the separator. The type refuses a key
      * name that the schema does not declare.
      */
-    key: <
-        const Key extends keyof Schema,
-        const Config extends SpecConfig<Spec>,
-        const Attributes extends OptimizedAttributes<Entity, Spec, Config_>,
-        Spec = Schema[Key],
-        Config_ extends SpecConfigShape = [SpecConfigShape] extends [Config]
-            ? {
-                  depth?: undefined
-                  allowPartial?: undefined
-                  enforceBoundary?: boolean
-              }
-            : Config,
-    >(
-        key: Key,
-        attributes: Attributes,
-        config?: Config & ConfigRefusal<Config>,
-    ) => Result<
-        OptimizedBuiltKey<Attributes, Spec, Separator, Config_, CodecSpec>
-    >
+    key: KeyMethod<Entity, Schema, Separator, CodecSpec>
 
     /** The same, throwing the error that `key` returns. */
-    unsafeKey: <
-        const Key extends keyof Schema,
-        const Config extends SpecConfig<Spec>,
-        const Attributes extends OptimizedAttributes<Entity, Spec, Config_>,
-        Spec = Schema[Key],
-        Config_ extends SpecConfigShape = [SpecConfigShape] extends [Config]
-            ? {
-                  depth?: undefined
-                  allowPartial?: undefined
-                  enforceBoundary?: boolean
-              }
-            : Config,
-    >(
-        key: Key,
-        attributes: Attributes,
-        config?: Config & ConfigRefusal<Config>,
-    ) => OptimizedBuiltKey<Attributes, Spec, Separator, Config_, CodecSpec>
+    unsafeKey: UnsafeKeyMethod<Entity, Schema, Separator, CodecSpec>
 
     /**
      * The keys a change to these attributes invalidates, rebuilt.
