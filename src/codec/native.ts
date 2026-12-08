@@ -187,7 +187,7 @@ export namespace native {
                         ? Dropped<Element, Drops> extends infer Kept
                             ? [Kept] extends [never]
                                 ? ErrorMessage<'[native] a list holds `undefined`, which is refused unless `removeUndefinedValues` is set'>
-                                : L<
+                                : ListOf<
                                       EncodeWith<
                                           Exclude<Kept, Fn>,
                                           Empties,
@@ -196,8 +196,22 @@ export namespace native {
                                   >
                             : never
                         : T extends object
-                          ? M<ItemEncodeWith<MapAsRecord<T>, Empties, Drops>>
+                          ? MapOf<
+                                ItemEncodeWith<MapAsRecord<T>, Empties, Drops>
+                            >
                           : never
+
+    /**
+     * The conditional states the constraint of `M` and `L`. Without it, the checker proves the
+     * constraint on the generic declaration, and the proof walks the whole recursive type. The type
+     * tests of concrete values pin the attribute that each branch writes.
+     */
+    type MapOf<X> = [X] extends [
+        Readonly<Record<string, AttributeValue | undefined>>,
+    ]
+        ? M<X>
+        : never
+    type ListOf<X> = [X] extends [AttributeValue] ? L<X> : never
 
     type MapAsRecord<T> = T extends ReadonlyMap<unknown, infer Value>
         ? { readonly [key: string]: Value }
