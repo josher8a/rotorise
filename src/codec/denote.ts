@@ -1953,17 +1953,19 @@ const encodeUnknown = (
  * write back as `'1'`. The read refuses the numeral instead.
  */
 const storedNumber = (carried: string): Result<DynamoNumber> =>
-    isNumeral(carried)
-        ? andThen(DynamoNumber.from(carried), (read) =>
-              isStoredNumeral(carried)
-                  ? read
-                  : new CodecError(
+    isStoredNumeral(carried)
+        ? DynamoNumber.from(carried)
+        : isNumeral(carried)
+          ? andThen(
+                DynamoNumber.from(carried),
+                (read) =>
+                    new CodecError(
                         `'${carried}' is not in the form the store returns: the store returns '${read.digits}' for this numeral, so the value read would not write back`,
                     ),
-          )
-        : new CodecError(
-              `'${carried}' is not a numeral, so this attribute was not written by DynamoDB`,
-          )
+            )
+          : new CodecError(
+                `'${carried}' is not a numeral, so this attribute was not written by DynamoDB`,
+            )
 
 /** The members are sorted, so the stored form does not depend on insertion order. */
 const wireSet = (

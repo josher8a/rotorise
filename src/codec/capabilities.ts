@@ -284,6 +284,9 @@ const numericAlternatives = (
  */
 export const asJsNumber = (held: DynamoNumber): Result<number> => {
     const value = held.toNumber()
+    // Rounding is monotone, so a float inside these bounds has a shortest spelling inside the stored range.
+    const magnitude = Math.abs(value)
+    if (value === 0 || (magnitude >= 1e-129 && magnitude <= 1e125)) return value
     return failed(DynamoNumber.fromNumber(value))
         ? new CodecError(
               `'${held.toString()}' rounds to ${String(value)}, which is outside what DynamoDB stores, so \`number\` cannot write it back; read this attribute with \`dynamoNumber\` or \`decimal\`, which do not round`,

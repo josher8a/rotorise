@@ -5098,9 +5098,16 @@ export const tableEntry =
                           (part) => joinRow(written, part),
                       )
             })
-        /** A closed codec refuses a key attribute it does not declare, so the keys are removed before decoding. */
-        const fromItem = (item: AttributeMap) =>
-            attributes.decode(dropKeys(item))
+        /**
+         * A closed codec refuses a key attribute it does not declare, so the read unsets each key. A decode
+         * reads an `undefined` attribute as absent. A `delete` moves the copy to the slow dictionary form.
+         */
+        const fromItem = (item: AttributeMap) => {
+            const read: Record<string, AttributeValue | undefined> = { ...item }
+            for (const name in expanded)
+                if (Object.hasOwn(read, name)) read[name] = undefined
+            return attributes.decode(read)
+        }
 
         return {
             ...definition,
