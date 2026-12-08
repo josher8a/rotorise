@@ -2890,16 +2890,18 @@ type TableEntryBody<
     /**
      * Converts a raw entity into a table entry with all keys computed.
      *
-     * An object of a union compiles with a name of another member, and the codec refuses it. Without a
-     * codec, the entry checks no value of the item. A refusal is a `CodecError` value.
+     * With a codec, the codec owns the names of the item: the run time refuses a name that the codec
+     * does not write, and the type checks no name. Without a codec, the entry checks no value of the
+     * item, so the type refuses a name that the entity does not hold. A variable typed as the entity
+     * passes that check. A refusal is a `CodecError` value.
      */
     toEntry: <const ExactEntity extends Entity>(
-        item: ExactDeep<Entity, ExactEntity>,
+        item: NamesChecked<CodecSpec, Entity, ExactEntity>,
     ) => Result<HeldEntry<ExactEntity, Schema, Separator, CodecSpec, CodecRest>>
 
     /** The same, throwing the error that `toEntry` returns. */
     unsafeToEntry: <const ExactEntity extends Entity>(
-        item: ExactDeep<Entity, ExactEntity>,
+        item: NamesChecked<CodecSpec, Entity, ExactEntity>,
     ) => HeldEntry<ExactEntity, Schema, Separator, CodecSpec, CodecRest>
 
     /**
@@ -2946,7 +2948,7 @@ type TableEntryBody<
      * A refusal of the change is a value: a `CodecError` of the kind `decided`, `rewrite`, `key` or `separator`.
      */
     keyUpdates: <const Changed extends ChangeShape<Entity>>(
-        changed: ExactDeep<ChangeShape<Entity>, Changed> &
+        changed: NamesChecked<CodecSpec, ChangeShape<Entity>, Changed> &
             ChangeRefusal<
                 ChangeShape<Entity>,
                 Schema,
@@ -2958,7 +2960,7 @@ type TableEntryBody<
 
     /** The same, throwing the error that `keyUpdates` returns. */
     unsafeKeyUpdates: <const Changed extends ChangeShape<Entity>>(
-        changed: ExactDeep<ChangeShape<Entity>, Changed> &
+        changed: NamesChecked<CodecSpec, ChangeShape<Entity>, Changed> &
             ChangeRefusal<
                 ChangeShape<Entity>,
                 Schema,
@@ -3419,6 +3421,14 @@ type ExactAt<Shape, Candidate> = Candidate extends readonly unknown[]
 
 /** A name that the shape does not hold is refused at each depth, because the codec refuses the same object. */
 type ExactDeep<Shape, Candidate> = ExactIn<Chosen<Shape, Candidate>, Candidate>
+
+/**
+ * A codec refuses each name that it does not write, at run time and as a value, so the type checks the
+ * names only where no codec exists. The check of a union entity costs a product of its members.
+ */
+type NamesChecked<CodecSpec, Shape, Candidate> = [CodecSpec] extends [undefined]
+    ? ExactDeep<Shape, Candidate>
+    : Candidate
 
 type ExactIn<Shape, Candidate> = Candidate & {
     [K in keyof Candidate]: K extends EntityNames<Shape>

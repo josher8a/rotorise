@@ -315,6 +315,8 @@ describe('The type of an item and of a change compares the names of an element o
         },
     )
 
+    const Plain = tableEntry<Pet>()({ PK: ['petId'] })
+
     const pet: Pet = {
         petId: 'p',
         legs: [{ id: 1 }],
@@ -335,10 +337,10 @@ describe('The type of an item and of a change compares the names of an element o
         return given as CodecError
     }
 
-    describe('an extra name in an element of a list is refused at run time, as the type refuses it', () => {
+    describe('with a codec, the run time refuses an extra name in an element of a list, and the type leaves the name to the codec', () => {
         it('toEntry refuses an extra name in an element of a list, with the reason of the codec', () => {
             const refusal = refusalOf(
-                Coded.toEntry({ ...pet, legs: [{ id: 1, ghost: 1 }] } as never),
+                Coded.toEntry({ ...pet, legs: [{ id: 1, ghost: 1 }] }),
             )
             expect(refusal.reason).toBe(
                 "'ghost' is not an attribute this codec declares",
@@ -348,7 +350,7 @@ describe('The type of an item and of a change compares the names of an element o
 
         it('keyUpdates refuses an extra name in an element of a list, with the reason of the codec', () => {
             const refusal = refusalOf(
-                Coded.keyUpdates({ legs: [{ id: 1, ghost: 1 }] } as never),
+                Coded.keyUpdates({ legs: [{ id: 1, ghost: 1 }] }),
             )
             expect(refusal.reason).toBe(
                 "'ghost' is not an attribute this codec declares",
@@ -360,7 +362,7 @@ describe('The type of an item and of a change compares the names of an element o
             const refusal = refusalOf(
                 Coded.keyUpdates({
                     grid: [{ cell: [{ v: 1, ghost: 1 }] }],
-                } as never),
+                }),
             )
             expect(refusal.reason).toBe(
                 "'ghost' is not an attribute this codec declares",
@@ -378,22 +380,22 @@ describe('The type of an item and of a change compares the names of an element o
         })
     })
 
-    describe('the type refuses an extra name in an element of a list', () => {
+    describe('the type of an entry with no codec refuses an extra name in an element of a list', () => {
         it('refuses the name in a fresh literal, in a variable, in a list in a list, and in a readonly list', () => {
             const extra = { ...pet, legs: [{ id: 1, ghost: 1 }] }
             const refused = () => {
-                Coded.toEntry({
+                Plain.toEntry({
                     ...pet,
                     // @ts-expect-error the element holds no name ghost
                     legs: [{ id: 1, ghost: 1 }],
                 })
                 // @ts-expect-error the same name, read from a variable
-                Coded.toEntry(extra)
-                Coded.keyUpdates({
+                Plain.toEntry(extra)
+                Plain.keyUpdates({
                     // @ts-expect-error the element of the change holds no name ghost
                     legs: [{ id: 1, ghost: 1 }],
                 })
-                Coded.keyUpdates({
+                Plain.keyUpdates({
                     // @ts-expect-error the element of the list in the list holds no name ghost
                     grid: [{ cell: [{ v: 1, ghost: 1 }] }],
                 })
@@ -432,7 +434,7 @@ describe('The type of an item and of a change compares the names of an element o
     })
 })
 
-describe('The type compares an object of a union against the member that the value chooses', () => {
+describe('With a codec, the run time compares an object of a union against the member that the value chooses', () => {
     const refusalOf = (given: unknown): CodecError => {
         expect(given).toBeInstanceOf(CodecError)
         return given as CodecError
@@ -507,7 +509,6 @@ describe('The type compares an object of a union against the member that the val
                     pet: {
                         kind: 'a',
                         x: 1,
-                        // @ts-expect-error the value chooses the member with kind 'a', and the member has no 'y'
                         y: 's',
                     },
                 }),
@@ -526,7 +527,6 @@ describe('The type compares an object of a union against the member that the val
                         {
                             kind: 'a',
                             x: 1,
-                            // @ts-expect-error the element chooses the member with kind 'a', and the member has no 'y'
                             y: 's',
                         },
                     ],
@@ -544,7 +544,6 @@ describe('The type compares an object of a union against the member that the val
                     kind: 'dog',
                     petId: 'p',
                     bark: 'x',
-                    // @ts-expect-error the entity chooses the member with kind 'dog', and the member has no 'lives'
                     lives: 1,
                 }),
             )
@@ -561,7 +560,6 @@ describe('The type compares an object of a union against the member that the val
                         in: {
                             kind: 'b',
                             y: 's',
-                            // @ts-expect-error the value chooses the member with kind 'b', and the member has no 'x'
                             x: 1,
                         },
                     },
@@ -579,7 +577,6 @@ describe('The type compares an object of a union against the member that the val
                     pet: {
                         kind: 'a',
                         x: 1,
-                        // @ts-expect-error the value chooses the member with kind 'a', and the member has no 'y'
                         y: 's',
                     },
                 }),
@@ -597,7 +594,6 @@ describe('The type compares an object of a union against the member that the val
                         {
                             kind: 'a',
                             x: 1,
-                            // @ts-expect-error the element chooses the member with kind 'a', and the member has no 'y'
                             y: 's',
                         },
                     ],
@@ -614,7 +610,6 @@ describe('The type compares an object of a union against the member that the val
                 Animals.keyUpdates({
                     kind: 'dog',
                     bark: 'x',
-                    // @ts-expect-error the change chooses the member with kind 'dog', and the member has no 'lives'
                     lives: 1,
                 }),
             )
@@ -628,7 +623,6 @@ describe('The type compares an object of a union against the member that the val
                         in: {
                             kind: 'b',
                             y: 's',
-                            // @ts-expect-error the value chooses the member with kind 'b', and the member has no 'x'
                             x: 1,
                         },
                     },

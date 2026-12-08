@@ -817,29 +817,37 @@ literal to the base type, the two rows give the verdict of today.
 
 ---
 
-## Known: the type accepts a name of each member of a union that holds no literal name, where the codec refuses the value
+## Known: the type of an item and of a change checks the names only for an entry with no codec, and a value typed as the entity passes that check
 
-**Observation.** ExactDeep drops a member of a union where the value holds another literal at a name
-that the member holds as a literal. A union with no such name drops no member, so the type accepts
-the names of every member together. With a codec, the run time asks the codec, and no option admits
-a value that holds the names of two members. Measured 2026-11-19 with `npx vitest --run
-src/codec/spec/key/exact.spec.ts` and `tsc --noEmit` on TypeScript 7:
+**Observation.** With a codec, the types of toEntry, unsafeToEntry, keyUpdates and
+unsafeKeyUpdates check no name. The codec refuses a name that it does not write, at run time,
+as a CodecError value. Without a codec, the type refuses a name that the entity does not hold, at
+each depth, against the member of a union that the value chooses, and the run time writes each
+name of the item. The type reads the static type of the argument. A value typed as the entity, a
+cast, and an argument whose type is a union of objects pass the check. Measured 2026-12-08 with a
+probe under `npx vitest --run` and `tsc --noEmit` on TypeScript 7:
 
-    type Plain = { petId: string; plain: { x: number } | { y: string } }
-    const Plains = tableEntry<Plain>()({ PK: ['petId'] }, { codec: item(object({
-        petId: string,
-        plain: union([object({ x: number }), object({ y: string })]),
-    })) })
+    type Dog = { kind: 'dog'; petId: string; bark: string }
+    type Cat = { kind: 'cat'; petId: string; lives: number }
+    const Plain = tableEntry<Dog | Cat>()({ PK: ['petId'] })
+    const wide = { kind: 'dog' as const, petId: 'p', bark: 'x', lives: 1 }
+    const dog: Dog = wide
 
-    Plains.toEntry({ petId: 'p', plain: { x: 1, y: 's' } })
+    Plain.toEntry(dog)
       type checker: builds
-      runtime:      refuses, no option admits this value
+      entry:        holds lives: 1
+    Plain.toEntry(given(true)), with given returning a dog with lives, or a cat
+      type checker: builds
+      entry:        holds lives: 1
 
-**Effect.** A caller that the type checker approves learns of the names of two members at run
-time, as a value of the kind 'refused'. A union that holds a literal name has no such gap.
+**Effect.** With a codec, a caller learns of a wrong name at run time, as a value. Without a codec,
+an entry can hold a name that the entity does not declare. The check of a union entity costs a
+product of its members at each call, so the codec, which owns the names, keeps that cost off the
+call.
 
-**Pin.** `src/codec/spec/key/exact.spec.ts` pins the acceptance of the type and the
-refusal of the codec.
+**Pin.** `src/codec/spec/key/exact.spec.ts` and `src/codec/spec/key/entry.spec.ts` pin the refusals
+of the type for an entry with no codec, and the refusals of the codec at run time. None pins the
+pass of a value typed as the entity.
 
 ---
 

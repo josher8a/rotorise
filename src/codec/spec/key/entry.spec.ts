@@ -611,7 +611,7 @@ describe('`toEntry` of an entry with a codec refuses an item that the codec refu
         })
     })
 
-    describe('the type of the item of toEntry refuses a name in excess at each depth', () => {
+    describe('the type of the item of toEntry of an entry with no codec refuses a name in excess at each depth', () => {
         it('refuses a name in excess below an object, in a fresh literal and in a variable, and at the top level', () => {
             const extra = {
                 petId: 'p',
@@ -619,17 +619,17 @@ describe('`toEntry` of an entry with a codec refuses an item that the codec refu
                 owner: { name: 'b', nick: 'k', ghost: 'g' },
             }
             const refused = () => {
-                Coded.toEntry({
+                Plain.toEntry({
                     ...pet,
                     // @ts-expect-error the owner holds no name ghost
                     owner: { name: 'b', nick: 'k', ghost: 'g' },
                 })
                 // @ts-expect-error the same name, read from a variable
-                Coded.toEntry(extra)
+                Plain.toEntry(extra)
                 // @ts-expect-error the item holds no name ghost
-                Coded.toEntry({ ...pet, ghost: 1 })
+                Plain.toEntry({ ...pet, ghost: 1 })
                 // @ts-expect-error the twin that throws reads the same type
-                Coded.unsafeToEntry(extra)
+                Plain.unsafeToEntry(extra)
             }
             void refused
         })
