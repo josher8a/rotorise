@@ -14,7 +14,6 @@ import {
     carrying,
     DynamoNumber,
     isNumeral,
-    isStoredNumeral,
     MAX_DOCUMENT_NESTING,
     memberOf,
     tooDeeplyNested,
@@ -1952,20 +1951,19 @@ const encodeUnknown = (
  * The read admits the stored form only. The carrier normalises, so `'1.0'` would read as `1` and
  * write back as `'1'`. The read refuses the numeral instead.
  */
-const storedNumber = (carried: string): Result<DynamoNumber> =>
-    isStoredNumeral(carried)
-        ? DynamoNumber.from(carried)
-        : isNumeral(carried)
-          ? andThen(
-                DynamoNumber.from(carried),
-                (read) =>
-                    new CodecError(
-                        `'${carried}' is not in the form the store returns: the store returns '${read.digits}' for this numeral, so the value read would not write back`,
-                    ),
-            )
-          : new CodecError(
-                `'${carried}' is not a numeral, so this attribute was not written by DynamoDB`,
-            )
+const storedNumber = (carried: string): Result<DynamoNumber> => {
+    const read = DynamoNumber.from(carried)
+    if (failed(read))
+        return new CodecError(
+            `'${carried}' is not a numeral, so this attribute was not written by DynamoDB`,
+        )
+    // the stored form is the normal spelling, so a numeral is stored exactly when it normalises to itself
+    return read.digits === carried
+        ? read
+        : new CodecError(
+              `'${carried}' is not in the form the store returns: the store returns '${read.digits}' for this numeral, so the value read would not write back`,
+          )
+}
 
 /** The members are sorted, so the stored form does not depend on insertion order. */
 const wireSet = (

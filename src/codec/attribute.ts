@@ -3,7 +3,7 @@
  * Stricter than the SDK: `ExactlyOne` shuts out the other members.
  */
 
-import { CodecError, type Result } from './result'
+import { CodecError, failed, type Result } from './result'
 
 /**
  * The `never` keys shut out the other members. An open object type admits `{ S, N }` as `{ S }`.
@@ -227,10 +227,13 @@ const accepted = (value: NumeralValue): boolean =>
 
 /**
  * DynamoDB returns a smaller set than it accepts: no `+`, no extra zeros at the ends, no exponent, and one
- * spelling of zero. The real service returned these forms unchanged.
+ * spelling of zero. The real service returned these forms unchanged. That set is the normal spelling, so a
+ * numeral is stored exactly when it normalises to itself.
  */
-export const isStoredNumeral = (s: string): boolean =>
-    s !== '-0' && /^-?(?:0|[1-9]\d*)(?:\.\d*[1-9])?$/.test(s) && isNumeral(s)
+export const isStoredNumeral = (s: string): boolean => {
+    const read = DynamoNumber.from(s)
+    return !failed(read) && read.digits === s
+}
 
 /** The stored text of a literal numeral, computed at the type. `string` for a non-literal, and for an exponent. */
 type NormalNumeral<T extends string> = string extends T
