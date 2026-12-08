@@ -1086,6 +1086,30 @@ describe('A component of a key is the stored text of its attribute, in the type 
         { codec: item(object({ petId: string, adopted: Adopted })) },
     )
 
+    it('names the stored text of a key of one attribute that one variant of a union codec writes', () => {
+        type Variant =
+            | { petId: string; kind: 'a'; adopted: boolean }
+            | { petId: string; kind: 'b'; adopted?: undefined }
+        const Variants = tableEntry<Variant>()(
+            { PK: ['petId'], SK: 'adopted' },
+            {
+                codec: item(
+                    discriminatedUnion('kind', [
+                        object({
+                            petId: string,
+                            kind: string('a'),
+                            adopted: Adopted,
+                        }),
+                        object({ petId: string, kind: string('b') }),
+                    ]),
+                ),
+            },
+        )
+        const key = Variants.unsafeKey('SK', { adopted: true })
+        expectTypeOf(key).toEqualTypeOf<'Y' | 'N'>()
+        expect(key).toBe('Y')
+    })
+
     describe('the type of a key component under an adapter of a caller', () => {
         it('names the stored literal on key, toEntry, infer and fromEntry, as the run time prints it', () => {
             const key = Pets.unsafeKey('SK', { adopted: true })
