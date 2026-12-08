@@ -182,37 +182,35 @@ type CompositeKeyBuilderImpl<
     Deep extends number = number,
     isPartial extends boolean = false,
     Boundary extends boolean = false,
-> = Entity extends unknown
-    ? HoldsPath<Spec> extends true
-        ? CompositeKeyStringBuilderPath<
-              Entity,
-              [Deep] extends [never]
-                  ? Spec
-                  : number extends Deep
-                    ? Spec
-                    : SliceFromStart<Spec, Deep>,
-              Separator,
-              boolean extends isPartial ? false : isPartial,
-              null,
-              never,
-              Boundary,
-              Boundary extends true ? StopsBeforeLast<Spec, Deep> : false
-          >
-        : CompositeKeyStringBuilder<
-              Entity,
-              [Deep] extends [never]
-                  ? Spec
-                  : number extends Deep
-                    ? Spec
-                    : SliceFromStart<Spec, Deep>,
-              Separator,
-              boolean extends isPartial ? false : isPartial,
-              null,
-              never,
-              Boundary,
-              Boundary extends true ? StopsBeforeLast<Spec, Deep> : false
-          >
-    : never
+> = HoldsPath<Spec> extends true
+    ? CompositeKeyStringBuilderPath<
+          Entity,
+          [Deep] extends [never]
+              ? Spec
+              : number extends Deep
+                ? Spec
+                : SliceFromStart<Spec, Deep>,
+          Separator,
+          boolean extends isPartial ? false : isPartial,
+          null,
+          never,
+          Boundary,
+          Boundary extends true ? StopsBeforeLast<Spec, Deep> : false
+      >
+    : CompositeKeyStringBuilder<
+          Entity,
+          [Deep] extends [never]
+              ? Spec
+              : number extends Deep
+                ? Spec
+                : SliceFromStart<Spec, Deep>,
+          Separator,
+          boolean extends isPartial ? false : isPartial,
+          null,
+          never,
+          Boundary,
+          Boundary extends true ? StopsBeforeLast<Spec, Deep> : false
+      >
 
 type StopsBeforeLast<Spec, Deep extends number> = [Deep] extends [never]
     ? false

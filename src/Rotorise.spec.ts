@@ -181,6 +181,19 @@ describe('DynamoDB Utils', () => {
         floor(22587)
     })
 
+    it('refuses key parameters that mix the components of two variants of the entity', () => {
+        type Union =
+            | { a: 'a1'; b: 1; nested: { q: 'x1' } }
+            | { a: 'a2'; b: 2; nested: { q: 'x2' } }
+        const Plain = tableEntry<Union>()({ PK: ['a', 'b'] })
+        const Path = tableEntry<Union>()({ PK: ['a', { at: ['nested', 'q'] }] })
+        attest<'A#a1#B#1'>(Plain.unsafeKey('PK', { a: 'a1', b: 1 }))
+        // @ts-expect-error 'a1' is the a of the first variant, and 2 is the b of the second variant
+        Plain.unsafeKey('PK', { a: 'a1', b: 2 })
+        // @ts-expect-error 'x2' is the nested q of the second variant
+        Path.unsafeKey('PK', { a: 'a1', nested: { q: 'x2' } })
+    })
+
     it('tableEntry joins the key components with the separator, and reads an entry back as the entity', () => {
         type Entity =
             | { a: 'a1'; b: 1; c: true; z: 'never' }
