@@ -332,6 +332,16 @@ describe('a slice of a table item', () => {
         })
     })
 
+    it('states the guard of the slice: the patch holds only for an item of a variant of the slice', () => {
+        expect(
+            Pets.slice(object({ kind: string('CAT', 'FISH') })).preconditions,
+        ).toEqual([{ segments: ['kind'], in: [{ S: 'CAT' }, { S: 'FISH' }] }])
+        // a slice by a name holds the variants that hold the name, and the guard reads the name
+        expect(Pets.slice(object({ lives: number })).preconditions).toEqual([
+            { segments: ['lives'], type: 'N' },
+        ])
+    })
+
     it('is the table over extract: a pattern selects whole variants, by the tag or by a name', () => {
         // `lives` is a name of CAT and FISH, so the pattern keeps both
         expect(

@@ -19,18 +19,22 @@ import type {
     ObjectOf,
     ObjectSlot,
     PathOf,
+    Precondition,
     Result,
     TaggedCodec,
 } from './codec/codec'
 import {
     andThen,
+    at,
     CodecError,
     encodeAny,
     extract,
     failed,
     item,
+    narrow,
     orThrow,
     pathBuilder,
+    preconditions,
 } from './codec/codec'
 import { entryCodec, fieldOf, type KnownKeys } from './codec/derivedItem'
 import type { Reached, Segment } from './codec/frontier'
@@ -3528,7 +3532,7 @@ type SliceOf<Entity, Schema, Roles, CodecSpec> = <
 export type TableSlice<Entity, Schema, Roles, CodecSpec, Literal> = {
     /**
      * The key update that every variant of the slice gives. Where two variants give different
-     * updates, the refusal is a value of the kind `rewrite`.
+     * updates, the refusal is a value of the kind `slice`.
      */
     keyUpdates: <const Changed extends ChangeShape<Entity>>(
         changed: Changed &
@@ -3539,6 +3543,12 @@ export type TableSlice<Entity, Schema, Roles, CodecSpec, Literal> = {
         changed: Changed &
             SliceRefusal<Schema, Roles, CodecSpec, Literal, Changed>,
     ) => KeyUpdate<AbsentKeyNames<Schema>>
+    /**
+     * The guard of the slice: the condition that the item holds a variant of the slice. The patch of
+     * `keyUpdates` holds only for such an item, so put the guard in the `ConditionExpression` of the
+     * write. The guard is `preconditions` of the root narrowed by the pattern of the slice.
+     */
+    readonly preconditions: Result<readonly Precondition[]>
 }
 
 type OptionRefusal<Entity, Schema, Roles, Changed, Decided> =
@@ -5178,6 +5188,10 @@ const buildTable = (
             keyUpdates: sliceKeyUpdates,
             unsafeKeyUpdates: (changed: Record<string, unknown>) =>
                 orThrow(sliceKeyUpdates(changed)),
+            // one pattern selects the variants of the update and of the guard
+            preconditions: preconditions(
+                narrow(at(attributes as never, [] as never), pattern as never),
+            ),
         }
     }
 

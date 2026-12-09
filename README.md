@@ -298,12 +298,17 @@ const Pets = tableItem<Pet>()(
   },
 )
 
-Pets.slice(object({ kind: string('CAT', 'FISH') })).unsafeKeyUpdates({ lives: 3 })
+const Cats = Pets.slice(object({ kind: string('CAT', 'FISH') }))
+Cats.unsafeKeyUpdates({ lives: 3 })
 // => { set: { SK: { S: 'LIVES#3' } }, remove: [] }
+Cats.preconditions
+// => [{ segments: ['kind'], in: [{ S: 'CAT' }, { S: 'FISH' }] }]
 ```
 
-The patch is correct only for an item of the slice. The slice does not write that condition: add
-`kind IN (:cat, :fish)` to the `ConditionExpression` of the update.
+The patch is correct only for an item of the slice. `preconditions` of the slice states that
+condition as data, in the form of `preconditions(at(...))`: put the condition in the
+`ConditionExpression` of the update. The guard is `preconditions(narrow(at(codec, []), pattern))`,
+so one pattern selects the variants of the update and of the guard.
 
 ### `.infer`
 

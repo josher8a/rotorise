@@ -1327,3 +1327,4 @@ p442_keyUpdates_takes_one_argument	src/Rotorise.ts	s/^        keyUpdates: \(chan
 p443_a_disagreement_of_a_slice_is_its_own_kind	src/Rotorise.ts	s/^                'slice',$/                'rewrite',/	npx vitest --run src/codec/spec/key/slice.spec.ts	expected 'rewrite' to be 'slice'
 p443_a_slice_row_maps_a_disagreement_to_no_verdict	src/codec/lean/lean.update.spec.ts	s/patch instanceof CodecError \&\& patch\.kind === 'slice'$/false/	npx vitest --run src/codec/lean/lean.update.spec.ts	to be null
 p443_the_emitter_writes_a_disagreement_as_none	src/codec/lean/lean.ts	s/row\.outcome === null \? 'none'/row.outcome === null ? 'some (.rewrite)'/	npx vitest --run src/codec/lean/lean.update.spec.ts	expected 'some' to be 'none'
+p444_a_slice_states_its_guard	src/Rotorise.ts	s/^            preconditions: preconditions\($/            preconditions: ((_: unknown) => [])(/	npx vitest --run src/codec/spec/key/slice.spec.ts	states the guard of the slice

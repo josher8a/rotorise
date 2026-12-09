@@ -259,6 +259,7 @@ export const DogSlice = TaggedPets.slice(object({ kind: string('DOG') }))
 export const DogSlicePins = {
     keyUpdates: DogSlice.keyUpdates({ ownerId: 'o1' }),
     unsafeKeyUpdates: DogSlice.unsafeKeyUpdates({ ownerId: 'o1' }),
+    preconditions: DogSlice.preconditions,
 } satisfies { [K in keyof typeof DogSlice]: unknown }
 // the form of `keyCondition` with the name of an index
 export const IndexedPets = tableItem<{ petId: string; name: string }>()(
