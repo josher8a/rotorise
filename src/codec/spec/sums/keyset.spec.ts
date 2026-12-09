@@ -1,7 +1,7 @@
 /**
  * The key set is part of the term of a dissection, so each function that builds a codec from a codec
  * keeps the dissection where the result is a union of two or more objects. A dissection has
- * `encodePartial`, `variantOf` and `variants`, and a join of objects has none of the three. A copy
+ * `keys`, `variantOf` and `variants`, and a join of objects has none of the three. A copy
  * of the term that drops the key set turns a dissection into a join, and nothing else shows it.
  */
 import { describe, expect, it } from 'vitest'
@@ -143,7 +143,6 @@ type Variant = { readonly spec: Readonly<Record<string, AnyCodec>> }
 
 type Reading = {
     readonly keys?: readonly string[]
-    readonly encodePartial?: unknown
     readonly variantOf?: (tags: Readonly<Record<string, unknown>>) => unknown
     readonly variants?: () => readonly Variant[]
 }
@@ -167,7 +166,6 @@ describe('a function of a dissection keeps the dissection', () => {
                 if (!unionOfObjects(result)) return
                 applied += 1
                 const reading = item(result as never) as Reading
-                expect(typeof reading.encodePartial).toBe('function')
                 const { keys, variantOf, variants } = reading
                 if (!keys || !variantOf || !variants)
                     throw new Error(

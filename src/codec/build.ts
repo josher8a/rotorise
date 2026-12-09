@@ -280,34 +280,7 @@ export type AttributeOf<C> = C extends {
       : never
 
 /**
- * The attributes a patch writes, read off the patch rather than off the whole spec.
- *
- * Optional exactly where the patch's value admits `undefined`, because the implementation skips that
- * value: a key present with no value writes no attribute.
- *
- * A lower bound on {@link Encoded}, not on {@link EncodedBy}. The type keeps the declared names only.
- */
-export type EncodedPatch<Spec, Patch> = Encoded<Spec> extends infer Full
-    ? show<
-          {
-              [K in keyof Patch as K extends keyof Full
-                  ? undefined extends Patch[K]
-                      ? never
-                      : K
-                  : never]: Written<Full, K>
-          } & {
-              [K in keyof Patch as K extends keyof Full
-                  ? undefined extends Patch[K]
-                      ? K
-                      : never
-                  : never]?: Written<Full, K>
-          }
-      >
-    : never
-
-/**
- * The attribute at `K`, without the `undefined` that optionality adds. A patch that names the key has
- * settled whether the attribute is present.
+ * The attribute at `K`, without the `undefined` that optionality adds. A written attribute is present.
  */
 export type Written<Full, K> = Exclude<Full[K & keyof Full], undefined>
 

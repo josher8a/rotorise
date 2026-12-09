@@ -16,6 +16,7 @@ import type {
     AnyCodec,
     AttributeCodec,
     ItemCodec,
+    ObjectSlot,
     opaque,
     Rng,
     Segment,
@@ -27,6 +28,7 @@ import {
     encodeAny,
     failed,
     orThrow,
+    partial,
 } from './codec'
 import { accepts, holds, termOf } from './denote'
 import { asPath, Disagreement, setOwn } from './result'
@@ -651,15 +653,30 @@ const membersOf = (value: AttributeValue): unknown => {
 }
 
 /**
- * `encode`, `encodePartial` and `at(...).encode` must agree. Nothing structural forces the agreement.
- * A divergence makes a row read back differently after a partial write. Each path round-trips alone,
- * so a round-trip check cannot see the divergence.
+ * `encode`, the write of `partial(subject)` and `at(...).encode` must agree. `partial` reads the
+ * spec, `at` walks the term, and `encode` writes the term, so nothing structural forces the agreement. A divergence makes
+ * a row read back differently after a patch. Each path round-trips alone, so a round-trip check cannot see it.
+ *
+ * `partial` writes each field through one body, so the patch of a complete entity covers the patch of each name.
  */
-export const checkEncodePaths = <T, Spec>(
+export const checkEncodePaths = <
+    T,
+    Spec extends Readonly<Record<string, ObjectSlot>>,
+>(
     subject: ItemCodec<T, Spec>,
     options: CheckOptions<T> = {},
 ): void => {
     const { count, seed, equals, next } = resolved(options)
+    // the names exist only at run time, so the patch reads the spec as a record of slots
+    const spec: Readonly<Record<string, ObjectSlot>> = subject.spec
+    const patchCodec = partial({ spec, rest: subject.rest })
+    const patch = (value: unknown): AttributeMap => {
+        const written = orThrow(encodeAny(patchCodec, value))
+        if (!('M' in written)) {
+            throw new CodecError('an object codec wrote no map')
+        }
+        return written.M
+    }
     const fail = (what: string, i: number, a: unknown, b: unknown) => {
         throw new CodecError(
             `${what} at case ${i} with seed ${seed}\n  ${JSON.stringify(a)}\n  ${JSON.stringify(b)}`,
@@ -678,11 +695,11 @@ export const checkEncodePaths = <T, Spec>(
                 subject.unsafeEncode(value),
             )
         }
-        if (!equals(subject.unsafeEncodePartial(value), full)) {
+        if (!equals(patch(value), full)) {
             fail(
-                'unsafeEncodePartial of a complete entity differs from unsafeEncode',
+                'the patch of a complete entity differs from unsafeEncode',
                 i,
-                subject.unsafeEncodePartial(value),
+                patch(value),
                 full,
             )
         }
@@ -694,19 +711,6 @@ export const checkEncodePaths = <T, Spec>(
             const attribute = written[name]
             if (attribute === undefined) continue
             const one = (value as Record<string, unknown>)[name]
-
-            // the name is known only at run time, so no type ties `one` to the entity
-            const alone = subject.unsafeEncodePartial({
-                [name]: one,
-            } as Partial<T>) as unknown as AttributeMap
-            if (!equals(alone[name], attribute)) {
-                fail(
-                    `unsafeEncodePartial of '${name}' alone differs from unsafeEncode`,
-                    i,
-                    alone[name],
-                    attribute,
-                )
-            }
 
             // the path segment is a run time name, not a tuple element of the spec
             const named: readonly Segment[] = [name]

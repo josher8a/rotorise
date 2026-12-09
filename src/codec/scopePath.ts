@@ -647,7 +647,7 @@ type StartOfCodec<C> = C extends { readonly [itemOfMarker]?: [infer U] }
         : ['term', [[TermOf<U>, []]], Decoded<U>, MembersOf<U>, true]
     : StartOfItem<C>
 type StartOfItem<C> = C extends {
-    readonly encodePartial: unknown
+    readonly [itemMark]: true
     readonly spec: infer Spec
     readonly rest: infer Rest
     readonly unsafeDecode: (this: Closed, item: StoredItem) => infer T

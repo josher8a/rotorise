@@ -136,7 +136,6 @@ type Swappable = {
     readonly unsafeEncode: (value: never) => never
 } & Itemable<{
     readonly encode: (item: never) => unknown
-    readonly encodePartial: (patch: never) => unknown
     readonly discriminator: string
     readonly spec: Record<string, unknown>
 }>
@@ -182,15 +181,6 @@ describe.each(cases)('$name', ({ d, options, values }) => {
             Object.keys(item(one).spec),
         )
         expect(item(many).spec).toEqual(item(one).spec)
-    })
-
-    it('encodes a patch the same way', () => {
-        for (const value of values) {
-            const patch = { [d]: (value as Record<string, unknown>)[d] }
-            expect(item(many).encodePartial(patch as never)).toEqual(
-                item(one).encodePartial(patch as never),
-            )
-        }
     })
 })
 
@@ -598,9 +588,6 @@ describe('a tag under a caller adapter', () => {
         const read = Pets.unsafeDecode(row)
         expect(read).toEqual({ kind: 'dog', bark: 'woof' })
         expect(Pets.unsafeEncode(read)).toEqual(row)
-        expect(Pets.unsafeEncodePartial({ kind: 'dog' })).toEqual({
-            kind: { S: 'D' },
-        })
     })
 
     it('picks the variant of a plain tag beside it', () => {

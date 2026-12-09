@@ -346,10 +346,9 @@ describe('the type refuses what a lookup could not reach', () => {
     })
 })
 
-describe('a whole write names each attribute of the variant, and a patch names only some', () => {
+describe('a whole write names each attribute of the variant', () => {
     const reading = item(twoKey) as unknown as {
         readonly encode: (v: unknown) => unknown
-        readonly encodePartial: (v: unknown) => unknown
         readonly variants: () => readonly { readonly spec: object }[]
     }
 
@@ -357,13 +356,6 @@ describe('a whole write names each attribute of the variant, and a patch names o
         expect(String(reading.encode({ kind: 'pet', size: 'small' }))).toMatch(
             /'toy' is required/,
         )
-    })
-
-    it('accepts a patch that names the tags and no other attribute', () => {
-        expect(reading.encodePartial({ kind: 'pet', size: 'small' })).toEqual({
-            kind: { S: 'pet' },
-            size: { S: 'small' },
-        })
     })
 
     it('lists the variants in the order of the options', () => {

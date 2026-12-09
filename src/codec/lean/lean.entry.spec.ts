@@ -157,10 +157,9 @@ type Spec = {
     readonly configs?: readonly string[]
     readonly items?: readonly string[] // the items of toEntry, fromEntry and infer
     readonly changes?: readonly string[]
-    readonly calls?: readonly string[] // the methods that have no other loop: keys, keyCondition, toItem, fromItem, encodePartial
+    readonly calls?: readonly string[] // the methods that have no other loop: keys, keyCondition, toItem, fromItem
     readonly refused?: readonly string[] // arguments of toItem that the type refuses and the codec refuses as a value
     readonly args?: readonly string[] // the arguments of keys and keyCondition: Partial<Entity>, so a prefix or none is drawn
-    readonly patches?: readonly string[] // the changes that encodePartial reads
     readonly at?: string // construct: the text of the element where the error must start
     readonly rule?: string // construct: a text that the library rule message must hold
     readonly indexes?: readonly string[] // the names of the indexes that keyCondition reads
@@ -273,11 +272,6 @@ add({
             vk: 'typical',
         },
         chNone: { declared: '{}', value: '{}', vk: 'no-attribute' },
-        chGhost: {
-            declared: '{ note: string; ghost: number }',
-            value: "{ note: 'n2', ghost: 1 }",
-            vk: 'unheld-name',
-        },
         sFirst: {
             declared: '{ shelterId: string }',
             value: "{ shelterId: 's1' }",
@@ -345,8 +339,7 @@ add({
             items: ['ok', 'nonote', 'blank', 'sep'],
             args: ['ok', 'blank', 'none'],
             refused: ['none'],
-            patches: ['chNote', 'chName', 'chNone', 'chGhost'],
-            calls: ['keys', 'toItem', 'fromItem', 'encodePartial'],
+            calls: ['keys', 'toItem', 'fromItem'],
         },
         {
             id: 'pkList',
@@ -1654,7 +1647,6 @@ type Table = {
     readonly keyCondition: (a: object | string, b?: object) => unknown
     readonly toItem: (item: object) => unknown
     readonly fromItem: (stored: object) => unknown
-    readonly codec: { readonly encodePartial: (change: object) => unknown }
 }
 
 // The names are joined, so that no template cites a file that the tree does not hold.
@@ -2049,13 +2041,11 @@ export const printPool = (parts: number, reverse: boolean) => {
         }
         for (const method of s.calls ?? []) {
             const names =
-                method === 'encodePartial'
-                    ? (s.patches ?? [])
-                    : method === 'keys' || method.startsWith('keyCondition')
-                      ? (s.args ?? [])
-                      : method === 'toItem'
-                        ? [...(s.items ?? []), ...(s.refused ?? [])]
-                        : (s.items ?? [])
+                method === 'keys' || method.startsWith('keyCondition')
+                    ? (s.args ?? [])
+                    : method === 'toItem'
+                      ? [...(s.items ?? []), ...(s.refused ?? [])]
+                      : (s.items ?? [])
             if (method === 'keyConditionIndex') {
                 for (const index of s.indexes ?? [])
                     for (const name of names) {
@@ -2125,14 +2115,9 @@ export const printPool = (parts: number, reverse: boolean) => {
                         ? table.keys(value)
                         : method === 'keyCondition'
                           ? table.keyCondition(value)
-                          : method === 'toItem'
-                            ? table.toItem(value)
-                            : table.codec.encodePartial(value),
+                          : table.toItem(value),
                 )
-                const expr =
-                    method === 'encodePartial'
-                        ? `${T}.codec.encodePartial(v_${e.id}_${name})`
-                        : `${T}.${method}(v_${e.id}_${name})`
+                const expr = `${T}.${method}(v_${e.id}_${name})`
                 const c = call(method, text, expr, run, axes)
                 if (run.ok) result(method, text, c.v, c.id, run.value, axes)
             }
@@ -2232,7 +2217,6 @@ const GROUP_ROWS = {
     keyCondition: 32,
     toItem: 10,
     fromItem: 12,
-    encodePartial: 8,
 }
 
 describe('the pool of the entry methods', () => {
@@ -2624,7 +2608,6 @@ describe('the pool of the entry methods', () => {
             keyCondition: count('keyCondition'),
             toItem: count('toItem'),
             fromItem: count('fromItem'),
-            encodePartial: count('encodePartial'),
         }).toEqual(GROUP_ROWS)
     })
 

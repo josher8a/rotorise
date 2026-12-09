@@ -443,13 +443,13 @@ describe('the free names of a codec', () => {
      * **An open term refuses each use, and the refusal comes before the read.** A write that reaches
      * only the closed options would pass, so the refusal reads the free names of the whole term.
      */
-    it('refuses each whole-item use of an open object, and a patch and a decode as well', () => {
+    it('refuses each whole-item use of an open object, a write and a decode', () => {
         const reading = item(object({ a: ref('X') })) as unknown as {
-            readonly encodePartial: (v: unknown) => unknown
+            readonly encode: (v: unknown) => unknown
             readonly decode: (v: unknown) => unknown
         }
         const free = /this codec reads 'X' through a `ref` that no scope binds/
-        expect(String(reading.encodePartial({}))).toMatch(free)
+        expect(String(reading.encode({}))).toMatch(free)
         expect(String(reading.decode({}))).toMatch(free)
     })
 
@@ -460,12 +460,11 @@ describe('the free names of a codec', () => {
                 object({ t: string('b') }),
             ] as never),
         ) as unknown as Record<
-            'encode' | 'encodePartial' | 'decode' | 'variantOf',
+            'encode' | 'decode' | 'variantOf',
             (v: unknown) => unknown
         >
         const free = /this codec reads 'k' through a `ref` that no scope binds/
         expect(String(reading.encode({ t: 'b' }))).toMatch(free)
-        expect(String(reading.encodePartial({ t: 'b' }))).toMatch(free)
         expect(String(reading.decode({ t: { S: 'b' } }))).toMatch(free)
         expect(String(reading.variantOf({ t: 'b' }))).toMatch(free)
     })

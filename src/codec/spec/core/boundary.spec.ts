@@ -805,9 +805,6 @@ describe('a whole-item write', () => {
         for (const Whole of [item(Pet), item(Tagged)]) {
             for (const bad of [new PetRow(), ['x'], null, undefined]) {
                 expect(Whole.encode(bad as never)).toBeInstanceOf(CodecError)
-                expect(Whole.encodePartial(bad as never)).toBeInstanceOf(
-                    CodecError,
-                )
             }
         }
     })

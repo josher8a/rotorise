@@ -35,7 +35,7 @@ import type { Reached, Segment } from './codec/frontier'
 import { keyValueOf } from './codec/nativeWrite'
 import { constantOf } from './codec/objects'
 import { setOwn } from './codec/result'
-import type { itemMark } from './codec/scope'
+import { itemMark } from './codec/scope'
 import type { ChildAt, CodecAt, PathReads } from './codec/scopePath'
 import type { KeyText } from './codec/sums'
 import type { Field, markedCodec, Term, writesMarker } from './codec/term'
@@ -3704,23 +3704,22 @@ type ItemCodecRuntime = ItemCodec<
 >
 
 /**
+ * The item mark separates an item codec from an object codec, which writes an attribute and not an item.
  * `rest` separates an item codec from a tagged codec, which has no single set of attributes.
  */
 const isItemCodec = (value: unknown): value is ItemCodecRuntime =>
-    callable<ItemCodecRuntime>(value, ['unsafeEncodePartial']) &&
+    callable<ItemCodecRuntime>(value, ['unsafeEncode', 'unsafeDecode']) &&
+    itemMark in value &&
     'rest' in value
 
 const isCodecLike = (value: unknown): value is AnyCodec =>
     callable<AnyCodec>(value, ['unsafeEncode', 'unsafeDecode'])
 
-/** A tagged codec the library builds always has `encodePartial`, so the guard asks for it. */
+/** A tagged codec the library builds always has `variantOf` and `variants`, so the guard asks for them. */
 type TaggedRuntime = TaggedCodec<
     Record<string, unknown>,
     Record<string, Record<string, ObjectSlot>>
 > & {
-    readonly encodePartial: (
-        patch: Record<string, unknown>,
-    ) => AttributeMap | CodecError
     readonly variantOf: (
         item: Record<string, unknown>,
     ) => ItemCodecRuntime | CodecError
@@ -3745,7 +3744,6 @@ const isTagged = (value: unknown): value is TaggedRuntime =>
     callable<TaggedRuntime>(value, [
         'unsafeEncode',
         'unsafeDecode',
-        'encodePartial',
         'variantOf',
         'variants',
     ]) && typeof value.discriminator === 'string'
@@ -3991,16 +3989,10 @@ type BuiltCodecOnly<S> = [S] extends [undefined]
  */
 type NarrowerItemCodec<Entity, Spec, Rest> = Omit<
     ItemCodec<Entity, Spec, Rest>,
-    | 'encode'
-    | 'unsafeEncode'
-    | 'encodePartial'
-    | 'unsafeEncodePartial'
-    | typeof writesMarker
+    'encode' | 'unsafeEncode' | typeof writesMarker
 > & {
     readonly encode: unknown
     readonly unsafeEncode: unknown
-    readonly encodePartial: unknown
-    readonly unsafeEncodePartial: unknown
 }
 
 /**
@@ -5164,7 +5156,6 @@ export type {
     DerivedUnion,
     ElementMark,
     Encoded,
-    EncodedPatch,
     EncodedVariants,
     EntryOptionSpecs,
     EntrySpec,

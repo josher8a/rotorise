@@ -10,8 +10,8 @@
  * - **place**: a foreign value at one name gives a refusal at that name. An absent name and an
  *   undeclared name are refusals of the item itself, so their path is empty, as the error path spec
  *   states.
- * - **route**: `encode` and `encodePartial` refuse one foreign value with one path and one reason.
- *   A patch of a union carries the tags of its variant, because the tags choose the variant.
+ * - **route**: `encode` and the write of the codec that `partial` derives refuse one foreign value
+ *   with one path and one reason. `partial` derives from an object, so the law reads the object entry.
  * - **value**: each route returns a refusal, and throws nothing.
  * - **names**: a codec whose names are names of `Object.prototype` answers each row as the same codec
  *   with plain names.
@@ -50,6 +50,7 @@ import {
     object,
     opaque,
     optional,
+    partial,
     ref,
     refine,
     scope,
@@ -62,11 +63,22 @@ import { arbitraryOf, checkDecodesAreWritable, rngFrom } from '../../testing'
 
 type Routes = {
     readonly encode: (value: unknown) => unknown
-    readonly encodePartial: (value: unknown) => unknown
     readonly decode: (row: unknown) => unknown
 }
 
-type Entry = { readonly codec: Routes; readonly tags: readonly string[] }
+type Entry = {
+    readonly codec: Routes
+    readonly tags: readonly string[]
+    readonly patch?: Routes['encode']
+}
+
+const Plain = object({
+    name: string,
+    age: number,
+    tags: array(string),
+    kind: string('a', 'b'),
+    nick: optional(string),
+})
 
 const routes = (codec: unknown): Routes => codec as Routes
 
@@ -85,18 +97,9 @@ const only = (tag: string, text: 'D' | 'C') =>
 
 const pool: Record<string, Entry> = {
     'an object with a literal, a list and an optional name': {
-        codec: routes(
-            item(
-                object({
-                    name: string,
-                    age: number,
-                    tags: array(string),
-                    kind: string('a', 'b'),
-                    nick: optional(string),
-                }),
-            ),
-        ),
+        codec: routes(item(Plain)),
         tags: [],
+        patch: routes(item(partial(Plain))).encode,
     },
     'a discriminated union': {
         codec: routes(
@@ -190,7 +193,7 @@ const drawn = (codec: Routes, count: number): Record<string, unknown>[] => {
 }
 
 /** Each case: the entity with one name replaced, the patch of that name, and both outcomes. */
-const cases = ({ codec, tags }: Entry) =>
+const cases = ({ codec, tags, patch }: Entry) =>
     drawn(codec, 20).flatMap((entity) =>
         [...Object.keys(entity), UNDECLARED].flatMap((name) =>
             (name === UNDECLARED ? ['x'] : FOREIGN).map((value) => {
@@ -201,9 +204,9 @@ const cases = ({ codec, tags }: Entry) =>
                     whole: outcome(() =>
                         codec.encode({ ...entity, [name]: value }),
                     ),
-                    patch: outcome(() =>
-                        codec.encodePartial({ ...own, [name]: value }),
-                    ),
+                    patch:
+                        patch &&
+                        outcome(() => patch({ ...own, [name]: value })),
                 }
             }),
         ),
@@ -259,7 +262,7 @@ describe('a refusal is one value, whatever route reaches it', () => {
 
         it(`refuses at the name that holds the foreign value, for ${what}`, () => {
             const misplaced = all.flatMap(({ name, value, whole, patch }) =>
-                [whole, patch].flatMap((o) =>
+                [whole, ...(patch ? [patch] : [])].flatMap((o) =>
                     o.kind === 'refused' &&
                     name !== UNDECLARED &&
                     o.path[0] !== name
@@ -273,26 +276,30 @@ describe('a refusal is one value, whatever route reaches it', () => {
             expect(misplaced).toEqual([])
         })
 
-        it(`gives one refusal on a write and on a patch, for ${what}`, () => {
-            const apart = all.flatMap(({ name, value, whole, patch }) =>
-                whole.kind === 'written' && patch.kind === 'written'
-                    ? []
-                    : JSON.stringify(whole) === JSON.stringify(patch) ||
-                        (whole.kind === 'refused' &&
-                            patch.kind === 'refused' &&
-                            JSON.stringify([whole.path, whole.reason]) ===
-                                JSON.stringify([patch.path, patch.reason]))
-                      ? []
-                      : [
-                            `${name} = ${JSON.stringify(value)}: ${JSON.stringify(whole)} / ${JSON.stringify(patch)}`,
-                        ],
-            )
-            expect(apart).toEqual([])
-        })
+        if (entry.patch)
+            it(`gives one refusal on a write and on a patch, for ${what}`, () => {
+                const apart = all.flatMap(({ name, value, whole, patch }) =>
+                    patch === undefined ||
+                    (whole.kind === 'written' && patch.kind === 'written')
+                        ? []
+                        : JSON.stringify(whole) === JSON.stringify(patch) ||
+                            (whole.kind === 'refused' &&
+                                patch.kind === 'refused' &&
+                                JSON.stringify([whole.path, whole.reason]) ===
+                                    JSON.stringify([patch.path, patch.reason]))
+                          ? []
+                          : [
+                                `${name} = ${JSON.stringify(value)}: ${JSON.stringify(whole)} / ${JSON.stringify(patch)}`,
+                            ],
+                )
+                expect(apart).toEqual([])
+            })
 
         it(`returns each refusal as a value, for ${what}`, () => {
             const thrown = all.flatMap(({ whole, patch }) =>
-                [whole, patch].filter((o) => o.kind === 'threw'),
+                [whole, ...(patch ? [patch] : [])].filter(
+                    (o) => o.kind === 'threw',
+                ),
             )
             expect(thrown).toEqual([])
         })

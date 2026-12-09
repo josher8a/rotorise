@@ -245,7 +245,7 @@ describe('the rulings at a root that is not an item', () => {
             CodecError,
         )
         expect(at(Holder, ['a']).encode(deep)).toBeInstanceOf(CodecError)
-        // a union's whole-item reading writes a row too, though it offers no `encodePartial`
+        // a union's whole-item reading writes a row too, though it declares no single spec
         const Either = union([Holder, object({ a: opaque, b: string })])
         expect(at(itemOf(Either), ['a']).encode(deep)).not.toBeInstanceOf(
             CodecError,

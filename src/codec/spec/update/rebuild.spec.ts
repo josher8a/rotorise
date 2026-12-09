@@ -40,6 +40,7 @@ import {
     number,
     object,
     optional,
+    partial,
     string,
 } from '../../codec'
 
@@ -185,13 +186,14 @@ describe('the keys a change invalidates', () => {
     })
 
     it('does not encode the attributes — that is the codec, separately', () => {
-        expect(Adoption.codec.unsafeEncodePartial(change)).toEqual({
+        const Patch = item(partial(Adoption.codec))
+        expect(Patch.unsafeEncode(change)).toEqual({
             status: { S: 'PACKING' },
             updatedAt: { S: '2026-08-26T00:00:00.000Z' },
         })
         // an UpdateItem is the two put together, by the caller who knows they want both
         expect({
-            ...Adoption.codec.unsafeEncodePartial(change),
+            ...Patch.unsafeEncode(change),
             ...Adoption.unsafeKeyUpdates(change).set,
         }).toEqual({
             status: { S: 'PACKING' },

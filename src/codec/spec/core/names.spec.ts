@@ -40,6 +40,7 @@ import {
     object,
     opaque,
     optional,
+    partial,
     scope,
     string,
     undefinable,
@@ -442,12 +443,12 @@ describe('a pattern or a meet over an attribute named __proto__', () => {
         } as never)
     const row = (text: string) => JSON.parse(text)
 
-    it('keeps the name as an own key in a partial write', () => {
+    it('keeps the name as an own key in the write of a derived patch', () => {
         const written = (
-            item(object(named(string) as never)) as unknown as {
-                encodePartial: (patch: unknown) => unknown
+            item(partial(object(named(string) as never))) as unknown as {
+                encode: (patch: unknown) => unknown
             }
-        ).encodePartial(row('{"__proto__":"a"}'))
+        ).encode(row('{"__proto__":"a"}'))
         expect(own(written)).toBe(true)
     })
 

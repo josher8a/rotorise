@@ -123,27 +123,6 @@ describe('tagged', () => {
         })
     })
 
-    it('patches through the variant the discriminator names', () => {
-        const patch = Account.unsafeEncodePartial({
-            type: 'STAFF',
-            weight: 9,
-        })
-        expect(patch).toEqual({
-            type: { S: 'STAFF' },
-            weight: { N: '9' },
-        })
-    })
-
-    it('refuses a patch attribute belonging to another variant', () => {
-        expect(() =>
-            Account.unsafeEncodePartial({
-                type: 'OWNER',
-                // `weight` is not an attribute of OWNER
-                weight: 9,
-            } as never),
-        ).toThrow(CodecError)
-    })
-
     it('refuses an item whose discriminator names no variant', () => {
         const rogue: AttributeMap = {
             ...Account.unsafeEncode(plain),

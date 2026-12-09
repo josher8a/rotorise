@@ -29,7 +29,6 @@ export type {
     DerivedUnion,
     ElementMark,
     Encoded,
-    EncodedPatch,
     EncodedVariants,
     EntryOptionSpecs,
     EntrySpec,

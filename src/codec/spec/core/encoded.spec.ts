@@ -41,6 +41,8 @@ import {
     object,
     opaque,
     optional,
+    partial,
+    pick,
     string,
     union,
 } from '../../codec'
@@ -289,31 +291,36 @@ describe('an item codec types what it writes', () => {
 })
 
 /**
- * A patch types what *it* writes, not what the entity could hold.
+ * A derived codec types what *it* writes, not what the entity could hold.
  *
- * `Partial<Encoded<Spec>>` was the weaker answer: every attribute optional, so an `UpdateItem` built
- * from one was checked against the whole entity rather than against the attributes being set.
+ * `Partial<Encoded<Spec>>` is the weaker answer: every attribute optional, so an `UpdateItem` built
+ * from one is checked against the whole entity rather than against the attributes being set.
  */
-describe('a patch types the attributes it names', () => {
-    it('names them, and only them', () => {
-        const written = Pet.unsafeEncodePartial({ price: '1', note: 'hi' })
+describe('a derived codec types the attributes it writes', () => {
+    it('pick names them, and only them', () => {
+        const written = item(pick(Pet, 'price', 'weight')).unsafeEncode({
+            price: '1',
+            weight: 2,
+        })
 
-        // the two named attributes are present and known — no optional chaining
+        // the two picked attributes are present and known: no optional chaining
         const price: string = written.price.N
-        const note: string = written.note.S
-        expect([price, note]).toEqual(['1', 'hi'])
+        const weight: string = written.weight.N
+        expect([price, weight]).toEqual(['1', '2'])
 
-        // @ts-expect-error the patch does not name `weight`, so it writes no such attribute
-        written.weight
+        // @ts-expect-error the codec does not pick `note`, so it writes no such attribute
+        written.note
     })
 
-    it('keeps a patched attribute optional only where the patch may lack it', () => {
-        const maybe: string | undefined = undefined
-        const patch: { note?: string } =
-            maybe === undefined ? {} : { note: maybe }
-        const written = Pet.unsafeEncodePartial(patch)
-        // `note` may or may not be written, because the patch may lack it
-        expect(written.note?.S).toBeUndefined()
+    it('partial keeps an attribute optional, because the patch may lack it', () => {
+        const { price: _price, ...unpriced } = pet
+        const written = item(partial(Pet, 'price')).unsafeEncode(unpriced)
+        // the read runs only in the type checker: at run time `price` is absent
+        const unchecked = () =>
+            // @ts-expect-error `price` may be absent from the write
+            written.price.N
+        void unchecked
+        expect(written.price?.N).toBeUndefined()
     })
 })
 

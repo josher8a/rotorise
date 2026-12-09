@@ -15,7 +15,6 @@ import type {
     Closed,
     Decoded,
     EncodedBy,
-    EncodedPatch,
     EncodedVariants,
     Free,
     FreeOf,
@@ -450,21 +449,15 @@ type UnionItemArity<Ix extends UnionIx> = Ix extends readonly [
         : 'many'
     : 'none'
 
-type UnionItemGate<K, Ix extends UnionIx> = K extends
-    | 'encodePartial'
-    | 'unsafeEncodePartial'
-    ? UnionItemArity<Ix> extends 'none'
-        ? never
-        : K
-    : K extends 'discriminator'
-      ? UnionItemArity<Ix> extends 'one'
+type UnionItemGate<K, Ix extends UnionIx> = K extends 'discriminator'
+    ? UnionItemArity<Ix> extends 'one'
+        ? K
+        : never
+    : K extends 'keys'
+      ? UnionItemArity<Ix> extends 'many'
           ? K
           : never
-      : K extends 'keys'
-        ? UnionItemArity<Ix> extends 'many'
-            ? K
-            : never
-        : K
+      : K
 
 type UnionItemMembers<
     T,
@@ -474,15 +467,6 @@ type UnionItemMembers<
     readonly [itemMark]: true
     readonly encode: (this: Closed, item: T) => Result<AttributeMap>
     readonly unsafeEncode: (this: Closed, item: T) => AttributeMap
-    /** The keys are required in a patch, because they choose the member. */
-    readonly encodePartial: (
-        this: Closed,
-        patch: Partial<T> & Pick<T, UnionKeysOf<Ix> & keyof T>,
-    ) => Result<AttributeMap>
-    readonly unsafeEncodePartial: (
-        this: Closed,
-        patch: Partial<T> & Pick<T, UnionKeysOf<Ix> & keyof T>,
-    ) => AttributeMap
     readonly decode: (this: Closed, item: StoredItem) => Result<T>
     readonly unsafeDecode: (this: Closed, item: StoredItem) => T
     readonly discriminator: UnionKeysOf<Ix>
@@ -517,15 +501,6 @@ export type ItemCodec<T, Spec = unknown, Rest = undefined, Tm = OfParts> = {
     readonly [itemMark]: true
     readonly encode: (this: Closed, item: T) => Result<EncodedBy<Spec, Rest>>
     readonly unsafeEncode: (this: Closed, item: T) => EncodedBy<Spec, Rest>
-    /** A whole-value codec does not fit DynamoDB `UpdateItem`, which addresses attributes one at a time. */
-    readonly encodePartial: <const Patch extends Partial<T>>(
-        this: Closed,
-        patch: Patch,
-    ) => Result<EncodedPatch<Spec, Patch>>
-    readonly unsafeEncodePartial: <const Patch extends Partial<T>>(
-        this: Closed,
-        patch: Patch,
-    ) => EncodedPatch<Spec, Patch>
     readonly decode: (this: Closed, item: StoredItem) => Result<T>
     readonly unsafeDecode: (this: Closed, item: StoredItem) => T
     readonly spec: Spec
@@ -552,11 +527,6 @@ export const objectItem = (itemDef: TermNode<'object'>): ObjectItem => {
         encode: (item) =>
             openRefusal(itemDef) ?? itemRefusal(item) ?? (write(item) as never),
 
-        encodePartial: (patch) =>
-            openRefusal(itemDef) ??
-            itemRefusal(patch) ??
-            (body.encode(patch, 0, true) as never),
-
         decode: (item) =>
             openRefusal(itemDef) ??
             itemRefusal(item) ??
@@ -564,7 +534,6 @@ export const objectItem = (itemDef: TermNode<'object'>): ObjectItem => {
 
         unsafeEncode: (item) => orThrow(self.encode(item)),
         unsafeDecode: (item) => orThrow(self.decode(item)),
-        unsafeEncodePartial: (patch) => orThrow(self.encodePartial(patch)),
 
         spec,
         rest,
@@ -702,12 +671,6 @@ export const dissectionOf = (
             andThen(andThen(tagOf(item), pick), (variant) =>
                 variant.encode(item),
             ),
-        encodePartial: (patch: Partial<T>) =>
-            openRefusal(unionDef) ??
-            itemRefusal(patch) ??
-            andThen(andThen(tagOf(patch), pick), (variant) =>
-                variant.encodePartial(patch),
-            ),
         decode: (item: StoredItem) =>
             openRefusal(unionDef) ??
             itemRefusal(item) ??
@@ -720,8 +683,6 @@ export const dissectionOf = (
             openRefusal(unionDef) ?? andThen(tagOf(item), pick),
         variants: () => resolved().members.map(([, variant]) => variant),
         unsafeEncode: (item: T) => orThrow(self.encode(item)),
-        unsafeEncodePartial: (patch: Partial<T>) =>
-            orThrow(self.encodePartial(patch)),
         unsafeDecode: (item: StoredItem) => orThrow(self.decode(item)),
         keys: ks,
         ...(oneKey === undefined ? {} : { discriminator: oneKey }),

@@ -31,23 +31,35 @@ const PetItem = item(Pet)
 describe('partial', () => {
     const Patch = item(partial(Pet))
 
-    it('writes the names that a patch holds, as encodePartial writes them', () => {
-        const patches = [
-            {},
-            { name: 'rex' },
-            { age: 3 },
-            { tags: ['a'] },
-            { owner: { name: 'ann', age: 40 } },
-            {
-                id: 'p1',
-                name: 'rex',
-                age: 3,
-                tags: [],
-                owner: { name: 'b', age: 1 },
-            },
+    it('writes each name that a patch holds as the whole write writes it, and no other name', () => {
+        const pet = {
+            id: 'p1',
+            name: 'rex',
+            age: 3,
+            tags: ['a'],
+            owner: { name: 'ann', age: 40 },
+        }
+        const whole = PetItem.unsafeEncode(pet)
+        const subsets = [
+            [],
+            ['name'],
+            ['age'],
+            ['tags'],
+            ['owner'],
+            Object.keys(pet),
         ]
-        for (const patch of patches) {
-            expect(Patch.encode(patch)).toEqual(PetItem.encodePartial(patch))
+        for (const names of subsets) {
+            const patch = Object.fromEntries(
+                names.map((name) => [name, pet[name as keyof typeof pet]]),
+            )
+            expect(Patch.encode(patch)).toEqual(
+                Object.fromEntries(
+                    names.map((name) => [
+                        name,
+                        whole[name as keyof typeof whole],
+                    ]),
+                ),
+            )
         }
     })
 

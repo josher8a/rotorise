@@ -385,13 +385,12 @@ export const bodySem = (
     }
     const restPair = rest && pairFor(rest)
     return {
-        encode: (held, enclosing = 0, partial = false) => {
+        encode: (held, enclosing = 0) => {
             const out: Record<string, AttributeValue> = {}
             for (const { name, pair: attribute, field } of declared) {
                 const value = own(held, name)
                 if (value === undefined) {
-                    // a partial write names only the keys it holds, so no key is required
-                    if (partial || !alwaysWritten(field)) continue
+                    if (!alwaysWritten(field)) continue
                     return new CodecError(
                         `'${name}' is required and was not given`,
                     )
@@ -1097,7 +1096,6 @@ export type ItemPair = {
     readonly encode: (
         held: Record<string, unknown>,
         enclosing?: number,
-        partial?: boolean,
     ) => Result<Record<string, AttributeValue>>
     readonly decode: (
         item: Readonly<Record<string, AttributeValue>>,

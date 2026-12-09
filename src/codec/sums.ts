@@ -259,7 +259,7 @@ export const dissect = <T extends Record<string, unknown>>(
             'a discriminated union needs at least one option, and this one has none — no tag reaches a variant, so nothing can be written or read. If a codec that admits no value is what you meant, that is \`never\`',
         )
     }
-    // The key set is a lookup for `encodePartial` and the item path. No term carries it.
+    // The key set is a lookup for the item path. No term carries it.
     const node: TermNode<'union'> = {
         ...unionNodeOf([termOf(first), ...rest.map(termOf)]),
         keys: ks,

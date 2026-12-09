@@ -12,7 +12,6 @@ export type {
     Closed,
     Decoded,
     Encoded,
-    EncodedPatch,
     EncodedVariants,
     Free,
     Marks,

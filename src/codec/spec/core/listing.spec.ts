@@ -24,6 +24,7 @@ import {
     object,
     opaque,
     optional,
+    partial,
     set,
     string,
 } from '../../codec'
@@ -327,7 +328,7 @@ describe('a wide entity, encoded', () => {
     })
 
     it('encodes only what a patch carries, for UpdateItem', () => {
-        const patch = Listing.unsafeEncodePartial({
+        const patch = itemOf(partial(Listing)).unsafeEncode({
             availableCount: '3',
             status: ListingStatus.SOLD,
             status_SOLD_setAt: '2026-02-02T00:00:00.000Z',

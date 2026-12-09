@@ -199,6 +199,15 @@ describe('the codec option is a codec that carries the readers of a path', () =>
         ).toThrow('item(object({ ... }))')
     })
 
+    it('refuses an object codec at construction, because an object codec writes an attribute and not an item', () => {
+        expect(() =>
+            tableEntry<{ petId: string; name: string }>()(
+                { PK: ['petId'] },
+                { codec: object(attributes) as never },
+            ),
+        ).toThrow('neither an item codec nor a tagged one')
+    })
+
     it('refuses an item codec that carries no reader of a path, because a key component is read by path', () => {
         const built = itemOf(object(attributes))
         const { spec, rest, def, encode, decode } = built
@@ -214,8 +223,6 @@ describe('the codec option is a codec that carries the readers of a path', () =>
             decode,
             unsafeEncode: built.unsafeEncode,
             unsafeDecode: built.unsafeDecode,
-            unsafeEncodePartial: built.unsafeEncodePartial,
-            encodePartial: built.encodePartial,
         }
         expect(() =>
             tableEntry<{ petId: string; name: string }>()(

@@ -56,7 +56,6 @@
 #                  `CodecError` to the type of the result.
 #   fromItem       `fromItem` on a stored item. An error value is an `either` row, and its `result` row
 #                  assigns a `CodecError` to the type of the result.
-#   encodePartial  `encodePartial` of the codec of an entry, on a change.
 #
 # The tables with the suffix `_sep` hold the option `separator`, with the text `|`.
 #
@@ -70,7 +69,6 @@
 #   text|<id>   the message holds a rule text of the library, and the text lacks the rule that the row
 #               states in `rule`. A plain compiler message is no fact, because TypeScript 6 and 7 give
 #               another code for one refusal.
-# either encodePartial refused 0 built 1
 # either fromItem refused 0 built 4
 # either key refused 127 built 73
 # either keyCondition refused 0 built 7

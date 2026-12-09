@@ -74,6 +74,7 @@ import {
     object,
     opaque,
     optional,
+    partial,
     path,
     pathBuilder,
     refine,
@@ -393,7 +394,7 @@ describe('nested variant codecs', () => {
 
     it('patches the top level without touching the nest', () => {
         expect(
-            AdoptionCodec.unsafeEncodePartial({ currentLegIndex: 1 }),
+            item(partial(AdoptionCodec)).unsafeEncode({ currentLegIndex: 1 }),
         ).toEqual({
             currentLegIndex: { N: '1' },
         })

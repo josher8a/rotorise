@@ -26,7 +26,6 @@ DerivedUnion
 DynamoNumber
 ElementMark
 Encoded
-EncodedPatch
 EncodedVariants
 EntryOptionSpecs
 EntrySpec

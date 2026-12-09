@@ -1066,7 +1066,7 @@ describe('a law of the harness fails on the defect that it names', () => {
         const Pet = item(object({ id: string, name: string }))
         const planted = (change: {
             readonly unsafeEncode?: (value: Pet) => unknown
-            readonly unsafeEncodePartial?: (value: Partial<Pet>) => unknown
+            readonly spec?: object
         }) =>
             new Proxy(Pet, {
                 get: (target, key, self) =>
@@ -1076,35 +1076,27 @@ describe('a law of the harness fails on the defect that it names', () => {
             Object.fromEntries(
                 Object.keys(write).map((name) => [name, { S: 'planted' }]),
             )
+        // a spec that `partial` reads: each name writes 'planted', and the term stays
+        const plantedText = held(string, string, {
+            encode: (_: string) => 'planted',
+            decode: (s: string) => s,
+            arbitrary: () => 'a',
+        })
+        const plantedSpec = { id: plantedText, name: plantedText }
 
         it('reports a patch of a complete entity that differs from the write', () => {
-            const Planted = planted({ unsafeEncodePartial: () => ({}) })
+            const Planted = planted({ spec: plantedSpec })
             expect(() =>
                 checkEncodePaths(Planted, { count: 3, seed: 20260924 }),
             ).toThrow(
-                /unsafeEncodePartial of a complete entity differs from unsafeEncode at case 0/,
-            )
-        })
-
-        it('reports a patch of one name that differs from the attribute of the write', () => {
-            const Planted = planted({
-                unsafeEncodePartial: (value) =>
-                    Object.keys(value).length === 1
-                        ? planting(value)
-                        : Pet.unsafeEncodePartial(value),
-            })
-            expect(() =>
-                checkEncodePaths(Planted, { count: 3, seed: 20260924 }),
-            ).toThrow(
-                /unsafeEncodePartial of '(id|name)' alone differs from unsafeEncode at case 0/,
+                /the patch of a complete entity differs from unsafeEncode at case 0/,
             )
         })
 
         it('reports a write at a path that differs from the attribute of the write', () => {
             const Planted = planted({
                 unsafeEncode: (value) => planting(Pet.unsafeEncode(value)),
-                unsafeEncodePartial: (value) =>
-                    planting(Pet.unsafeEncodePartial(value)),
+                spec: plantedSpec,
             })
             expect(() =>
                 checkEncodePaths(Planted, { count: 3, seed: 20260924 }),

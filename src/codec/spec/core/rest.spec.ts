@@ -18,6 +18,7 @@ import {
     object,
     opaque,
     optional,
+    partial,
     ref,
     refine,
     scope,
@@ -92,7 +93,8 @@ describe('an open type', () => {
     })
 
     it('a patch writes a name that the open entry admits', () => {
-        const patch = Meta.encodePartial({ holdId: 'lock-2', expiresIn: 60 })
+        const Patch = itemOf(partial(Meta))
+        const patch = Patch.encode({ holdId: 'lock-2', expiresIn: 60 })
         expect(patch).toEqual({
             holdId: { S: 'lock-2' },
             expiresIn: { N: '60' },
@@ -108,9 +110,7 @@ describe('an open type', () => {
             expiresIn: whole.expiresIn,
         })
         // and through the open entry's codec, which refuses what that codec refuses
-        expect(Meta.encodePartial({ holdId: [] as never })).toBeInstanceOf(
-            CodecError,
-        )
+        expect(Patch.encode({ holdId: [] as never })).toBeInstanceOf(CodecError)
     })
 
     it('decodes an attribute no version of the code has ever seen', () => {
@@ -285,12 +285,12 @@ describe('a strict object', () => {
 
     it('refuses an undeclared attribute in a patch', () => {
         expect(() =>
-            Closed.unsafeEncodePartial({ retired: 'x' } as never),
+            itemOf(partial(Closed)).unsafeEncode({ retired: 'x' } as never),
         ).toThrow(CodecError)
     })
 
     it('refuses an undeclared name in a patch with the text of the whole write, because one body writes both', () => {
-        const patch = Closed.encodePartial({ retired: 'x' } as never)
+        const patch = itemOf(partial(Closed)).encode({ retired: 'x' } as never)
         const whole = Closed.encode({ id: 'w1', retired: 'x' } as never)
         expect(patch).toBeInstanceOf(CodecError)
         expect((patch as CodecError).message).toEqual(
