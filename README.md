@@ -264,6 +264,47 @@ PetTable.encode({ petId: 'p1', age: 3, name: 'Rex' })
 //      PK: { S: 'PETID#p1' }, GSI1SK: { N: '3' } }
 ```
 
+### `.slice(pattern)`
+
+A table item with a tagged codec has slices. `slice(pattern)` is the sugar of `extract`: the table over
+`extract(codec, pattern)`. A slice keeps whole variants: the pattern selects variants by the tag, or by
+a name that the variant holds, and narrows no attribute. The item holds one variant of the slice, and
+the update does not know which. `keyUpdates` of the slice gives the update that every variant gives,
+so the change names no tag. Where two variants give different updates, the refusal is a `CodecError`
+of the kind `rewrite`. A write of the tag outside the slice is refused as `decided`. A pattern that
+keeps no variant, or that narrows an attribute, is refused at construction.
+
+```ts
+import { discriminatedUnion, item, number, object, string, tableItem } from 'rotorise'
+
+type Pet =
+  | { petId: string; kind: 'DOG'; ownerId: string }
+  | { petId: string; kind: 'CAT'; lives: number }
+  | { petId: string; kind: 'FISH'; lives: number }
+
+const Pets = tableItem<Pet>()(
+  {
+    PK: ['petId'],
+    SK: { discriminator: 'kind', spec: { DOG: ['ownerId'], CAT: ['lives'], FISH: ['lives'] } },
+  },
+  {
+    codec: item(
+      discriminatedUnion('kind', [
+        object({ petId: string, kind: string('DOG'), ownerId: string }),
+        object({ petId: string, kind: string('CAT'), lives: number }),
+        object({ petId: string, kind: string('FISH'), lives: number }),
+      ]),
+    ),
+  },
+)
+
+Pets.slice(object({ kind: string('CAT', 'FISH') })).unsafeKeyUpdates({ lives: 3 })
+// => { set: { SK: { S: 'LIVES#3' } }, remove: [] }
+```
+
+The patch is correct only for an item of the slice. The slice does not write that condition: add
+`kind IN (:cat, :fish)` to the `ConditionExpression` of the update.
+
 ### `.infer`
 
 Zero-runtime inference helper. Use with `typeof` to get the full table entry type.

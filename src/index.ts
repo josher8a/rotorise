@@ -75,6 +75,7 @@ export type {
     StringCodec,
     TableEntryDefinition,
     TableItemDefinition,
+    TableSlice,
     TaggedCodec,
     Term,
     TermMark,

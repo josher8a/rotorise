@@ -26,7 +26,9 @@ import {
     andThen,
     CodecError,
     encodeAny,
+    extract,
     failed,
+    item,
     orThrow,
     pathBuilder,
 } from './codec/codec'
@@ -3435,6 +3437,110 @@ type ChangeRefusal<Entity, Schema, Roles, Changed, Decided> = (
         : Refusal
     : never
 
+/**
+ * A slice refuses a change where one variant of the slice refuses the change. A variant reads the
+ * shape that its codec decodes, and the decided values of its codec, which hold the tag. The
+ * refusals are collected first, because `unknown | X` is `unknown`.
+ */
+type SliceRefusal<Schema, Roles, CodecSpec, Literal, Changed> = (
+    Literal extends keyof CodecSpec
+        ? Refused<
+              ChangeRefusal<
+                  ChangeShape<ObjectOf<CodecSpec[Literal]>>,
+                  Schema,
+                  Roles,
+                  Changed,
+                  DecidedValues<Pick<CodecSpec, Literal>>
+              >
+          >
+        : never
+) extends infer Refusal
+    ? [Refusal] extends [never]
+        ? unknown
+        : Refusal
+    : never
+
+/**
+ * The variants that a pattern keeps, as `extract` keeps them at run time: a variant holds each name
+ * of the pattern, and its value at each name meets the value of the pattern. The intersection of
+ * two disjoint unit types is `never`, so a tag in the pattern selects by the literal.
+ */
+type KeptBy<CodecSpec, Shape> = {
+    [V in keyof CodecSpec]: Meets<ObjectOf<CodecSpec[V]>, Shape> extends true
+        ? V
+        : never
+}[keyof CodecSpec]
+
+type Meets<Variant, Shape> = [Exclude<keyof Shape, keyof Variant>] extends [
+    never,
+]
+    ? [
+          {
+              [K in keyof Shape]: [
+                  Variant[K & keyof Variant] & Shape[K],
+              ] extends [never]
+                  ? K
+                  : never
+          }[keyof Shape],
+      ] extends [never]
+        ? true
+        : false
+    : false
+
+/**
+ * The names where the pattern narrows a kept variant: the value of the variant is wider than the
+ * value of the pattern. A slice keeps whole variants, and `item` refuses such a pattern at run time.
+ */
+type NarrowedBy<CodecSpec, Kept, Shape> = Kept extends keyof CodecSpec
+    ? {
+          [K in keyof Shape & keyof ObjectOf<CodecSpec[Kept]>]: [
+              ObjectOf<CodecSpec[Kept]>[K],
+          ] extends [Shape[K]]
+              ? never
+              : K
+      }[keyof Shape & keyof ObjectOf<CodecSpec[Kept]>]
+    : never
+
+type SliceRefused<CodecSpec, Shape> = [KeptBy<CodecSpec, Shape>] extends [never]
+    ? ErrorMessage<'[slice] the pattern keeps no variant of the codec'>
+    : [NarrowedBy<CodecSpec, KeptBy<CodecSpec, Shape>, Shape>] extends [never]
+      ? unknown
+      : ErrorMessage<`[slice] a slice keeps whole variants, and the pattern narrows '${NarrowedBy<CodecSpec, KeptBy<CodecSpec, Shape>, Shape> & string}'`>
+
+/** The sugar of `extract`: the pattern is the pattern that `extract` takes. */
+type SliceOf<Entity, Schema, Roles, CodecSpec> = <
+    const Pattern extends { readonly spec: Record<string, unknown> },
+>(
+    pattern: Pattern & SliceRefused<CodecSpec, ObjectOf<Pattern['spec']>>,
+) => TableSlice<
+    Entity,
+    Schema,
+    Roles,
+    CodecSpec,
+    KeptBy<CodecSpec, ObjectOf<Pattern['spec']>>
+>
+
+/**
+ * **A slice of a table item**: a set of variants of its tagged codec. The item holds one variant of
+ * the set, and the update does not know which. The type has a name, so the declaration of a
+ * consumer names the type and does not expand it.
+ */
+export type TableSlice<Entity, Schema, Roles, CodecSpec, Literal> = {
+    /**
+     * The key update that every variant of the slice gives. Where two variants give different
+     * updates, the refusal is a value of the kind `rewrite`.
+     */
+    keyUpdates: <const Changed extends ChangeShape<Entity>>(
+        changed: Changed &
+            SliceRefusal<Schema, Roles, CodecSpec, Literal, Changed>,
+    ) => Result<KeyUpdate<AbsentKeyNames<Schema>>>
+    /** The same, throwing the error that `keyUpdates` returns. */
+    unsafeKeyUpdates: <const Changed extends ChangeShape<Entity>>(
+        changed: Changed &
+            SliceRefusal<Schema, Roles, CodecSpec, Literal, Changed>,
+    ) => KeyUpdate<AbsentKeyNames<Schema>>
+}
+
 type OptionRefusal<Entity, Schema, Roles, Changed, Decided> =
     | UnknownNames<Entity, Changed>
     | Refused<KeyUpdateRefusal<Schema, Roles, Changed, Decided>>
@@ -3591,6 +3697,68 @@ const heldKey = (
     if ('B' in key) return key.B
     const held = Number(key.N)
     return Math.abs(held) <= Number.MAX_SAFE_INTEGER ? held : BigInt(key.N)
+}
+
+/** A key holds one of `S`, `N` and `B`, so two keys are equal where the member and the stored value are equal. */
+const sameKey = (one: AttributeValue, other: AttributeValue): boolean => {
+    if (one.S !== undefined) return one.S === other.S
+    if (one.N !== undefined) return one.N === other.N
+    const bytes = other.B
+    return (
+        one.B !== undefined &&
+        bytes !== undefined &&
+        one.B.length === bytes.length &&
+        one.B.every((byte, at) => byte === bytes[at])
+    )
+}
+
+/** Two refusals are equal where the kind and the message are equal. Two patches are equal where each key is equal. */
+const sameUpdate = (
+    one: Result<KeyUpdate<string>>,
+    other: Result<KeyUpdate<string>>,
+): boolean => {
+    if (failed(one) || failed(other))
+        return (
+            failed(one) &&
+            failed(other) &&
+            one.kind === other.kind &&
+            one.message === other.message
+        )
+    const names = Object.keys(one.set)
+    return (
+        names.length === Object.keys(other.set).length &&
+        names.every((name) => {
+            const value = one.set[name]
+            const twin = other.set[name]
+            return (
+                value !== undefined &&
+                twin !== undefined &&
+                sameKey(value, twin)
+            )
+        }) &&
+        one.remove.join('\u0000') === other.remove.join('\u0000')
+    )
+}
+
+/**
+ * The variants that a pattern keeps, as a tagged item. A variant is kept whole: `item` refuses a
+ * pattern that narrows an attribute of a variant, and a pattern that keeps no variant. The refusal
+ * is a refusal at construction.
+ */
+const keptBy = (codec: TaggedRuntime, pattern: unknown): TaggedRuntime => {
+    let kept: unknown
+    try {
+        kept = item(extract(codec as never, pattern as never) as never)
+    } catch (error) {
+        if (!(error instanceof CodecError)) throw error
+        throw new RotoriseError(
+            `a slice keeps whole variants of the codec, so the pattern selects variants by the tag or by a name, and narrows no attribute: ${error.message}`,
+        )
+    }
+    // the slice of a tagged codec keeps the tag, so an untagged slice is a broken invariant
+    if (!isTagged(kept))
+        throw new RotoriseError('the slice of a tagged codec has no tag')
+    return kept
 }
 
 /** The kind lets a caller tell a key refusal from a codec refusal. */
@@ -4150,24 +4318,31 @@ const buildTable = (
     const quoted = (names: Iterable<Path>) =>
         [...names].map((x) => `'${shown(x)}'`).join(', ')
 
+    /**
+     * The decided values are a parameter: a member of a slice reads the decided values with the tag
+     * at the literal of the member.
+     */
+    type Decided = Readonly<Record<string, unknown>>
+
     /** A component meets a decided attribute through its first name. */
-    const isDecided = (component: Path): boolean =>
-        Object.hasOwn(decided, decidedName(component))
+    const isDecided = (dec: Decided, component: Path): boolean =>
+        Object.hasOwn(dec, decidedName(component))
 
     /** The one statement of the predicate. The step and the refusal message both read it. */
-    const touchedBy = (changed: Record<string, unknown>) => {
+    const touchedBy = (dec: Decided, changed: Record<string, unknown>) => {
         const written = Object.keys(changed).map(pathOfName)
         return (component: Path) =>
-            relatedToAny(component, written) && !isDecided(component)
+            relatedToAny(component, written) && !isDecided(dec, component)
     }
 
     /** The walk repeats until no key adds an attribute. A decided component joins no block. */
     const blockOf = (
+        dec: Decided,
         changed: Record<string, unknown>,
         given: Record<string, unknown>,
     ): Path[] => {
         const block = Object.keys(changed)
-            .filter((name) => !Object.hasOwn(decided, name))
+            .filter((name) => !Object.hasOwn(dec, name))
             .map(pathOfName)
         for (let grew = true; grew; ) {
             grew = false
@@ -4179,7 +4354,7 @@ const buildTable = (
                     continue
                 for (const component of components) {
                     if (
-                        isDecided(component) ||
+                        isDecided(dec, component) ||
                         block.some((held) => samePath(held, component))
                     )
                         continue
@@ -4192,6 +4367,7 @@ const buildTable = (
     }
 
     const refusal = (
+        dec: Decided,
         changed: Record<string, unknown>,
         given: Record<string, unknown>,
         step: {
@@ -4200,8 +4376,8 @@ const buildTable = (
             components: ReadonlySet<Path>
         },
     ): CodecError => {
-        const block = blockOf(changed, given)
-        const touched = [...step.components].filter(touchedBy(changed))
+        const block = blockOf(dec, changed, given)
+        const touched = [...step.components].filter(touchedBy(dec, changed))
         const givenNames = Object.keys(given).map(pathOfName)
         const missing = [...step.components].filter(
             (c) => !holdsPath(c, givenNames),
@@ -4548,24 +4724,26 @@ const buildTable = (
 
     /** The codec admits one value for a decided attribute. The message names the constant, never the given value. */
     const overDecided = (
+        dec: Decided,
         given: Record<string, unknown>,
     ): Result<Record<string, unknown>> => {
-        for (const name of Object.keys(decided)) {
+        for (const name of Object.keys(dec)) {
             if (
                 Object.hasOwn(given, name) &&
-                !sameConstant(given[name], decided[name])
+                !sameConstant(given[name], dec[name])
             ) {
                 return keyRefusal(
-                    `'${name}' is decided by the codec as '${String(decided[name])}', and this change writes another value. The codec admits one value, so write '${String(decided[name])}' or leave '${name}' out.`,
+                    `'${name}' is decided by the codec as '${String(dec[name])}', and this change writes another value. The codec admits one value, so write '${String(dec[name])}' or leave '${name}' out.`,
                     'decided',
                 )
             }
         }
-        return { ...decided, ...given }
+        return { ...dec, ...given }
     }
 
     /** A tagged codec reads only the variant that the change names, when the change holds the discriminator. */
     const landedBy = (
+        dec: Decided,
         changed: Record<string, unknown>,
     ):
         | readonly (readonly [string, readonly Segment[], Reached])[]
@@ -4573,8 +4751,10 @@ const buildTable = (
         if (accepted === undefined) return []
         const { codec, reads } = accepted
         const root =
-            isTagged(codec) && Object.hasOwn(changed, codec.discriminator)
-                ? codec.variantOf(changed)
+            isTagged(codec) &&
+            (Object.hasOwn(changed, codec.discriminator) ||
+                Object.hasOwn(dec, codec.discriminator))
+                ? codec.variantOf({ ...dec, ...changed })
                 : codec
         if (root instanceof CodecError) return root
         const landed: (readonly [string, readonly Segment[], Reached])[] = []
@@ -4619,15 +4799,16 @@ const buildTable = (
     /** A built key is carried at the member of the key, so the patch holds the attribute that `toItem` writes. */
     const updateKeys = (
         changed: Record<string, unknown>,
+        dec: Decided = decided,
     ): Result<KeyUpdate<string>> => {
-        const landed = landedBy(changed)
+        const landed = landedBy(dec, changed)
         if (landed instanceof CodecError) return landed
         // `setOwn`, so a key named `__proto__` is an own attribute of the result
         const set: Record<string, AttributeValue> = {}
         const remove: string[] = []
-        const given = overDecided(changed)
+        const given = overDecided(dec, changed)
         if (failed(given)) return given
-        const touched = touchedBy(changed)
+        const touched = touchedBy(dec, changed)
 
         for (const key of keys) {
             const components =
@@ -4638,12 +4819,12 @@ const buildTable = (
             let lacks = false
             for (const component of components) {
                 if (touched(component)) touches = true
-                else if (!isDecided(component)) lacks = true
+                else if (!isDecided(dec, component)) lacks = true
             }
             if (!touches) continue
 
             if (key.ofTable || lacks) {
-                return refusal(changed, given, {
+                return refusal(dec, changed, given, {
                     key: key.name,
                     ofTable: key.ofTable,
                     components,
@@ -4820,7 +5001,7 @@ const buildTable = (
             throw new RotoriseError(`Key ${unknown} not found in schema`)
         }
         // a decided component is refused only when the caller passes another value
-        const attributes = overDecided(given)
+        const attributes = overDecided(decided, given)
         if (failed(attributes)) return attributes
         if (names.length === 0) {
             return keyRefusal(
@@ -4859,7 +5040,7 @@ const buildTable = (
             )
         }
         // a decided component is refused only when the caller passes another value
-        const attributes = overDecided(passed)
+        const attributes = overDecided(decided, passed)
         if (failed(attributes)) return attributes
         const sort =
             given.sort === undefined
@@ -4896,7 +5077,8 @@ const buildTable = (
     }
 
     const definition = {
-        keyUpdates: updateKeys,
+        // one argument: the decided values of a member come only from `slice`
+        keyUpdates: (changed: Record<string, unknown>) => updateKeys(changed),
         unsafeKeyUpdates: (changed: Record<string, unknown>) =>
             orThrow(updateKeys(changed)),
         keys: keysOf,
@@ -4952,8 +5134,56 @@ const buildTable = (
         return attributes.decode(read)
     }
 
+    /**
+     * A slice is the sugar of `extract`: the table over `item(extract(codec, pattern))`. The item
+     * holds one variant of the slice, and the update does not know which. A variant reads the
+     * decided values with the tag at its literal. The update of the slice is the update that every
+     * variant gives, and a refusal where two variants disagree.
+     */
+    const slice = (pattern: unknown) => {
+        if (!isTagged(attributes))
+            throw new RotoriseError(
+                'a slice is a set of variants, so the codec of the slice is a tagged codec. This codec has no tag',
+            )
+        const tag = attributes.discriminator
+        const literals = Object.keys(keptBy(attributes, pattern).spec)
+        const [head, ...tail] = literals.map(
+            (literal): Decided => ({ ...decided, [tag]: literal }),
+        )
+        // `item` refuses a slice that keeps no variant, so an empty slice is a broken invariant
+        if (head === undefined)
+            throw new RotoriseError('the slice keeps no variant of the codec')
+        const sliceKeyUpdates = (
+            changed: Record<string, unknown>,
+        ): Result<KeyUpdate<string>> => {
+            if (
+                Object.hasOwn(changed, tag) &&
+                !literals.some((literal) => sameConstant(changed[tag], literal))
+            )
+                return keyRefusal(
+                    `'${tag}' is decided by the slice as one of ${literals.map((v) => `'${v}'`).join(', ')}, and this change writes another value.`,
+                    'decided',
+                )
+            const first = updateKeys(changed, head)
+            const differs = tail.findIndex(
+                (dec) => !sameUpdate(first, updateKeys(changed, dec)),
+            )
+            if (differs === -1) return first
+            return keyRefusal(
+                `the variants '${literals[0]}' and '${literals[differs + 1]}' of the slice give different key updates for this change. The update of a slice is the update that every variant gives, so slice to the variants that agree.`,
+                'rewrite',
+            )
+        }
+        return {
+            keyUpdates: sliceKeyUpdates,
+            unsafeKeyUpdates: (changed: Record<string, unknown>) =>
+                orThrow(sliceKeyUpdates(changed)),
+        }
+    }
+
     return {
         ...definition,
+        slice,
         codec: attributes,
         encode: toItem,
         decode: fromItem,
@@ -5099,7 +5329,15 @@ type ItemBody<
     decode: (item: StoredItem) => Result<Entity>
     /** The same, throwing. */
     unsafeDecode: (item: StoredItem) => Entity
-}
+} & (IsVariantSpec<CodecSpec> extends true
+        ? {
+              /**
+               * A set of variants: the item holds one variant of the set, and the update does not
+               * know which. A refusal at construction names a literal that is no variant.
+               */
+              slice: SliceOf<Entity, Schema, Roles, CodecSpec>
+          }
+        : unknown)
 
 /**
  * **A table item**: the codec of a whole row. `encode` writes the item with its keys, and `decode` reads

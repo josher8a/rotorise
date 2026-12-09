@@ -252,7 +252,14 @@ export const TaggedPins = {
     decode: TaggedPets.decode({ petId: { S: 'p1' }, kind: { S: 'CAT' } }),
     unsafeDecode: TaggedPets.unsafeDecode({ petId: { S: 'p1' }, kind: { S: 'CAT' } }),
     codec: TaggedPets.codec,
+    slice: TaggedPets.slice(object({ kind: string('DOG', 'CAT') })),
 } satisfies { [K in keyof typeof TaggedPets]: unknown }
+// the type of a slice has a name, so the declaration names it and does not expand it
+export const DogSlice = TaggedPets.slice(object({ kind: string('DOG') }))
+export const DogSlicePins = {
+    keyUpdates: DogSlice.keyUpdates({ ownerId: 'o1' }),
+    unsafeKeyUpdates: DogSlice.unsafeKeyUpdates({ ownerId: 'o1' }),
+} satisfies { [K in keyof typeof DogSlice]: unknown }
 // the form of `keyCondition` with the name of an index
 export const IndexedPets = tableItem<{ petId: string; name: string }>()(
     { PK: ['petId'], GSI1PK: 'name' },
