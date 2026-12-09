@@ -16,6 +16,7 @@ that the inverse monoid gives to the codecs.
 * A held-free codec is a codec below the identity. Such a codec is its own domain and its own range,
   so the two legs agree there. The two legs also agree at a total iso, so their agreement does not
   mark a held-free codec.
+* `Sub` is the natural order of the inverse monoid: `c ≤ d` exactly when `c = d ∘ dom c`.
 * The codecs below the identity are closed under the meet, and a union of them is their join.
 * Under `Carrier`, the domain is inside the held set. The held set can be larger than the domain.
 -/
@@ -286,6 +287,67 @@ theorem legs_agree_off_the_identity :
       have := h Orient.host true false rfl
       simp [idCodec] at this,
     fun _ => rfl⟩
+
+/-! ## The natural order -/
+
+/-- **`Sub` is the natural order of the inverse monoid**: `c ≤ d` exactly when `c = d ∘ dom c`, at each
+    orientation. So the order of graph inclusion is not a choice of the model: composition and the
+    domain force the order, and the meet and the join of a compatible family are taken in that order.
+    The direction from the equation to `Sub` reads no law. The direction from `Sub` to the equation
+    reads the laws of both codecs: a read of `d` that `c` does not make reaches no datum that `c`
+    writes. -/
+theorem Codec.sub_iff_comp_dom {c d : Codec V M} (hc : Lawful member c) (hd : Lawful member d) :
+    Sub c d ↔ ∀ o, c.f o = (d.comp c.dom).f o := by
+  constructor
+  · intro hs
+    refine Orient.both (P := fun o => c.f o = (d.comp c.dom).f o) ?_ ?_
+    · show c.e = (d.comp c.dom).e
+      funext v
+      simp only [Codec.comp, Codec.ofEP_e, Codec.dom_e]
+      cases h : c.e v with
+      | none => simp
+      | some a =>
+        have hde : d.e v = some a := hs Orient.host v a h
+        simp [hde]
+    · show c.p = (d.comp c.dom).p
+      funext x
+      simp only [Codec.comp, Codec.ofEP_p, Codec.dom_p]
+      cases h : c.p x with
+      | some w =>
+        have hdp : d.p x = some w := hs Orient.dual x w h
+        simp [hdp, hc.canon h]
+      | none =>
+        cases hdp : d.p x with
+        | none => rfl
+        | some w =>
+          cases he : c.e w with
+          | none => simp [he]
+          | some a =>
+            have h1 : d.e w = some a := hs Orient.host w a he
+            have h2 : d.e w = some x := hd.canon hdp
+            obtain rfl : a = x := Option.some.inj (h1.symm.trans h2)
+            rw [hc.retract he] at h
+            cases h
+  · intro he
+    refine Orient.both (P := fun o => ∀ x y, c.f o x = some y → d.f o x = some y) ?_ ?_
+    · intro x y h
+      rw [he Orient.host] at h
+      change (d.comp c.dom).e x = some y at h
+      simp only [Codec.comp, Codec.ofEP_e, Codec.dom_e] at h
+      cases hce : c.e x with
+      | none => simp [hce] at h
+      | some a =>
+        simp [hce] at h
+        exact h
+    · intro x y h
+      rw [he Orient.dual] at h
+      change (d.comp c.dom).p x = some y at h
+      simp only [Codec.comp, Codec.ofEP_p, Codec.dom_p] at h
+      obtain ⟨w, hw, hif⟩ := Option.bind_eq_some_iff.mp h
+      split at hif
+      · cases hif
+        exact hw
+      · cases hif
 
 /-! ## The idempotents -/
 
