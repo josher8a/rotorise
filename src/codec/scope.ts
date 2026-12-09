@@ -25,7 +25,7 @@ import type {
     WritesPin,
 } from './build'
 import { codecOfTerm, slotsOf } from './capabilities'
-import { compiledRead } from './compile'
+import { compiledRead, compiledWrite } from './compile'
 import { byTagSem, guard, itemSem, judged, membersOf, termOf } from './denote'
 import type { AnyObjectCodec, ItemOf, KnownKeys, SpecsOf } from './derivedItem'
 import type { DecodeTerm, ScopeWallCycle } from './pathModel'
@@ -528,15 +528,14 @@ export const objectItem = (itemDef: TermNode<'object'>): ObjectItem => {
     // The top-level map belongs to the view, not to the codec. The pair is shared per term.
     const body = itemSem(itemDef)
     const read = compiledRead(itemDef, itemDef.body, body)
+    const write = compiledWrite(itemDef, itemDef.body, body)
     const { spec, rest } = slotsOf(itemDef.body)
     // The pair is erased, and answers a map of attribute values.
     // A term that reads a name that no scope binds refuses each use.
     const self: ObjectItem = {
         [itemMark]: true,
         encode: (item) =>
-            openRefusal(itemDef) ??
-            itemRefusal(item) ??
-            (body.encode(item) as never),
+            openRefusal(itemDef) ?? itemRefusal(item) ?? (write(item) as never),
 
         encodePartial: (patch) =>
             openRefusal(itemDef) ??

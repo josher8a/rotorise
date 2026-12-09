@@ -12,8 +12,11 @@ const FAIL: unique symbol = Symbol('a compiled check failed')
 
 type Item = Readonly<Record<string, AttributeValue>>
 type CompiledRead = (item: Item) => Record<string, unknown> | typeof FAIL
+type CompiledWrite = (
+    held: Record<string, unknown>,
+) => Record<string, AttributeValue> | typeof FAIL
 
-/** The comparison that a test installs: each read runs both reads, and the test compares them. */
+/** The comparison that a test installs: each read and each write runs both tiers, and the test compares them. */
 export type Shadow = (
     compiled: { readonly value: unknown } | undefined,
     read: Result<unknown>,
@@ -224,6 +227,167 @@ const emit = (body: Body): CompiledRead => {
     )(isRecord, storedNumber, FAIL, CodecError, ...values) as CompiledRead
 }
 
+/** The write of `denote` for one body, as `emit` writes the read: the same kinds, the same order of checks. */
+const emitWrite = (body: Body): CompiledWrite => {
+    const values: unknown[] = []
+    const names: string[] = []
+    const constant = (value: unknown): string => {
+        values.push(value)
+        names.push(`k${values.length - 1}`)
+        return `k${values.length - 1}`
+    }
+    let next = 0
+    const fresh = (prefix: string): string => `${prefix}${next++}`
+
+    /** Pushes the statements that write `source` into the returned variable, or return `FAIL`. */
+    const node = (
+        t: Term,
+        source: string,
+        depth: number,
+        out: string[],
+    ): string => {
+        const written = fresh('w')
+        switch (t.kind) {
+            case 'prim': {
+                if (t.v !== undefined) break
+                if (t.base === 'string' || t.base === 'boolean') {
+                    const member = t.base === 'string' ? 'S' : 'BOOL'
+                    out.push(
+                        `if (typeof ${source} !== '${t.base}') return FAIL;`,
+                        `const ${written} = { ${member}: ${source} };`,
+                    )
+                    return written
+                }
+                if (t.base === 'number') {
+                    out.push(
+                        `if (!(${source} instanceof DynamoNumber)) return FAIL;`,
+                        `const ${written} = { N: ${source}.digits };`,
+                    )
+                    return written
+                }
+                break
+            }
+            case 'held': {
+                const held = fresh('h')
+                out.push(
+                    `let ${held}; try { ${held} = ${constant(t.f)}(${source}) } catch { return FAIL }`,
+                    `if (${held} instanceof CodecError) return FAIL;`,
+                )
+                return node(t.inner, held, depth, out)
+            }
+            case 'list': {
+                if (
+                    t.pre.length > 0 ||
+                    t.suf.length > 0 ||
+                    t.spread === undefined ||
+                    depth >= MAX_DEPTH
+                )
+                    break
+                const list = fresh('l')
+                const index = fresh('i')
+                const each: string[] = []
+                const element = fresh('e')
+                const one = node(t.spread, element, depth + 1, each)
+                out.push(
+                    `if (!Array.isArray(${source})) return FAIL;`,
+                    `const ${list} = new Array(${source}.length);`,
+                    `for (let ${index} = 0; ${index} < ${source}.length; ${index}++) { const ${element} = ${source}[${index}]; ${each.join(' ')} ${list}[${index}] = ${one} }`,
+                    `const ${written} = { L: ${list} };`,
+                )
+                return written
+            }
+            case 'object': {
+                if (depth >= MAX_DEPTH || !writtenBody(t.body)) break
+                out.push(`if (!isRecord(${source})) return FAIL;`)
+                const map = fields(t.body, source, depth + 1, out)
+                out.push(`const ${written} = { M: ${map} };`)
+                return written
+            }
+            case 'set':
+            case 'union':
+            case 'ref':
+            case 'opaq':
+            case 'never':
+            case 'refine':
+            case 'legacy':
+                break
+        }
+        out.push(
+            `const ${written} = ${constant(pairOf(t))}.encode(${source}, ${depth}); if (${written} instanceof CodecError) return FAIL;`,
+        )
+        return written
+    }
+
+    /** The order of `denote`: each declared field in the order of the body, then a refusal of each other name. */
+    const fields = (
+        body: Body,
+        source: string,
+        depth: number,
+        out: string[],
+    ): string => {
+        const result = fresh('o')
+        out.push(`const ${result} = {};`)
+        for (const name in body.fields) {
+            const field = body.fields[name]
+            if (field === undefined) continue
+            const value = fresh('a')
+            const key = JSON.stringify(name)
+            const present: string[] = []
+            const one = node(field.def, value, depth, present)
+            out.push(
+                `const ${value} = Object.hasOwn(${source}, ${key}) ? ${source}[${key}] : undefined;`,
+                `if (${value} === undefined) { ${field.mark === 'req' ? 'return FAIL;' : ''} } else { ${present.join(' ')} ${result}[${key}] = ${one} }`,
+            )
+        }
+        out.push(
+            `for (const name in ${source}) if (!Object.hasOwn(${constant(body.fields)}, name) && ${source}[name] !== undefined) return FAIL;`,
+        )
+        return result
+    }
+
+    const out: string[] = []
+    const result = fields(body, 'held', 0, out)
+    const source = `return (held) => { ${out.join('\n')}\nreturn ${result} }`
+    // The one cast from generated code, as in `emit`.
+    return new Function(
+        'isRecord',
+        'DynamoNumber',
+        'FAIL',
+        'CodecError',
+        ...names,
+        source,
+    )(isRecord, DynamoNumber, FAIL, CodecError, ...values) as CompiledWrite
+}
+
+/**
+ * One tier over the other: the compiled code where the body allows it, and `denote` elsewhere. The
+ * body compiles at its first use, so a codec that never reads costs no compile.
+ */
+const tiered = <I, O>(
+    compile: () => ((input: I) => O | typeof FAIL) | null,
+    interpret: (input: I) => Result<O>,
+): ((input: I) => Result<O>) => {
+    let compiled: ((input: I) => O | typeof FAIL) | null | undefined
+    return (input) => {
+        if (compiled === undefined) {
+            try {
+                compiled = compile()
+            } catch {
+                // a host that refuses `new Function` keeps `denote`
+                compiled = null
+            }
+        }
+        if (compiled === null) return interpret(input)
+        const answer = compiled(input)
+        if (shadow !== undefined) {
+            const reference = interpret(input)
+            shadow(answer === FAIL ? undefined : { value: answer }, reference)
+            return reference
+        }
+        return answer === FAIL ? interpret(input) : answer
+    }
+}
+
 /**
  * The read of an item body: compiled where the body allows it, and the read of `denote` elsewhere.
  *
@@ -242,25 +406,22 @@ export const compiledRead = (
     term: Term,
     body: Body,
     pair: ItemPair,
-): ItemPair['decode'] => {
-    let compiled: CompiledRead | null | undefined
-    return (item) => {
-        if (compiled === undefined) {
-            try {
-                compiled =
-                    writtenBody(body) && !keepsDenote(term) ? emit(body) : null
-            } catch {
-                // a host that refuses `new Function` keeps the read of `denote`
-                compiled = null
-            }
-        }
-        if (compiled === null) return pair.decode(item)
-        const read = compiled(item)
-        if (shadow !== undefined) {
-            const reference = pair.decode(item)
-            shadow(read === FAIL ? undefined : { value: read }, reference)
-            return reference
-        }
-        return read === FAIL ? pair.decode(item) : read
-    }
-}
+): ((item: Item) => Result<Record<string, unknown>>) =>
+    tiered(
+        () => (writtenBody(body) && !keepsDenote(term) ? emit(body) : null),
+        (item: Item) => pair.decode(item),
+    )
+
+/** The write of an item body, under the rules of {@link compiledRead}. */
+export const compiledWrite = (
+    term: Term,
+    body: Body,
+    pair: ItemPair,
+): ((
+    held: Record<string, unknown>,
+) => Result<Record<string, AttributeValue>>) =>
+    tiered(
+        () =>
+            writtenBody(body) && !keepsDenote(term) ? emitWrite(body) : null,
+        (held: Record<string, unknown>) => pair.encode(held),
+    )

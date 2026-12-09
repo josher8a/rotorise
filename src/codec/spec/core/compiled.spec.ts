@@ -1,12 +1,14 @@
 /**
- * The compiled read of an item body writes the read of `denote` as straight-line code. The shadow
- * setup compares the two reads in every test. These tests pin where the compiled read applies.
+ * The compiled read and write of an item body write the read and the write of `denote` as straight-line
+ * code. The shadow setup compares the two tiers in every test. These tests pin where the compiled code
+ * applies.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { failed, held, item, number, object, string } from '../../codec'
+import { array, failed, held, item, number, object, string } from '../../codec'
 import type { Shadow } from '../../compile'
 import { setShadow } from '../../compile'
 import { native } from '../../native'
+import { dynamoNumber } from '../../prisms'
 import { compareReads } from '../shadow.setup'
 
 const watch = (): (boolean | undefined)[] => {
@@ -20,7 +22,7 @@ const watch = (): (boolean | undefined)[] => {
 }
 afterEach(() => setShadow(compareReads))
 
-describe('the compiled read of an item', () => {
+describe('the compiled read and write of an item', () => {
     it('reads a body with no caller code through the compiled read, which agrees with denote', () => {
         const seen = watch()
         const pet = item(object({ id: string, age: number }))
@@ -29,6 +31,24 @@ describe('the compiled read of an item', () => {
             age: 3,
         })
         expect(seen).toEqual([true])
+    })
+
+    it('writes a body with no caller code through the compiled write, which agrees with denote', () => {
+        const seen = watch()
+        const pet = item(
+            object({ id: string, age: number, tags: array(string) }),
+        )
+        expect(pet.encode({ id: 'p1', age: 3, tags: ['a'] })).toEqual({
+            id: { S: 'p1' },
+            age: { N: '3' },
+            tags: { L: [{ S: 'a' }] },
+        })
+        expect(seen).toEqual([true])
+    })
+
+    it('refuses a value that is no DynamoNumber where the codec writes a DynamoNumber, as denote does', () => {
+        const row = item(object({ id: string, size: dynamoNumber }))
+        expect(failed(row.encode({ id: 'p1', size: 4 as never }))).toBe(true)
     })
 
     it('runs a caller adapter once for each read of a refused item, because a body with caller code keeps one read', () => {

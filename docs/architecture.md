@@ -1110,16 +1110,16 @@ population it covers is a choice somebody made rather than the surface.
 because nobody asked it anything. Asking, with no file changed, is what turns an unasked question
 into an answer.
 
-**The read of an item has two tiers, and the interpreter owns the meaning of both.** The
-interpreter is the read that `denote.ts` builds from a term. The compiled read writes the read of
-one item body as straight-line code. Where the compiled read answers a value, the interpreter
-answers an equal value. A compiled check that fails answers no refusal: the item goes to the
-interpreter, which states each refusal once. That second read is not observable only where the
-body runs no caller code, so a body with caller code, a `ref`, an open rest or a `fill` field keeps
-the interpreter. A host that refuses `new Function` keeps the interpreter too. The shadow setup of
-the suite runs both tiers on each read and fails the test where they disagree, so each test of a
-read also tests the compiled read, and a change to the interpreter that the compiled read does not
-follow fails the suite.
+**The read and the write of an item have two tiers, and the interpreter owns the meaning of
+both.** The interpreter is the pair that `denote.ts` builds from a term. The compiled tier writes
+the read and the write of one item body as straight-line code. Where the compiled tier answers a
+value, the interpreter answers an equal value. A compiled check that fails answers no refusal: the
+item goes to the interpreter, which states each refusal once. That second run is not observable
+only where the body runs no caller code, so a body with caller code, a `ref`, an open rest or a
+`fill` field keeps the interpreter. A host that refuses `new Function` keeps the interpreter too.
+The shadow setup of the suite runs both tiers on each read and each write, and fails the test where
+they disagree, so each test of a read or a write also tests the compiled tier, and a change to the
+interpreter that the compiled tier does not follow fails the suite.
 
 ---
 

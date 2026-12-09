@@ -5,8 +5,8 @@ import { setShadow } from '../compile'
 import { failed } from '../result'
 
 /**
- * Each read of an item runs the compiled read and the read of `denote`, and answers the read of
- * `denote`. So each test of a read also tests the law of the compiled read. The hook fails the test
+ * Each read and each write of an item runs the compiled code and `denote`, and answers `denote`. So
+ * each test of a read or a write also tests the law of the compiled code. The hook fails the test
  * after the test, so a test that expects a throw cannot hide a disagreement.
  */
 const disagreements: string[] = []
@@ -14,12 +14,10 @@ export const compareReads: Shadow = (compiled, read) => {
     if (compiled === undefined) return
     if (failed(read))
         disagreements.push(
-            `the compiled read answers a value, and the read of denote refuses: ${read.message}`,
+            `the compiled code answers a value, and denote refuses: ${read.message}`,
         )
     else if (!isDeepStrictEqual(compiled.value, read))
-        disagreements.push(
-            'the compiled read and the read of denote answer two values',
-        )
+        disagreements.push('the compiled code and denote answer two values')
 }
 setShadow(compareReads)
 afterEach(() => {
