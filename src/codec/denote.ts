@@ -476,6 +476,24 @@ export const bodySem = (
     }
 }
 
+/** The adapter is caller code, so a throw refuses the value. The compiled read calls the same guard. */
+const guarded =
+    <A, B>(convert: (value: A) => B, direction: 'writing' | 'reading') =>
+    (value: A): Result<B> => {
+        try {
+            return convert(value)
+        } catch (thrown) {
+            return new CodecError(
+                `the conversion for ${direction} this attribute threw: ${thrownReason(thrown)}`,
+            )
+        }
+    }
+
+/** The read of one `held` node after its inner read, as `heldThrough` reads it. */
+export const readThrough = (
+    decode: (held: never) => unknown,
+): ((value: never) => Result<unknown>) => guarded(decode, 'reading')
+
 /**
  * A pair reached through an adapter. The adapter changes what the value is held as, and leaves
  * what it is stored as alone.
@@ -490,17 +508,6 @@ const heldThrough = (
         readonly decode: (held: never) => unknown
     },
 ): Pair => {
-    const guarded =
-        <A, B>(convert: (value: A) => B, direction: 'writing' | 'reading') =>
-        (value: A): Result<B> => {
-            try {
-                return convert(value)
-            } catch (thrown) {
-                return new CodecError(
-                    `the conversion for ${direction} this attribute threw: ${thrownReason(thrown)}`,
-                )
-            }
-        }
     const into = guarded(adapt.encode, 'writing')
     const outOf = guarded(adapt.decode, 'reading')
     return {

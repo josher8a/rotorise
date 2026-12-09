@@ -1112,14 +1112,20 @@ into an answer.
 
 **The read and the write of an item have two tiers, and the interpreter owns the meaning of
 both.** The interpreter is the pair that `denote.ts` builds from a term. The compiled tier writes
-the read and the write of one item body as straight-line code. Where the compiled tier answers a
-value, the interpreter answers an equal value. A compiled check that fails answers no refusal: the
+the read and the write of one item body as straight-line code. Where the compiled tier answers,
+the interpreter answers the same value or the same refusal. A compiled check that fails answers no refusal: the
 item goes to the interpreter, which states each refusal once. That second run is not observable
-only where the body runs no caller code, so a body with caller code, a `ref`, an open rest or a
-`fill` field keeps the interpreter. A host that refuses `new Function` keeps the interpreter too.
+only where the compiled tier ran no caller code. So the compiled read runs each adapter of the
+caller after every check of the item, in the order of the interpreter, and an adapter that refuses
+gives the refusal of the interpreter at the same path. Caller code inside a kind that the compiled
+tier hands to the interpreter, a `ref`, an open rest or a `fill` field keeps the interpreter for
+the read, and caller code keeps the interpreter for the write. A host that refuses `new Function`
+keeps the interpreter too.
+
 The shadow setup of the suite runs both tiers on each read and each write, and fails the test where
-they disagree, so each test of a read or a write also tests the compiled tier, and a change to the
-interpreter that the compiled tier does not follow fails the suite.
+they disagree, so each test of a read or a write also tests the compiled tier. A body with caller
+code answers through the compiled tier alone, because a second run of caller code is observable,
+and a test compares the two tiers on such bodies directly.
 
 ---
 

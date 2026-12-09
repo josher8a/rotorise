@@ -12,11 +12,22 @@ import { failed } from '../result'
 const disagreements: string[] = []
 export const compareReads: Shadow = (compiled, read) => {
     if (compiled === undefined) return
-    if (failed(read))
+    const answer = compiled.value
+    if (failed(answer)) {
+        if (
+            !failed(read) ||
+            answer.message !== read.message ||
+            !isDeepStrictEqual(answer.path, read.path) ||
+            answer.constructor !== read.constructor
+        )
+            disagreements.push(
+                `the compiled code refuses with ${answer.message}, and denote answers another result`,
+            )
+    } else if (failed(read))
         disagreements.push(
             `the compiled code answers a value, and denote refuses: ${read.message}`,
         )
-    else if (!isDeepStrictEqual(compiled.value, read))
+    else if (!isDeepStrictEqual(answer, read))
         disagreements.push('the compiled code and denote answer two values')
 }
 setShadow(compareReads)

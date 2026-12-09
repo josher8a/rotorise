@@ -1,7 +1,7 @@
 import type { AttributeValue } from './attribute'
 import { DynamoNumber } from './attribute'
 import type { ItemPair } from './denote'
-import { pairOf } from './denote'
+import { pairOf, readThrough } from './denote'
 import type { Result } from './result'
 import { CodecError, failed } from './result'
 import type { Body, Field, Term } from './term'
@@ -11,7 +11,9 @@ import { asRecord } from './value'
 const FAIL: unique symbol = Symbol('a compiled check failed')
 
 type Item = Readonly<Record<string, AttributeValue>>
-type CompiledRead = (item: Item) => Record<string, unknown> | typeof FAIL
+type CompiledRead = (
+    item: Item,
+) => Result<Record<string, unknown>> | typeof FAIL
 type CompiledWrite = (
     held: Record<string, unknown>,
 ) => Record<string, AttributeValue> | typeof FAIL
@@ -37,10 +39,14 @@ const storedNumber = (text: string): DynamoNumber | typeof FAIL => {
     return failed(read) || read.digits !== text ? FAIL : read
 }
 
+/** A `held` node whose adapter is caller code: the caller gave the adapter, or `native` reads with the caller's reader. */
+const callsCaller = (t: Term & { readonly kind: 'held' }): boolean =>
+    t.adapt !== undefined || t.via === 'native'
+
 /**
- * A body keeps the read of `denote` where a node runs caller code, because the second read would run
- * that code again, and where a node is a `ref`, because the walk follows no reference. A `held` node
- * runs caller code where the caller gave the adapter, and where `native` reads with the caller's reader.
+ * A body keeps the write of `denote` where a node runs caller code, because the second write would run
+ * that code again, and where a node is a `ref`, because the walk follows no reference. The read applies
+ * the same rule to each kind that the compiled read hands to `denote`.
  */
 const keepsDenote = (t: Term, seen: Set<Term> = new Set()): boolean => {
     if (seen.has(t)) return false
@@ -51,11 +57,7 @@ const keepsDenote = (t: Term, seen: Set<Term> = new Set()): boolean => {
         case 'never':
             return false
         case 'held':
-            return (
-                t.adapt !== undefined ||
-                t.via === 'native' ||
-                keepsDenote(t.inner, seen)
-            )
+            return callsCaller(t) || keepsDenote(t.inner, seen)
         case 'refine':
         case 'legacy':
         case 'ref':
@@ -86,6 +88,61 @@ const writtenBody = (body: Body): boolean =>
             name !== '__proto__' && field.mark !== 'fill',
     )
 
+/**
+ * The read compiles where each node is a kind that `emit` writes. Caller code inside such a node runs
+ * after every check of the item, so it runs once. Caller code inside a kind that `emit` hands to
+ * `denote` keeps the read of `denote`, because that kind runs the code before the later checks.
+ */
+const compiledReads = (t: Term, depth: number): boolean => {
+    switch (t.kind) {
+        case 'held':
+            return compiledReads(t.inner, depth)
+        case 'list':
+            return t.pre.length === 0 &&
+                t.suf.length === 0 &&
+                t.spread !== undefined &&
+                depth < MAX_DEPTH
+                ? compiledReads(t.spread, depth + 1)
+                : !keepsDenote(t)
+        case 'object':
+            return depth < MAX_DEPTH && writtenBody(t.body)
+                ? Object.values(t.body.fields).every((field) =>
+                      compiledReads(field.def, depth + 1),
+                  )
+                : !keepsDenote(t)
+        default:
+            return !keepsDenote(t)
+    }
+}
+
+/** A slot that holds the read of the store until the late step runs the adapters of the slot. */
+interface Late {
+    readonly into: Record<string | number, unknown>
+    readonly key: string | number
+    readonly read: (value: never) => Result<unknown>
+    readonly path: readonly (string | number)[]
+}
+
+/**
+ * Runs the adapters in the order of `denote`, after every check of the item passed. So the first
+ * refusal here is the refusal of `denote`, with the same path.
+ */
+const late = (
+    queue: readonly Late[],
+    read: Record<string, unknown>,
+): Result<Record<string, unknown>> => {
+    for (const { into, key, read: adapt, path } of queue) {
+        const adapted = adapt(into[key] as never)
+        if (failed(adapted))
+            return path.reduceRight<CodecError>(
+                (refusal, segment) => refusal.under(segment),
+                adapted,
+            )
+        into[key] = adapted
+    }
+    return read
+}
+
 const emit = (body: Body): CompiledRead => {
     const values: unknown[] = []
     const names: string[] = []
@@ -97,13 +154,17 @@ const emit = (body: Body): CompiledRead => {
     let next = 0
     const fresh = (prefix: string): string => `${prefix}${next++}`
 
-    /** Pushes the statements that read `source` into the returned variable, or return `FAIL`. */
+    /**
+     * Pushes the statements that read `source` into the returned variable, or return `FAIL`. `late`
+     * names the adapters that the container runs on the variable after every check.
+     */
     const node = (
         t: Term,
         source: string,
         depth: number,
         out: string[],
-    ): string => {
+        path: readonly string[],
+    ): { readonly value: string; readonly late: readonly string[] } => {
         const value = fresh('v')
         switch (t.kind) {
             case 'prim': {
@@ -125,15 +186,20 @@ const emit = (body: Body): CompiledRead => {
                         ? `const ${value} = storedNumber(${source}.N); if (${value} === FAIL) return FAIL;`
                         : `const ${value} = ${source}.${member};`,
                 )
-                return value
+                return { value, late: [] }
             }
             case 'held': {
-                const inner = node(t.inner, source, depth, out)
+                const inner = node(t.inner, source, depth, out, path)
+                if (callsCaller(t) || inner.late.length > 0)
+                    return {
+                        value: inner.value,
+                        late: [...inner.late, constant(readThrough(t.g))],
+                    }
                 out.push(
-                    `let ${value}; try { ${value} = ${constant(t.g)}(${inner}) } catch { return FAIL }`,
+                    `let ${value}; try { ${value} = ${constant(t.g)}(${inner.value}) } catch { return FAIL }`,
                     `if (${value} instanceof CodecError) return FAIL;`,
                 )
-                return value
+                return { value, late: [] }
             }
             case 'list': {
                 if (
@@ -147,13 +213,16 @@ const emit = (body: Body): CompiledRead => {
                 const index = fresh('i')
                 const element = fresh('e')
                 const each: string[] = []
-                const read = node(t.spread, element, depth + 1, each)
+                const read = node(t.spread, element, depth + 1, each, [
+                    ...path,
+                    index,
+                ])
                 out.push(
                     `if (!isRecord(${source}) || !Array.isArray(${source}.L)) return FAIL;`,
                     `const ${list} = ${source}.L; const ${value} = new Array(${list}.length);`,
-                    `for (let ${index} = 0; ${index} < ${list}.length; ${index}++) { const ${element} = ${list}[${index}]; ${each.join(' ')} ${value}[${index}] = ${read} }`,
+                    `for (let ${index} = 0; ${index} < ${list}.length; ${index}++) { const ${element} = ${list}[${index}]; ${each.join(' ')} ${value}[${index}] = ${read.value}; ${defer(value, index, read.late, [...path, index])} }`,
                 )
-                return value
+                return { value, late: [] }
             }
             case 'object': {
                 if (depth >= MAX_DEPTH || !writtenBody(t.body)) break
@@ -162,7 +231,10 @@ const emit = (body: Body): CompiledRead => {
                     `if (!isRecord(${source}) || !isRecord(${source}.M)) return FAIL;`,
                     `const ${map} = ${source}.M;`,
                 )
-                return fields(t.body, map, depth + 1, out)
+                return {
+                    value: fields(t.body, map, depth + 1, out, path),
+                    late: [],
+                }
             }
             case 'set':
             case 'union':
@@ -176,7 +248,24 @@ const emit = (body: Body): CompiledRead => {
         out.push(
             `const ${value} = ${constant(pairOf(t))}.decode(${source}, ${depth}); if (${value} instanceof CodecError) return FAIL;`,
         )
-        return value
+        return { value, late: [] }
+    }
+
+    /** Queues each adapter of one slot, in the order of `denote`. */
+    let deferred = false
+    const defer = (
+        into: string,
+        key: string,
+        reads: readonly string[],
+        path: readonly string[],
+    ): string => {
+        if (reads.length > 0) deferred = true
+        return reads
+            .map(
+                (read) =>
+                    `q.push({ into: ${into}, key: ${key}, read: ${read}, path: [${path.join(', ')}] });`,
+            )
+            .join(' ')
     }
 
     /** The order of `denote`: each declared field in the order of the body, then a refusal of each other name. */
@@ -185,6 +274,7 @@ const emit = (body: Body): CompiledRead => {
         source: string,
         depth: number,
         out: string[],
+        path: readonly string[],
     ): string => {
         const result = fresh('o')
         out.push(`const ${result} = {};`)
@@ -194,7 +284,10 @@ const emit = (body: Body): CompiledRead => {
             const attribute = fresh('a')
             const key = JSON.stringify(name)
             const present: string[] = []
-            const read = node(field.def, attribute, depth, present)
+            const read = node(field.def, attribute, depth, present, [
+                ...path,
+                key,
+            ])
             const absent =
                 field.mark === 'req'
                     ? 'return FAIL;'
@@ -203,7 +296,7 @@ const emit = (body: Body): CompiledRead => {
                       : ''
             out.push(
                 `const ${attribute} = Object.hasOwn(${source}, ${key}) ? ${source}[${key}] : undefined;`,
-                `if (${attribute} === undefined) { ${absent} } else { ${present.join(' ')} ${result}[${key}] = ${read} }`,
+                `if (${attribute} === undefined) { ${absent} } else { ${present.join(' ')} ${result}[${key}] = ${read.value}; ${defer(result, key, read.late, [...path, key])} }`,
             )
         }
         out.push(
@@ -213,18 +306,21 @@ const emit = (body: Body): CompiledRead => {
     }
 
     const out: string[] = []
-    const result = fields(body, 'item', 0, out)
-    const source = `return (item) => { ${out.join('\n')}\nreturn ${result} }`
+    const result = fields(body, 'item', 0, out, [])
+    const source = deferred
+        ? `return (item) => { const q = [];\n${out.join('\n')}\nreturn late(q, ${result}) }`
+        : `return (item) => { ${out.join('\n')}\nreturn ${result} }`
     // The one cast from generated code: the checker cannot read the text of `source`. The text reads the
     // item as `denote` reads it, and the shadow run of the suite compares the two reads.
     return new Function(
         'isRecord',
         'storedNumber',
+        'late',
         'FAIL',
         'CodecError',
         ...names,
         source,
-    )(isRecord, storedNumber, FAIL, CodecError, ...values) as CompiledRead
+    )(isRecord, storedNumber, late, FAIL, CodecError, ...values) as CompiledRead
 }
 
 /** The write of `denote` for one body, as `emit` writes the read: the same kinds, the same order of checks. */
@@ -362,12 +458,16 @@ const emitWrite = (body: Body): CompiledWrite => {
 /**
  * One tier over the other: the compiled code where the body allows it, and `denote` elsewhere. The
  * body compiles at its first use, so a codec that never reads costs no compile.
+ *
+ * In the shadow run, a body with caller code answers through the compiled code alone, because a
+ * second run of caller code is observable. The assertions of each test then test the compiled code.
  */
 const tiered = <I, O>(
-    compile: () => ((input: I) => O | typeof FAIL) | null,
+    compile: () => ((input: I) => Result<O> | typeof FAIL) | null,
     interpret: (input: I) => Result<O>,
+    callerCode = false,
 ): ((input: I) => Result<O>) => {
-    let compiled: ((input: I) => O | typeof FAIL) | null | undefined
+    let compiled: ((input: I) => Result<O> | typeof FAIL) | null | undefined
     return (input) => {
         if (compiled === undefined) {
             try {
@@ -379,7 +479,7 @@ const tiered = <I, O>(
         }
         if (compiled === null) return interpret(input)
         const answer = compiled(input)
-        if (shadow !== undefined) {
+        if (shadow !== undefined && !callerCode) {
             const reference = interpret(input)
             shadow(answer === FAIL ? undefined : { value: answer }, reference)
             return reference
@@ -394,10 +494,12 @@ const tiered = <I, O>(
  * `denote` owns what a read means. The compiled read writes the same read as straight-line code for
  * one body, so a read makes no call per node and builds its result in one object shape.
  *
- * The law: where the compiled read answers a value, the read of `denote` answers an equal value. A
- * compiled check that fails answers no refusal: the item goes to the read of `denote`, which states
- * each refusal once. That second read is not observable only where the body runs no caller code, so a
- * body that holds caller code is not compiled.
+ * The law: where the compiled read answers, the read of `denote` answers the same. A compiled check
+ * that fails answers no refusal: the item goes to the read of `denote`, which states each refusal
+ * once. That second read is not observable only where the compiled read ran no caller code, so the
+ * compiled read runs each adapter of the caller after every check of the item. An adapter that
+ * refuses then gives the refusal of `denote`: the first adapter in the order of `denote`, through the
+ * same guard, at the same path.
  *
  * A kind that the compiler does not write calls the pair of `denote` for that node. A host that refuses
  * `new Function`, as under a Content-Security-Policy, keeps the read of `denote`.
@@ -408,8 +510,15 @@ export const compiledRead = (
     pair: ItemPair,
 ): ((item: Item) => Result<Record<string, unknown>>) =>
     tiered(
-        () => (writtenBody(body) && !keepsDenote(term) ? emit(body) : null),
+        () =>
+            writtenBody(body) &&
+            Object.values(body.fields).every((field) =>
+                compiledReads(field.def, 0),
+            )
+                ? emit(body)
+                : null,
         (item: Item) => pair.decode(item),
+        keepsDenote(term),
     )
 
 /** The write of an item body, under the rules of {@link compiledRead}. */
