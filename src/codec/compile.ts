@@ -231,6 +231,19 @@ const emit = (body: Body, base = 0): CompiledRead => {
         const value = fresh('v')
         switch (t.kind) {
             case 'prim': {
+                // a literal of a ground kind is the ground read and one `===`, as `literalPair` reads it
+                if (
+                    t.v !== undefined &&
+                    (t.base === 'string' || t.base === 'boolean')
+                ) {
+                    const member = t.base === 'string' ? 'S' : 'BOOL'
+                    const literal = constant(t.v)
+                    out.push(
+                        `if (!isRecord(${source}) || ${source}.${member} !== ${literal}) return FAIL;`,
+                        `const ${value} = ${literal};`,
+                    )
+                    return { value, late: [] }
+                }
                 const member =
                     t.v !== undefined
                         ? undefined
@@ -442,6 +455,17 @@ const emitWrite = (body: Body, base = 0): CompiledWrite => {
         const written = fresh('w')
         switch (t.kind) {
             case 'prim': {
+                if (
+                    t.v !== undefined &&
+                    (t.base === 'string' || t.base === 'boolean')
+                ) {
+                    const member = t.base === 'string' ? 'S' : 'BOOL'
+                    out.push(
+                        `if (${source} !== ${constant(t.v)}) return FAIL;`,
+                        `const ${written} = { ${member}: ${source} };`,
+                    )
+                    return { value: written, late: [] }
+                }
                 if (t.v !== undefined) break
                 if (t.base === 'string' || t.base === 'boolean') {
                     const member = t.base === 'string' ? 'S' : 'BOOL'
