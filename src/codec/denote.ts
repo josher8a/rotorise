@@ -75,11 +75,10 @@ import {
 import type { SetFamily, SetFault, Shape } from './value'
 import {
     asRecord,
-    copied,
-    copiedPerRead,
     describeShape,
     expect,
     faultOfSet,
+    fillRead,
     namedLiteral,
     namesOf,
     notAnAttribute,
@@ -371,7 +370,7 @@ export const bodySem = (
         readonly name: string
         readonly pair: Pair
         readonly field: Field
-        readonly copy: boolean
+        readonly fill: () => unknown
     }[] = []
     for (const name in of) {
         const field = of[name]
@@ -380,7 +379,7 @@ export const bodySem = (
             name,
             pair: pairFor(field.def),
             field,
-            copy: field.mark === 'fill' && copiedPerRead(field.v),
+            fill: field.mark === 'fill' ? fillRead(field.v) : () => undefined,
         })
     }
     const restPair = rest && pairFor(rest)
@@ -433,7 +432,7 @@ export const bodySem = (
                 name,
                 pair: attributeCodec,
                 field,
-                copy,
+                fill,
             } of declared) {
                 const attribute = own(item, name)
                 if (attribute === undefined) {
@@ -445,8 +444,7 @@ export const bodySem = (
                         case 'optional':
                             continue
                         case 'fill':
-                            // `copied`, not `structuredClone`: the copy keeps the class of each value, a `DynamoNumber` included
-                            setOwn(out, name, copy ? copied(field.v) : field.v)
+                            setOwn(out, name, fill())
                             continue
                         case 'req':
                             return new CodecError(

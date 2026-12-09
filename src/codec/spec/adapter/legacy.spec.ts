@@ -172,6 +172,14 @@ describe('an attribute the row does not have', () => {
         )
     })
 
+    it('refuses to write an entity that lacks it, because the attribute is written every time', () => {
+        const written = Listing.encode({ id: 'o1', rate: '1.5' } as never)
+        expect(written).toBeInstanceOf(CodecError)
+        expect(String(written)).toMatch(
+            /'holding' is required and was not given/,
+        )
+    })
+
     it('is not the same as optional, which says the entity may lack it', () => {
         // the entity type says `holding` is always there; only the data may not have it
         const back: Listing = Listing.unsafeDecode({

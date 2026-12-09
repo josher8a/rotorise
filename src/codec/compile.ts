@@ -3,9 +3,10 @@ import { DynamoNumber } from './attribute'
 import type { ItemPair } from './denote'
 import { pairOf, readThrough } from './denote'
 import type { Result } from './result'
-import { CodecError, failed } from './result'
-import type { Body, Field, Term } from './term'
-import { asRecord } from './value'
+import { CodecError, failed, isEmptyName } from './result'
+import type { Body, Term } from './term'
+import { alwaysWritten } from './term'
+import { asRecord, fillRead } from './value'
 
 /** The answer of a compiled check that failed. The item then goes to the read of `denote`. */
 const FAIL: unique symbol = Symbol('a compiled check failed')
@@ -80,13 +81,12 @@ const keepsDenote = (t: Term, seen: Set<Term> = new Set()): boolean => {
     }
 }
 
-/** A body with an open rest, a `fill` field, or a field named `__proto__` keeps the read of `denote`. */
+/**
+ * A body with a field named `__proto__` keeps `denote`, because the compiled code assigns a field by
+ * name, and that assignment sets the prototype. An open key named `__proto__` fails a compiled check.
+ */
 const writtenBody = (body: Body): boolean =>
-    body.rest === undefined &&
-    Object.entries(body.fields).every(
-        ([name, field]: [string, Field]) =>
-            name !== '__proto__' && field.mark !== 'fill',
-    )
+    !Object.hasOwn(body.fields, '__proto__')
 
 /** A slot that holds its input until the late step runs the steps of the slot. */
 interface Late {
@@ -278,16 +278,38 @@ const emit = (body: Body): CompiledRead => {
                     ? 'return FAIL;'
                     : field.mark === 'undefinable'
                       ? `${result}[${key}] = undefined;`
-                      : ''
+                      : field.mark === 'fill'
+                        ? `${result}[${key}] = ${constant(fillRead(field.v))}();`
+                        : ''
             out.push(
                 `const ${attribute} = Object.hasOwn(${source}, ${key}) ? ${source}[${key}] : undefined;`,
                 `if (${attribute} === undefined) { ${absent} } else { ${present.join(' ')} ${result}[${key}] = ${read.value}; ${defer(result, key, read.late, [...path, key])} }`,
             )
         }
-        out.push(
-            `for (const name in ${source}) if (!Object.hasOwn(${constant(body.fields)}, name) && ${source}[name] !== undefined) return FAIL;`,
-        )
+        out.push(rest(body, source, result, depth, path, () => ''))
         return result
+    }
+
+    /**
+     * The names that the body does not declare, in the order of the item: a refusal of each in a closed
+     * body, and a read of each by the rest in an open body.
+     */
+    const rest = (
+        body: Body,
+        source: string,
+        result: string,
+        depth: number,
+        path: readonly string[],
+        refused: (name: string) => string,
+    ): string => {
+        const name = fresh('n')
+        const skip = `if (Object.hasOwn(${constant(body.fields)}, ${name}) || ${source}[${name}] === undefined) continue;`
+        if (body.rest === undefined)
+            return `for (const ${name} in ${source}) { ${skip} return FAIL; }`
+        const value = fresh('r')
+        const each: string[] = []
+        const one = node(body.rest, value, depth, each, [...path, name])
+        return `for (const ${name} in ${source}) { ${skip} if (${name} === '__proto__'${refused(name)}) return FAIL; const ${value} = ${source}[${name}]; ${each.join(' ')} ${result}[${name}] = ${one.value}; ${defer(result, name, one.late, [...path, name])} }`
     }
 
     const out: string[] = []
@@ -450,13 +472,42 @@ const emitWrite = (body: Body): CompiledWrite => {
             const one = node(field.def, value, depth, present, [...path, key])
             out.push(
                 `const ${value} = Object.hasOwn(${source}, ${key}) ? ${source}[${key}] : undefined;`,
-                `if (${value} === undefined) { ${field.mark === 'req' ? 'return FAIL;' : ''} } else { ${present.join(' ')} ${result}[${key}] = ${one.value}; ${defer(result, key, one.late, [...path, key])} }`,
+                `if (${value} === undefined) { ${alwaysWritten(field) ? 'return FAIL;' : ''} } else { ${present.join(' ')} ${result}[${key}] = ${one.value}; ${defer(result, key, one.late, [...path, key])} }`,
             )
         }
         out.push(
-            `for (const name in ${source}) if (!Object.hasOwn(${constant(body.fields)}, name) && ${source}[name] !== undefined) return FAIL;`,
+            rest(
+                body,
+                source,
+                result,
+                depth,
+                path,
+                (name) => ` || ${constant(isEmptyName)}(${name})`,
+            ),
         )
         return result
+    }
+
+    /**
+     * The names that the body does not declare, in the order of the item: a refusal of each in a closed
+     * body, and a read of each by the rest in an open body.
+     */
+    const rest = (
+        body: Body,
+        source: string,
+        result: string,
+        depth: number,
+        path: readonly string[],
+        refused: (name: string) => string,
+    ): string => {
+        const name = fresh('n')
+        const skip = `if (Object.hasOwn(${constant(body.fields)}, ${name}) || ${source}[${name}] === undefined) continue;`
+        if (body.rest === undefined)
+            return `for (const ${name} in ${source}) { ${skip} return FAIL; }`
+        const value = fresh('r')
+        const each: string[] = []
+        const one = node(body.rest, value, depth, each, [...path, name])
+        return `for (const ${name} in ${source}) { ${skip} if (${name} === '__proto__'${refused(name)}) return FAIL; const ${value} = ${source}[${name}]; ${each.join(' ')} ${result}[${name}] = ${one.value}; ${defer(result, name, one.late, [...path, name])} }`
     }
 
     const out: string[] = []
@@ -530,9 +581,9 @@ const tiered = <I, O>(
  * step that refuses then gives the refusal of `denote`: the first in the order of `denote`, at the
  * same path.
  *
- * A kind that the compiler does not write calls the pair of `denote` for that node. A body with an
- * open rest, a `fill` field or a field named `__proto__` keeps the read of `denote`. A host that
- * refuses `new Function`, as under a Content-Security-Policy, keeps the read of `denote` too.
+ * A kind that the compiler does not write calls the pair of `denote` for that node. A body with a
+ * field named `__proto__` keeps the read of `denote`. A host that refuses `new Function`, as under a
+ * Content-Security-Policy, keeps the read of `denote` too.
  */
 export const compiledRead = (
     term: Term,

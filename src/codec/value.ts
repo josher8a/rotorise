@@ -201,6 +201,14 @@ export const copied = (value: unknown): unknown => {
 }
 
 /**
+ * The read of a `fill` field that the item lacks: a copy per read where `copiedPerRead` approves, and
+ * the value elsewhere. `copied`, not `structuredClone`: the copy keeps the class of each value, a
+ * `DynamoNumber` included.
+ */
+export const fillRead = (value: unknown): (() => unknown) =>
+    copiedPerRead(value) ? () => copied(value) : () => value
+
+/**
  * Decided once, when the `fill` declaration is built. A primitive cannot change, so it is never copied. A value that `structuredClone` refuses is shared, and the clone is tried here, so no decode throws later.
  */
 export const copiedPerRead = (value: unknown): boolean => {

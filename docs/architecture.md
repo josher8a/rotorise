@@ -1119,8 +1119,8 @@ only where the compiled tier ran no caller code. So the compiled tier runs calle
 step, after every check of the item, in the order of the interpreter: each adapter of the caller,
 and each node that may run caller code or that is a `ref`, through the pair of the interpreter for
 that node. A late step that refuses gives the refusal of the interpreter at the same path. A body
-with an open rest, a `fill` field or a field named `__proto__` keeps the interpreter, and so does a
-host that refuses `new Function`.
+with a field named `__proto__` keeps the interpreter, and so does a host that refuses `new
+Function`.
 
 The shadow setup of the suite runs both tiers on each read and each write, and fails the test where
 they disagree, so each test of a read or a write also tests the compiled tier. A body with caller
