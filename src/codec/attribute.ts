@@ -197,6 +197,17 @@ const plainNumeralValue = (s: string): NumeralValue | undefined | null => {
     return { sign: negative ? '-' : '', digits, point: wholeLength - first }
 }
 
+/** The length of the text that {@link DynamoNumber.spelled} writes, computed without the text. */
+const spelledLength = ({ sign, digits, point }: NumeralValue): number =>
+    digits === ''
+        ? 1
+        : sign.length +
+          (point <= 0
+              ? 2 - point + digits.length
+              : point >= digits.length
+                ? point
+                : digits.length + 1)
+
 const numeralValue = (s: string): NumeralValue | undefined => {
     const plain = plainNumeralValue(s)
     if (plain !== null) return plain
@@ -334,12 +345,18 @@ export class DynamoNumber<S extends string = string> {
         digits: T,
     ): Result<DynamoNumber<NormalNumeral<T>>>
     static from(digits: string): Result<DynamoNumber> {
-        const value = numeralValue(digits)
-        return value !== undefined && accepted(value)
-            ? new DynamoNumber(DynamoNumber.spelled(value))
-            : new CodecError(
-                  `'${digits}' is not a number DynamoDB stores: it takes at most 38 significant digits and magnitude 1e-130 to 9.9e125`,
-              )
+        const plain = plainNumeralValue(digits)
+        const value = plain === null ? numeralValue(digits) : plain
+        if (value === undefined || !accepted(value))
+            return new CodecError(
+                `'${digits}' is not a number DynamoDB stores: it takes at most 38 significant digits and magnitude 1e-130 to 9.9e125`,
+            )
+        // another plain spelling of the value only adds characters, so a plain numeral of the normal length is the normal spelling
+        return new DynamoNumber(
+            plain !== null && digits.length === spelledLength(value)
+                ? digits
+                : DynamoNumber.spelled(value),
+        )
     }
 
     /** The only lossy boundary: the float rounds before this call. Carry the digits when that matters. */
