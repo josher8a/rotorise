@@ -1115,12 +1115,12 @@ both.** The interpreter is the pair that `denote.ts` builds from a term. The com
 the read and the write of one item body as straight-line code. Where the compiled tier answers,
 the interpreter answers the same value or the same refusal. A compiled check that fails answers no refusal: the
 item goes to the interpreter, which states each refusal once. That second run is not observable
-only where the compiled tier ran no caller code. So the compiled read runs each adapter of the
-caller after every check of the item, in the order of the interpreter, and an adapter that refuses
-gives the refusal of the interpreter at the same path. Caller code inside a kind that the compiled
-tier hands to the interpreter, a `ref`, an open rest or a `fill` field keeps the interpreter for
-the read, and caller code keeps the interpreter for the write. A host that refuses `new Function`
-keeps the interpreter too.
+only where the compiled tier ran no caller code. So the compiled tier runs caller code in a late
+step, after every check of the item, in the order of the interpreter: each adapter of the caller,
+and each node that may run caller code or that is a `ref`, through the pair of the interpreter for
+that node. A late step that refuses gives the refusal of the interpreter at the same path. A body
+with an open rest, a `fill` field or a field named `__proto__` keeps the interpreter, and so does a
+host that refuses `new Function`.
 
 The shadow setup of the suite runs both tiers on each read and each write, and fails the test where
 they disagree, so each test of a read or a write also tests the compiled tier. A body with caller

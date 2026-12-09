@@ -12,7 +12,9 @@ import {
     item,
     number,
     object,
+    refine,
     string,
+    union,
 } from '../../codec'
 import type { Shadow } from '../../compile'
 import { setShadow } from '../../compile'
@@ -44,10 +46,18 @@ const interpreted = <T>(read: () => T): T => {
     }
 }
 
-/** An adapter that logs each input, refuses 'thrown' by a throw, and refuses 'refused' by a value. */
+/**
+ * An adapter that logs each input. Each direction refuses 'thrown' by a throw and 'refused' by a
+ * value, and the write gives a number for 'five', which the inner string refuses.
+ */
 const logged = (log: string[], tag: string) =>
     held(string, string, {
-        encode: (value: string) => value,
+        encode: (value: string) => {
+            log.push(`${tag}>${value}`)
+            if (value === 'thrown') throw new Error(`${tag} threw`)
+            if (value === 'refused') return new CodecError(`${tag} refused`)
+            return (value === 'five' ? 5 : value.slice(0, 1)) as never
+        },
         decode: (value: string) => {
             log.push(`${tag}:${value}`)
             if (value === 'thrown') throw new Error(`${tag} threw`)
@@ -55,6 +65,32 @@ const logged = (log: string[], tag: string) =>
             return `${tag}(${value})`
         },
     })
+
+/**
+ * Reads or writes each input with two codecs of one schema: one compiled, and one that first ran
+ * where the host refuses `new Function`. Each answer and each log of caller calls must agree.
+ */
+const agree = (
+    schema: (log: string[]) => {
+        readonly decode: (input: never) => unknown
+        readonly encode: (input: never) => unknown
+    },
+    inputs: readonly unknown[],
+    direction: 'decode' | 'encode',
+): void => {
+    const compiledLog: string[] = []
+    const interpretedLog: string[] = []
+    const compiled = schema(compiledLog)
+    const reference = schema(interpretedLog)
+    interpreted(() => reference[direction](inputs[0] as never))
+    for (const one of inputs) {
+        compiledLog.length = 0
+        interpretedLog.length = 0
+        const answered = answer(compiled[direction](one as never))
+        expect(answered).toEqual(answer(reference[direction](one as never)))
+        expect(compiledLog).toEqual(interpretedLog)
+    }
+}
 
 /** What a read answers: the value, or the text, the path and the class of the refusal. */
 const answer = (read: unknown) =>
@@ -123,58 +159,105 @@ describe('the compiled read and write of an item', () => {
         }
     })
 
-    it('runs the adapters in the order of denote, and refuses where denote refuses', () => {
-        const schema = (log: string[]) =>
-            item(
-                object({
-                    name: held(logged(log, 'inner'), string, {
-                        encode: (value: string) => value,
-                        decode: (value: string) => {
-                            log.push(`outer:${value}`)
-                            return `outer(${value})`
-                        },
-                    }),
-                    rows: array(object({ v: logged(log, 'v'), w: string })),
-                    tags: array(logged(log, 't')),
-                    id: string,
+    /** Each kind of caller code: an adapter, a chain of two, a list of each, a predicate, a union. */
+    const schema = (log: string[]) =>
+        item(
+            object({
+                name: held(logged(log, 'inner'), string, {
+                    encode: (value: string) => {
+                        log.push(`outer>${value}`)
+                        return value
+                    },
+                    decode: (value: string) => {
+                        log.push(`outer:${value}`)
+                        return `outer(${value})`
+                    },
                 }),
-            )
-        const items = [
-            { name: 'a', rows: ['b', 'c'], tags: ['d'], id: { S: 'x' } },
-            { name: 'thrown', rows: ['b'], tags: [], id: { S: 'x' } },
-            { name: 'refused', rows: ['b'], tags: [], id: { S: 'x' } },
-            { name: 'a', rows: ['b', 'c', 'thrown'], tags: [], id: { S: 'x' } },
-            {
-                name: 'a',
-                rows: ['b', 'refused', 'c'],
-                tags: [],
-                id: { S: 'x' },
-            },
-            { name: 'a', rows: ['b'], tags: ['d', 'refused'], id: { S: 'x' } },
-            { name: 'a', rows: ['b'], tags: ['thrown', 'd'], id: { S: 'x' } },
-            { name: 'a', rows: ['b', 'c'], tags: ['d'], id: { N: '1' } },
-            { name: 'thrown', rows: ['b'], tags: [], id: { N: '1' } },
-        ].map(({ name, rows, tags, id }) => ({
-            name: { S: name },
-            rows: {
-                L: rows.map((v) => ({ M: { v: { S: v }, w: { S: 'w' } } })),
-            },
-            tags: { L: tags.map((t) => ({ S: t })) },
-            id,
-        }))
-        const compiledLog: string[] = []
-        const interpretedLog: string[] = []
-        const compiled = schema(compiledLog)
-        const reference = schema(interpretedLog)
-        interpreted(() => reference.decode(items[0] as never))
-        interpretedLog.length = 0
-        for (const one of items) {
-            compiledLog.length = 0
-            interpretedLog.length = 0
-            const read = answer(compiled.decode(one as never))
-            expect(read).toEqual(answer(reference.decode(one as never)))
-            expect(compiledLog).toEqual(interpretedLog)
+                rows: array(object({ v: logged(log, 'v'), w: string })),
+                tags: array(logged(log, 't')),
+                level: refine(logged(log, 'r'), (value): value is string => {
+                    log.push(`q:${value}`)
+                    return !value.includes('low')
+                }),
+                either: union([logged(log, 'u'), number]),
+                id: string,
+            }),
+        )
+
+    it('runs the adapters in the order of denote, and refuses where denote refuses', () => {
+        const base = {
+            name: 'a',
+            rows: ['b'],
+            tags: ['d'],
+            level: 'high',
+            either: { S: 'e' } as object,
+            id: { S: 'x' } as object,
         }
+        const items = [
+            {},
+            { name: 'thrown' },
+            { name: 'refused' },
+            { rows: ['b', 'c', 'thrown'] },
+            { rows: ['b', 'refused', 'c'] },
+            { tags: ['d', 'refused'] },
+            { tags: ['thrown', 'd'] },
+            { level: 'low' },
+            { level: 'thrown' },
+            { either: { N: '1' } },
+            { either: { S: 'thrown' } },
+            { either: { BOOL: true } },
+            { id: { N: '1' } },
+            { name: 'thrown', id: { N: '1' } },
+            { level: 'low', id: { N: '1' } },
+        ].map((change) => {
+            const { name, rows, tags, level, either, id } = {
+                ...base,
+                ...change,
+            }
+            return {
+                name: { S: name },
+                rows: {
+                    L: rows.map((v) => ({ M: { v: { S: v }, w: { S: 'w' } } })),
+                },
+                tags: { L: tags.map((t) => ({ S: t })) },
+                level: { S: level },
+                either,
+                id,
+            }
+        })
+        agree(schema, items, 'decode')
+    })
+
+    it('writes through the caller code in the order of denote, and refuses where denote refuses', () => {
+        const base = {
+            name: 'a',
+            rows: [{ v: 'b', w: 'w' }],
+            tags: ['d'],
+            level: 'high',
+            either: 'e' as unknown,
+            id: 'x' as unknown,
+        }
+        const values = [
+            {},
+            { name: 'thrown' },
+            { name: 'refused' },
+            { name: 'five' },
+            {
+                rows: [
+                    { v: 'b', w: 'w' },
+                    { v: 'thrown', w: 'w' },
+                ],
+            },
+            { tags: ['d', 'refused'] },
+            { tags: ['five'] },
+            { level: 'low' },
+            { either: 3 },
+            { either: 'thrown' },
+            { either: true },
+            { id: 1 },
+            { name: 'thrown', id: 1 },
+        ].map((change) => ({ ...base, ...change }))
+        agree(schema, values, 'encode')
     })
 
     it('runs a caller adapter once for each read of a refused item, because the adapter runs after every check', () => {
