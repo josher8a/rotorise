@@ -24,7 +24,7 @@
  */
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { RotoriseError, tableEntry } from '../../../Rotorise'
+import { RotoriseError, tableEntry, tableItem } from '../../../Rotorise'
 import {
     decimal,
     discriminatedUnion,
@@ -54,7 +54,7 @@ type Pet = {
     closedAt?: string
 }
 
-const Pet = tableEntry<Pet>()(
+const Pet = tableItem<Pet>()(
     { PK: ['userId'], SK: ['TAG', 'salt'] },
     {
         codec: itemOf(
@@ -80,7 +80,7 @@ const pet: Pet = {
 
 describe('tableEntry with a codec', () => {
     it('computes the keys and encodes them without them being declared', () => {
-        const item = Pet.unsafeToItem(pet)
+        const item = Pet.unsafeEncode(pet)
         // key codecs are derived: a composite key is always a string
         expect(item.PK).toEqual({ S: 'USERID#u1' })
         expect(item.SK).toEqual({ S: 'TAG#PET#SALT#s1' })
@@ -90,7 +90,7 @@ describe('tableEntry with a codec', () => {
     })
 
     it('reads the entity back with no cast, and without the keys', () => {
-        const back: Pet = Pet.unsafeFromItem(Pet.unsafeToItem(pet))
+        const back: Pet = Pet.unsafeDecode(Pet.unsafeEncode(pet))
         expect(back).toEqual(pet)
         // fromEntry existed to *delete* the keys; fromItem never reads them
         expect(back).not.toHaveProperty('PK')
@@ -110,8 +110,7 @@ describe('tableEntry with a codec', () => {
         })
     })
 
-    it('still exposes the plain entry API', () => {
-        expect(Pet.unsafeToEntry(pet).PK).toBe('USERID#u1')
+    it('still exposes the key of an entry', () => {
         expect(Pet.unsafeKey('PK', { userId: 'u9' })).toBe('USERID#u9')
     })
 
@@ -137,12 +136,11 @@ describe('tableEntry with a codec', () => {
     })
 
     it('takes the separator alongside a codec, and beside one', () => {
-        const dashed = tableEntry<Pet>()(
+        const dashed = tableItem<Pet>()(
             { PK: ['userId'], SK: ['salt'] },
             { codec: Pet.codec, separator: '-' },
         )
-        expect(dashed.unsafeToEntry(pet).PK).toBe('USERID-u1')
-        expect(dashed.unsafeToItem(pet).PK).toEqual({ S: 'USERID-u1' })
+        expect(dashed.unsafeEncode(pet).PK).toEqual({ S: 'USERID-u1' })
 
         const sepOnly = tableEntry<Pet>()(
             { PK: ['userId'], SK: ['salt'] },
@@ -168,7 +166,7 @@ describe('tableEntry with a codec', () => {
         expect(dashed).not.toHaveProperty('toItem')
         expect(dashed).not.toHaveProperty('codec')
         // @ts-expect-error a separator is not a codec, so there is nothing to encode an item with
-        expect(dashed.toItem).toBeUndefined()
+        expect(dashed.encode).toBeUndefined()
         // @ts-expect-error nor anything to read one with
         expect(dashed.codec).toBeUndefined()
 
@@ -186,13 +184,13 @@ describe('the codec option is a codec that carries the readers of a path', () =>
 
     it('refuses a record of attributes at construction, and names the call that builds a codec', () => {
         expect(() =>
-            tableEntry<{ petId: string; name: string }>()(
+            tableItem<{ petId: string; name: string }>()(
                 { PK: ['petId'] },
                 { codec: attributes as never },
             ),
         ).toThrow(RotoriseError)
         expect(() =>
-            tableEntry<{ petId: string; name: string }>()(
+            tableItem<{ petId: string; name: string }>()(
                 { PK: ['petId'] },
                 { codec: attributes as never },
             ),
@@ -201,7 +199,7 @@ describe('the codec option is a codec that carries the readers of a path', () =>
 
     it('refuses an object codec at construction, because an object codec writes an attribute and not an item', () => {
         expect(() =>
-            tableEntry<{ petId: string; name: string }>()(
+            tableItem<{ petId: string; name: string }>()(
                 { PK: ['petId'] },
                 { codec: object(attributes) as never },
             ),
@@ -225,7 +223,7 @@ describe('the codec option is a codec that carries the readers of a path', () =>
             unsafeDecode: built.unsafeDecode,
         }
         expect(() =>
-            tableEntry<{ petId: string; name: string }>()(
+            tableItem<{ petId: string; name: string }>()(
                 { PK: ['petId'] },
                 { codec: handBuilt as never },
             ),
@@ -261,7 +259,7 @@ describe('the codec option is a codec that carries the readers of a path', () =>
                 return variant instanceof CodecError ? variant : bare(variant)
             },
         }
-        const Pets = tableEntry<Dog | Cat>()(
+        const Pets = tableItem<Dog | Cat>()(
             { PK: ['petId'] },
             { codec: wrapped as never },
         )
@@ -283,23 +281,26 @@ describe('the law, over generated pets', () => {
     it('and a read-modify-write preserves every member, keys included', () => {
         checkMembersStable(
             {
-                unsafeEncode: Pet.unsafeToItem,
-                unsafeDecode: Pet.unsafeFromItem,
+                unsafeEncode: Pet.unsafeEncode,
+                unsafeDecode: Pet.unsafeDecode,
             },
-            [Pet.unsafeToItem(pet)],
+            [Pet.unsafeEncode(pet)],
         )
     })
 })
 
 describe('the separator is a slot of the options, and the default is in the type', () => {
     it('an entry whose options name no separator joins with the default, in the value and the type', () => {
-        const Pets = tableEntry<{ petId: string }>()(
+        const Pets = tableItem<{ petId: string }>()(
             { PK: ['petId'] },
             { codec: itemOf(object({ petId: string })) },
         )
-        const entry = Pets.unsafeToEntry({ petId: 'p1' } as const)
-        expect(entry.PK).toBe('PETID#p1')
-        expectTypeOf(entry.PK).toEqualTypeOf<'PETID#p1'>()
+        expect(Pets.unsafeEncode({ petId: 'p1' }).PK).toEqual({
+            S: 'PETID#p1',
+        })
+        const key = Pets.unsafeKey('PK', { petId: 'p1' } as const)
+        expect(key).toBe('PETID#p1')
+        expectTypeOf(key).toEqualTypeOf<'PETID#p1'>()
     })
 
     it('the separator that the options name is in the value and the type', () => {
@@ -337,7 +338,7 @@ describe('a codec entry decodes to the entity: it declares every attribute, with
     type Owner = { petId: string; name: string; age: number; nick?: string }
 
     it('refuses a spec that omits an attribute and types another as a string', () => {
-        const Owners = tableEntry<Owner>()(
+        const Owners = tableItem<Owner>()(
             { PK: ['petId'] },
             {
                 // @ts-expect-error age decodes to a string, and the entity holds a number
@@ -350,7 +351,7 @@ describe('a codec entry decodes to the entity: it declares every attribute, with
             },
         )
         // the run time builds the entry, and reads a number as the string that the codec decodes
-        const read = Owners.unsafeFromItem({
+        const read = Owners.unsafeDecode({
             petId: { S: 'p1' },
             age: { S: '3' },
         } as never)
@@ -358,7 +359,7 @@ describe('a codec entry decodes to the entity: it declares every attribute, with
     })
 
     it('refuses an omitted attribute', () => {
-        tableEntry<Owner>()(
+        tableItem<Owner>()(
             { PK: ['petId'] },
             {
                 // @ts-expect-error the codec omits name
@@ -374,7 +375,7 @@ describe('a codec entry decodes to the entity: it declares every attribute, with
     })
 
     it('refuses a field that decodes to a type that the entity does not admit', () => {
-        tableEntry<Owner>()(
+        tableItem<Owner>()(
             { PK: ['petId'] },
             {
                 // @ts-expect-error age decodes to a string
@@ -391,7 +392,7 @@ describe('a codec entry decodes to the entity: it declares every attribute, with
     })
 
     it('refuses a name that the entity lacks', () => {
-        tableEntry<Owner>()(
+        tableItem<Owner>()(
             { PK: ['petId'] },
             {
                 // @ts-expect-error the entity has no attribute extra
@@ -409,7 +410,7 @@ describe('a codec entry decodes to the entity: it declares every attribute, with
     })
 
     it('refuses a field that the codec reads as optional where the entity requires it', () => {
-        tableEntry<Owner>()(
+        tableItem<Owner>()(
             { PK: ['petId'] },
             {
                 // @ts-expect-error name is optional in the codec and required in the entity
@@ -426,7 +427,7 @@ describe('a codec entry decodes to the entity: it declares every attribute, with
     })
 
     it('accepts a complete spec', () => {
-        const Owners = tableEntry<Owner>()(
+        const Owners = tableItem<Owner>()(
             { PK: ['petId'] },
             {
                 codec: itemOf(
@@ -440,22 +441,22 @@ describe('a codec entry decodes to the entity: it declares every attribute, with
             },
         )
         expect(
-            Owners.unsafeToItem({ petId: 'p1', name: 'Rex', age: 3 }),
+            Owners.unsafeEncode({ petId: 'p1', name: 'Rex', age: 3 }),
         ).toEqual(expect.objectContaining({ petId: { S: 'p1' } }))
     })
 
     it('accepts a codec that is narrower than the entity, and refuses an encode outside it as a value', () => {
         type Role = { id: string; role: 'admin' | 'user' }
-        const Roles = tableEntry<Role>()(
+        const Roles = tableItem<Role>()(
             { PK: ['id'] },
             {
                 codec: itemOf(object({ id: string, role: string('admin') })),
             },
         )
-        expect(Roles.toItem({ id: 'a', role: 'admin' })).not.toBeInstanceOf(
+        expect(Roles.encode({ id: 'a', role: 'admin' })).not.toBeInstanceOf(
             Error,
         )
-        expect(Roles.toItem({ id: 'a', role: 'user' })).toBeInstanceOf(
+        expect(Roles.encode({ id: 'a', role: 'user' })).toBeInstanceOf(
             CodecError,
         )
     })
@@ -475,11 +476,11 @@ describe('a codec entry decodes to the entity: it declares every attribute, with
             encode: (day: Date) => day.toISOString(),
             decode: (text: string) => new Date(text),
         })
-        tableEntry<{ petId: string; at: Date }>()(
+        tableItem<{ petId: string; at: Date }>()(
             { PK: ['petId'] },
             { codec: itemOf(object({ petId: string, at })) },
         )
-        tableEntry<{ petId: string; at: string }>()(
+        tableItem<{ petId: string; at: string }>()(
             { PK: ['petId'] },
             // @ts-expect-error the held field decodes to a Date, and the entity holds a string
             { codec: itemOf(object({ petId: string, at })) },
@@ -487,7 +488,7 @@ describe('a codec entry decodes to the entity: it declares every attribute, with
     })
 })
 
-describe('`toEntry` of an entry with a codec refuses an item that the codec refuses', () => {
+describe('`encode` of a table item refuses an item that the codec refuses', () => {
     type Pet = {
         petId: string
         note: string
@@ -500,7 +501,7 @@ describe('`toEntry` of an entry with a codec refuses an item that the codec refu
         owner: object({ name: string, nick: string }),
     }
 
-    const Coded = tableEntry<Pet>()(
+    const Coded = tableItem<Pet>()(
         { PK: ['petId'], GSI1PK: [{ at: ['owner', 'name'] }] },
         { codec: item(object(spec)) },
     )
@@ -519,7 +520,7 @@ describe('`toEntry` of an entry with a codec refuses an item that the codec refu
 
     type Cat = { kind: 'cat'; petId: string; lives: number }
 
-    const Animals = tableEntry<Dog | Cat>()(
+    const Animals = tableItem<Dog | Cat>()(
         { PK: ['petId'] },
         {
             codec: item(
@@ -547,9 +548,9 @@ describe('`toEntry` of an entry with a codec refuses an item that the codec refu
         return given as CodecError
     }
 
-    describe('toEntry of an entry with a codec refuses an item that the codec refuses', () => {
+    describe('encode of a table item refuses an item that the codec refuses', () => {
         it('refuses an object with a name that the codec does not declare', () => {
-            const refusal = refusalOf(Coded.toEntry(through(ghosted)))
+            const refusal = refusalOf(Coded.encode(through(ghosted)))
             expect(refusal.kind).toBe('refused')
             expect(refusal.reason).toBe(
                 "'ghost' is not an attribute this codec declares",
@@ -558,54 +559,52 @@ describe('`toEntry` of an entry with a codec refuses an item that the codec refu
 
         it('refuses an object that lacks a required name', () => {
             const refusal = refusalOf(
-                Coded.toEntry(through({ ...pet, owner: { name: 'b' } })),
+                Coded.encode(through({ ...pet, owner: { name: 'b' } })),
             )
             expect(refusal.reason).toBe("'nick' is required and was not given")
         })
 
         it('refuses a name in excess at the top level', () => {
-            refusalOf(Coded.toEntry(through({ ...pet, ghost: 1 })))
+            refusalOf(Coded.encode(through({ ...pet, ghost: 1 })))
         })
 
         it('refuses a value of another type at a name that no key reads', () => {
-            refusalOf(Coded.toEntry(through({ ...pet, note: 5 })))
-        })
-
-        it('keeps the kind and the text of a refusal of a key, where the codec refuses the item too', () => {
-            const refusal = refusalOf(
-                Coded.toEntry(through({ ...pet, petId: '', note: 5 })),
-            )
-            expect(refusal.kind).toBe('key')
+            refusalOf(Coded.encode(through({ ...pet, note: 5 })))
         })
 
         it('throws the same refusal from the twin that throws', () => {
-            expect(() => Coded.unsafeToEntry(through(ghosted))).toThrow(
+            expect(() => Coded.unsafeEncode(through(ghosted))).toThrow(
                 "'ghost' is not an attribute this codec declares",
             )
         })
 
-        it('builds the entry of an item that the codec admits, with the keys', () => {
-            expect(Coded.unsafeToEntry(pet)).toEqual({
-                ...pet,
-                PK: 'PETID#p',
-                GSI1PK: 'NAME#b',
+        it('builds the item of an entity that the codec admits, with the keys', () => {
+            expect(Coded.unsafeEncode(pet)).toEqual({
+                petId: { S: 'p' },
+                note: { S: 'n' },
+                owner: { M: { name: { S: 'b' }, nick: { S: 'k' } } },
+                PK: { S: 'PETID#p' },
+                GSI1PK: { S: 'NAME#b' },
             })
         })
     })
 
-    describe('toEntry of an entry with a tagged codec reads the variant that the item chooses', () => {
+    describe('encode of a table item with a tagged codec reads the variant that the item chooses', () => {
         it('refuses an item that the chosen variant refuses', () => {
             refusalOf(
-                Animals.toEntry(
-                    through({ kind: 'cat', petId: 'p', bark: 'x' }),
-                ),
+                Animals.encode(through({ kind: 'cat', petId: 'p', bark: 'x' })),
             )
         })
 
-        it('builds the entry of an item that the chosen variant admits', () => {
+        it('builds the item of an entity that the chosen variant admits', () => {
             expect(
-                Animals.unsafeToEntry({ kind: 'dog', petId: 'p', bark: 'x' }),
-            ).toEqual({ kind: 'dog', petId: 'p', bark: 'x', PK: 'PETID#p' })
+                Animals.unsafeEncode({ kind: 'dog', petId: 'p', bark: 'x' }),
+            ).toEqual({
+                kind: { S: 'dog' },
+                petId: { S: 'p' },
+                bark: { S: 'x' },
+                PK: { S: 'PETID#p' },
+            })
         })
     })
 
@@ -648,14 +647,9 @@ describe('`toEntry` returns each refusal of an item as a value, and `unsafeToEnt
 
     const Pets = tableEntry<Pet>()({ PK: ['petId'], SK: 'nick' })
 
-    const Coded = tableEntry<Pet>()(
+    const Coded = tableItem<Pet>()(
         { PK: ['petId'], SK: 'nick' },
         { codec: itemOf(object({ petId: string, nick: string })) },
-    )
-
-    const Weights = tableEntry<{ id: string; weight: string }>()(
-        { PK: ['id'], SK: 'weight' },
-        { codec: itemOf(object({ id: string, weight: decimal })) },
     )
 
     const rex: Pet = { petId: 'p1', nick: 'rex' }
@@ -679,7 +673,7 @@ describe('`toEntry` returns each refusal of an item as a value, and `unsafeToEnt
                     )
             }
             check(Pets.toEntry({ ...rex, nick: '' }))
-            check(Coded.toEntry({ ...rex, nick: '' }))
+            check(Coded.encode({ ...rex, nick: '' }))
         })
 
         it('returns the refusal of a separator in a key part with the kind separator', () => {
@@ -696,16 +690,6 @@ describe('`toEntry` returns each refusal of an item as a value, and `unsafeToEnt
                 expect(refused.message).toMatch(
                     /^'PK' is a key of the schema, and the entity holds an attribute of that name/,
                 )
-        })
-
-        it('returns the refusal of a numeral that the marshaller cannot write, and points to toItem', () => {
-            const refused = Weights.toEntry({
-                id: 'w1',
-                weight: '12345678901234567890.123',
-            })
-            expect(refused).toBeInstanceOf(CodecError)
-            if (refused instanceof CodecError)
-                expect(refused.message).toContain('Read the key from toItem')
         })
 
         it('never throws for an item of the declared type', () => {

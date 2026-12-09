@@ -39,7 +39,12 @@
  */
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { CodecError, RotoriseError, tableEntry } from '../../../Rotorise'
+import {
+    CodecError,
+    RotoriseError,
+    tableEntry,
+    tableItem,
+} from '../../../Rotorise'
 import { DynamoNumber } from '../../attribute'
 import {
     boolean,
@@ -517,7 +522,7 @@ describe('a component whose name is a number prints the number as its tag', () =
 describe('a component whose name is a number obeys the codec refusal of a component', () => {
     it('refuses at construction a number name that the codec writes as BOOL, as for a name that is a string', () => {
         const refused = () =>
-            tableEntry<{ id: string; 0: boolean }>()(
+            tableItem<{ id: string; 0: boolean }>()(
                 // @ts-expect-error a component is text or a number, and the codec writes BOOL
                 { PK: ['id'], SK: [0] },
                 { codec: itemOf(object({ id: string, 0: boolean })) },
@@ -527,7 +532,7 @@ describe('a component whose name is a number obeys the codec refusal of a compon
     })
 
     it('builds a number name that the codec writes as S, and prints the number as its tag', () => {
-        const Coded = tableEntry<Rows>()(
+        const Coded = tableItem<Rows>()(
             { PK: ['petId'], SK: [0] },
             { codec: itemOf(object({ petId: string, 0: string })) },
         )
@@ -554,7 +559,7 @@ describe('a component under a refine prints the text of its field', () => {
     const isPetId = (v: string): v is string => v.length > 0
 
     it('prints the string, where the refinement is over a string', () => {
-        const Pets = tableEntry<Pet>()(
+        const Pets = tableItem<Pet>()(
             { PK: ['petId'] },
             {
                 codec: item(
@@ -565,14 +570,18 @@ describe('a component under a refine prints the text of its field', () => {
         const key = Pets.unsafeKey('PK', { petId: 'p1' })
         expect(key).toBe('PETID#p1')
         expectTypeOf(key).toEqualTypeOf<'PETID#p1'>()
-        // `fromEntry` drops each key attribute, whatever its text
+        // `decode` drops each key attribute, whatever its text
         expect(
-            Pets.fromEntry({ petId: 'p1', name: 'a', PK: 'PETID#zz' }),
+            Pets.decode({
+                petId: { S: 'p1' },
+                name: { S: 'a' },
+                PK: { S: 'PETID#zz' },
+            }),
         ).toEqual({ petId: 'p1', name: 'a' })
     })
 
     it('prints the stored literal, where the refinement is over the adapter of a caller', () => {
-        const Pets = tableEntry<{ petId: string; kind: 'dog' }>()(
+        const Pets = tableItem<{ petId: string; kind: 'dog' }>()(
             { PK: ['petId'], SK: ['kind'] },
             {
                 codec: item(
@@ -592,7 +601,7 @@ describe('a component under a refine prints the text of its field', () => {
 
 describe('a variant under a tag prints the stored text of the variant that the call names', () => {
     it('prints the literal of the cat and the stored literal of the dog, in a key of one attribute', () => {
-        const Pets = tableEntry<Dog | Cat>()(
+        const Pets = tableItem<Dog | Cat>()(
             { PK: ['petId'], SK: 'kind' },
             { codec },
         )
@@ -605,7 +614,7 @@ describe('a variant under a tag prints the stored text of the variant that the c
     })
 
     it('prints the stored literal of the dog in a composite key', () => {
-        const Pets = tableEntry<Dog | Cat>()(
+        const Pets = tableItem<Dog | Cat>()(
             { PK: ['petId'], SK: ['kind'] },
             { codec },
         )
@@ -619,7 +628,7 @@ describe('a variant under a tag prints the stored text of the variant that the c
     })
 
     it('stays the union of the variants where the call names an attribute that both variants declare', () => {
-        const Adoption = tableEntry<Dog | Cat>()(
+        const Adoption = tableItem<Dog | Cat>()(
             { PK: ['petId'], SK: ['adopted'] },
             { codec },
         )
@@ -632,7 +641,7 @@ describe('a variant under a tag prints the stored text of the variant that the c
 
 describe('a DynamoNumber component prints its digits', () => {
     it('prints the digits that the run time prints, and the type is a text', () => {
-        const Prices = tableEntry<{ id: string; price: DynamoNumber }>()(
+        const Prices = tableItem<{ id: string; price: DynamoNumber }>()(
             { PK: ['id'], SK: ['price'] },
             { codec: item(object({ id: string, price: dynamoNumber })) },
         )

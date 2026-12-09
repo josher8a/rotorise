@@ -15,7 +15,7 @@
  * somebody changes an attribute.
  */
 import { describe, expect, it } from 'vitest'
-import { set, tableEntry } from '../../../Rotorise'
+import { set, tableItem } from '../../../Rotorise'
 import type {
     AttributeMap,
     B,
@@ -330,13 +330,13 @@ describe('a derived codec types the attributes it writes', () => {
  * This is the function a team calls to write a row, so it is the shape worth diffing in review.
  */
 describe('an entry types the row it writes', () => {
-    const Entry = tableEntry<Pet>()(
+    const Entry = tableItem<Pet>()(
         { PK: ['id'], GSI1PK: ['TAG'] },
         { codec: item(object(spec)), key: { partition: 'PK' } },
     )
 
     it('carries the declared attributes and the computed keys', () => {
-        const row = Entry.unsafeToItem(pet)
+        const row = Entry.unsafeEncode(pet)
         const pk: string = row.PK.S
         const gsi: string = row.GSI1PK.S
         const price: string = row.price.N
@@ -344,12 +344,12 @@ describe('an entry types the row it writes', () => {
     })
 
     it('is still the wide map a request holds', () => {
-        const request: AttributeMap = Entry.unsafeToItem(pet)
+        const request: AttributeMap = Entry.unsafeEncode(pet)
         expect(Object.keys(request)).toContain('PK')
     })
 
     it('refuses an attribute neither the codec nor the schema writes', () => {
-        const row = Entry.unsafeToItem(pet)
+        const row = Entry.unsafeEncode(pet)
         // @ts-expect-error no such attribute is written
         row.notAThing
     })
@@ -514,11 +514,11 @@ describe('an entry pins the row it writes', () => {
     // being a key spec at all, because `const` inference only reaches a literal argument
 
     it('accepts an entry that writes it', () => {
-        const Entry = tableEntry<Row, RowItem>()(
+        const Entry = tableItem<Row, RowItem>()(
             { PK: ['id'], GSI1PK: ['TAG'] },
             { codec: item(object(rowSpec)), key: { partition: 'PK' } },
         )
-        const written = Entry.unsafeToItem(row)
+        const written = Entry.unsafeEncode(row)
         expect(written.PK).toEqual({ S: 'ID#p' })
         expect(written.GSI1PK).toEqual({ S: 'TAG#PET' })
         expect(written.price).toEqual({ N: '1.5' })
@@ -526,7 +526,7 @@ describe('an entry pins the row it writes', () => {
 
     it('refuses one whose attribute has drifted', () => {
         const _wrong = () =>
-            tableEntry<Row, RowItem>()(
+            tableItem<Row, RowItem>()(
                 { PK: ['id'], GSI1PK: ['TAG'] },
                 // @ts-expect-error `price` writes S here, where the row pins N
                 {
@@ -540,7 +540,7 @@ describe('an entry pins the row it writes', () => {
     /** The case a shape of only the attributes cannot see. */
     it('refuses one that stopped computing a key', () => {
         const _wrong = () =>
-            tableEntry<Row, RowItem>()(
+            tableItem<Row, RowItem>()(
                 { PK: ['id'] },
                 // @ts-expect-error the row pins `GSI1PK`, and this schema does not compute it
                 { codec: rowSpec, key: { partition: 'PK' } },

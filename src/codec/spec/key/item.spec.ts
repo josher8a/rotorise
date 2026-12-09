@@ -8,12 +8,12 @@
  * returns.
  */
 import { describe, expect, it } from 'vitest'
-import { CodecError, tableEntry } from '../../../Rotorise'
+import { CodecError, tableItem } from '../../../Rotorise'
 import { item, object, optional, string } from '../../codec'
 
 type Pet = { petId: string; nick: string }
 
-const Pets = tableEntry<Pet>()(
+const Pets = tableItem<Pet>()(
     { PK: ['petId'], SK: 'nick' },
     {
         key: { partition: 'PK', sort: 'SK' },
@@ -25,7 +25,7 @@ const rex: Pet = { petId: 'p1', nick: 'rex' }
 
 describe('toItem returns the refusal of a key as a value', () => {
     it('returns the refusal of an empty key, and names the attribute', () => {
-        const refused = Pets.toItem({ ...rex, nick: '' })
+        const refused = Pets.encode({ ...rex, nick: '' })
         expect(refused).toBeInstanceOf(CodecError)
         if (refused instanceof CodecError) expect(refused.kind).toBe('key')
         if (refused instanceof CodecError)
@@ -33,7 +33,7 @@ describe('toItem returns the refusal of a key as a value', () => {
     })
 
     it('returns the refusal of a separator in a key part with the kind separator', () => {
-        const refused = Pets.toItem({ ...rex, petId: 'a#b' })
+        const refused = Pets.encode({ ...rex, petId: 'a#b' })
         expect(refused).toBeInstanceOf(CodecError)
         if (refused instanceof CodecError)
             expect(refused.kind).toBe('separator')
@@ -44,7 +44,7 @@ describe('toItem returns the refusal of a key as a value', () => {
     })
 
     it('returns the refusal of a write that holds the name of a key, where the codec is open', () => {
-        const Open = tableEntry<{ petId: string }>()(
+        const Open = tableItem<{ petId: string }>()(
             { PK: ['petId'] },
             {
                 codec: item(
@@ -55,9 +55,9 @@ describe('toItem returns the refusal of a key as a value', () => {
                 ) as never,
             },
         ) as unknown as {
-            toItem: (row: object) => unknown
+            encode: (row: object) => unknown
         }
-        const refused = Open.toItem({ petId: 'p1', PK: 'stale' })
+        const refused = Open.encode({ petId: 'p1', PK: 'stale' })
         expect(refused).toBeInstanceOf(CodecError)
         if (refused instanceof CodecError)
             expect(refused.message).toMatch(
@@ -72,13 +72,13 @@ describe('toItem returns the refusal of a key as a value', () => {
             { ...rex, petId: '' },
             { ...rex, petId: '#', nick: '#' },
         ])
-            expect(() => Pets.toItem(given)).not.toThrow()
+            expect(() => Pets.encode(given)).not.toThrow()
     })
 
     it('tells a refusal of a key from a refusal of the codec by the cause', () => {
-        const ofKey = Pets.toItem({ ...rex, nick: '' })
+        const ofKey = Pets.encode({ ...rex, nick: '' })
         // a caller without the type passes a number where the codec writes a string
-        const ofCodec = Pets.toItem({ ...rex, nick: 5 as never })
+        const ofCodec = Pets.encode({ ...rex, nick: 5 as never })
         expect(ofKey).toBeInstanceOf(CodecError)
         expect(ofCodec).toBeInstanceOf(CodecError)
         if (ofKey instanceof CodecError)
@@ -108,8 +108,8 @@ describe('unsafeToItem throws what toItem returns', () => {
             { ...rex, petId: 'a#b' },
             { ...rex, nick: 5 as never },
         ]) {
-            const returned = Pets.toItem(given)
-            const thrown = thrownBy(() => Pets.unsafeToItem(given))
+            const returned = Pets.encode(given)
+            const thrown = thrownBy(() => Pets.unsafeEncode(given))
             expect(returned).toBeInstanceOf(CodecError)
             expect(thrown).toBeInstanceOf(CodecError)
             if (
@@ -123,6 +123,6 @@ describe('unsafeToItem throws what toItem returns', () => {
     })
 
     it('gives the item where toItem gives the item', () => {
-        expect(Pets.unsafeToItem(rex)).toEqual(Pets.toItem(rex))
+        expect(Pets.unsafeEncode(rex)).toEqual(Pets.encode(rex))
     })
 })

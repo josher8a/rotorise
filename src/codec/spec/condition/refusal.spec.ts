@@ -9,12 +9,17 @@
  * returns, so it throws a `CodecError`.
  */
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { CodecError, RotoriseError, tableEntry } from '../../../Rotorise'
+import {
+    CodecError,
+    RotoriseError,
+    tableEntry,
+    tableItem,
+} from '../../../Rotorise'
 import { item as itemOf, object, string } from '../../codec'
 
 type Pet = { petId: string; shelterId: string; nick: string }
 
-const Pets = tableEntry<Pet>()(
+const Pets = tableItem<Pet>()(
     {
         PK: ['petId'],
         SK: ['nick', 'petId'],

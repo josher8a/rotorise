@@ -40,6 +40,7 @@ import {
     keyComponents,
     RotoriseError,
     tableEntry,
+    tableItem,
 } from '../../../Rotorise'
 import { discriminatedUnion, item, number, object, string } from '../../codec'
 import { failed } from '../../result'
@@ -324,7 +325,7 @@ describe('An entry holds the slots of each key component as a fact of the schema
 
     type Cat = { kind: 'cat'; petId: string; bark: number }
 
-    const Animals = tableEntry<Dog | Cat>()(
+    const Animals = tableItem<Dog | Cat>()(
         { PK: ['petId'], SK: ['kind'] },
         {
             codec: item(
@@ -347,7 +348,7 @@ describe('An entry holds the slots of each key component as a fact of the schema
     type Pet = { petId: string; note: string; owner: { name: string } }
 
     const makePets = () =>
-        tableEntry<Pet>()(
+        tableItem<Pet>()(
             { PK: ['petId'], GSI1PK: [{ at: ['owner', 'name'] }] },
             {
                 codec: item(
@@ -369,10 +370,10 @@ describe('An entry holds the slots of each key component as a fact of the schema
             expect(Animals.unsafeKey('SK', dog)).toBe('KIND#dog')
             expect(Animals.unsafeKey('SK', cat)).toBe('KIND#cat')
             expect(Animals.unsafeKey('SK', dog)).toBe('KIND#dog')
-            expect(Animals.unsafeToEntry(dog).SK).toBe('KIND#dog')
-            expect(Animals.unsafeToEntry(cat).SK).toBe('KIND#cat')
-            expect(Animals.unsafeToEntry(dog).SK).toBe('KIND#dog')
-            expect(Animals.unsafeToEntry(cat).SK).toBe('KIND#cat')
+            expect(Animals.unsafeEncode(dog).SK).toEqual({ S: 'KIND#dog' })
+            expect(Animals.unsafeEncode(cat).SK).toEqual({ S: 'KIND#cat' })
+            expect(Animals.unsafeEncode(dog).SK).toEqual({ S: 'KIND#dog' })
+            expect(Animals.unsafeEncode(cat).SK).toEqual({ S: 'KIND#cat' })
         })
     })
 

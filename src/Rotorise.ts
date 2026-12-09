@@ -2886,6 +2886,19 @@ type TableEntryBody<
     CodecRest = undefined,
     Roles = undefined,
     Indexes = undefined,
+> = EntryRows<Entity, Schema, Separator, CodecSpec, CodecRest> &
+    KeyLayer<Entity, Schema, Separator, CodecSpec, CodecRest, Roles, Indexes> &
+    ([CodecSpec] extends [undefined]
+        ? Record<never, never>
+        : EntryCodecMethods<Entity, Schema, CodecSpec, CodecRest, Separator>)
+
+/** The row operations of an entry: the entity to the entry, and the entry back to the entity. */
+type EntryRows<
+    Entity,
+    Schema,
+    Separator extends string,
+    CodecSpec,
+    CodecRest,
 > = {
     /**
      * Converts a raw entity into a table entry with all keys computed.
@@ -2919,7 +2932,18 @@ type TableEntryBody<
     >(
         entry: Entry,
     ) => DistributiveOmit<Entry, keyof Schema & keyof Entry>
+}
 
+/** The key layer that an entry and a table item share. */
+type KeyLayer<
+    Entity,
+    Schema,
+    Separator extends string,
+    CodecSpec,
+    CodecRest,
+    Roles,
+    Indexes,
+> = {
     /**
      * Returns a `CodecError` when a segment of the print holds the separator. The type refuses a key
      * name that the schema does not declare.
@@ -3000,38 +3024,35 @@ type TableEntryBody<
     path: () => PathOf<
         HeldEntry<Entity, Schema, Separator, CodecSpec, CodecRest>
     >
-} & ([CodecSpec] extends [undefined]
+} & ([TableKeys<Roles>] extends [never]
     ? Record<never, never>
-    : EntryCodecMethods<Entity, Schema, CodecSpec, CodecRest, Separator>) &
-    ([TableKeys<Roles>] extends [never]
-        ? Record<never, never>
-        : {
-              /**
-               * The table's keys, encoded, in role order. Absent unless the entry declares the `key`
-               * option, which names the keys that address the table.
-               */
-              keys(
-                  attributes: Partial<Entity> & Record<string, unknown>,
-              ): Result<AttributeMap>
+    : {
+          /**
+           * The table's keys, encoded, in role order. Absent unless the entry declares the `key`
+           * option, which names the keys that address the table.
+           */
+          keys(
+              attributes: Partial<Entity> & Record<string, unknown>,
+          ): Result<AttributeMap>
 
-              /** The same, throwing the error that `keys` returns. */
-              unsafeKeys(
-                  attributes: Partial<Entity> & Record<string, unknown>,
-              ): AttributeMap
+          /** The same, throwing the error that `keys` returns. */
+          unsafeKeys(
+              attributes: Partial<Entity> & Record<string, unknown>,
+          ): AttributeMap
 
-              /**
-               * The condition of a query on the table. A first component with `tag: false` gives no
-               * sort condition.
-               */
-              keyCondition(
-                  attributes: Partial<Entity> & Record<string, unknown>,
-              ): Result<KeyCondition<Extract<Roles, KeyRoles>>>
+          /**
+           * The condition of a query on the table. A first component with `tag: false` gives no
+           * sort condition.
+           */
+          keyCondition(
+              attributes: Partial<Entity> & Record<string, unknown>,
+          ): Result<KeyCondition<Extract<Roles, KeyRoles>>>
 
-              /** The same, throwing the error that `keyCondition` returns. */
-              unsafeKeyCondition(
-                  attributes: Partial<Entity> & Record<string, unknown>,
-              ): KeyCondition<Extract<Roles, KeyRoles>>
-          }) &
+          /** The same, throwing the error that `keyCondition` returns. */
+          unsafeKeyCondition(
+              attributes: Partial<Entity> & Record<string, unknown>,
+          ): KeyCondition<Extract<Roles, KeyRoles>>
+      }) &
     ([Indexes] extends [undefined]
         ? Record<never, never>
         : {
@@ -5112,16 +5133,6 @@ export const tableEntry =
         } as never
     }
 
-/** The row operations of an entry. A table item replaces them with the operations of a codec. */
-type EntryRowName =
-    | 'toEntry'
-    | 'unsafeToEntry'
-    | 'fromEntry'
-    | 'toItem'
-    | 'unsafeToItem'
-    | 'fromItem'
-    | 'unsafeFromItem'
-
 /**
  * A table item is the codec of a whole row: the entity to the item with its keys, and the item back to the entity.
  */
@@ -5161,25 +5172,19 @@ type ItemBody<
     CodecRest,
     Roles,
     Indexes,
-> = {
-    [K in keyof TableEntryDefinition<
-        Entity,
-        Schema,
-        Separator,
-        CodecSpec,
-        CodecRest,
-        Roles,
-        Indexes
-    > as K extends EntryRowName ? never : K]: TableEntryDefinition<
-        Entity,
-        Schema,
-        Separator,
-        CodecSpec,
-        CodecRest,
-        Roles,
-        Indexes
-    >[K]
-} & {
+> = KeyLayer<
+    Entity,
+    Schema,
+    Separator,
+    CodecSpec,
+    CodecRest,
+    Roles,
+    Indexes
+> & {
+    /** The attribute codecs. A union entity takes a tagged codec. */
+    codec: IsVariantSpec<CodecSpec> extends true
+        ? TaggedCodec<Entity, CodecSpec>
+        : ItemCodec<Entity, CodecSpec>
     /** Entity to a complete item, keys included. A refusal of the codec and a refusal of a key are both values. */
     encode: (
         entity: Entity,

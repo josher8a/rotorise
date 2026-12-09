@@ -8,7 +8,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
 import type { ConstantAttributes } from '../../../Rotorise'
-import { tableEntry } from '../../../Rotorise'
+import { tableItem } from '../../../Rotorise'
 import type { B, M, N, S } from '../../attribute'
 import { DynamoNumber } from '../../attribute'
 import {
@@ -200,7 +200,7 @@ describe('a constant is decided at the type where it is decided at run time', ()
     })
 
     it('decides a caller adapter over a literal, so keyUpdates asks no component of it', () => {
-        const Pets = tableEntry<{ adoptedOn: Date; petId: string }>()(
+        const Pets = tableItem<{ adoptedOn: Date; petId: string }>()(
             { PK: ['adoptedOn', 'petId'] },
             { codec: item(object({ adoptedOn: adoptedOn(), petId: string })) },
         )

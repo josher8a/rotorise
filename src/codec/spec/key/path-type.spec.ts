@@ -8,7 +8,7 @@
  * absent gives a sparse key.
  */
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { tableEntry } from '../../../Rotorise'
+import { tableEntry, tableItem } from '../../../Rotorise'
 import type { Attribute } from '../../attribute'
 import { DynamoNumber } from '../../attribute'
 import {
@@ -64,7 +64,7 @@ const Hexed = held(
 
 describe('the member of a key of one attribute at a path is the member that the codec writes there', () => {
     it('admits a held Date at a path, which the codec writes as S', () => {
-        const Visits = tableEntry<{ id: string; meta: { at: Date } }>()(
+        const Visits = tableItem<{ id: string; meta: { at: Date } }>()(
             { PK: ['id'], SK: { at: ['meta', 'at'] } },
             {
                 codec: item(
@@ -78,7 +78,7 @@ describe('the member of a key of one attribute at a path is the member that the 
     })
 
     it('types the row member S where an adapter writes text for a number', () => {
-        const Weighed = tableEntry<{ id: string; meta: { grams: number } }>()(
+        const Weighed = tableItem<{ id: string; meta: { grams: number } }>()(
             { PK: ['id'], SK: { at: ['meta', 'grams'] } },
             {
                 codec: item(
@@ -86,13 +86,13 @@ describe('the member of a key of one attribute at a path is the member that the 
                 ),
             },
         )
-        const row = Weighed.unsafeToItem({ id: 'a', meta: { grams: 255 } })
+        const row = Weighed.unsafeEncode({ id: 'a', meta: { grams: 255 } })
         expect(row.SK).toEqual({ S: 'ff' })
         expectTypeOf(row.SK).toEqualTypeOf<Attribute<'S'>>()
     })
 
     it('types the row member N where decimal writes N for a string', () => {
-        const Priced = tableEntry<{ id: string; body: { price: string } }>()(
+        const Priced = tableItem<{ id: string; body: { price: string } }>()(
             { PK: ['id'], SK: { at: ['body', 'price'] } },
             {
                 codec: item(
@@ -100,7 +100,7 @@ describe('the member of a key of one attribute at a path is the member that the 
                 ),
             },
         )
-        const row = Priced.unsafeToItem({ id: 'a', body: { price: '1.5' } })
+        const row = Priced.unsafeEncode({ id: 'a', body: { price: '1.5' } })
         expect(row.SK).toEqual({ N: '1.5' })
         expectTypeOf(row.SK).toEqualTypeOf<Attribute<'N'>>()
     })
@@ -108,7 +108,7 @@ describe('the member of a key of one attribute at a path is the member that the 
 
 describe('a path goes below each field that the codec walks at run time, and the type admits it', () => {
     it('goes below a fill over an object', () => {
-        const Notes = tableEntry<{ id: string; meta: { note: string } }>()(
+        const Notes = tableItem<{ id: string; meta: { note: string } }>()(
             { PK: ['id'], SK: [{ at: ['meta', 'note'] }] },
             {
                 codec: item(
@@ -123,7 +123,7 @@ describe('a path goes below each field that the codec walks at run time, and the
     })
 
     it('goes below a union of objects', () => {
-        const Notes = tableEntry<{ id: string; meta: { a: string } }>()(
+        const Notes = tableItem<{ id: string; meta: { a: string } }>()(
             { PK: ['id'], SK: [{ at: ['meta', 'a'] }] },
             {
                 codec: item(
@@ -141,7 +141,7 @@ describe('a path goes below each field that the codec walks at run time, and the
     })
 
     it('goes below a discriminated union, with no refine over it', () => {
-        const Notes = tableEntry<{
+        const Notes = tableItem<{
             id: string
             meta: { kind: 'a' | 'b'; note: string }
         }>()(
@@ -172,7 +172,7 @@ describe('a path goes below each field that the codec walks at run time, and the
             Pet: object({ id: string, home: ref('Home') }),
             Home,
         }).Pet
-        const Visits = tableEntry<{
+        const Visits = tableItem<{
             id: string
             home: { kind: 'house' | 'flat'; ownerId: string }
         }>()(
@@ -199,7 +199,7 @@ describe('a path below a field that a wrapper blocks is refused, whatever the wr
     it('refuses a path below a refine over a union of objects, which the union alone admits', () => {
         const Checked = refine(Meta, (v: Note): v is Note => v.note !== '')
         expect(() =>
-            tableEntry<{ id: string; meta: Note }>()(
+            tableItem<{ id: string; meta: Note }>()(
                 // @ts-expect-error a path cannot go into refine
                 { PK: ['id'], SK: [{ at: ['meta', 'note'] }] },
                 { codec: item(object({ id: string, meta: Checked })) },
@@ -218,7 +218,7 @@ describe('a path below a field that a wrapper blocks is refused, whatever the wr
             },
         )
         expect(() =>
-            tableEntry<{ id: string; meta: { readonly note: string } }>()(
+            tableItem<{ id: string; meta: { readonly note: string } }>()(
                 // @ts-expect-error a path cannot go into an adapter
                 { PK: ['id'], SK: [{ at: ['meta', 'note'] }] },
                 { codec: item(object({ id: string, meta: noteText })) },
@@ -232,7 +232,7 @@ describe('a path below a field that a wrapper blocks is refused, whatever the wr
             older: { from: binary, decode: () => 'x' },
         })
         expect(() =>
-            tableEntry<{ id: string; meta: string }>()(
+            tableItem<{ id: string; meta: string }>()(
                 // @ts-expect-error the two terms read two carriers, so no member says the path is apart
                 { PK: ['id'], SK: [{ at: ['meta', 'note'] }] },
                 { codec: item(object({ id: string, meta: Mixed })) },
@@ -242,7 +242,7 @@ describe('a path below a field that a wrapper blocks is refused, whatever the wr
 
     it('refuses a boolean component at a path, which the codec writes as BOOL', () => {
         expect(() =>
-            tableEntry<{ id: string; meta: { flag: boolean } }>()(
+            tableItem<{ id: string; meta: { flag: boolean } }>()(
                 // @ts-expect-error a component is text or a number
                 { PK: ['id'], SK: [{ at: ['meta', 'flag'] }] },
                 {
@@ -257,7 +257,7 @@ describe('a path below a field that a wrapper blocks is refused, whatever the wr
 
 describe('a key of one attribute reads the codec under a presence mark and a DynamoNumber as the value', () => {
     it('types an optional caller adapter as its stored text, alone', () => {
-        const Visits = tableEntry<{ petId: string; at?: Date }>()(
+        const Visits = tableItem<{ petId: string; at?: Date }>()(
             { PK: ['petId'], GSI2SK: 'at' },
             { codec: item(object({ petId: string, at: optional(isoAt) })) },
         )
@@ -269,7 +269,7 @@ describe('a key of one attribute reads the codec under a presence mark and a Dyn
     })
 
     it('types the absent value of an undefinable caller adapter, as the run time gives it', () => {
-        const Visits = tableEntry<{ petId: string; at: Date | undefined }>()(
+        const Visits = tableItem<{ petId: string; at: Date | undefined }>()(
             { PK: ['petId'], GSI2SK: 'at' },
             { codec: item(object({ petId: string, at: undefinable(isoAt) })) },
         )
@@ -280,7 +280,7 @@ describe('a key of one attribute reads the codec under a presence mark and a Dyn
     })
 
     it('prints the stored text of a held leaf below a fill, as below an object', () => {
-        const Chipped = tableEntry<{ petId: string; chip: { code: number } }>()(
+        const Chipped = tableItem<{ petId: string; chip: { code: number } }>()(
             { PK: ['petId'], SK: [{ at: ['chip', 'code'] }] },
             {
                 codec: item(
@@ -297,7 +297,7 @@ describe('a key of one attribute reads the codec under a presence mark and a Dyn
     })
 
     it('types a key of one attribute below an optional object as the stored text', () => {
-        const Visits = tableEntry<{ id: string; meta?: { at: Date } }>()(
+        const Visits = tableItem<{ id: string; meta?: { at: Date } }>()(
             { PK: ['id'], GSI1SK: { at: ['meta', 'at'] } },
             {
                 codec: item(
@@ -314,7 +314,7 @@ describe('a key of one attribute reads the codec under a presence mark and a Dyn
     })
 
     it('holds the DynamoNumber in a key of one attribute, as the run time does', () => {
-        const Prices = tableEntry<{ id: string; price: DynamoNumber }>()(
+        const Prices = tableItem<{ id: string; price: DynamoNumber }>()(
             { PK: ['id'], SK: 'price' },
             { codec: item(object({ id: string, price: dynamoNumber })) },
         )
@@ -325,7 +325,7 @@ describe('a key of one attribute reads the codec under a presence mark and a Dyn
     })
 
     it('holds the DynamoNumber in a key of one attribute at a path, as at the top level', () => {
-        const Prices = tableEntry<{
+        const Prices = tableItem<{
             id: string
             meta: { price: DynamoNumber }
         }>()(

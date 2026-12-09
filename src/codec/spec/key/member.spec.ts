@@ -28,24 +28,12 @@
  * codec writes as `N` is an `N` key. The refusal lands on the attribute that is wrong, at
  * construction, because a refusal at the first write would leave the schema accepted. A key of a
  * path below the top level has no field of the codec and takes the member that `native` writes.
- *
- *
- * The key that `toEntry` holds is the key that the AWS SDK writes.
- *
- * `toEntry` builds the item that a consumer hands to `marshall` of `@aws-sdk/util-dynamodb`. At an
- * `N` key the SDK writes a `number` within the safe integer range and a `bigint` of any size, and it
- * refuses a `number` outside the range. DynamoDB normalises a number on write, so the key is held as
- * a `number` where the number equals the numeral that `toItem` writes, whatever the spelling: `1e-7`
- * and `0.0000001` are one number. A numeral that is an integer outside the range is held as a
- * `bigint`. A numeral that is no integer, and that no `number` holds, has no form that the SDK
- * writes, so `toEntry` refuses it and points to `toItem`.
  */
 
 import { marshall, unmarshall } from '@aws-sdk/util-dynamodb'
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { RotoriseError, tableEntry } from '../../../Rotorise'
-import type { Attribute, AttributeMap, AttributeValue } from '../../attribute'
-import { DynamoNumber } from '../../attribute'
+import { RotoriseError, tableEntry, tableItem } from '../../../Rotorise'
+import type { Attribute } from '../../attribute'
 import {
     binary,
     boolean,
@@ -54,7 +42,6 @@ import {
     discriminatedUnion,
     held,
     item,
-    item as itemOf,
     nullable,
     number,
     object,
@@ -87,40 +74,21 @@ const Pets = tableEntry<Pet>()({
 
 type Litter = { litterId: string; born: number; name: string }
 
-const Litters = tableEntry<Litter>()(
+const Litters = tableItem<Litter>()(
     { PK: ['litterId'], GSI1SK: 'born' },
     { codec: item(object({ litterId: string, born: number, name: string })) },
 )
 
 type Tag = { tagId: Uint8Array; petId: string; nick: string }
 
-const Tags = tableEntry<Tag>()(
+const Tags = tableItem<Tag>()(
     { PK: 'tagId', SK: 'nick' },
     { codec: item(object({ tagId: binary, petId: string, nick: string })) },
 )
 
-const Measures = tableEntry<{ id: string; value: number }>()(
-    { PK: ['id'], SK: 'value' },
-    { codec: itemOf(object({ id: string, value: number })) },
-)
-
-const Weights = tableEntry<{ id: string; weight: string }>()(
-    { PK: ['id'], SK: 'weight' },
-    { codec: itemOf(object({ id: string, weight: decimal })) },
-)
-
-/** The attribute that the SDK writes for the key alone: the entity holds its own number, past the range. */
-const marshalled = (key: unknown): AttributeValue =>
-    marshall({ SK: key }).SK as AttributeValue
-
-const written = (row: unknown): AttributeMap => {
-    if (row instanceof Error) throw row
-    return row as AttributeMap
-}
-
 describe('a key of one number attribute is N in every path that writes a row', () => {
     it('toItem writes N, and the composite key stays S', () => {
-        const written = Litters.toItem({ litterId: 'l1', born: 9, name: 'a' })
+        const written = Litters.encode({ litterId: 'l1', born: 9, name: 'a' })
         if (isError(written)) return expect.unreachable()
         expect(written.GSI1SK).toEqual({ N: '9' })
         expect(written.PK).toEqual({ S: 'LITTERID#l1' })
@@ -132,11 +100,11 @@ describe('a key of one number attribute is N in every path that writes a row', (
 describe('null gives no key in every path, as undefined does', () => {
     it('toItem omits the key of a null attribute arm', () => {
         type Owned = { petId: string; owner: string | null }
-        const Owned = tableEntry<Owned>()(
+        const Owned = tableItem<Owned>()(
             { PK: ['petId'], GSI1PK: 'owner' },
             { codec: item(object({ petId: string, owner: nullable(string) })) },
         )
-        const written = Owned.toItem({ petId: 'p1', owner: null })
+        const written = Owned.encode({ petId: 'p1', owner: null })
         if (isError(written)) return expect.unreachable()
         expect(written).not.toHaveProperty('GSI1PK')
     })
@@ -174,7 +142,7 @@ describe('a key of one Uint8Array attribute is B in every path that writes a row
     const tagId = new Uint8Array([1, 2, 3])
 
     it('toItem writes B', () => {
-        const written = Tags.toItem({ tagId, petId: 'p1', nick: 'Rex' })
+        const written = Tags.encode({ tagId, petId: 'p1', nick: 'Rex' })
         if (isError(written)) return expect.unreachable()
         expect(written.PK).toEqual({ B: tagId })
         expectTypeOf(written.PK).toEqualTypeOf<Attribute<'B'>>()
@@ -196,7 +164,7 @@ describe('a key attribute of DynamoDB is S, N or B, at a path as at a name', () 
         PK: ['petId'],
         GSI1PK: { at: ['tag', 'chip'] },
     })
-    const Coded = tableEntry<Chipped>()(
+    const Coded = tableItem<Chipped>()(
         { PK: ['petId'], GSI1PK: { at: ['tag', 'chip'] } },
         {
             codec: item(
@@ -207,7 +175,7 @@ describe('a key attribute of DynamoDB is S, N or B, at a path as at a name', () 
 
     it('writes B in toItem with a codec, and keeps the bytes in toEntry with none', () => {
         expect(Plain.unsafeToEntry(pet).GSI1PK).toBe(chip)
-        expect(Coded.unsafeToItem(pet).GSI1PK).toEqual({ B: chip })
+        expect(Coded.unsafeEncode(pet).GSI1PK).toEqual({ B: chip })
     })
 })
 
@@ -245,9 +213,9 @@ describe('DynamoDB refuses an empty key value, so the run time refuses it', () =
         }
     })
 
-    it('toEntry refuses an empty key, which a marshaller writes as a key that DynamoDB refuses', () => {
+    it('encode and toEntry refuse an empty key, which DynamoDB refuses as a key', () => {
         {
-            const refused = Tags.toEntry({
+            const refused = Tags.encode({
                 tagId: new Uint8Array([1]),
                 petId: 'p1',
                 nick: '',
@@ -259,7 +227,7 @@ describe('DynamoDB refuses an empty key value, so the run time refuses it', () =
                 )
         }
         {
-            const refused = Tags.toEntry({
+            const refused = Tags.encode({
                 tagId: new Uint8Array(),
                 petId: 'p1',
                 nick: 'Rex',
@@ -295,7 +263,7 @@ describe('DynamoDB refuses an empty key value, so the run time refuses it', () =
     })
 
     it('toItem returns the refusal of an empty key, where the item has no key that DynamoDB stores', () => {
-        const refused = Tags.toItem({
+        const refused = Tags.encode({
             tagId: new Uint8Array([1]),
             petId: 'p1',
             nick: '',
@@ -316,7 +284,7 @@ describe('a key has the one member that construction decided', () => {
      * attribute of two types, so the write refuses it and names the key.
      */
     it('refuses a write at another member than the decided member, and names the key', () => {
-        const Mixed = tableEntry<{ id: string; name: string }>()(
+        const Mixed = tableItem<{ id: string; name: string }>()(
             { PK: 'id' },
             {
                 codec: item(
@@ -328,7 +296,7 @@ describe('a key has the one member that construction decided', () => {
             },
         )
         const past = new Uint8Array([1]) as never
-        const refused = Mixed.toItem({ id: past, name: 'x' })
+        const refused = Mixed.encode({ id: past, name: 'x' })
         expect(refused).toBeInstanceOf(CodecError)
         if (refused instanceof CodecError)
             expect(refused.message).toContain(
@@ -338,22 +306,20 @@ describe('a key has the one member that construction decided', () => {
 })
 
 /**
- * **Every route gives one answer for each key name**, over generated entities. A key has five
- * routes: the builder `keys`, the update of `keyUpdates`, the entry of `toEntry`, the write of the
- * item, and the written item that holds the attribute. For each draw and each key name, `keys` is
- * called with that name alone, and exactly one of three rows holds.
+ * **Every route gives one answer for each key name**, over generated entities. A key has four
+ * routes: the builder `keys`, the update of `keyUpdates`, the write of the item by `encode`, and the
+ * written item that holds the attribute. For each draw and each key name, `keys` is called with that
+ * name alone, and exactly one of three rows holds.
  *
- * - **some**: `keys`, `toItem` and `keyUpdates.set` give one attribute, equal by member and text,
- *   and the marshalled `toEntry` is that attribute. Where the key is one attribute of the codec, the
- *   attribute is the one that the written item holds at the field or at the path.
- * - **none**: `keys` refuses with "gives no key", `toItem` and `toEntry` lack the name, and
- *   `keyUpdates.remove` holds it.
+ * - **some**: `keys`, `encode` and `keyUpdates.set` give one attribute, equal by member and text.
+ *   Where the key is one attribute of the codec, the attribute is the one that the written item holds
+ *   at the field or at the path.
+ * - **none**: `keys` refuses with "gives no key", `encode` lacks the name, and `keyUpdates.remove`
+ *   holds it.
  * - **refused**: every route refuses with one reason.
  *
  * A draw that is refused is counted and pinned, not skipped: a string that holds the separator cannot
  * be a part of a composite key. A name that one route answers as another route does not is a failure.
- * `toEntry` holds the carrier of each key, so `native.encode` of the held key is the key that
- * `toItem` writes, for an `N` key and for a number past the safe range.
  */
 describe('keys and toItem write one key for each key name, over generated entities', () => {
     const dateSchema: StandardSchemaV1<Date> = {
@@ -382,8 +348,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
             readonly set: Record<string, unknown>
             readonly remove: readonly string[]
         }
-        readonly unsafeToEntry: (item: never) => Record<string, unknown>
-        readonly toItem: (item: never) => unknown
+        readonly encode: (item: never) => unknown
     }
     type Priced =
         | { kind: 'DOG'; petId: string; price: string }
@@ -475,7 +440,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
     } as never) as { Pets: never }
     /** An entry that the type need not admit, as the entities under a caller tag are. */
     const route = (schema: unknown, codec?: unknown): Route =>
-        tableEntry<Record<string, unknown>>()(
+        tableItem<Record<string, unknown>>()(
             schema as never,
             (codec === undefined ? undefined : { codec }) as never,
         ) as unknown as Route
@@ -491,7 +456,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
     > = {
         Tagged: {
             entry: () =>
-                tableEntry<Visit>()(
+                tableItem<Visit>()(
                     { PK: ['petId'], GSI1SK: 'at' },
                     {
                         codec: item(
@@ -515,7 +480,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
         },
         TaggedComposite: {
             entry: () =>
-                tableEntry<Visit>()(
+                tableItem<Visit>()(
                     { PK: ['petId'], GSI1SK: ['at'] },
                     {
                         codec: item(
@@ -538,7 +503,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
         },
         TaggedRest: {
             entry: () =>
-                tableEntry<Priced>()(
+                tableItem<Priced>()(
                     { PK: ['petId'], GSI1SK: 'price' },
                     { codec: pricedVariants() as never },
                 ) as unknown as Route,
@@ -548,7 +513,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
         },
         TaggedRestComposite: {
             entry: () =>
-                tableEntry<Priced>()(
+                tableItem<Priced>()(
                     { PK: ['petId'], GSI1SK: ['kind', 'price'] },
                     { codec: pricedVariants() as never },
                 ) as unknown as Route,
@@ -557,7 +522,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
         },
         Rest: {
             entry: () =>
-                tableEntry<{ petId: string; price: string }>()(
+                tableItem<{ petId: string; price: string }>()(
                     { PK: ['petId'], GSI1SK: 'price' },
                     {
                         codec: item(
@@ -654,7 +619,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
         },
         HeldComposite: {
             entry: () =>
-                tableEntry<{ petId: string; at: Date }>()(
+                tableItem<{ petId: string; at: Date }>()(
                     { PK: ['petId'], SK: ['at'] },
                     { codec: item(object({ petId: string, at: isoAt })) },
                 ) as unknown as Route,
@@ -662,7 +627,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
         },
         Born: {
             entry: () =>
-                tableEntry<{ petId: string; bornAt: Date }>()(
+                tableItem<{ petId: string; bornAt: Date }>()(
                     { PK: ['petId'], SK: 'bornAt' },
                     { codec: item(object({ petId: string, bornAt: bornOn })) },
                 ) as unknown as Route,
@@ -676,7 +641,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
         },
         Prices: {
             entry: () =>
-                tableEntry<{ id: string; price: string }>()(
+                tableItem<{ id: string; price: string }>()(
                     { PK: ['id', 'price'] },
                     { codec: item(object({ id: string, price: decimal })) },
                 ) as unknown as Route,
@@ -788,19 +753,6 @@ describe('keys and toItem write one key for each key name, over generated entiti
         const prefix = `'${key}' cannot be rebuilt from this change: `
         return said?.startsWith(prefix) ? said.slice(prefix.length) : undefined
     }
-    /**
-     * The key that the SDK wrote and the key that `toItem` wrote are one key. DynamoDB normalises a
-     * number on write, so the digits of an `N` are compared as a number: the SDK writes `1e-7` where
-     * `toItem` writes `0.0000001`.
-     */
-    const sameKey = (written: AttributeValue, expected: unknown): boolean => {
-        const key = expected as AttributeValue
-        if (written.N !== undefined && key.N !== undefined) {
-            const digits = DynamoNumber.from(written.N)
-            return digits instanceof DynamoNumber && digits.digits === key.N
-        }
-        return structuralEquals(written, key)
-    }
     const said = (run: () => unknown): { value?: unknown; said?: string } => {
         try {
             return { value: run() }
@@ -834,11 +786,10 @@ describe('keys and toItem write one key for each key name, over generated entiti
                     ]),
                 )
                 const written = said(() => {
-                    const result = entry.toItem(entity)
+                    const result = entry.encode(entity)
                     if (result instanceof Error) throw result
                     return result as Record<string, unknown>
                 })
-                const entered = said(() => entry.unsafeToEntry(entity))
                 const updated = said(() => entry.unsafeKeyUpdates(entity))
                 const refusedBy = names.find(
                     (name) =>
@@ -851,8 +802,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
                     // refused: every route refuses with the one reason, and the step of `keyUpdates` names the key
                     const reason = keyed[refusedBy]?.said
                     for (const [route, run] of [
-                        ['toItem', written],
-                        ['toEntry', entered],
+                        ['encode', written],
                         ['keyUpdates', updated],
                     ] as const)
                         if (
@@ -867,15 +817,12 @@ describe('keys and toItem write one key for each key name, over generated entiti
                     continue
                 }
                 const row = written.value as Record<string, unknown> | undefined
-                const entry2 = entered.value as
-                    | Record<string, unknown>
-                    | undefined
                 const update = updated.value as
                     | { set: Record<string, unknown>; remove: string[] }
                     | undefined
-                if (!row || !entry2 || !update) {
+                if (!row || !update) {
                     failures.push(
-                        `${where}: no key is refused, and a route refuses: ${written.said ?? entered.said ?? updated.said}`,
+                        `${where}: no key is refused, and a route refuses: ${written.said ?? updated.said}`,
                     )
                     continue
                 }
@@ -885,7 +832,6 @@ describe('keys and toItem write one key for each key name, over generated entiti
                         // none: the key of this name is absent on every route
                         if (
                             row[name] === undefined &&
-                            entry2[name] === undefined &&
                             update.remove.includes(name) &&
                             update.set[name] === undefined
                         )
@@ -905,30 +851,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
                         failures.push(`${where} ${name}: two keys`)
                         continue
                     }
-                    // two consumers write the key of `toEntry` as the key of `toItem`: `native`, and
-                    // the marshaller of the AWS SDK, which also reads the key back
-                    const viaNative = native.encode(entry2[name] as never)
-                    const viaSdk = (
-                        marshall({ [name]: entry2[name] }) as Record<
-                            string,
-                            AttributeValue
-                        >
-                    )[name] as AttributeValue
-                    const sdkKey = sameKey(viaSdk, row[name])
-                    const back = unmarshall({ [name]: viaSdk } as never)[name]
-                    if (!structuralEquals(viaNative, row[name]))
-                        failures.push(
-                            `${where} ${name}: native writes another key`,
-                        )
-                    else if (!sdkKey)
-                        failures.push(
-                            `${where} ${name}: marshall writes another key`,
-                        )
-                    else if (!structuralEquals(back, entry2[name]))
-                        failures.push(
-                            `${where} ${name}: unmarshall gives another key`,
-                        )
-                    else count.some++
+                    count.some++
                 }
             }
             expect(failures).toEqual([])
@@ -938,7 +861,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
 
     it('refuses at construction a key that two variants write with two codecs', () => {
         expect(() =>
-            tableEntry<Visit>()(
+            tableItem<Visit>()(
                 { PK: ['petId'], GSI1SK: 'at' },
                 {
                     codec: item(
@@ -983,7 +906,7 @@ describe('a key attribute that the variant of the entity lacks is read with no c
         encode: (day: Date) => day.toISOString(),
         decode: (text: string) => new Date(text),
     })
-    const Absent = tableEntry<
+    const Absent = tableItem<
         | { kind: 'DOG'; petId: string; at: Date }
         | { kind: 'CAT'; petId: string }
     >()(
@@ -1049,7 +972,7 @@ describe('a key component is the stored text of its attribute, over generated en
     })
     type Route = {
         readonly codec: unknown
-        readonly toItem: (item: never) => unknown
+        readonly encode: (item: never) => unknown
         readonly unsafeKeys: (
             names: readonly string[],
             attributes: never,
@@ -1060,7 +983,7 @@ describe('a key component is the stored text of its attribute, over generated en
         { entry: Route; key: string; fields: readonly string[] }
     > = {
         HeldComposite: {
-            entry: tableEntry<{ petId: string; at: Date }>()(
+            entry: tableItem<{ petId: string; at: Date }>()(
                 { PK: ['petId'], SK: ['at'] },
                 { codec: item(object({ petId: string, at: isoAt })) },
             ) as unknown as Route,
@@ -1068,7 +991,7 @@ describe('a key component is the stored text of its attribute, over generated en
             fields: ['at'],
         },
         Prices: {
-            entry: tableEntry<{ id: string; price: string }>()(
+            entry: tableItem<{ id: string; price: string }>()(
                 { PK: ['id', 'price'] },
                 { codec: item(object({ id: string, price: decimal })) },
             ) as unknown as Route,
@@ -1090,7 +1013,7 @@ describe('a key component is the stored text of its attribute, over generated en
                 const entity = arbitraryOf(entry.codec as never, rng, 3)
                 let written: Record<string, { S?: string; N?: string }>
                 try {
-                    const row = entry.toItem(entity as never)
+                    const row = entry.encode(entity as never)
                     if (row instanceof Error) {
                         count.refused++
                         continue
@@ -1139,7 +1062,7 @@ describe('a match whose arms store the key as two members is refused', () => {
 
     it('refuses at construction a list arm and a number arm', () => {
         expect(() =>
-            tableEntry<Pet>()(
+            tableItem<Pet>()(
                 {
                     PK: {
                         discriminator: 'kind',
@@ -1213,7 +1136,7 @@ describe('a key of one attribute is refused at construction where the attribute 
             ]),
         )
         expect(() =>
-            tableEntry<Pet>()(
+            tableItem<Pet>()(
                 // @ts-expect-error a key attribute has one type, and the tags write two
                 { PK: ['petId'], GSI1PK: 'kind' },
                 { codec },
@@ -1234,7 +1157,7 @@ describe('a key of one attribute is refused at construction where the attribute 
             ]),
         )
         expect(() =>
-            tableEntry<Pet>()({ PK: ['petId'], GSI1PK: ['x'] }, { codec }),
+            tableItem<Pet>()({ PK: ['petId'], GSI1PK: ['x'] }, { codec }),
         ).toThrow(/which two variants write with two codecs/)
     })
 
@@ -1259,20 +1182,20 @@ describe('a key of one attribute is refused at construction where the attribute 
 describe('the codec decides the member of a key of one top-level attribute', () => {
     type Litter = { litterId: string; weight: string }
 
-    const Litters = tableEntry<Litter>()(
+    const Litters = tableItem<Litter>()(
         { PK: ['litterId'], GSI1SK: 'weight' },
         { codec: item(object({ litterId: string, weight: decimal })) },
     )
 
     it('writes N in toItem, where the codec writes a decimal as N', () => {
-        const written = Litters.toItem({ litterId: 'l1', weight: '1.5' })
+        const written = Litters.encode({ litterId: 'l1', weight: '1.5' })
         if (isError(written)) return expect.unreachable()
         expect(written.GSI1SK).toEqual({ N: '1.5' })
         expectTypeOf(written.GSI1SK).toEqualTypeOf<Attribute<'N'>>()
     })
 
     it('refuses a field that the codec writes as a member that is no key', () => {
-        tableEntry<{ litterId: string; weaned: boolean }>()(
+        tableItem<{ litterId: string; weaned: boolean }>()(
             {
                 PK: ['litterId'],
                 // @ts-expect-error the codec writes BOOL at this field, and a boolean is no key
@@ -1328,90 +1251,6 @@ describe('the type of key() at an attribute arm', () => {
     })
 })
 
-describe('toEntry holds a key of N as the SDK writes it, and the SDK reads it back', () => {
-    it('holds a number that equals the numeral as a number, whatever its spelling', () => {
-        const entry = Measures.unsafeToEntry({ id: 'm1', value: 1e-7 })
-        expect(entry.SK).toBe(1e-7)
-        expect(written(Measures.toItem({ id: 'm1', value: 1e-7 })).SK).toEqual({
-            N: '0.0000001',
-        })
-        // the SDK writes the spelling of the number, and DynamoDB reads both as one number
-        expect(marshalled(entry.SK)).toEqual({ N: '1e-7' })
-        expect(unmarshall({ SK: marshalled(entry.SK) } as never).SK).toBe(1e-7)
-    })
-
-    it('holds an integer outside the safe range as a bigint, which the SDK writes in full', () => {
-        const past = 2 ** 53 + 2
-        const entry = Measures.unsafeToEntry({ id: 'm1', value: past })
-        expect(entry.SK).toBe(9007199254740994n)
-        expect(marshalled(entry.SK)).toEqual({ N: '9007199254740994' })
-        expect(written(Measures.toItem({ id: 'm1', value: past })).SK).toEqual({
-            N: '9007199254740994',
-        })
-        expect(unmarshall({ SK: marshalled(entry.SK) } as never).SK).toBe(
-            9007199254740994n,
-        )
-        const big = Measures.unsafeToEntry({ id: 'm1', value: 1e21 })
-        expect(big.SK).toBe(10n ** 21n)
-        expect(marshalled(big.SK)).toEqual({ N: '1000000000000000000000' })
-        const below = Measures.unsafeToEntry({
-            id: 'm1',
-            value: -(2 ** 53) - 2,
-        })
-        expect(below.SK).toBe(-9007199254740994n)
-    })
-
-    it('holds a number within the safe range as a number, up to the limit of the range', () => {
-        const entry = Measures.unsafeToEntry({ id: 'm1', value: 3 })
-        expect(entry.SK).toBe(3)
-        expect(marshalled(entry.SK)).toEqual({ N: '3' })
-        const limit = Measures.unsafeToEntry({
-            id: 'm1',
-            value: Number.MAX_SAFE_INTEGER,
-        })
-        expect(limit.SK).toBe(Number.MAX_SAFE_INTEGER)
-    })
-
-    it('refuses a numeral that the SDK cannot write, and points to toItem', () => {
-        const numeral = '12345678901234567890.123'
-        const row = written(Weights.toItem({ id: 'w1', weight: numeral }))
-        expect(row.SK).toEqual({ N: numeral })
-        {
-            const refused = Weights.toEntry({ id: 'w1', weight: numeral })
-            expect(refused).toBeInstanceOf(CodecError)
-            if (refused instanceof CodecError)
-                expect(['key', 'separator', 'decided', 'rewrite']).toContain(
-                    refused.kind,
-                )
-        }
-        {
-            const refused = Weights.toEntry({ id: 'w1', weight: numeral })
-            expect(refused).toBeInstanceOf(CodecError)
-            if (refused instanceof CodecError)
-                expect(refused.message).toMatch(/Read the key from toItem/)
-        }
-    })
-
-    /**
-     * The range test and the numeral test are two rules. A fraction inside the safe range can still
-     * round: the number that holds it prints another numeral than `toItem` writes.
-     */
-    it('refuses a fraction inside the safe range that no number holds exactly', () => {
-        const numeral = '0.12345678901234567890123'
-        expect(
-            written(Weights.toItem({ id: 'w1', weight: numeral })).SK,
-        ).toEqual({ N: numeral })
-        {
-            const refused = Weights.toEntry({ id: 'w1', weight: numeral })
-            expect(refused).toBeInstanceOf(CodecError)
-            if (refused instanceof CodecError)
-                expect(['key', 'separator', 'decided', 'rewrite']).toContain(
-                    refused.kind,
-                )
-        }
-    })
-})
-
 describe('a key holds the attribute that the write of the row holds', () => {
     it('writes the key of one attribute from the attribute of the row, where the adapter of a caller writes another text at each call', () => {
         let calls = 0
@@ -1429,11 +1268,43 @@ describe('a key holds the attribute that the write of the row holds', () => {
             encode: (day: Date) => `${day.toISOString()}#${calls++}`,
             decode: (text: string) => new Date(text.slice(0, 24)),
         })
-        const Rows = tableEntry<{ id: string; at: Date }>()(
+        const Rows = tableItem<{ id: string; at: Date }>()(
             { PK: ['id'], GSI1PK: 'at' },
             { codec: item(object({ id: string, at: changing })) },
         )
-        const row = Rows.unsafeToItem({ id: 'a', at: new Date(0) })
+        const row = Rows.unsafeEncode({ id: 'a', at: new Date(0) })
         expect(row.GSI1PK).toEqual(row.at)
+    })
+})
+
+/**
+ * An entry with no codec is the step for a caller that marshals with the SDK. A key of `N` that a
+ * bigint builds is a number in the entry up to the safe limit, and a bigint past it, so the SDK writes
+ * the numeral in full and reads the same key back. `native` writes the same attribute.
+ */
+describe('toEntry of an entry with no codec holds a key of N as the SDK writes it, and the SDK reads it back', () => {
+    const Counts = tableEntry<{ id: string; count: bigint }>()({
+        PK: ['id'],
+        SK: 'count',
+    })
+    const sk = (count: bigint) => Counts.unsafeToEntry({ id: 'c1', count }).SK
+    const stored = (count: bigint) =>
+        Counts.unsafeKeys(['SK'], { id: 'c1', count }).SK
+
+    it('holds a bigint within the safe range as a number, up to the limit of the range', () => {
+        expect(sk(3n)).toBe(3)
+        expect(sk(9007199254740991n)).toBe(Number.MAX_SAFE_INTEGER)
+        expect(sk(-9007199254740991n)).toBe(-Number.MAX_SAFE_INTEGER)
+    })
+
+    it('holds a bigint outside the safe range as a bigint, of either sign, which the SDK writes in full', () => {
+        for (const count of [9007199254740992n, 2n ** 70n, -(2n ** 70n)]) {
+            expect(sk(count)).toBe(count)
+            expect(stored(count)).toEqual({ N: String(count) })
+            expect(native.encode(sk(count))).toEqual(stored(count))
+            const written = marshall({ SK: sk(count) })
+            expect(written.SK).toEqual(stored(count))
+            expect(unmarshall(written).SK).toBe(count)
+        }
     })
 })

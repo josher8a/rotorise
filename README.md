@@ -239,18 +239,20 @@ together, so the type and the run time refuse a change that writes part of a blo
 message names the whole block. A change that touches a key that the `key` option names is refused,
 because DynamoDB cannot update a key attribute of the table: write the new item and delete the old one.
 
-### `.toItem(item)` and `.fromItem(row)`
+### `tableItem<Entity>()(schema, options)`
 
-With the `codec` option, the entry writes and reads DynamoDB attributes. `toItem` encodes the item
-and adds its keys. `fromItem` deletes the keys and decodes the rest. Each returns a `Result`: the
-value, or a `CodecError`.
+A table item is the codec of a whole row. An entity has two views of its row: the entry, which
+`tableEntry` gives in host values, and the item, which DynamoDB stores. `tableItem` takes the options of
+`tableEntry`, and the `codec` option is required. `encode` writes the item through the codec and adds
+its keys. `decode` deletes the keys and decodes the rest. Each returns a `Result`: the value, or a
+`CodecError`. `unsafeEncode` and `unsafeDecode` throw the error. The key methods of `tableEntry` stay.
 
 ```ts
-import { item, number, object, string, tableEntry } from 'rotorise'
+import { item, number, object, string, tableItem } from 'rotorise'
 
 type Pet = { petId: string; age: number; name: string }
 
-const PetTable = tableEntry<Pet>()(
+const PetTable = tableItem<Pet>()(
   { PK: ['petId'], GSI1SK: 'age' },
   {
     codec: item(object({ petId: string, age: number, name: string })),
@@ -258,7 +260,7 @@ const PetTable = tableEntry<Pet>()(
   },
 )
 
-PetTable.toItem({ petId: 'p1', age: 3, name: 'Rex' })
+PetTable.encode({ petId: 'p1', age: 3, name: 'Rex' })
 // => { petId: { S: 'p1' }, age: { N: '3' }, name: { S: 'Rex' },
 //      PK: { S: 'PETID#p1' }, GSI1SK: { N: '3' } }
 ```

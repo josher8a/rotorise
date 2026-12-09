@@ -36,7 +36,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { set, tableEntry } from '../../../Rotorise'
+import { set, tableItem } from '../../../Rotorise'
 import {
     array,
     CodecError,
@@ -500,7 +500,7 @@ describe('a throw of caller code is a refusal', () => {
 })
 
 describe('tableEntry has the same pair', () => {
-    const Pets = tableEntry<Pet>()(
+    const Pets = tableItem<Pet>()(
         { PK: ['TAG', 'id'] },
         {
             codec: item(
@@ -510,24 +510,24 @@ describe('tableEntry has the same pair', () => {
     )
 
     it('returns the item, or why it could not be written', () => {
-        const written = Pets.toItem(pet)
+        const written = Pets.encode(pet)
         if (isError(written)) return expect.unreachable()
         expect(written.PK).toEqual({ S: 'TAG#PET#ID#p1' })
 
-        const read = Pets.fromItem(written)
+        const read = Pets.decode(written)
         if (isError(read)) return expect.unreachable()
         expect(read).toEqual(pet)
     })
 
     it('reports a bad row rather than throwing', () => {
-        const read = Pets.fromItem({
+        const read = Pets.decode({
             PK: { S: 'x' },
             TAG: { S: 'PET' },
             id: { S: 'p1' },
             name: { N: '7' },
         })
         expect(isError(read)).toBe(true)
-        expect(Pets.unsafeToItem(pet).PK).toEqual({ S: 'TAG#PET#ID#p1' })
+        expect(Pets.unsafeEncode(pet).PK).toEqual({ S: 'TAG#PET#ID#p1' })
     })
 })
 

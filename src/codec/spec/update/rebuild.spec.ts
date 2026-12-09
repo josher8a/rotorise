@@ -31,7 +31,7 @@
  */
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { RotoriseError, tableEntry } from '../../../Rotorise'
+import { RotoriseError, tableEntry, tableItem } from '../../../Rotorise'
 import {
     CodecError,
     discriminatedUnion,
@@ -54,7 +54,7 @@ type Adoption = {
 }
 
 /** A schema of the size these grow to, minus the parts that do not bear on keys. */
-const Adoption = tableEntry<Adoption>()(
+const Adoption = tableItem<Adoption>()(
     {
         PK: ['adoptionId'],
         SK: ['adoptionId'],
@@ -152,7 +152,7 @@ const Nicknames = tableEntry<Nickname>()({
 })
 
 type ItemWriter = {
-    unsafeToItem: (row: unknown) => Record<string, { S: string }>
+    unsafeEncode: (row: unknown) => Record<string, { S: string }>
     unsafeKeyUpdates: (changed: unknown) => {
         set: Record<string, { S: string }>
     }
@@ -378,7 +378,7 @@ describe('shipments', () => {
         vendorShipmentId: string
         amount: string
     }
-    const Shipments = tableEntry<Shipment>()(
+    const Shipments = tableItem<Shipment>()(
         {
             PK: ['userId'],
             SK: ['TAG', 'shipmentId'],
@@ -618,7 +618,7 @@ describe('a discriminator that the codec decides', () => {
         email: string
         phone?: string
     }
-    const Identities = tableEntry<Identity>()(
+    const Identities = tableItem<Identity>()(
         {
             PK: {
                 discriminator: 'TAG',
@@ -654,7 +654,7 @@ describe('a discriminator that the codec decides', () => {
             email: string
             phone: string
         }
-        const Wider = tableEntry<Wide>()(
+        const Wider = tableItem<Wide>()(
             {
                 PK: {
                     discriminator: 'TAG',
@@ -681,7 +681,7 @@ describe('a discriminator that the codec decides', () => {
 
 describe('a single-key table', () => {
     type Otp = { otpIdentifier: string; code: string; attempts: number }
-    const Otps = tableEntry<Otp>()(
+    const Otps = tableItem<Otp>()(
         { PK: ['otpIdentifier'], SK: ['otpIdentifier'] },
         {
             codec: item(
@@ -712,7 +712,7 @@ describe('a single-key table', () => {
 
 describe('a literal decides a component only when it admits one value', () => {
     type Row = { TAG: 'ROW'; kind: 'A' | 'B'; id: string; label: string }
-    const Rows = tableEntry<Row>()(
+    const Rows = tableItem<Row>()(
         {
             PK: ['id'],
             GSI1PK: ['TAG', 'label'],
@@ -758,7 +758,7 @@ describe('a constant is only ever as good as the codec that claims it', () => {
      */
     it('refuses a single map of attributes for a union entity', () => {
         const _single = () =>
-            tableEntry<Row>()(
+            tableItem<Row>()(
                 { PK: ['id'], GSI1PK: ['TAG', 'label'] },
                 {
                     // @ts-expect-error one map describes one variant and mis-describes the rest
@@ -778,7 +778,7 @@ describe('a constant is only ever as good as the codec that claims it', () => {
      * the codec making the claim was not keeping it.
      */
     it('refuses a value the claiming codec does not admit, either way', () => {
-        const Rows = tableEntry<Row>()(
+        const Rows = tableItem<Row>()(
             { PK: ['id'], GSI1PK: ['TAG', 'label'] },
             {
                 codec: item(
@@ -792,14 +792,14 @@ describe('a constant is only ever as good as the codec that claims it', () => {
         )
         const b: Row = { TAG: 'B', id: 'i', label: 'l' }
 
-        expect(() => (Rows as never as ItemWriter).unsafeToItem(b)).toThrow(
+        expect(() => (Rows as never as ItemWriter).unsafeEncode(b)).toThrow(
             CodecError,
         )
         expect(() => string('A').unsafeEncode('B' as 'A')).toThrow(
             "'B' is not one of 'A'",
         )
         // and for a row it does admit, the codec and the constant agree
-        const admitted = (Rows as never as ItemWriter).unsafeToItem({
+        const admitted = (Rows as never as ItemWriter).unsafeEncode({
             TAG: 'A',
             id: 'i',
             label: 'l',
@@ -824,7 +824,7 @@ describe('a constant is only ever as good as the codec that claims it', () => {
         ])
 
         expect(() =>
-            tableEntry<Row>()(
+            tableItem<Row>()(
                 { PK: ['id'], GSI1PK: ['TAG', 'label'] },
                 {
                     codec: asUnion as never,
@@ -832,7 +832,7 @@ describe('a constant is only ever as good as the codec that claims it', () => {
             ),
         ).toThrow(RotoriseError)
         expect(() =>
-            tableEntry<Row>()(
+            tableItem<Row>()(
                 { PK: ['id'], GSI1PK: ['TAG', 'label'] },
                 {
                     codec: asUnion as never,
@@ -860,7 +860,7 @@ describe('a union entity, described by a tagged codec', () => {
               status: 'NEW' | 'DONE'
           }
 
-    const Invoices = tableEntry<Invoice>()(
+    const Invoices = tableItem<Invoice>()(
         {
             PK: ['TAG', 'orgId'],
             SK: ['invoiceId'],
@@ -901,9 +901,9 @@ describe('a union entity, described by a tagged codec', () => {
     }
 
     it('round-trips each variant through the keys and back', () => {
-        const item = Invoices.unsafeToItem(bank)
+        const item = Invoices.unsafeEncode(bank)
         expect(item.PK).toEqual({ S: 'TAG#INVOICE#ORGID#o1' })
-        expect(Invoices.unsafeFromItem(item)).toEqual(bank)
+        expect(Invoices.unsafeDecode(item)).toEqual(bank)
 
         const onchain: Invoice = {
             TAG: 'INVOICE',
@@ -912,7 +912,7 @@ describe('a union entity, described by a tagged codec', () => {
             invoiceId: 'p2',
             status: 'DONE',
         }
-        expect(Invoices.unsafeFromItem(Invoices.unsafeToItem(onchain))).toEqual(
+        expect(Invoices.unsafeDecode(Invoices.unsafeEncode(onchain))).toEqual(
             onchain,
         )
     })
@@ -945,7 +945,7 @@ describe('a union entity, described by a tagged codec', () => {
         const moved: Invoice = { ...bank, status: 'DONE' }
         expect(
             Invoices.unsafeKeyUpdates({ status: 'DONE' }).set.GSI2PK,
-        ).toEqual(Invoices.unsafeToItem(moved).GSI2PK)
+        ).toEqual(Invoices.unsafeEncode(moved).GSI2PK)
     })
 
     /**

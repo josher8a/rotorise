@@ -6,7 +6,7 @@
  * them would be wrong about what the entity *is*. It is the one thing total coverage cannot say.
  */
 import { describe, expect, it } from 'vitest'
-import { tableEntry } from '../../../Rotorise'
+import { tableItem } from '../../../Rotorise'
 import type { AnyCodec, Decoded } from '../../codec'
 import {
     CodecError,
@@ -457,14 +457,14 @@ describe('a built codec passed to tableEntry', () => {
         checkRoundTrip(Attributes, { count: 200, seed: 20260828 })
     })
 
-    const Entry = tableEntry<Meta, never, MetaKeys>()(
+    const Entry = tableItem<Meta, never, MetaKeys>()(
         { PK: ['id'], SK: ['TAG'] },
         { codec: Attributes },
     )
 
     it('checks a key component against the attributes the entity states', () => {
         const _typo = () =>
-            tableEntry<Meta, never, MetaKeys>()(
+            tableItem<Meta, never, MetaKeys>()(
                 // @ts-expect-error there is no `nonsense` attribute to build a key from
                 { PK: ['nonsense'] },
                 { codec: Attributes },
@@ -474,13 +474,13 @@ describe('a built codec passed to tableEntry', () => {
     const meta = { TAG: 'META', id: 'b', extra: 'kept', n: 3 } as Meta
 
     it('carries the policy the spec form could not express', () => {
-        const item = Entry.unsafeToItem(meta)
+        const item = Entry.unsafeEncode(meta)
         expect(item.extra).toEqual({ S: 'kept' })
         expect(item.n).toEqual({ N: '3' })
     })
 
     it('still computes the keys', () => {
-        const item = Entry.unsafeToItem(meta)
+        const item = Entry.unsafeEncode(meta)
         expect(item.PK).toEqual({ S: 'ID#b' })
         expect(item.SK).toEqual({ S: 'TAG#META' })
     })
@@ -488,7 +488,7 @@ describe('a built codec passed to tableEntry', () => {
     it('keeps the computed keys out of the entity', () => {
         // a rest policy sweeps up what the spec does not declare, and the keys are not declared —
         // so they are removed before decoding rather than left to be swept in
-        const back = Entry.unsafeFromItem(Entry.unsafeToItem(meta))
+        const back = Entry.unsafeDecode(Entry.unsafeEncode(meta))
         expect(back).toEqual(meta)
         expect(back).not.toHaveProperty('PK')
         expect(back).not.toHaveProperty('SK')
@@ -496,13 +496,13 @@ describe('a built codec passed to tableEntry', () => {
 
     it('takes a plain spec too, which is the short form', () => {
         type Closed = { id: string; name: string }
-        const Short = tableEntry<Closed>()(
+        const Short = tableItem<Closed>()(
             { PK: ['id'] },
             {
                 codec: itemOf(object({ id: string, name: string })),
             },
         )
-        expect(Short.unsafeToItem({ id: 'a', name: 'n' })).toEqual({
+        expect(Short.unsafeEncode({ id: 'a', name: 'n' })).toEqual({
             id: { S: 'a' },
             name: { S: 'n' },
             PK: { S: 'ID#a' },

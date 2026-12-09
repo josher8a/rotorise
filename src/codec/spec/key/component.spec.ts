@@ -30,7 +30,13 @@
  */
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { CodecError, RotoriseError, tableEntry } from '../../../Rotorise'
+import {
+    CodecError,
+    RotoriseError,
+    tableEntry,
+    tableItem,
+} from '../../../Rotorise'
+import type { Attribute } from '../../attribute'
 import {
     array,
     binary,
@@ -44,7 +50,6 @@ import {
     refine,
     string,
 } from '../../codec'
-import { native } from '../../native'
 import type { StandardSchemaV1 } from '../../standard'
 
 type Walk = { id: string; n: number; at: Date; blob: Uint8Array }
@@ -192,7 +197,7 @@ describe('a key component with no codec', () => {
 describe('a key component with a codec', () => {
     it('refuses at construction a component that the codec writes as another member', () => {
         expect(() =>
-            tableEntry<{ id: string; tags: readonly string[] }>()(
+            tableItem<{ id: string; tags: readonly string[] }>()(
                 // @ts-expect-error the codec writes the list as L, and a component is S or N
                 { PK: ['id'], SK: ['tags'] },
                 { codec: item(object({ id: string, tags: array(string) })) },
@@ -203,7 +208,7 @@ describe('a key component with a codec', () => {
     it('refuses a component that the codec writes as B at a path, where a key of one attribute takes B', () => {
         type Chipped = { id: string; tag: { chip: Uint8Array } }
         expect(() =>
-            tableEntry<Chipped>()(
+            tableItem<Chipped>()(
                 {
                     PK: ['id'],
                     // @ts-expect-error a component is text or a number, and the codec writes B at the path
@@ -221,7 +226,7 @@ describe('a key component with a codec', () => {
     it('refuses a tagged component that the codec writes as B at a path, because a tag changes the label only', () => {
         type Chipped = { id: string; tag: { chip: Uint8Array } }
         expect(() =>
-            tableEntry<Chipped>()(
+            tableItem<Chipped>()(
                 {
                     PK: ['id'],
                     // @ts-expect-error a tag prints the stored value, so the codec must write S or N at the path
@@ -238,7 +243,7 @@ describe('a key component with a codec', () => {
 
     it('accepts a transform at a path that the codec writes as B, because the function prints the text', () => {
         type Chipped = { id: string; tag: { chip: Uint8Array } }
-        const Pets = tableEntry<Chipped>()(
+        const Pets = tableItem<Chipped>()(
             {
                 PK: ['id'],
                 SK: [
@@ -256,11 +261,11 @@ describe('a key component with a codec', () => {
         )
         const pet = { id: 'p1', tag: { chip: new Uint8Array([1, 2, 3]) } }
         expect(Pets.unsafeKey('SK', pet)).toBe('CHIP#3')
-        expect(Pets.unsafeToEntry(pet).SK).toBe('CHIP#3')
+        expect(Pets.unsafeEncode(pet).SK).toEqual({ S: 'CHIP#3' })
     })
 
     it('prints the stored text of a held value at a path, as it does at a name', () => {
-        const Held = tableEntry<Owner>()(
+        const Held = tableItem<Owner>()(
             { PK: ['id'], SK: [{ at: ['owner', 'born'] }] },
             {
                 codec: item(
@@ -275,7 +280,7 @@ describe('a key component with a codec', () => {
         const key = Held.unsafeKey('SK', { owner: { born } })
         expectTypeOf(key).toEqualTypeOf<`BORN#${string}`>()
         expect(key).toBe('BORN#1970-01-01T00:00:00.000Z')
-        const row = Held.unsafeToItem({ id: 'p1', owner: { name: 'a', born } })
+        const row = Held.unsafeEncode({ id: 'p1', owner: { name: 'a', born } })
         expect(row.SK).toEqual({ S: 'BORN#1970-01-01T00:00:00.000Z' })
     })
 
@@ -291,14 +296,14 @@ describe('a key component with a codec', () => {
         const refused =
             /'meta\.note' is a component of a key, and the codec cannot address that path/
         expect(() =>
-            tableEntry<Noted>()(
+            tableItem<Noted>()(
                 // @ts-expect-error a path cannot go into refine
                 { PK: ['id'], SK: [{ at: ['meta', 'note'] }] },
                 { codec: item(object(codec)) },
             ),
         ).toThrow(refused)
         expect(() =>
-            tableEntry<Noted>()(
+            tableItem<Noted>()(
                 // @ts-expect-error a key of one attribute at a path is a component too, and a path cannot go into refine
                 { PK: ['id'], SK: { at: ['meta', 'note'] } },
                 { codec: item(object(codec)) },
@@ -323,7 +328,7 @@ describe('a key component with a codec', () => {
             ]),
         )
         expect(() =>
-            tableEntry<Row>()(
+            tableItem<Row>()(
                 {
                     PK: ['id'],
                     SK: {
@@ -339,7 +344,7 @@ describe('a key component with a codec', () => {
             ),
         ).toThrow(/'meta\.note' is a component of a key/)
         expect(() =>
-            tableEntry<Row>()(
+            tableItem<Row>()(
                 {
                     PK: ['id'],
                     SK: {
@@ -369,7 +374,7 @@ describe('a key component with a codec', () => {
             decode: (v: { readonly note: string }) => v,
         })
         expect(() =>
-            tableEntry<{ id: string; meta: { readonly note: string } }>()(
+            tableItem<{ id: string; meta: { readonly note: string } }>()(
                 // @ts-expect-error a path cannot go into an adapter
                 { PK: ['id'], SK: [{ at: ['meta', 'note'] }] },
                 { codec: item(object({ id: string, meta: wholeNote })) },
@@ -382,7 +387,7 @@ describe('a key component with a codec', () => {
     it('refuses an object at a path that the codec writes as a map', () => {
         type Chipped = { id: string; chip: { site: { zone: string } } }
         expect(() =>
-            tableEntry<Chipped>()(
+            tableItem<Chipped>()(
                 // @ts-expect-error the codec writes the map `site`, and a component is S or N
                 { PK: ['id'], SK: [{ at: ['chip', 'site'] }] },
                 {
@@ -404,7 +409,7 @@ describe('a key component with a codec', () => {
             tags: readonly string[]
         }
         expect(() =>
-            tableEntry<Kennel>()(
+            tableItem<Kennel>()(
                 {
                     PK: ['id'],
                     SK: {
@@ -458,7 +463,7 @@ describe('a name of a key that holds a dot is a path', () => {
             PK: ['petId'],
             GSI1SK: [{ at: ['owner', 'name'] }],
         })
-        const Coded = tableEntry<Kennel>()(
+        const Coded = tableItem<Kennel>()(
             { PK: ['petId'], GSI1SK: [{ at: ['owner', 'name'] }] },
             { codec: item(object(codecOf)) },
         )
@@ -475,7 +480,7 @@ describe('a name of a key that holds a dot is a path', () => {
             PK: ['petId'],
             GSI1SK: [{ at: ['owner', 'name'] }],
         })
-        const Coded = tableEntry<Kennel>()(
+        const Coded = tableItem<Kennel>()(
             { PK: ['petId'], GSI1SK: [{ at: ['owner', 'name'] }] },
             { codec: item(object(codecOf)) },
         )
@@ -523,7 +528,7 @@ describe('a name of a key that holds a dot is a path', () => {
                 o.name !== '',
         )
         expect(() =>
-            tableEntry<{
+            tableItem<{
                 petId: string
                 'owner.name'?: string
                 owner: { name: string }
@@ -556,17 +561,17 @@ describe('a name of a key that holds a dot is a path', () => {
     type OpenKeys = { petId: string; owner: { name: string } }
 
     it('reads the path over an open codec, where the rest holds no attribute of the whole name', () => {
-        const Pets = tableEntry<OpenPet, never, OpenKeys>()(
+        const Pets = tableItem<OpenPet, never, OpenKeys>()(
             { PK: ['petId'], GSI1PK: { at: ['owner', 'name'] } },
             { codec: Open },
         )
         expect(
-            Pets.unsafeToItem({ petId: 'p1', owner: { name: 'bob' } }).GSI1PK,
+            Pets.unsafeEncode({ petId: 'p1', owner: { name: 'bob' } }).GSI1PK,
         ).toEqual({ S: 'bob' })
     })
 
     it('prints the object at the path on each route, for a pet that holds the name of the path in the rest', () => {
-        const Pets = tableEntry<OpenPet, never, OpenKeys>()(
+        const Pets = tableItem<OpenPet, never, OpenKeys>()(
             { PK: ['petId'], GSI1SK: [{ at: ['owner', 'name'] }] },
             { codec: Open },
         )
@@ -575,8 +580,7 @@ describe('a name of a key that holds a dot is a path', () => {
             'owner.name': 'ann',
             owner: { name: 'bob' },
         }
-        expect(Pets.unsafeToItem(pet).GSI1SK).toEqual({ S: 'NAME#bob' })
-        expect(Pets.unsafeToEntry(pet).GSI1SK).toBe('NAME#bob')
+        expect(Pets.unsafeEncode(pet).GSI1SK).toEqual({ S: 'NAME#bob' })
         expect(Pets.unsafeKeys(['GSI1SK'], pet)).toEqual({
             GSI1SK: { S: 'NAME#bob' },
         })
@@ -600,7 +604,7 @@ describe('a name of a key that holds a dot is a path', () => {
             GSI1SK: [{ at: ['owner', 'name'] }],
         })
         expect(() =>
-            tableEntry<Flat>()(
+            tableItem<Flat>()(
                 {
                     PK: ['petId'],
                     // @ts-expect-error the entity holds the attribute 'owner.name' and no path `owner`, `name`
@@ -629,7 +633,7 @@ describe('a name of a key that holds a dot is a path', () => {
             'owner.name': 'x'
             owner: { name: string }
         }
-        const Pets = tableEntry<Decided>()(
+        const Pets = tableItem<Decided>()(
             { PK: ['petId'], GSI1SK: [{ at: ['owner', 'name'] }] },
             {
                 codec: item(
@@ -642,7 +646,7 @@ describe('a name of a key that holds a dot is a path', () => {
             },
         )
         expect(
-            Pets.unsafeToItem({
+            Pets.unsafeEncode({
                 petId: 'p1',
                 'owner.name': 'x',
                 owner: { name: 'bob' },
@@ -656,7 +660,7 @@ describe('a name of a key that holds a dot is a path', () => {
 
     it('refuses a component that the codec writes as BOOL at the path', () => {
         expect(() =>
-            tableEntry<{ petId: string; owner: { flag: boolean } }>()(
+            tableItem<{ petId: string; owner: { flag: boolean } }>()(
                 {
                     PK: ['petId'],
                     // @ts-expect-error the codec writes the path as BOOL
@@ -679,7 +683,7 @@ describe('a name of a key that holds a dot is a path', () => {
             | { id: string; kind: 'dog'; breed: string }
             | { id: string; kind: 'cat'; indoor: boolean }
         expect(() =>
-            tableEntry<Row>()(
+            tableItem<Row>()(
                 {
                     PK: ['id'],
                     SK: {
@@ -1081,7 +1085,7 @@ describe('A component of a key is the stored text of its attribute, in the type 
 
     type Pet = { petId: string; adopted: boolean }
 
-    const Pets = tableEntry<Pet>()(
+    const Pets = tableItem<Pet>()(
         { PK: ['petId'], SK: ['adopted'] },
         { codec: item(object({ petId: string, adopted: Adopted })) },
     )
@@ -1090,7 +1094,7 @@ describe('A component of a key is the stored text of its attribute, in the type 
         type Variant =
             | { petId: string; kind: 'a'; adopted: boolean }
             | { petId: string; kind: 'b'; adopted?: undefined }
-        const Variants = tableEntry<Variant>()(
+        const Variants = tableItem<Variant>()(
             { PK: ['petId'], SK: 'adopted' },
             {
                 codec: item(
@@ -1111,22 +1115,16 @@ describe('A component of a key is the stored text of its attribute, in the type 
     })
 
     describe('the type of a key component under an adapter of a caller', () => {
-        it('names the stored literal on key, toEntry, infer and fromEntry, as the run time prints it', () => {
+        it('names the stored literal on key and infer, and encode writes the stored literal, as the run time prints it', () => {
             const key = Pets.unsafeKey('SK', { adopted: true })
             expectTypeOf(key).toEqualTypeOf<'ADOPTED#Y' | 'ADOPTED#N'>()
             expect(key).toBe('ADOPTED#Y')
-            const entry = Pets.unsafeToEntry({ petId: 'p1', adopted: false })
-            expectTypeOf(entry.SK).toEqualTypeOf<'ADOPTED#Y' | 'ADOPTED#N'>()
-            expect(entry.SK).toBe('ADOPTED#N')
+            const stored = Pets.unsafeEncode({ petId: 'p1', adopted: false })
+            expectTypeOf(stored.SK).toEqualTypeOf<Attribute<'S'>>()
+            expect(stored.SK).toEqual({ S: 'ADOPTED#N' })
             expectTypeOf(Pets.infer.SK).toEqualTypeOf<
                 'ADOPTED#Y' | 'ADOPTED#N'
             >()
-            // `fromEntry` takes the entry as it is stored, so its key attribute holds the stored literal
-            type Stored = Parameters<typeof Pets.fromEntry>[0]
-            expectTypeOf<Stored['SK']>().toEqualTypeOf<
-                'ADOPTED#Y' | 'ADOPTED#N'
-            >()
-            expectTypeOf<Stored['adopted']>().toEqualTypeOf<boolean>()
             // `path` names the attribute of the entity, which holds the caller's value
             const Plain = tableEntry<Pet>()({ PK: ['petId'], SK: ['adopted'] })
             expectTypeOf(Pets.path().adopted).toEqualTypeOf<
@@ -1141,7 +1139,7 @@ describe('A component of a key is the stored text of its attribute, in the type 
         })
 
         it('names string where the inner term pins no literal', () => {
-            const Visits = tableEntry<{ petId: string; at: Date }>()(
+            const Visits = tableItem<{ petId: string; at: Date }>()(
                 { PK: ['petId'], SK: ['at'] },
                 { codec: item(object({ petId: string, at: Born })) },
             )
@@ -1153,7 +1151,7 @@ describe('A component of a key is the stored text of its attribute, in the type 
         it('names the stored literal for the variants of a union', () => {
             type Dog = { kind: 'dog'; petId: string; adopted: boolean }
             type Cat = { kind: 'cat'; petId: string; adopted: boolean }
-            const Both = tableEntry<Dog | Cat>()(
+            const Both = tableItem<Dog | Cat>()(
                 { PK: ['petId'], SK: ['adopted'] },
                 {
                     codec: item(
@@ -1178,41 +1176,36 @@ describe('A component of a key is the stored text of its attribute, in the type 
         })
 
         it('holds the stored payload in a key of one attribute, on every route', () => {
-            const Single = tableEntry<Pet>()(
+            const Single = tableItem<Pet>()(
                 { PK: ['petId'], SK: 'adopted' },
                 { codec: item(object({ petId: string, adopted: Adopted })) },
             )
             const key = Single.unsafeKey('SK', { adopted: true })
             expectTypeOf(key).toEqualTypeOf<'Y' | 'N'>()
             expect(key).toBe('Y')
-            const entry = Single.unsafeToEntry({ petId: 'p1', adopted: false })
-            expectTypeOf(entry.SK).toEqualTypeOf<'Y' | 'N'>()
-            expect(entry.SK).toBe('N')
-            expect(
-                Single.unsafeToItem({ petId: 'p1', adopted: false }).SK,
-            ).toEqual({
-                S: 'N',
-            })
-            const Visits = tableEntry<{ petId: string; at: Date }>()(
+            const stored = Single.unsafeEncode({ petId: 'p1', adopted: false })
+            expectTypeOf(stored.SK).toEqualTypeOf<Attribute<'S'>>()
+            expect(stored.SK).toEqual({ S: 'N' })
+            const Visits = tableItem<{ petId: string; at: Date }>()(
                 { PK: ['petId'], SK: 'at' },
                 { codec: item(object({ petId: string, at: Born })) },
             )
             const at = new Date(0)
             expectTypeOf(Visits.unsafeKey('SK', { at })).toBeString()
-            expect(Visits.unsafeToEntry({ petId: 'p1', at }).SK).toBe(
-                '1970-01-01T00:00:00.000Z',
-            )
+            expect(Visits.unsafeEncode({ petId: 'p1', at }).SK).toEqual({
+                S: '1970-01-01T00:00:00.000Z',
+            })
         })
 
         it('keeps the value in a key of one attribute with no adapter of a caller', () => {
-            const Aged = tableEntry<{ petId: string; age: number }>()(
+            const Aged = tableItem<{ petId: string; age: number }>()(
                 { PK: ['petId'], SK: 'age' },
                 { codec: item(object({ petId: string, age: number })) },
             )
             expectTypeOf(Aged.unsafeKey('SK', { age: 3 })).toEqualTypeOf<3>()
-            expect(
-                native.encode(Aged.unsafeToEntry({ petId: 'p1', age: 3 }).SK),
-            ).toEqual({ N: '3' })
+            expect(Aged.unsafeEncode({ petId: 'p1', age: 3 }).SK).toEqual({
+                N: '3',
+            })
         })
 
         it('prints the stored text of a held number at a path', () => {
@@ -1224,7 +1217,7 @@ describe('A component of a key is the stored text of its attribute, in the type 
                     decode: (s: string) => Number.parseInt(s, 16),
                 },
             )
-            const Chipped = tableEntry<{
+            const Chipped = tableItem<{
                 petId: string
                 chip: { code: number }
             }>()(
@@ -1238,7 +1231,7 @@ describe('A component of a key is the stored text of its attribute, in the type 
             const key = Chipped.unsafeKey('SK', { chip: { code: 255 } })
             expectTypeOf(key).toEqualTypeOf<`CODE#${string}`>()
             expect(key).toBe('CODE#ff')
-            const row = Chipped.unsafeToItem({
+            const row = Chipped.unsafeEncode({
                 petId: 'p1',
                 chip: { code: 255 },
             })

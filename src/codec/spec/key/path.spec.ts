@@ -70,7 +70,9 @@ import {
     keyComponents,
     RotoriseError,
     tableEntry,
+    tableItem,
 } from '../../../Rotorise'
+import type { Attribute } from '../../attribute'
 import {
     discriminatedUnion,
     held,
@@ -668,7 +670,7 @@ describe('the change of a key that reads a path', () => {
 
 describe('a component meets a decided attribute through its first name', () => {
     it('rebuilds the key of a path whose last name is a decided attribute', () => {
-        const Dogs = tableEntry<{
+        const Dogs = tableItem<{
             id: string
             kind: 'dog'
             meta: { kind: string }
@@ -705,7 +707,7 @@ describe('a path reads into objects only', () => {
 describe('a key of one attribute at a path', () => {
     it('refuses a value at the path that the codec refuses, and holds no raw value in the key', () => {
         const isNote = (text: string): text is string => text.startsWith('n')
-        const Notes = tableEntry<Noted>()(
+        const Notes = tableItem<Noted>()(
             { PK: ['id'], SK: { at: ['meta', 'note'] } },
             {
                 codec: itemOf(
@@ -729,7 +731,7 @@ describe('a key of one attribute at a path', () => {
 
     it('refuses a key of one attribute at a value that the codec refuses, with the path and the kind of the codec and no value', () => {
         const isNote = (text: string): text is string => text.startsWith('n')
-        const Notes = tableEntry<Noted>()(
+        const Notes = tableItem<Noted>()(
             { PK: ['id'], SK: { at: ['meta', 'note'] } },
             {
                 codec: itemOf(
@@ -771,7 +773,7 @@ describe('a key of one attribute at a path', () => {
     })
 
     it('holds the number that the codec writes at the path, and writes it as an N in the row', () => {
-        const Notes = tableEntry<Noted>()(
+        const Notes = tableItem<Noted>()(
             { PK: ['id'], SK: { at: ['meta', 'grams'] } },
             { codec: itemOf(object({ id: string, meta })) },
         )
@@ -788,7 +790,7 @@ describe('a key of one attribute at a path', () => {
 
     it('prints the stored text under the adapter of a caller at the path', () => {
         type Weighed = { id: string; meta: { grams: number } }
-        const Notes = tableEntry<Weighed>()(
+        const Notes = tableItem<Weighed>()(
             { PK: ['id'], SK: { at: ['meta', 'grams'] } },
             {
                 codec: itemOf(
@@ -818,7 +820,7 @@ describe('a key of one attribute at a path', () => {
                 v.note !== '',
         )
         expect(() =>
-            tableEntry<Noted>()(
+            tableItem<Noted>()(
                 // @ts-expect-error a path cannot go into refine
                 { PK: ['id'], SK: { at: ['meta', 'note'] } },
                 { codec: itemOf(object({ id: string, meta: Meta })) },
@@ -830,7 +832,7 @@ describe('a key of one attribute at a path', () => {
 describe('a component of a key that the codec declares no attribute of is refused at construction', () => {
     it('refuses a name in a list of components, with the name and the reason', () => {
         const run = () =>
-            tableEntry<Pet>()(
+            tableItem<Pet>()(
                 // @ts-expect-error the entity holds no attribute 'ghost'
                 { PK: ['id'], SK: ['ghost'] },
                 { codec: item(object(codec)) },
@@ -841,7 +843,7 @@ describe('a component of a key that the codec declares no attribute of is refuse
 
     it('refuses a key of one attribute that the codec does not declare', () => {
         expect(() =>
-            tableEntry<Pet>()(
+            tableItem<Pet>()(
                 // @ts-expect-error the entity holds no attribute 'ghost'
                 { PK: ['id'], GSI1PK: 'ghost' },
                 { codec: item(object(codec)) },
@@ -851,7 +853,7 @@ describe('a component of a key that the codec declares no attribute of is refuse
 
     it('refuses a component with a transform at a name that the codec does not declare', () => {
         expect(() =>
-            tableEntry<Pet>()(
+            tableItem<Pet>()(
                 {
                     PK: ['id'],
                     // @ts-expect-error the entity holds no attribute 'ghost'
@@ -864,21 +866,21 @@ describe('a component of a key that the codec declares no attribute of is refuse
 })
 
 describe('a component of a key that the codec can write is accepted', () => {
-    it('builds a key at a declared name, and gives the same entry as before', () => {
-        const Declared = tableEntry<Pet>()(
+    it('builds a key at a declared name, and gives the same item as before', () => {
+        const Declared = tableItem<Pet>()(
             { PK: ['id'], SK: ['note'] },
             { codec: item(object(codec)) },
         )
-        expect(Declared.toEntry({ id: 'i', note: 'n' })).toMatchObject({
-            PK: 'ID#i',
-            SK: 'NOTE#n',
+        expect(Declared.encode({ id: 'i', note: 'n' })).toMatchObject({
+            PK: { S: 'ID#i' },
+            SK: { S: 'NOTE#n' },
         })
     })
 
     it('builds a key at a name that only one variant of a tagged codec declares', () => {
         type Dog = { id: string; kind: 'dog'; bark: string }
         type Cat = { id: string; kind: 'cat'; lives: number }
-        const Animals = tableEntry<Dog | Cat>()(
+        const Animals = tableItem<Dog | Cat>()(
             // @ts-expect-error the type merges the variants, and only one variant declares 'bark'
             { PK: ['id'], SK: ['bark'] },
             {
@@ -898,7 +900,7 @@ describe('a component of a key that the codec can write is accepted', () => {
     })
 
     it('builds a key at any name where the codec holds an open rest', () => {
-        const Open = tableEntry<Pet>()(
+        const Open = tableItem<Pet>()(
             // @ts-expect-error the entity holds no attribute 'extra'
             { PK: ['id'], SK: ['extra'] },
             {
@@ -942,7 +944,7 @@ describe('a name that can be absent reaches a key through a record with a defaul
 
 describe('a key of one attribute states the stored text at each depth of a match', () => {
     it('is the stored text below one match', () => {
-        const OneLevel = tableEntry<Cat | Dog>()(
+        const OneLevel = tableItem<Cat | Dog>()(
             {
                 PK: ['petId'],
                 SK: {
@@ -957,8 +959,8 @@ describe('a key of one attribute states the stored text at each depth of a match
         expect(key).toBe('Y')
     })
 
-    it('is the stored text below a second match, and key and toEntry state one type', () => {
-        const TwoLevels = tableEntry<Cat | Dog>()(
+    it('is the stored text below a second match, in key and in encode', () => {
+        const TwoLevels = tableItem<Cat | Dog>()(
             {
                 PK: ['petId'],
                 SK: {
@@ -975,11 +977,11 @@ describe('a key of one attribute states the stored text at each depth of a match
             { codec: Tagged },
         )
         const key = TwoLevels.unsafeKey('SK', housed)
-        const stored = TwoLevels.unsafeToEntry(housed).SK
+        const stored = TwoLevels.unsafeEncode(housed).SK
         expectTypeOf(key).toEqualTypeOf<'N' | 'Y' | undefined>()
-        expectTypeOf(stored).toEqualTypeOf<typeof key>()
+        expectTypeOf(stored).toEqualTypeOf<Attribute<'S'> | undefined>()
         expect(key).toBe('Y')
-        expect(stored).toBe('Y')
+        expect(stored).toEqual({ S: 'Y' })
     })
 
     it('is the value of the entity at each depth where the entry has no codec', () => {

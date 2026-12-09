@@ -25,7 +25,7 @@
  *
  * The type of an item and of a change compares the names of an element of a list.
  *
- * `toEntry` and `keyUpdates` refuse an extra name in an element of a list at run time, because the
+ * `encode` and `keyUpdates` refuse an extra name in an element of a list at run time, because the
  * codec refuses the element. The type states the same rule: an element of a list, of a readonly list,
  * of a tuple and of a list in a list holds the names of the shape, and no other. A list of a
  * primitive holds no name, so it stays accepted.
@@ -34,13 +34,13 @@
  * The type compares an object of a union against the member that the value chooses.
  *
  * The codec of a union writes a member that admits the value, and such a member holds the literal of
- * the value at each name where the member holds a literal. So `toEntry` and `keyUpdates` refuse at run
+ * the value at each name where the member holds a literal. So `encode` and `keyUpdates` refuse at run
  * time a name that only another member holds. The type states the same rule: a member that the value
  * contradicts at a literal name is no candidate. A union that holds no literal name chooses every member.
  */
 
 import { describe, expect, it } from 'vitest'
-import { tableEntry } from '../../../Rotorise'
+import { tableEntry, tableItem } from '../../../Rotorise'
 import {
     array,
     CodecError,
@@ -65,7 +65,7 @@ type Visit = {
 
 const Visits = tableEntry<Visit>()({ PK: ['id'] })
 
-const Coded = tableEntry<Pet>()(
+const Coded = tableItem<Pet>()(
     { PK: ['petId'] },
     {
         codec: itemOf(
@@ -301,7 +301,7 @@ describe('The type of an item and of a change compares the names of an element o
         tags: readonly string[]
     }
 
-    const Coded = tableEntry<Pet>()(
+    const Coded = tableItem<Pet>()(
         { PK: ['petId'] },
         {
             codec: itemOf(
@@ -337,10 +337,11 @@ describe('The type of an item and of a change compares the names of an element o
         return given as CodecError
     }
 
-    describe('with a codec, the run time refuses an extra name in an element of a list, and the type leaves the name to the codec', () => {
-        it('toEntry refuses an extra name in an element of a list, with the reason of the codec', () => {
+    describe('with a codec, the run time refuses an extra name in an element of a list, and the type of keyUpdates leaves the name to the codec', () => {
+        it('encode refuses an extra name in an element of a list, with the reason of the codec', () => {
             const refusal = refusalOf(
-                Coded.toEntry({ ...pet, legs: [{ id: 1, ghost: 1 }] }),
+                // @ts-expect-error the type of encode refuses the name too
+                Coded.encode({ ...pet, legs: [{ id: 1, ghost: 1 }] }),
             )
             expect(refusal.reason).toBe(
                 "'ghost' is not an attribute this codec declares",
@@ -371,8 +372,8 @@ describe('The type of an item and of a change compares the names of an element o
 
         it('accepts a list of a primitive, which holds no name to compare', () => {
             expect(
-                Coded.unsafeToEntry({ ...pet, tags: ['a', 'b'] }).tags,
-            ).toEqual(['a', 'b'])
+                Coded.unsafeEncode({ ...pet, tags: ['a', 'b'] }).tags,
+            ).toEqual({ L: [{ S: 'a' }, { S: 'b' }] })
             expect(Coded.unsafeKeyUpdates({ tags: ['a'] })).toEqual({
                 set: {},
                 remove: [],
@@ -423,9 +424,9 @@ describe('The type of an item and of a change compares the names of an element o
         it('accepts a valid list, an empty list, a tuple, a list of a primitive and a list in a variable typed as the entity', () => {
             const typed: Pet['legs'] = [{ id: 1 }]
             const accepted = () => {
-                Coded.toEntry(pet)
-                Coded.toEntry({ ...pet, legs: [], grid: [], tags: [] })
-                Coded.toEntry({ ...pet, legs: typed })
+                Coded.encode(pet)
+                Coded.encode({ ...pet, legs: [], grid: [], tags: [] })
+                Coded.encode({ ...pet, legs: typed })
                 Coded.keyUpdates({ legs: [{ id: 1 }], tags: ['a'] })
                 Shaped.keyUpdates({ pair: [{ id: 1 }, { name: 'n' }] })
             }
@@ -456,7 +457,7 @@ describe('With a codec, the run time compares an object of a union against the m
         object({ kind: string('b'), y: string }),
     ])
 
-    const Pets = tableEntry<Pet>()(
+    const Pets = tableItem<Pet>()(
         { PK: ['petId'] },
         {
             codec: item(
@@ -481,7 +482,7 @@ describe('With a codec, the run time compares an object of a union against the m
 
     type Cat = { kind: 'cat'; petId: string; lives: number }
 
-    const Animals = tableEntry<Dog | Cat>()(
+    const Animals = tableItem<Dog | Cat>()(
         { PK: ['petId'] },
         {
             codec: item(
@@ -502,13 +503,14 @@ describe('With a codec, the run time compares an object of a union against the m
     )
 
     describe('a name of another member is refused where the value chooses a member', () => {
-        it('toEntry refuses a name of the other member in an object of a union', () => {
+        it('encode refuses a name of the other member in an object of a union', () => {
             const refusal = refusalOf(
-                Pets.toEntry({
+                Pets.encode({
                     ...base,
                     pet: {
                         kind: 'a',
                         x: 1,
+                        // @ts-expect-error the type of encode refuses the name of the other member too
                         y: 's',
                     },
                 }),
@@ -519,14 +521,15 @@ describe('With a codec, the run time compares an object of a union against the m
             expect(refusal.message).toContain('at pet')
         })
 
-        it('toEntry refuses a name of the other member in an element of a list of a union', () => {
+        it('encode refuses a name of the other member in an element of a list of a union', () => {
             const refusal = refusalOf(
-                Pets.toEntry({
+                Pets.encode({
                     ...base,
                     mix: [
                         {
                             kind: 'a',
                             x: 1,
+                            // @ts-expect-error the type of encode refuses the name of the other member too
                             y: 's',
                         },
                     ],
@@ -538,12 +541,13 @@ describe('With a codec, the run time compares an object of a union against the m
             expect(refusal.message).toContain('mix[0]')
         })
 
-        it('toEntry refuses a name of the other variant in an entity that is a union', () => {
+        it('encode refuses a name of the other variant in an entity that is a union', () => {
             const refusal = refusalOf(
-                Animals.toEntry({
+                Animals.encode({
                     kind: 'dog',
                     petId: 'p',
                     bark: 'x',
+                    // @ts-expect-error the type of encode refuses the name of the other variant too
                     lives: 1,
                 }),
             )
@@ -552,14 +556,15 @@ describe('With a codec, the run time compares an object of a union against the m
             )
         })
 
-        it('toEntry refuses a name of the other member in a union below an object', () => {
+        it('encode refuses a name of the other member in a union below an object', () => {
             const refusal = refusalOf(
-                Pets.toEntry({
+                Pets.encode({
                     ...base,
                     deep: {
                         in: {
                             kind: 'b',
                             y: 's',
+                            // @ts-expect-error the type of encode refuses the name of the other member too
                             x: 1,
                         },
                     },
@@ -636,7 +641,7 @@ describe('With a codec, the run time compares an object of a union against the m
     })
 
     describe('a valid value of each member is accepted', () => {
-        it('toEntry builds a value of each member of a union, in an object, in a list and below an object', () => {
+        it('encode builds a value of each member of a union, in an object, in a list and below an object', () => {
             for (const given of [
                 base,
                 { ...base, pet: { kind: 'b', y: 's' } },
@@ -649,17 +654,17 @@ describe('With a codec, the run time compares an object of a union against the m
                 },
                 { ...base, deep: { in: { kind: 'b', y: 's' } } },
             ] satisfies Pet[]) {
-                expect(Pets.toEntry(given)).not.toBeInstanceOf(CodecError)
+                expect(Pets.encode(given)).not.toBeInstanceOf(CodecError)
             }
         })
 
-        it('toEntry builds a value of each variant of an entity that is a union, in a fresh literal and in a variable', () => {
+        it('encode builds a value of each variant of an entity that is a union, in a fresh literal and in a variable', () => {
             const cat: Cat = { kind: 'cat', petId: 'p', lives: 9 }
             const dog = { kind: 'dog', petId: 'p', bark: 'x' } as const
-            expect(Animals.toEntry(cat)).not.toBeInstanceOf(CodecError)
-            expect(Animals.toEntry(dog)).not.toBeInstanceOf(CodecError)
+            expect(Animals.encode(cat)).not.toBeInstanceOf(CodecError)
+            expect(Animals.encode(dog)).not.toBeInstanceOf(CodecError)
             expect(
-                Animals.toEntry({ kind: 'cat', petId: 'p', lives: 1 }),
+                Animals.encode({ kind: 'cat', petId: 'p', lives: 1 }),
             ).not.toBeInstanceOf(CodecError)
         })
 
@@ -683,7 +688,7 @@ describe('With a codec, the run time compares an object of a union against the m
 
     describe('a union that holds no literal name chooses every member', () => {
         type Plain = { petId: string; plain: { x: number } | { y: string } }
-        const Plains = tableEntry<Plain>()(
+        const Plains = tableItem<Plain>()(
             { PK: ['petId'] },
             {
                 codec: item(
@@ -698,15 +703,15 @@ describe('With a codec, the run time compares an object of a union against the m
             },
         )
 
-        it('toEntry builds a value of each member, and the type accepts a name of any member', () => {
+        it('encode builds a value of each member, and the type accepts a name of any member', () => {
             expect(
-                Plains.toEntry({ petId: 'p', plain: { x: 1 } }),
+                Plains.encode({ petId: 'p', plain: { x: 1 } }),
             ).not.toBeInstanceOf(CodecError)
             expect(
-                Plains.toEntry({ petId: 'p', plain: { y: 's' } }),
+                Plains.encode({ petId: 'p', plain: { y: 's' } }),
             ).not.toBeInstanceOf(CodecError)
             // The value holds no literal, so no member drops, and the type accepts the names of both members.
-            const both = Plains.toEntry({ petId: 'p', plain: { x: 1, y: 's' } })
+            const both = Plains.encode({ petId: 'p', plain: { x: 1, y: 's' } })
             expect(refusalOf(both).reason).toContain(
                 'no option admits this value',
             )
@@ -718,7 +723,7 @@ describe('With a codec, the run time compares an object of a union against the m
             petId: string
             same: { kind: 'a'; x: number } | { kind: 'a'; y: string }
         }
-        const Sames = tableEntry<Same>()(
+        const Sames = tableItem<Same>()(
             { PK: ['petId'] },
             {
                 codec: item(
@@ -733,12 +738,12 @@ describe('With a codec, the run time compares an object of a union against the m
             },
         )
 
-        it('toEntry builds a value of the second member, at run time and in the type', () => {
+        it('encode builds a value of the second member, at run time and in the type', () => {
             expect(
-                Sames.toEntry({ petId: 'p', same: { kind: 'a', y: 's' } }),
+                Sames.encode({ petId: 'p', same: { kind: 'a', y: 's' } }),
             ).not.toBeInstanceOf(CodecError)
             expect(
-                Sames.toEntry({ petId: 'p', same: { kind: 'a', x: 1 } }),
+                Sames.encode({ petId: 'p', same: { kind: 'a', x: 1 } }),
             ).not.toBeInstanceOf(CodecError)
         })
 

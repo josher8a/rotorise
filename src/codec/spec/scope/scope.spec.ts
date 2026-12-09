@@ -6,7 +6,7 @@
  * cycle of the term graph passes through a thunk.
  */
 import { describe, expect, it } from 'vitest'
-import { tableEntry } from '../../../Rotorise'
+import { tableItem } from '../../../Rotorise'
 import type { AttributeValue } from '../../attribute'
 import type { FreeOf } from '../../build'
 import {
@@ -480,9 +480,9 @@ describe('the free names of a codec', () => {
         type Row = { id: string; next: unknown }
         const closed = object({ id: string, next: opaque })
         const open = object({ id: string, next: ref('Row') })
-        tableEntry<Row>()({ PK: ['id'] }, { codec: item(closed) })
+        tableItem<Row>()({ PK: ['id'] }, { codec: item(closed) })
         // @ts-expect-error a table entry needs a closed codec
-        tableEntry<Row>()({ PK: ['id'] }, { codec: item(open) })
+        tableItem<Row>()({ PK: ['id'] }, { codec: item(open) })
     })
 })
 

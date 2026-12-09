@@ -28,7 +28,7 @@
  */
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { tableEntry } from '../../../Rotorise'
+import { tableEntry, tableItem } from '../../../Rotorise'
 import {
     array,
     CodecError,
@@ -49,7 +49,7 @@ const Plain = tableEntry<Owned>()({
     GSI1PK: [{ at: ['owner', 'name'] }],
 })
 
-const Coded = tableEntry<Owned>()(
+const Coded = tableItem<Owned>()(
     { PK: ['petId'], GSI1PK: [{ at: ['owner', 'name'] }] },
     {
         codec: item(
@@ -66,7 +66,7 @@ type Dog = { kind: 'dog'; petId: string; bark: string }
 
 type Cat = { kind: 'cat'; petId: string; lives: number }
 
-const Animals = tableEntry<Dog | Cat>()(
+const Animals = tableItem<Dog | Cat>()(
     { PK: ['petId'] },
     {
         codec: item(
@@ -99,7 +99,7 @@ const Pets = tableEntry<Pet>()(
 
 type Decided = { TAG: 'PET'; id: string }
 
-const Tagged = tableEntry<Decided>()(
+const Tagged = tableItem<Decided>()(
     { PK: ['TAG', 'id'] },
     { codec: itemOf(object({ TAG: string('PET'), id: string })) },
 )
@@ -332,7 +332,7 @@ describe('`keyUpdates` refuses a change at a value that the codec refuses', () =
         legs: { id: number }[]
     }
 
-    const Coded = tableEntry<Pet>()(
+    const Coded = tableItem<Pet>()(
         { PK: ['petId'], GSI1PK: [{ at: ['owner', 'name'] }] },
         {
             codec: item(
@@ -357,7 +357,7 @@ describe('`keyUpdates` refuses a change at a value that the codec refuses', () =
 
     type Cat = { kind: 'cat'; petId: string; bark: number }
 
-    const Animals = tableEntry<Dog | Cat>()(
+    const Animals = tableItem<Dog | Cat>()(
         { PK: ['petId'] },
         {
             codec: item(
@@ -381,7 +381,7 @@ describe('`keyUpdates` refuses a change at a value that the codec refuses', () =
 
     type Meta = MetaKeys & { [key: string]: unknown }
 
-    const Open = tableEntry<Meta, never, MetaKeys>()(
+    const Open = tableItem<Meta, never, MetaKeys>()(
         { PK: ['id'] },
         {
             codec: item(

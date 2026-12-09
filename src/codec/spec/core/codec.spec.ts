@@ -51,7 +51,7 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { tableEntry } from '../../../Rotorise'
+import { tableItem } from '../../../Rotorise'
 import { type AttributeName, carrying, memberOf } from '../../attribute'
 import type { AnyCodec } from '../../codec'
 import {
@@ -580,7 +580,7 @@ describe('the variants of a tagged codec decide a constant that they all state',
                 day.toISOString().slice(0, 10) as '2026-01-01',
             decode: (text: string) => new Date(text),
         })
-        const Pets = tableEntry<
+        const Pets = tableItem<
             | { kind: 'DOG'; adoptedOn: Date; petId: string }
             | { kind: 'CAT'; adoptedOn: Date; petId: string }
         >()(

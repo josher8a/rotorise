@@ -14,7 +14,7 @@ import {
     union,
 } from './codec/codec'
 import type { StandardSchemaV1 } from './codec/standard'
-import { tableEntry } from './Rotorise'
+import { tableEntry, tableItem } from './Rotorise'
 
 /**
  * The pins of `attest.instantiations` measure the block of one `it` apart from the file: attest
@@ -191,7 +191,7 @@ describe('Rotorise Performance Baseline', () => {
     it('measures an entry with the codec of a record of many fields, because the codec and the entity are compared as one object', () => {
         // the check of the codec compares the fields of the codec with the entity. A walk of one field at a
         // time builds a pick of each field, so the check runs the walk only to name a field that fails
-        tableEntry<Kennel>()(
+        tableItem<Kennel>()(
             { PK: ['id'], SK: ['kind'] },
             { codec: kennelCodec },
         )
@@ -282,7 +282,7 @@ describe('the union a caller declares at compile time', () => {
 describe('a path that the type does not see', () => {
     it('names the gap of the type, and not a member that the codec writes', () => {
         attest(() =>
-            tableEntry<{ id: string; meta: { note: string } | null }>()(
+            tableItem<{ id: string; meta: { note: string } | null }>()(
                 // @ts-expect-error the type does not see below nullable
                 { PK: ['id'], GSI1SK: { at: ['meta', 'note'] } },
                 {
@@ -301,7 +301,7 @@ describe('a path that the type does not see', () => {
 
     it('names the instruction first for a component that the codec cannot address, because the compiler cuts the print of a long type', () => {
         attest(() =>
-            tableEntry<{ id: string; meta: { note: string } | string }>()(
+            tableItem<{ id: string; meta: { note: string } | string }>()(
                 {
                     PK: ['id'],
                     // @ts-expect-error the type does not see below a union with a leaf option
@@ -347,7 +347,7 @@ describe('a path that the type does not see', () => {
 
     it('names the member rule for a list at a plain name, because a key attribute of DynamoDB is S, N or B', () => {
         attest(() =>
-            tableEntry<{ id: string; tags: string[] }>()(
+            tableItem<{ id: string; tags: string[] }>()(
                 {
                     PK: ['id'],
                     // @ts-expect-error a list is none of S, N and B
@@ -395,7 +395,7 @@ describe('an entity that is a union', () => {
 
     it('refuses a record of codecs at the option codec, because a record states the attributes of one variant', () => {
         attest(() =>
-            tableEntry<Housed | Kennelled>()(
+            tableItem<Housed | Kennelled>()(
                 { PK: ['petId'], SK: 'adopted' },
                 {
                     // @ts-expect-error a record of codecs names the attributes of one variant
@@ -413,7 +413,7 @@ describe('an entity that is a union', () => {
 
     it('names the field that decodes to a type that the entity does not admit, because the codec states the field', () => {
         attest(() =>
-            tableEntry<{ id: string; age: number }>()(
+            tableItem<{ id: string; age: number }>()(
                 { PK: ['id'] },
                 // @ts-expect-error age decodes to a string
                 { codec: itemOf(object({ id: string, age: string })) },
@@ -423,13 +423,13 @@ describe('an entity that is a union', () => {
 
     it('refuses a record of attributes where the entity is no union, because a record carries no reader of paths', () => {
         attest(() =>
-            tableEntry<{ id: string }>()(
+            tableItem<{ id: string }>()(
                 { PK: ['id'] },
                 // @ts-expect-error a record of attributes is no codec
                 { codec: { id: string } },
             ),
         ).type.errors.snap(
-            "Type '{ id: StringCodec; }' is not assignable to type '({ readonly id: StringCodec; } & ErrorMessage<\"[tableEntry] a record of attributes is no codec. Pass a codec that `item` builds, as item(object({ ... }))\">) | (Omit<...> & ... 1 more ... & Closed) | undefined'.Type '{ id: StringCodec; }' is not assignable to type '{ readonly id: StringCodec; } & ErrorMessage<\"[tableEntry] a record of attributes is no codec. Pass a codec that `item` builds, as item(object({ ... }))\">'.Property '[errorMessage]' is missing in type '{ id: StringCodec; }' but required in type 'ErrorMessage<\"[tableEntry] a record of attributes is no codec. Pass a codec that `item` builds, as item(object({ ... }))\">'.",
+            "Type '{ id: StringCodec; }' is not assignable to type '({ readonly id: StringCodec; } & ErrorMessage<\"[tableEntry] a record of attributes is no codec. Pass a codec that `item` builds, as item(object({ ... }))\">) | (Omit<...> & ... 1 more ... & Closed)'.Type '{ id: StringCodec; }' is not assignable to type '{ readonly id: StringCodec; } & ErrorMessage<\"[tableEntry] a record of attributes is no codec. Pass a codec that `item` builds, as item(object({ ... }))\">'.Property '[errorMessage]' is missing in type '{ id: StringCodec; }' but required in type 'ErrorMessage<\"[tableEntry] a record of attributes is no codec. Pass a codec that `item` builds, as item(object({ ... }))\">'.",
         )
     })
 
@@ -449,7 +449,7 @@ describe('an entity that is a union', () => {
 describe('a key element that two rules refuse', () => {
     it('names each rule in the head, and never reduces the two messages to `never`, because a head of `never` names no reason', () => {
         attest(() =>
-            tableEntry<{ id: string; meta: { note: string } | null }>()(
+            tableItem<{ id: string; meta: { note: string } | null }>()(
                 {
                     PK: ['id'],
                     // @ts-expect-error the path can be absent, and the codec cannot address the path

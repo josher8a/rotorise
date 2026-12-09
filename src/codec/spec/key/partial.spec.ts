@@ -26,7 +26,7 @@
  */
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { CodecError, tableEntry } from '../../../Rotorise'
+import { CodecError, tableEntry, tableItem } from '../../../Rotorise'
 import { fill, item, object, optional, string, undefinable } from '../../codec'
 
 type Species = 'CAT' | 'DOG'
@@ -650,7 +650,7 @@ describe('the type of a partial key after a component that is present', () => {
 describe('the optionality of a key in a short codec', () => {
     it('refuses undefinable where the entity key is optional, because the read holds the key', () => {
         type Owner = { petId: string; nick?: string }
-        const Owners = tableEntry<Owner>()(
+        const Owners = tableItem<Owner>()(
             { PK: ['petId'] },
             {
                 // @ts-expect-error the entity may lack `nick`, and the codec always holds the key
@@ -662,13 +662,13 @@ describe('the optionality of a key in a short codec', () => {
                 ),
             },
         )
-        const read = Owners.unsafeFromItem({ petId: { S: 'p1' } } as never)
+        const read = Owners.unsafeDecode({ petId: { S: 'p1' } } as never)
         expect(Object.hasOwn(read, 'nick')).toBe(true)
     })
 
     it('refuses optional where the entity key is required, because the read lacks the key', () => {
         type Owner = { petId: string; nick: string | undefined }
-        const Owners = tableEntry<Owner>()(
+        const Owners = tableItem<Owner>()(
             { PK: ['petId'] },
             {
                 // @ts-expect-error the entity holds `nick`, and the codec may lack the key
@@ -680,18 +680,18 @@ describe('the optionality of a key in a short codec', () => {
                 ),
             },
         )
-        const read = Owners.unsafeFromItem({ petId: { S: 'p1' } } as never)
+        const read = Owners.unsafeDecode({ petId: { S: 'p1' } } as never)
         expect(Object.hasOwn(read, 'nick')).toBe(false)
     })
 
     it('admits each mark where the entity states the same optionality', () => {
         type Optional = { petId: string; nick?: string }
         type Undefinable = { petId: string; nick: string | undefined }
-        const Optionals = tableEntry<Optional>()(
+        const Optionals = tableItem<Optional>()(
             { PK: ['petId'] },
             { codec: item(object({ petId: string, nick: optional(string) })) },
         )
-        const Undefinables = tableEntry<Undefinable>()(
+        const Undefinables = tableItem<Undefinable>()(
             { PK: ['petId'] },
             {
                 codec: item(
@@ -701,10 +701,8 @@ describe('the optionality of a key in a short codec', () => {
         )
         const row = { petId: { S: 'p1' } } as never
         // each mark reads a row with no attribute as the entity states it
-        expect(Object.hasOwn(Optionals.unsafeFromItem(row), 'nick')).toBe(false)
-        expect(Object.hasOwn(Undefinables.unsafeFromItem(row), 'nick')).toBe(
-            true,
-        )
+        expect(Object.hasOwn(Optionals.unsafeDecode(row), 'nick')).toBe(false)
+        expect(Object.hasOwn(Undefinables.unsafeDecode(row), 'nick')).toBe(true)
     })
 })
 

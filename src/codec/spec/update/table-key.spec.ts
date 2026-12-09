@@ -8,7 +8,12 @@
  * the partition key and the sort key once, by name.
  */
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { CodecError, RotoriseError, tableEntry } from '../../../Rotorise'
+import {
+    CodecError,
+    RotoriseError,
+    tableEntry,
+    tableItem,
+} from '../../../Rotorise'
 import type { Attribute } from '../../attribute'
 import { item as itemOf, number, object, string } from '../../codec'
 
@@ -20,7 +25,7 @@ type Adoption = {
     currentLegIndex: number
 }
 
-const Adoption = tableEntry<Adoption>()(
+const Adoption = tableItem<Adoption>()(
     {
         PK: ['adoptionId'],
         SK: ['adoptionId'],
@@ -224,7 +229,7 @@ type Litter = { litterId: string; born: number; name: string }
 
 describe('the key option names the keys, and each spec keeps the type that the caller wrote', () => {
     it('a table key of one attribute keeps the member of its attribute', () => {
-        const Litters = tableEntry<Litter>()(
+        const Litters = tableItem<Litter>()(
             { PK: 'litterId', SK: 'born' },
             {
                 codec: itemOf(
@@ -233,7 +238,7 @@ describe('the key option names the keys, and each spec keeps the type that the c
                 key: { partition: 'PK', sort: 'SK' },
             },
         )
-        const written = Litters.toItem({ litterId: 'l1', born: 9, name: 'a' })
+        const written = Litters.encode({ litterId: 'l1', born: 9, name: 'a' })
         if (written instanceof Error) return expect.unreachable()
         expect(written.SK).toEqual({ N: '9' })
         expectTypeOf(written.PK).toEqualTypeOf<Attribute<'S'>>()

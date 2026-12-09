@@ -17,7 +17,7 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import { CodecError, RotoriseError, tableEntry } from '../../../Rotorise'
+import { CodecError, RotoriseError, tableItem } from '../../../Rotorise'
 import type { AttributeMap } from '../../attribute'
 import {
     array,
@@ -133,7 +133,7 @@ describe('a refusal of the key builder', () => {
         status: 'OPEN' | 'CLOSED'
         updatedAt: string
     }
-    const Adoptions = tableEntry<Adoption>()(
+    const Adoptions = tableItem<Adoption>()(
         {
             PK: ['adoptionId'],
             SK: ['petId'],
@@ -186,7 +186,7 @@ describe('a refusal of the key builder', () => {
 
     it('a write of a decided attribute at another value is a decided refusal, because the codec admits one value', () => {
         type Litter = { litterId: string; species: 'DOG'; born: string }
-        const Litters = tableEntry<Litter>()(
+        const Litters = tableItem<Litter>()(
             { PK: ['litterId'], GSI1PK: ['species', 'born'] },
             {
                 codec: itemOf(

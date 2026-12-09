@@ -7,7 +7,7 @@
  * `expectTypeOf` is the failure of a type that differs.
  */
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { set, tableEntry } from '../../../Rotorise'
+import { set, tableItem } from '../../../Rotorise'
 import type { Decoded } from '../../codec'
 import {
     array,
@@ -152,14 +152,14 @@ describe('the row that tableEntry writes is the row that the codec of the entry 
     const Attributes = item(
         object({ TAG: string('META'), id: string }, [string, optional(string)]),
     )
-    const Entry = tableEntry<Meta, never, Keys>()(
+    const Entry = tableItem<Meta, never, Keys>()(
         { PK: ['id'] },
         { codec: Attributes },
     )
 
     it('types an undeclared name as the rest and the declared fields, and not as any attribute', () => {
         const meta = { TAG: 'META', id: 'b', extra: 'kept' } as Meta
-        const row = Entry.unsafeToItem(meta)
+        const row = Entry.unsafeEncode(meta)
         const encoded = Attributes.unsafeEncode(meta)
         expectTypeOf(row.extra).toEqualTypeOf(encoded.extra)
     })

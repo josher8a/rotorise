@@ -31,7 +31,7 @@
  */
 
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { RotoriseError, tableEntry } from '../../../Rotorise'
+import { RotoriseError, tableEntry, tableItem } from '../../../Rotorise'
 import {
     array,
     binary,
@@ -50,7 +50,7 @@ import { native } from '../../native'
 import type { StandardSchemaV1 } from '../../standard'
 
 type Route = {
-    readonly unsafeToItem: (entity: never) => Record<string, unknown>
+    readonly unsafeEncode: (entity: never) => Record<string, unknown>
     readonly keys: (
         names: readonly string[],
         attributes: never,
@@ -64,14 +64,13 @@ type Route = {
     readonly unsafeKeyUpdates: (changed: never) => {
         readonly set: Record<string, unknown>
     }
-    readonly unsafeToEntry: (entity: never) => Record<string, unknown>
 }
 
-/** An entry over a schema and a codec, which the type of a held tag need not admit. */
-const route = (schema: unknown, codec?: unknown): Route =>
-    tableEntry<Record<string, unknown>>()(
+/** A table item over a schema and a codec, which the type of a held tag need not admit. */
+const route = (schema: unknown, codec: unknown): Route =>
+    tableItem<Record<string, unknown>>()(
         schema as never,
-        (codec === undefined ? undefined : { codec }) as never,
+        { codec } as never,
     ) as unknown as Route
 
 const schemaOf = <T>(
@@ -137,13 +136,12 @@ describe.each([
 ])('a key of a variant under %s is the key that the row holds', (_, codec) => {
     it('writes the attribute of the variant on each route, where the key is one attribute', () => {
         const Visits = route({ PK: ['petId'], GSI1SK: 'at' }, codec())
-        const row = Visits.unsafeToItem(dog as never)
+        const row = Visits.unsafeEncode(dog as never)
         expect(row.GSI1SK).toEqual({ S: iso })
         expect(Visits.unsafeKeys(['GSI1SK'], dog as never)).toEqual({
             GSI1SK: { S: iso },
         })
         expect(Visits.unsafeKey('GSI1SK', dog as never)).toBe(iso)
-        expect(Visits.unsafeToEntry(dog as never).GSI1SK).toBe(iso)
         expect(Visits.unsafeKeyUpdates(dog as never).set.GSI1SK).toEqual({
             S: iso,
         })
@@ -151,22 +149,21 @@ describe.each([
 
     it('prints the stored text of each component, as the row holds it', () => {
         const Chips = route({ PK: ['petId'], SK: ['kind', 'chip'] }, codec())
-        expect(Chips.unsafeToItem(dog as never).SK).toEqual({
+        expect(Chips.unsafeEncode(dog as never).SK).toEqual({
             S: 'KIND#D#CHIP#ff',
         })
-        expect(Chips.unsafeToItem(cat as never).SK).toEqual({
+        expect(Chips.unsafeEncode(cat as never).SK).toEqual({
             S: 'KIND#cat#CHIP#ff',
         })
         expect(Chips.unsafeKeys(['SK'], dog as never)).toEqual({
             SK: { S: 'KIND#D#CHIP#ff' },
         })
         expect(Chips.unsafeKey('SK', dog as never)).toBe('KIND#D#CHIP#ff')
-        expect(Chips.unsafeToEntry(dog as never).SK).toBe('KIND#D#CHIP#ff')
     })
 
     it('writes the stored literal of the variant, where the key is the discriminator', () => {
         const Kinds = route({ PK: ['petId'], GSI1PK: 'kind' }, codec())
-        expect(Kinds.unsafeToItem(dog as never).GSI1PK).toEqual({ S: 'D' })
+        expect(Kinds.unsafeEncode(dog as never).GSI1PK).toEqual({ S: 'D' })
         expect(Kinds.unsafeKeys(['GSI1PK'], dog as never)).toEqual({
             GSI1PK: { S: 'D' },
         })
@@ -231,7 +228,7 @@ describe('a key of a variant that holds its field in a rest, under a held tag', 
             ),
         )
         expect(
-            Chips.unsafeToItem({ kind: 'dog', petId: 'p1', chip: 255 } as never)
+            Chips.unsafeEncode({ kind: 'dog', petId: 'p1', chip: 255 } as never)
                 .SK,
         ).toEqual({
             S: 'KIND#D#CHIP#ff',
@@ -259,7 +256,7 @@ describe('a key on the discriminator of a tagged entry', () => {
             GSI1PK: { S: 'DOG' },
         })
         expect(
-            Kinds.unsafeToItem({ kind: 'CAT', petId: 'p1' } as never).GSI1PK,
+            Kinds.unsafeEncode({ kind: 'CAT', petId: 'p1' } as never).GSI1PK,
         ).toEqual({ S: 'CAT' })
     })
 })
@@ -274,18 +271,13 @@ describe('a key of one attribute at a path is the attribute that the codec write
 
     it('is N for a number, on each route, as the entry with no codec writes it', () => {
         const Numbers = entryOf(number)
-        expect(Numbers.unsafeToItem(entity(90) as never).GSI1SK).toEqual({
+        expect(Numbers.unsafeEncode(entity(90) as never).GSI1SK).toEqual({
             N: '90',
         })
         expect(Numbers.unsafeKeys(['GSI1SK'], entity(90) as never)).toEqual({
             GSI1SK: { N: '90' },
         })
         expect(Numbers.unsafeKey('GSI1SK', entity(90) as never)).toBe(90)
-        expect(
-            native.encode(
-                Numbers.unsafeToEntry(entity(90) as never).GSI1SK as never,
-            ),
-        ).toEqual({ N: '90' })
         expect(
             Numbers.unsafeKeyUpdates(entity(90) as never).set.GSI1SK,
         ).toEqual({
@@ -299,7 +291,7 @@ describe('a key of one attribute at a path is the attribute that the codec write
             GSI1SK: { S: 'abc' },
         })
         const Chips = entryOf(hex)
-        expect(Chips.unsafeToItem(entity(255) as never).GSI1SK).toEqual({
+        expect(Chips.unsafeEncode(entity(255) as never).GSI1SK).toEqual({
             S: 'ff',
         })
         expect(Chips.unsafeKeys(['GSI1SK'], entity(255) as never)).toEqual({
@@ -311,17 +303,22 @@ describe('a key of one attribute at a path is the attribute that the codec write
     it('is B for a binary, on each route', () => {
         const Chips = entryOf(binary)
         const bytes = new Uint8Array([1, 2])
-        expect(Chips.unsafeToItem(entity(bytes) as never).GSI1SK).toEqual({
+        expect(Chips.unsafeEncode(entity(bytes) as never).GSI1SK).toEqual({
             B: bytes,
         })
         expect(Chips.unsafeKeys(['GSI1SK'], entity(bytes) as never)).toEqual({
             GSI1SK: { B: bytes },
         })
-        expect(Chips.unsafeToEntry(entity(bytes) as never).GSI1SK).toBe(bytes)
     })
 
     it('is the member of the value, where the entry has no codec', () => {
-        const Bare = route({ PK: ['litterId'], GSI1SK: { at: ['body', 'v'] } })
+        const Bare = tableEntry<Record<string, unknown>>()({
+            PK: ['litterId'],
+            GSI1SK: { at: ['body', 'v'] },
+        } as never) as unknown as {
+            readonly unsafeKeys: Route['unsafeKeys']
+            readonly unsafeToEntry: (entity: never) => Record<string, unknown>
+        }
         expect(Bare.unsafeKeys(['GSI1SK'], entity(90) as never)).toEqual({
             GSI1SK: { N: '90' },
         })
@@ -388,7 +385,7 @@ describe('a path that variants declare differently is refused at construction wi
 describe('an untagged union codec is refused at the codec, where the key reads a held attribute', () => {
     it('refuses the codec, and the run time throws for the same codec', () => {
         const build = () =>
-            tableEntry<Cat | Dog>()(
+            tableItem<Cat | Dog>()(
                 { PK: ['petId'], SK: 'adopted' },
                 {
                     // @ts-expect-error the codec names no variant, so the codec is the cause
@@ -414,7 +411,7 @@ describe('an untagged union codec is refused at the codec, where the key reads a
 
     it('keeps the refusal of the key for a tagged union that holds a list at the key', () => {
         const build = () =>
-            tableEntry<CatTags | DogTags>()(
+            tableItem<CatTags | DogTags>()(
                 // @ts-expect-error the key reads a list, which is none of S, N and B
                 { PK: ['petId'], SK: 'tags' },
                 {
@@ -439,7 +436,7 @@ describe('an untagged union codec is refused at the codec, where the key reads a
     })
 
     it('accepts a tagged union that holds an attribute stored as S at the key', () => {
-        const Adopteds = tableEntry<Cat | Dog>()(
+        const Adopteds = tableItem<Cat | Dog>()(
             { PK: ['petId'], SK: 'adopted' },
             {
                 codec: item(
@@ -459,12 +456,12 @@ describe('an untagged union codec is refused at the codec, where the key reads a
             },
         )
         expect(
-            Adopteds.unsafeToEntry({
+            Adopteds.unsafeEncode({
                 petId: 'p',
                 species: 'CAT',
                 adopted: true,
             }).SK,
-        ).toBe('Y')
+        ).toEqual({ S: 'Y' })
     })
 })
 

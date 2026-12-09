@@ -6,7 +6,7 @@
  * of a constant and the type of the tag table each read the tag by it.
  */
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { RotoriseError, tableEntry } from '../../../Rotorise'
+import { RotoriseError, tableItem } from '../../../Rotorise'
 import { DynamoNumber } from '../../attribute'
 import {
     CodecError,
@@ -352,7 +352,7 @@ describe('a key component whose adapter throws', () => {
         })
         let thrown: unknown
         try {
-            tableEntry<{ kind: 'dog'; petId: string }>()(
+            tableItem<{ kind: 'dog'; petId: string }>()(
                 { PK: ['kind', 'petId'] },
                 { codec: item(object({ kind: Kind, petId: string })) },
             )

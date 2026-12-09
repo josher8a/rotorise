@@ -39,6 +39,7 @@ import {
     failed,
     RotoriseError,
     tableEntry,
+    tableItem,
 } from '../../../Rotorise'
 import {
     item,
@@ -60,7 +61,7 @@ type Row = { a: string; b: string }
 
 type User = { orgId: string; id: string; role: string; email: string }
 
-const Users = tableEntry<User>()(
+const Users = tableItem<User>()(
     { PK: ['orgId', 'id'], SK: ['role'], GSI1PK: ['role'], GSI1SK: ['email'] },
     {
         codec: itemOf(
@@ -71,13 +72,10 @@ const Users = tableEntry<User>()(
 
 const user: User = { orgId: 'acme', id: '1', role: 'admin', email: 'a@b.c' }
 
-/** The untyped read of an entry: a stored row is data that another writer wrote. */
-const read = Users.fromEntry as (entry: object) => unknown
-
 describe('a key that builds no value', () => {
     type Pet = { petId: string; status: 'ADOPTED' | 'AVAILABLE' }
     // an open entry: the rest of the codec admits a name that no field declares, a key name included
-    const Pets = tableEntry<Pet>()(
+    const Pets = tableItem<Pet>()(
         {
             PK: ['petId'],
             GSI1PK: {
@@ -94,27 +92,20 @@ describe('a key that builds no value', () => {
             ) as never,
         } as never,
     ) as unknown as {
-        unsafeToItem: (item: object) => Record<string, unknown>
-        toItem: (item: object) => unknown
-        toEntry: (item: object) => Record<string, unknown> | CodecError
-        unsafeToEntry: (item: object) => Record<string, unknown>
+        unsafeEncode: (item: object) => Record<string, unknown>
+        encode: (item: object) => unknown
         unsafeKeyUpdates: (changed: object) => {
             set: Record<string, unknown>
             remove: string[]
         }
-        fromItem: (row: object) => unknown
+        decode: (row: object) => unknown
     }
     const stale = { petId: 'p1', status: 'ADOPTED', GSI1PK: 'stale' }
     const clean = { petId: 'p1', status: 'ADOPTED' }
 
     it('is no attribute of the row that toItem writes', () => {
-        expect(Pets.unsafeToItem(clean)).not.toHaveProperty('GSI1PK')
-        expect(Pets.unsafeToItem(clean)).toHaveProperty('PK', { S: 'PETID#p1' })
-    })
-
-    it('is no attribute of the entry that toEntry writes', () => {
-        expect(Pets.unsafeToEntry(clean)).not.toHaveProperty('GSI1PK')
-        expect(Pets.unsafeToEntry(clean)).toHaveProperty('PK', 'PETID#p1')
+        expect(Pets.unsafeEncode(clean)).not.toHaveProperty('GSI1PK')
+        expect(Pets.unsafeEncode(clean)).toHaveProperty('PK', { S: 'PETID#p1' })
     })
 
     it('is removed and not set by keyUpdates, which builds its own keys', () => {
@@ -124,35 +115,16 @@ describe('a key that builds no value', () => {
     })
 
     it('drops the key attributes of the row before the read, so the entity reads back without them', () => {
-        expect(Pets.fromItem(Pets.unsafeToItem(clean))).toEqual(clean)
+        expect(Pets.decode(Pets.unsafeEncode(clean))).toEqual(clean)
     })
 
     it('is refused, as a value, by toItem where the write of the codec holds the name of the key', () => {
-        const refused = Pets.toItem(stale)
+        const refused = Pets.encode(stale)
         expect(refused).toBeInstanceOf(CodecError)
         if (refused instanceof CodecError)
             expect(refused.message).toMatch(
                 /^'GSI1PK' is a key of the schema, and the write of the codec holds an attribute of that name/,
             )
-    })
-
-    it('is refused by toEntry for the same entity', () => {
-        {
-            const refused = Pets.toEntry(stale)
-            expect(refused).toBeInstanceOf(CodecError)
-            if (refused instanceof CodecError)
-                expect(['key', 'separator', 'decided', 'rewrite']).toContain(
-                    refused.kind,
-                )
-        }
-        {
-            const refused = Pets.toEntry(stale)
-            expect(refused).toBeInstanceOf(CodecError)
-            if (refused instanceof CodecError)
-                expect(refused.message).toMatch(
-                    /^'GSI1PK' is a key of the schema, and the entity holds an attribute of that name/,
-                )
-        }
     })
 })
 
@@ -247,21 +219,16 @@ describe('a discriminator that holds null', () => {
 })
 
 describe('a key named __proto__', () => {
-    const Pets = tableEntry<{ petId: string }>()(
+    const Pets = tableItem<{ petId: string }>()(
         { PK: ['petId'], ['__proto__']: ['petId'] } as never,
         { codec: item(object({ petId: string })) } as never,
     ) as unknown as {
-        toEntry: (item: object) => Record<string, unknown> | CodecError
-        unsafeToEntry: (item: object) => Record<string, unknown>
-        unsafeToItem: (item: object) => Record<string, unknown>
+        unsafeEncode: (item: object) => Record<string, unknown>
     }
 
-    it('is an own attribute of the entry and of the row', () => {
+    it('is an own attribute of the row', () => {
         expect(
-            Object.hasOwn(Pets.unsafeToEntry({ petId: 'p1' }), '__proto__'),
-        ).toBe(true)
-        expect(
-            Object.hasOwn(Pets.unsafeToItem({ petId: 'p1' }), '__proto__'),
+            Object.hasOwn(Pets.unsafeEncode({ petId: 'p1' }), '__proto__'),
         ).toBe(true)
     })
 })
@@ -275,18 +242,17 @@ describe('an entity that holds the name of a key', () => {
             spec: { ADOPTED: null, AVAILABLE: ['petId'] },
         },
     } as never
-    const closed = tableEntry<Pet>()(keys, {
+    const closed = tableItem<Pet>()(keys, {
         codec: item(object({ petId: string, status: string })),
     } as never) as unknown as {
-        toItem: (item: object) => unknown
-        toEntry: (item: object) => Record<string, unknown> | CodecError
-        unsafeToEntry: (item: object) => Record<string, unknown>
+        encode: (item: object) => unknown
+        unsafeEncode: (item: object) => Record<string, unknown>
     }
     const bare = tableEntry<Pet>()(keys) as unknown as {
         toEntry: (item: object) => Record<string, unknown> | CodecError
         unsafeToEntry: (item: object) => Record<string, unknown>
     }
-    const open = tableEntry<Pet>()(keys, {
+    const open = tableItem<Pet>()(keys, {
         codec: item(
             object({ petId: string, status: string }, [
                 string,
@@ -294,29 +260,18 @@ describe('an entity that holds the name of a key', () => {
             ] as never) as never,
         ) as never,
     } as never) as unknown as {
-        toItem: (item: object) => unknown
-        toEntry: (item: object) => Record<string, unknown> | CodecError
-        unsafeToEntry: (item: object) => Record<string, unknown>
+        encode: (item: object) => unknown
     }
     const stale = { petId: 'p1', status: 'AVAILABLE', GSI1PK: 'mine' }
 
-    it('is refused by toEntry where the codec is closed, as toItem refuses it', () => {
-        expect(closed.toItem(stale)).toBeInstanceOf(CodecError)
-        {
-            const refused = closed.toEntry(stale)
-            expect(refused).toBeInstanceOf(CodecError)
-            if (refused instanceof CodecError)
-                expect(['key', 'separator', 'decided', 'rewrite']).toContain(
-                    refused.kind,
-                )
-        }
-        {
-            const refused = closed.toEntry(stale)
-            expect(refused).toBeInstanceOf(CodecError)
-            if (refused instanceof CodecError)
-                expect(refused.message).toMatch(
-                    /^'GSI1PK' is a key of the schema, and the entity holds an attribute of that name/,
-                )
+    it('is refused by encode where the codec is closed', () => {
+        const refused = closed.encode(stale)
+        expect(refused).toBeInstanceOf(CodecError)
+        if (refused instanceof CodecError) {
+            expect(refused.kind).toBe('refused')
+            expect(refused.message).toMatch(
+                /^'GSI1PK' is not an attribute this codec declares/,
+            )
         }
     })
 
@@ -331,21 +286,18 @@ describe('an entity that holds the name of a key', () => {
         }
     })
 
-    it('is refused by toEntry where the open entry refuses the value, as toItem refuses it', () => {
+    it('is refused by encode where the open codec refuses the value', () => {
         const number = { petId: 'p1', status: 'AVAILABLE', GSI1PK: 42 }
-        expect(open.toItem(number)).toBeInstanceOf(CodecError)
-        {
-            const refused = open.toEntry(number)
-            expect(refused).toBeInstanceOf(CodecError)
-            if (refused instanceof CodecError)
-                expect(['key', 'separator', 'decided', 'rewrite']).toContain(
-                    refused.kind,
-                )
+        const refused = open.encode(number)
+        expect(refused).toBeInstanceOf(CodecError)
+        if (refused instanceof CodecError) {
+            expect(refused.kind).toBe('refused')
+            expect(refused.message).toMatch(/^at GSI1PK: number `42` is not/)
         }
     })
 
     it('holds no attribute at the name of a key that builds no value, where the entity holds undefined', () => {
-        const entry = closed.unsafeToEntry({
+        const entry = closed.unsafeEncode({
             petId: 'p1',
             status: 'ADOPTED',
             GSI1PK: undefined,
@@ -398,7 +350,7 @@ describe('a codec writes no key name', () => {
 
     it('refuses the same declaration at the type, on the key', () => {
         expect(() =>
-            tableEntry<{ PK: string; petId: string }>()(
+            tableItem<{ PK: string; petId: string }>()(
                 // @ts-expect-error the codec declares PK, which the schema computes
                 { PK: ['petId'] },
                 { codec: itemOf(object({ PK: string, petId: string })) },
@@ -409,7 +361,7 @@ describe('a codec writes no key name', () => {
 
 describe('the codec decides a component, so no caller passes it', () => {
     type Pet = { TAG: 'PET'; petId: string; createdAt: string }
-    const Pets = tableEntry<Pet>()(
+    const Pets = tableItem<Pet>()(
         { PK: ['TAG', 'petId'], SK: ['TAG', 'createdAt'] },
         {
             codec: itemOf(
@@ -736,24 +688,13 @@ describe('a key of a path component with enforceBoundary', () => {
     })
 })
 
-describe('a read of an entry', () => {
-    const entry = Users.unsafeToEntry(user)
-    const { email: _gone, ...unbuildable } = entry
-
-    it('returns no failure for a row that lacks an attribute that a key reads', () => {
-        const out = read(unbuildable)
-        expect(failed(out)).toBe(false)
-        expect(out).not.toBeInstanceOf(CodecError)
-    })
-})
-
 describe('a read of a stored item', () => {
-    const item = Users.toItem(user)
+    const item = Users.encode(user)
 
     it('still fails where the attributes do not decode, and names no key', () => {
         if (failed(item)) throw item
         const { email: _gone, ...row } = item
-        const out = Users.fromItem(row)
+        const out = Users.decode(row)
         expect(failed(out)).toBe(true)
         expect((out as CodecError).path).not.toContain('GSI1SK')
     })
@@ -767,7 +708,7 @@ describe('a key build', () => {
         expect(build).toThrow(/orgId/)
         expect(build).not.toThrow(/secret/)
         {
-            const refused = Users.toEntry(bad)
+            const refused = Users.encode(bad)
             expect(refused).toBeInstanceOf(CodecError)
             if (refused instanceof CodecError)
                 expect(['key', 'separator', 'decided', 'rewrite']).toContain(
