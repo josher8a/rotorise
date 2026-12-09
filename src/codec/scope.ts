@@ -26,13 +26,28 @@ import type {
 } from './build'
 import { codecOfTerm, slotsOf } from './capabilities'
 import { compiledRead, compiledWrite } from './compile'
-import { byTagSem, guard, itemSem, judged, membersOf, termOf } from './denote'
+import {
+    byTagSem,
+    guard,
+    itemSem,
+    judged,
+    membersOf,
+    pairOf,
+    termOf,
+} from './denote'
 import type { AnyObjectCodec, ItemOf, KnownKeys, SpecsOf } from './derivedItem'
 import type { DecodeTerm, ScopeWallCycle } from './pathModel'
 import { checkFill } from './prisms'
 import type { ArrayOver, ListCodec, SpreadOver } from './products'
 import type { Result } from './result'
-import { andThen, CodecError, failed, orThrow, setOwn } from './result'
+import {
+    andThen,
+    CodecError,
+    everyEntry,
+    failed,
+    orThrow,
+    setOwn,
+} from './result'
 import { pathReads } from './scopePath'
 import type { ByTag } from './sums'
 import type {
@@ -597,6 +612,7 @@ export const dissectionOf = (
         // a tag is written through its field only where a caller's adapter holds one: a plain
         // literal is its own stored text
         const callerMembers = new Map<unknown, Set<string>>()
+        const bodies = new Map<unknown, Body>()
         const written = (
             variant: ItemCodec<T, unknown>,
             patch: Readonly<Record<string, unknown>>,
@@ -605,11 +621,25 @@ export const dissectionOf = (
             // A plain key is its own literal, so the `adapter` scope writes only a caller's adapter.
             // The `member` scope writes the whole member when it holds an adapter at some key.
             const names = callerMembers.get(variant)
-            return names &&
-                (scope === 'member' ||
-                    Object.keys(patch).every((name) => names.has(name)))
-                ? variant.encodePartial(patch)
-                : undefined
+            const body = bodies.get(variant)
+            if (
+                !names ||
+                !body ||
+                (scope === 'adapter' &&
+                    !Object.keys(patch).every((name) => names.has(name)))
+            )
+                return undefined
+            // the item writes each field through the pair of its term
+            return everyEntry(patch, (value, name) => {
+                const field = own(body.fields, name)
+                // `membersOf` refuses an option that lacks a key first, so each name is declared
+                if (!field) {
+                    throw new CodecError(
+                        `the index wrote '${name}', which this option does not declare`,
+                    )
+                }
+                return pairOf(field.def).encode(value as never, 0)
+            })
         }
         const parts: (readonly [Body, ItemCodec<T, unknown>])[] = []
         for (const [at, term] of memberTerms.entries()) {
@@ -627,6 +657,7 @@ export const dissectionOf = (
                     callerMembers.set(item, names.add(name))
                 }
             }
+            bodies.set(item, node.body)
             parts.push([node.body, item as ItemCodec<T, unknown>] as const)
         }
         const members = membersOf(
