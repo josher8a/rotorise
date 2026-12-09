@@ -6,10 +6,12 @@
  * for the type checker for each decision. The gate compiles the lines and holds the disagreements
  * to a list, as it does for the codecs: `formal/scripts/type_bridge.py` reads `formal/.entry.types/`.
  *
- *   construct  The row is an `accept` row where the construction builds, and `toEntry` builds each
- *              plain item of the draw. A plain item is an item that the declared type alone fixes: each
+ *   construct  The row is an `accept` row where the construction builds, and the row operation builds each
+ *              plain item of the draw. A spec with no codec builds a `tableEntry`, and its row operation is
+ *              `toEntry`. A spec with a codec builds a `tableItem`, and its row operation is `encode`.
+ *              A plain item is an item that the declared type alone fixes: each
  *              leaf is a text of one character or more with no separator, a number or a boolean. The
- *              row is a `refuse` row where the construction throws, or where `toEntry` gives an error value for
+ *              row is a `refuse` row where the construction throws, or where the row operation gives an error value for
  *              a plain item. A refusal of another item moves no construct row: the host cannot state
  *              the empty text or a text with the separator. A refuse row prints no method row.
  *   call       The call of a method, with the argument as a variable of the declared type, so no excess
@@ -21,7 +23,9 @@
  *              not write: the key with the text `~#~`, for a spec whose arm for the member is `null`.
  *              A text with no label has no foreign value, and an attribute key can hold any text.
  *              `infer` has no foreign row for a spec with an attribute or a path, because another member
- *              of the union can hold any text there. fromEntry: the item with the first key name.
+ *              of the union can hold any text there. A table item writes no entry, so it has no `infer`
+ *              row. fromEntry and decode: the entity with the first key name. decode also reads the
+ *              empty item.
  *              keyUpdates: the patch with `remove: ['~']`.
  *   typing     An item of the draw, assigned to the entity type. An error here is a defect of the
  *              generator, and the bridge fails it as a hard failure.
@@ -43,7 +47,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-import { tableEntry } from '../../Rotorise'
+import { tableEntry, tableItem } from '../../Rotorise'
 import {
     CodecError,
     discriminatedUnion,
@@ -155,10 +159,10 @@ type Spec = {
     readonly keys?: readonly string[]
     readonly keyArgs?: readonly string[]
     readonly configs?: readonly string[]
-    readonly items?: readonly string[] // the items of toEntry, fromEntry and infer
+    readonly items?: readonly string[] // the items of the row operations (toEntry and fromEntry, or encode and decode) and of infer
     readonly changes?: readonly string[]
-    readonly calls?: readonly string[] // the methods that have no other loop: keys, keyCondition, toItem, fromItem
-    readonly refused?: readonly string[] // arguments of toItem that the type refuses and the codec refuses as a value
+    readonly calls?: readonly string[] // the methods that have no other loop: keys, keyCondition
+    readonly refused?: readonly string[] // arguments of encode that the type refuses and the codec refuses as a value
     readonly args?: readonly string[] // the arguments of keys and keyCondition: Partial<Entity>, so a prefix or none is drawn
     readonly at?: string // construct: the text of the element where the error must start
     readonly rule?: string // construct: a text that the library rule message must hold
@@ -339,7 +343,7 @@ add({
             items: ['ok', 'nonote', 'blank', 'sep'],
             args: ['ok', 'blank', 'none'],
             refused: ['none'],
-            calls: ['keys', 'toItem', 'fromItem'],
+            calls: ['keys'],
         },
         {
             id: 'pkList',
@@ -1642,11 +1646,11 @@ type Table = {
     readonly key: (name: string, item: object, config?: object) => unknown
     readonly toEntry: (item: object) => unknown
     readonly fromEntry: (entry: object) => unknown
+    readonly encode: (item: object) => unknown
+    readonly decode: (stored: object) => unknown
     readonly keyUpdates: (change: object) => unknown
     readonly keys: (item: object) => unknown
     readonly keyCondition: (a: object | string, b?: object) => unknown
-    readonly toItem: (item: object) => unknown
-    readonly fromItem: (stored: object) => unknown
 }
 
 // The names are joined, so that no template cites a file that the tree does not hold.
@@ -1669,7 +1673,7 @@ export const printPool = (parts: number, reverse: boolean) => {
         '// The pool of the entry methods. Generated by lean.entry.spec.ts. One line is one decision of the run time.',
         "import type { StandardSchemaV1 } from '../../src/codec/standard'",
         "import { CodecError, discriminatedUnion, held, item, nullable, number, object, optional, string, union } from '../../src/codec/codec'",
-        "import { tableEntry } from '../../src/Rotorise'",
+        "import { tableEntry, tableItem } from '../../src/Rotorise'",
         'export const library = { discriminatedUnion, held, item, nullable, number, object, optional, string, union }',
         ...PRELUDE.map(([n, t]) => `export const ${n} = ${t}`),
     ]
@@ -1754,13 +1758,17 @@ export const printPool = (parts: number, reverse: boolean) => {
                     sha(e.type),
                 )
         }
-        const make = tableEntry<Record<string, unknown>>() as unknown as (
-            schema: unknown,
-            options?: unknown,
-        ) => Table
+        // An entry with a codec is a table item: its row operations are encode and decode.
+        const coded = s.codec !== 'none'
+        const maker = coded ? 'tableItem' : 'tableEntry'
+        const to = coded ? 'encode' : 'toEntry'
+        const from = coded ? 'decode' : 'fromEntry'
+        const make = (coded ? tableItem : tableEntry)<
+            Record<string, unknown>
+        >() as unknown as (schema: unknown, options?: unknown) => Table
         const options = s.options ? ev(s.options) : undefined
         const made = attempt(() => make(ev(s.schema), options))
-        // The oracle of a construct row: the construction throws, or toEntry refuses a plain item.
+        // The oracle of a construct row: the construction throws, or the row operation refuses a plain item.
         const plainThrow = made.ok
             ? (s.items ?? [])
                   .map((name) => ({
@@ -1771,7 +1779,7 @@ export const printPool = (parts: number, reverse: boolean) => {
                   .map((i) => ({
                       name: i.name,
                       out: attempt(() =>
-                          (made.value as Table).toEntry(i.value as object),
+                          (made.value as Table)[to](i.value as object),
                       ),
                   }))
                   .find((i) => !i.out.ok || i.out.value instanceof CodecError)
@@ -1779,7 +1787,7 @@ export const printPool = (parts: number, reverse: boolean) => {
         const built: Outcome = plainThrow
             ? {
                   ok: false,
-                  message: `toEntry throws for the plain item ${plainThrow.name}: ${(plainThrow.out as { message: string }).message}`,
+                  message: `${to} throws for the plain item ${plainThrow.name}: ${(plainThrow.out as { message: string }).message}`,
               }
             : made
         const keyNames = Object.keys(ev(s.schema) as object)
@@ -1787,7 +1795,7 @@ export const printPool = (parts: number, reverse: boolean) => {
             'construct',
             built.ok ? 'accept' : 'refuse',
             `${e.id}.${s.id}`,
-            `export const ${T} = tableEntry<${E}>()(${s.schema}${s.options ? `, ${s.options}` : ''})`,
+            `export const ${T} = ${maker}<${E}>()(${s.schema}${s.options ? `, ${s.options}` : ''})`,
             {},
             undefined,
             built,
@@ -1884,91 +1892,80 @@ export const printPool = (parts: number, reverse: boolean) => {
                 foreign(group, text, v, id, lit(changed), axes, `:${k}`)
             }
         }
-        const toEntryOf = new Map<string, Record<string, unknown>>()
-        for (const name of s.items ?? []) {
+        for (const name of [
+            ...(s.items ?? []),
+            ...(coded ? (s.refused ?? []) : []),
+        ]) {
             const vr = e.vars[name] as Var
-            const axes = { value: vr.vk, arg: name, method: 'toEntry' }
-            const run = attempt(() => table.toEntry(ev(vr.value) as object))
+            const axes = { value: vr.vk, arg: name, method: to }
+            const run = attempt(() => table[to](ev(vr.value) as object))
             const c = call(
-                'toEntry',
-                `${T}.toEntry(${name})`,
-                `${T}.toEntry(v_${e.id}_${name})`,
+                to,
+                `${T}.${to}(${name})`,
+                `${T}.${to}(v_${e.id}_${name})`,
                 run,
                 axes,
             )
             if (!run.ok) continue
             if (run.value instanceof CodecError) {
-                result(
-                    'toEntry',
-                    `${T}.toEntry(${name})`,
-                    c.v,
-                    c.id,
-                    run.value,
-                    axes,
-                )
+                result(to, `${T}.${to}(${name})`, c.v, c.id, run.value, axes)
                 continue
             }
             const entry = run.value as Record<string, unknown>
-            toEntryOf.set(name, entry)
-            entryRows(
-                'toEntry',
-                `${T}.toEntry(${name})`,
-                c.v,
-                c.id,
-                entry,
-                axes,
-            )
-            // infer: the entry type of the entity, against the same row
-            const iv = `i_${hash}_${name}`
-            const iid = row(
-                'infer',
-                'accept',
-                `${T}.infer(${name}).result`,
-                `export const ${iv}: typeof ${T}.infer = ${lit(entry)}`,
-                { ...axes, method: 'infer' },
-                [cid],
-            )
-            for (const k of keyNames) {
-                const held = entry[k]
-                if (
-                    typeof held === 'string'
-                        ? !LAB.test(held)
-                        : !forcesAbsence(s.form)
-                )
-                    continue
-                if (/attr|path/.test(s.form)) continue // another member of the union can hold any text at the key
-                const changed = {
-                    ...entry,
-                    [k]: typeof held === 'string' ? `~${held}` : '~#~',
-                }
-                row(
+            entryRows(to, `${T}.${to}(${name})`, c.v, c.id, entry, axes)
+            // infer: the entry type of the entity, against the same row. A table item writes no entry.
+            if (!coded) {
+                const iv = `i_${hash}_${name}`
+                const iid = row(
                     'infer',
-                    'refuse',
-                    `${T}.infer(${name}).foreign:${k}`,
-                    `export const if_${hash}_${name}_${sha(k)}: typeof ${T}.infer = ${lit(changed)}`,
+                    'accept',
+                    `${T}.infer(${name}).result`,
+                    `export const ${iv}: typeof ${T}.infer = ${lit(entry)}`,
                     { ...axes, method: 'infer' },
-                    [cid, iid],
-                    undefined,
-                    hash,
-                    { at: `"${k}"` },
+                    [cid],
                 )
+                for (const k of keyNames) {
+                    const held = entry[k]
+                    if (
+                        typeof held === 'string'
+                            ? !LAB.test(held)
+                            : !forcesAbsence(s.form)
+                    )
+                        continue
+                    if (/attr|path/.test(s.form)) continue // another member of the union can hold any text at the key
+                    const changed = {
+                        ...entry,
+                        [k]: typeof held === 'string' ? `~${held}` : '~#~',
+                    }
+                    row(
+                        'infer',
+                        'refuse',
+                        `${T}.infer(${name}).foreign:${k}`,
+                        `export const if_${hash}_${name}_${sha(k)}: typeof ${T}.infer = ${lit(changed)}`,
+                        { ...axes, method: 'infer' },
+                        [cid, iid],
+                        undefined,
+                        hash,
+                        { at: `"${k}"` },
+                    )
+                }
             }
-            // fromEntry on the row that toEntry wrote, as a constant of its own type
-            const fx = { ...axes, method: 'fromEntry' }
-            const frun = attempt(() => table.fromEntry(entry))
+            // the reverse operation on the row that the forward operation wrote, as a constant of its own type
+            const fx = { ...axes, method: from }
+            const frun = attempt(() => table[from](entry))
             const sv = `s_${hash}_${name}`
             emit(`export const ${sv} = ${lit(entry)} as const`)
             const fc = call(
-                'fromEntry',
-                `${T}.fromEntry(${name})`,
-                `${T}.fromEntry(${sv})`,
+                from,
+                `${T}.${from}(${name})`,
+                `${T}.${from}(${sv})`,
                 frun,
                 fx,
             )
             if (frun.ok) {
                 result(
-                    'fromEntry',
-                    `${T}.fromEntry(${name})`,
+                    from,
+                    `${T}.${from}(${name})`,
                     fc.v,
                     fc.id,
                     frun.value,
@@ -1976,8 +1973,8 @@ export const printPool = (parts: number, reverse: boolean) => {
                 )
                 const first = keyNames[0] as string
                 foreign(
-                    'fromEntry',
-                    `${T}.fromEntry(${name})`,
+                    from,
+                    `${T}.${from}(${name})`,
                     fc.v,
                     fc.id,
                     lit({ ...(frun.value as object), [first]: '~' }),
@@ -1985,6 +1982,22 @@ export const printPool = (parts: number, reverse: boolean) => {
                     `:${first}`,
                 )
             }
+        }
+        if (coded) {
+            // decode of the empty item, which holds no attribute that the codec reads
+            const sv = `si_${hash}_empty`
+            emit(`export const ${sv} = {} as const`)
+            const axes = { value: 'empty', arg: 'empty', method: from }
+            const run = attempt(() => table[from]({}))
+            const c = call(
+                from,
+                `${T}.${from}(empty)`,
+                `${T}.${from}(${sv})`,
+                run,
+                axes,
+            )
+            if (run.ok)
+                result(from, `${T}.${from}(empty)`, c.v, c.id, run.value, axes)
         }
         for (const keyName of s.keys ?? []) {
             for (const argName of s.keyArgs ?? []) {
@@ -2043,9 +2056,7 @@ export const printPool = (parts: number, reverse: boolean) => {
             const names =
                 method === 'keys' || method.startsWith('keyCondition')
                     ? (s.args ?? [])
-                    : method === 'toItem'
-                      ? [...(s.items ?? []), ...(s.refused ?? [])]
-                      : (s.items ?? [])
+                    : (s.items ?? [])
             if (method === 'keyConditionIndex') {
                 for (const index of s.indexes ?? [])
                     for (const name of names) {
@@ -2083,39 +2094,10 @@ export const printPool = (parts: number, reverse: boolean) => {
                 const axes = { value: vr.vk, arg: name, method }
                 const value = ev(vr.value) as object
                 const text = `${T}.${method}(${name})`
-                if (method === 'fromItem') {
-                    // the stored items: the item that toItem writes for the arg, and the empty item
-                    const written = attempt(() => table.toItem(value))
-                    const stored =
-                        written.ok && !(written.value instanceof CodecError)
-                            ? [[name, written.value]]
-                            : []
-                    for (const [label, item] of [...stored, ['empty', {}]] as [
-                        string,
-                        object,
-                    ][]) {
-                        const sv = `si_${hash}_${name}_${label}`
-                        emit(`export const ${sv} = ${lit(item)} as const`)
-                        const run = attempt(() => table.fromItem(item))
-                        const t = `${T}.fromItem(${name},${label})`
-                        const c = call(
-                            'fromItem',
-                            t,
-                            `${T}.fromItem(${sv})`,
-                            run,
-                            axes,
-                        )
-                        if (run.ok)
-                            result('fromItem', t, c.v, c.id, run.value, axes)
-                    }
-                    continue
-                }
                 const run = attempt(() =>
                     method === 'keys'
                         ? table.keys(value)
-                        : method === 'keyCondition'
-                          ? table.keyCondition(value)
-                          : table.toItem(value),
+                        : table.keyCondition(value),
                 )
                 const expr = `${T}.${method}(v_${e.id}_${name})`
                 const c = call(method, text, expr, run, axes)
@@ -2208,15 +2190,15 @@ const GROUP_ROWS = {
     typing: 65,
     constructAccept: 103,
     constructRefuse: 63,
-    toEntry: 905,
-    fromEntry: 693,
-    infer: 536,
+    toEntry: 773,
+    fromEntry: 582,
+    infer: 472,
     key: 1279,
     keyUpdates: 96,
     keys: 18,
     keyCondition: 32,
-    toItem: 10,
-    fromItem: 12,
+    encode: 96,
+    decode: 139,
 }
 
 describe('the pool of the entry methods', () => {
@@ -2380,22 +2362,22 @@ describe('the pool of the entry methods', () => {
     )
 
     it(
-        'gives each error value of fromItem and of toItem the verdict either, and the result row builds a CodecError',
+        'gives each error value of decode and of encode the verdict either, and the result row builds a CodecError',
         { timeout: LONG },
         () => {
             const rows = pool().rows
             const find = (text: string) => rows.find((r) => textOf(r) === text)
             for (const text of [
-                'T_plain_codecItem.fromItem(ok,empty)',
-                'T_plain_codecItem.toItem(blank)',
-                'T_plain_codecItem.toItem(sep)',
-                'T_plain_codecItem.toItem(none)',
+                'T_plain_codecItem.decode(empty)',
+                'T_plain_codecItem.encode(blank)',
+                'T_plain_codecItem.encode(sep)',
+                'T_plain_codecItem.encode(none)',
             ]) {
                 expect(find(`${text}.call`)?.expect, text).toBe('either')
                 expect(find(`${text}.result`)?.expect, text).toBe('accept')
             }
             // a call that gives a value is an accept row, and a call that throws is a refuse row
-            expect(find('T_plain_codecItem.toItem(ok).call')?.expect).toBe(
+            expect(find('T_plain_codecItem.encode(ok).call')?.expect).toBe(
                 'accept',
             )
             expect(pool().files[0]?.join('\n')).toContain('= new CodecError(')
@@ -2606,8 +2588,8 @@ describe('the pool of the entry methods', () => {
             keyUpdates: count('keyUpdates'),
             keys: count('keys'),
             keyCondition: count('keyCondition'),
-            toItem: count('toItem'),
-            fromItem: count('fromItem'),
+            encode: count('encode'),
+            decode: count('decode'),
         }).toEqual(GROUP_ROWS)
     })
 

@@ -34,9 +34,10 @@
 # the type checker. An id has the same form. The hash is the hash of the draw: an entity, a key spec and
 # its options.
 #
-#   construct    one call of `tableEntry`. `accept` where the run time builds the entry, and `toEntry`
-#                builds each plain item. `refuse` where the construction throws, or where `toEntry` throws
-#                for a plain item. A `refuse` row has no row of a method.
+#   construct    one call of `tableEntry`, or of `tableItem` where the draw holds a codec. `accept` where
+#                the run time builds the table, and the row operation (`toEntry`, or `encode` for a table
+#                item) builds each plain item. `refuse` where the construction throws, or where the row
+#                operation throws for a plain item. A `refuse` row has no row of a method.
 #   toEntry      one call of `toEntry` on an item that is a variable of its declared type. `accept` where
 #   fromEntry    the run time gives the value, as `key`, `fromEntry` (on the row of `toEntry`) and
 #   key          `keyUpdates` do, each with the value of the run time assigned to the type of the result
@@ -51,11 +52,12 @@
 #
 #   keys           `keys` of an entry that holds the option `key`.
 #   keyCondition   `keyCondition` of the table, and of an index named by the option `indexes`.
-#   toItem         `toItem` of an entry that holds a codec. A refusal of a key and a refusal of the codec are
-#                  error values, so such a call is an `either` row, and its `result` row assigns a
-#                  `CodecError` to the type of the result.
-#   fromItem       `fromItem` on a stored item. An error value is an `either` row, and its `result` row
-#                  assigns a `CodecError` to the type of the result.
+#   encode         `encode` of a table item, on each item of the draw, in place of `toEntry`. A refusal of a
+#                  key and a refusal of the codec are error values, so such a call is an `either` row, and
+#                  its `result` row assigns a `CodecError` to the type of the result.
+#   decode         `decode` of a table item, on the item that `encode` wrote and on the empty item, in
+#                  place of `fromEntry`. An error value is an `either` row, and its `result` row assigns a
+#                  `CodecError` to the type of the result. A table item has no `infer` row.
 #
 # The tables with the suffix `_sep` hold the option `separator`, with the text `|`.
 #
@@ -69,13 +71,13 @@
 #   text|<id>   the message holds a rule text of the library, and the text lacks the rule that the row
 #               states in `rule`. A plain compiler message is no fact, because TypeScript 6 and 7 give
 #               another code for one refusal.
-# either fromItem refused 0 built 4
+# either decode refused 0 built 14
+# either encode refused 1 built 3
 # either key refused 127 built 73
 # either keyCondition refused 0 built 7
 # either keyUpdates refused 8 built 1
 # either keys refused 0 built 6
-# either toEntry refused 0 built 31
-# either toItem refused 1 built 2
+# either toEntry refused 0 built 28
 call|refuse|785dc6334b|exclude({ a: binary(new Uint8Array([1, 2])) })
 call|refuse|785dc6334b|exclude({ a: boolean(false) })
 call|refuse|785dc6334b|exclude({ a: boolean(true) })
