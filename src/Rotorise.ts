@@ -5112,6 +5112,202 @@ export const tableEntry =
         } as never
     }
 
+/** The row operations of an entry. A table item replaces them with the operations of a codec. */
+type EntryRowName =
+    | 'toEntry'
+    | 'unsafeToEntry'
+    | 'fromEntry'
+    | 'toItem'
+    | 'unsafeToItem'
+    | 'fromItem'
+    | 'unsafeFromItem'
+
+/**
+ * A table item is the codec of a whole row: the entity to the item with its keys, and the item back to the entity.
+ */
+export type TableItemDefinition<
+    in out Entity,
+    in out Schema,
+    in out Separator extends string,
+    in out CodecSpec,
+    in out CodecRest = undefined,
+    in out Roles = undefined,
+    in out Indexes = undefined,
+> = {
+    [K in keyof ItemBody<
+        Entity,
+        Schema,
+        Separator,
+        CodecSpec,
+        CodecRest,
+        Roles,
+        Indexes
+    >]: ItemBody<
+        Entity,
+        Schema,
+        Separator,
+        CodecSpec,
+        CodecRest,
+        Roles,
+        Indexes
+    >[K]
+}
+
+type ItemBody<
+    Entity,
+    Schema,
+    Separator extends string,
+    CodecSpec,
+    CodecRest,
+    Roles,
+    Indexes,
+> = {
+    [K in keyof TableEntryDefinition<
+        Entity,
+        Schema,
+        Separator,
+        CodecSpec,
+        CodecRest,
+        Roles,
+        Indexes
+    > as K extends EntryRowName ? never : K]: TableEntryDefinition<
+        Entity,
+        Schema,
+        Separator,
+        CodecSpec,
+        CodecRest,
+        Roles,
+        Indexes
+    >[K]
+} & {
+    /** Entity to a complete item, keys included. A refusal of the codec and a refusal of a key are both values. */
+    encode: (
+        entity: Entity,
+    ) => Result<EncodedItem<Entity, Schema, CodecSpec, CodecRest, Separator>>
+    /** The same, throwing. */
+    unsafeEncode: (
+        entity: Entity,
+    ) => EncodedItem<Entity, Schema, CodecSpec, CodecRest, Separator>
+    /** Item back to the entity. The keys are not decoded, because they are not the entity. */
+    decode: (item: StoredItem) => Result<Entity>
+    /** The same, throwing. */
+    unsafeDecode: (item: StoredItem) => Entity
+}
+
+/**
+ * **A table item**: the codec of a whole row. `encode` writes the item with its keys, and `decode` reads
+ * the entity back. The codec is required. An entry with no codec is {@link tableEntry}, the step for a
+ * caller that turns an entry into an item with the SDK.
+ *
+ * The double call is required, because TypeScript cannot infer `Entity` and the schema in one call.
+ */
+export const tableItem =
+    <
+        const Entity extends Record<string, unknown>,
+        /**
+         * The whole row, the attributes and the keys. A shape of the attributes alone misses a key that changes name.
+         */
+        Pinned = never,
+        /**
+         * Names the closed part of an entity with a string index signature. Without it, `keyof` collapses
+         * the attribute names into `string`, and a key built from a missing attribute passes.
+         */
+        const KeyedBy extends Record<string, unknown> = Entity,
+    >() =>
+    <
+        const Schema extends Record<string, FullKeySpec<KeyedBy>>,
+        const CodecSpec extends Record<string, unknown>,
+        const CodecRest = undefined,
+        Separator extends string = '#',
+        const Roles extends
+            | KeyRoles<keyof Schema & string>
+            | undefined = undefined,
+        const Indexes extends
+            | Readonly<Record<string, KeyRoles<keyof Schema & string>>>
+            | undefined = undefined,
+    >(
+        schema: Schema & ValidateSchema<Schema, KeyedBy, CodecSpec, CodecRest>,
+        ...[options]: [Separator] extends ['']
+            ? [ErrorMessage<'Separator must not be an empty string'>]
+            : ManyCharacters<Separator> extends true
+              ? [ErrorMessage<'Separator must be one character'>]
+              : [
+                    options: {
+                        /**
+                         * A record of attributes is no codec, so the item refuses it. On a union, the codec is a `union` with a discriminator.
+                         */
+                        readonly codec: IsUnion<Entity> extends true
+                            ? TaggedOrRefused<Entity, CodecSpec>
+                            :
+                                  | (CodecSpec &
+                                        BuiltCodecOnly<NoInfer<CodecSpec>>)
+                                  | (FieldsCheck<Entity, CodecSpec> &
+                                        NarrowerItemCodec<
+                                            Entity,
+                                            CodecSpec,
+                                            CodecRest
+                                        > &
+                                        Closed)
+                        readonly separator?: Separator
+                        /**
+                         * The partition key and the sort key. `keyUpdates` refuses a change to either, because DynamoDB cannot update a key attribute.
+                         */
+                        readonly key?: Roles & DistinctRoles<Roles>
+                        readonly indexes?: Indexes & DistinctIndexes<Indexes>
+                    } & WritesRow<
+                        Pinned,
+                        Entity,
+                        ExpandCases<Schema>,
+                        CodecSpec,
+                        CodecRest,
+                        Separator
+                    >,
+                ]
+    ): TableItemDefinition<
+        Entity,
+        ExpandCases<Schema>,
+        Separator,
+        CodecSpec,
+        CodecRest,
+        Roles,
+        Indexes
+    > => {
+        // a caller in plain JavaScript can omit the codec, which the type requires
+        const given: unknown = options
+        if (
+            typeof given !== 'string' &&
+            (typeof given !== 'object' ||
+                given === null ||
+                !('codec' in given) ||
+                given.codec === undefined)
+        ) {
+            throw new RotoriseError(
+                'a table item needs a codec: pass a codec that `item` builds as the option `codec`. An entry with no codec is `tableEntry`',
+            )
+        }
+        // the entry holds the key layer and the row operations of a codec, and the item renames the row operations
+        const {
+            toEntry: _toEntry,
+            unsafeToEntry: _unsafeToEntry,
+            fromEntry: _fromEntry,
+            toItem,
+            unsafeToItem,
+            fromItem,
+            unsafeFromItem,
+            ...shared
+        } = tableEntry()(schema as never, options as never) as Record<
+            string,
+            unknown
+        >
+        return {
+            ...shared,
+            encode: toItem,
+            unsafeEncode: unsafeToItem,
+            decode: fromItem,
+            unsafeDecode: unsafeFromItem,
+        } as never
+    }
+
 export type {
     Attribute,
     // the declaration of a codec constant prints it, so a consumer needs the name

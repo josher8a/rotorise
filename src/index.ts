@@ -74,6 +74,7 @@ export type {
     StoredItem,
     StringCodec,
     TableEntryDefinition,
+    TableItemDefinition,
     TaggedCodec,
     Term,
     TermMark,
@@ -124,6 +125,7 @@ export {
     spread,
     string,
     tableEntry,
+    tableItem,
     undefinable,
     union,
 } from './Rotorise'

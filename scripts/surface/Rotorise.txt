@@ -72,6 +72,7 @@ SpecsOf
 StoredItem
 StringCodec
 TableEntryDefinition
+TableItemDefinition
 TaggedCodec
 Term
 TermMark
@@ -117,5 +118,6 @@ set
 spread
 string
 tableEntry
+tableItem
 undefinable
 union
