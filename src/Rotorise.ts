@@ -5171,7 +5171,7 @@ const buildTable = (
             if (differs === -1) return first
             return keyRefusal(
                 `the variants '${literals[0]}' and '${literals[differs + 1]}' of the slice give different key updates for this change. The update of a slice is the update that every variant gives, so slice to the variants that agree.`,
-                'rewrite',
+                'slice',
             )
         }
         return {

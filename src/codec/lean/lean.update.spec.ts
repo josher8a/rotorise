@@ -13,6 +13,10 @@
  * The host spec of each key comes from the tree of the row, so the host and the row cannot read two
  * specs. The rows draw a change into a `null` arm, a change out of it, a nested match, a change
  * that lacks the discriminator, and a refusal of each kind.
+ *
+ * A slice row runs `keyUpdates` of a slice of a tagged codec, and the gate checks the row against
+ * `updateSlice`. The slice rows draw an update that the variants agree on, a disagreement, a refusal
+ * that every variant gives, and a write of the tag inside and outside the slice.
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,9 +27,11 @@ import {
     tableEntry,
     tableItem,
 } from '../../Rotorise'
-import { item, number, object, string } from '../codec'
+import { discriminatedUnion, item, number, object, string } from '../codec'
 import {
     leanUpdateModule,
+    type SchemaKey,
+    type SliceUpdateRow,
     type UpdateKey,
     type UpdateOutcome,
     type UpdateRow,
@@ -163,12 +169,8 @@ type Host = {
         | CodecError
 }
 
-/** The table entry of `src/` for the keys of a schema, with the constants that the codec decides. */
-const entryOf = (schema: Schema): Host => {
-    // a schema with a codec is a table item, and the key layer of the two tables is one
-    const make = (schema.plain ? tableEntry : tableItem)<
-        Record<string, unknown>
-    >() as unknown as (keys: unknown, options: unknown) => Host
+/** The first name of each attribute that a key of the schema reads, and each decided name. */
+const namesOf = (schema: Schema): Set<string> => {
     const names = new Set<string>(schema.decided.map(([name]) => name))
     const visit = (tree: UpdateTree): void => {
         if (tree.kind === 'match') {
@@ -181,6 +183,16 @@ const entryOf = (schema: Schema): Host => {
         }
     }
     for (const key of schema.keys) visit(key.tree)
+    return names
+}
+
+/** The table entry of `src/` for the keys of a schema, with the constants that the codec decides. */
+const entryOf = (schema: Schema): Host => {
+    // a schema with a codec is a table item, and the key layer of the two tables is one
+    const make = (schema.plain ? tableEntry : tableItem)<
+        Record<string, unknown>
+    >() as unknown as (keys: unknown, options: unknown) => Host
+    const names = namesOf(schema)
     const decided = new Map(schema.decided)
     const numbers = new Set(
         schema.keys.flatMap((key) =>
@@ -487,6 +499,172 @@ const rows: readonly UpdateRow[] = cases.map(([name, schema, changed]) =>
     rowOf(`${schema.name}_${name}`, schema, changed),
 )
 
+/** A schema of a tagged codec: the tag, the literal of each variant, and the keys. */
+type Tagged = Schema & {
+    readonly tag: string
+    readonly literals: readonly [string, ...string[]]
+}
+
+/**
+ * The slice of the literals of the table item of `src/` for a tagged schema. Each variant holds
+ * the tag at its literal, the decided values, and a string at each other name.
+ */
+const sliceOf = (schema: Tagged, literals: readonly string[]): Host => {
+    const decided = new Map(schema.decided)
+    const variant = (literal: string) =>
+        object(
+            Object.fromEntries(
+                [...namesOf(schema)].map((name) => {
+                    const constant =
+                        name === schema.tag ? literal : decided.get(name)
+                    return [
+                        name,
+                        constant === undefined ? string : string(constant),
+                    ]
+                }),
+            ),
+        )
+    const [first, ...rest] = schema.literals
+    const codec = item(
+        discriminatedUnion(schema.tag, [
+            variant(first),
+            ...rest.map(variant),
+        ] as never),
+    )
+    const [partition, sort] = schema.keys
+        .filter((key) => key.ofTable)
+        .map((key) => key.name)
+    const table = tableItem<Record<string, unknown>>()(
+        Object.fromEntries(
+            schema.keys.map((key) => [key.name, specOf(key.tree)]),
+        ) as never,
+        {
+            codec,
+            ...(partition === undefined ? {} : { key: { partition, sort } }),
+        } as never,
+    ) as unknown as {
+        readonly slice: (pattern: unknown) => Host
+    }
+    return table.slice(
+        object({ [schema.tag]: string(...(literals as [string])) }),
+    )
+}
+
+const sliceRowOf = (
+    name: string,
+    schema: Tagged,
+    literals: readonly string[],
+    changed: Changes,
+): SliceUpdateRow => {
+    const host = sliceOf(schema, literals)
+    const patch = host.keyUpdates(changeObject(changed))
+    return {
+        name,
+        keys: schema.keys.map(
+            (key): SchemaKey => ({
+                name: key.name,
+                numeric: key.numeric ?? false,
+                tree: key.tree,
+                ofTable: key.ofTable ?? false,
+            }),
+        ),
+        decided: schema.decided.map(
+            ([name, value]) => [[name], value] as const,
+        ),
+        tag: [schema.tag],
+        literals,
+        changed: changed.flatMap(([key, value]) =>
+            flatten(pathOfName(key), value),
+        ),
+        separator: '#',
+        // the kind `slice` is the disagreement of two variants, and the model gives no verdict there
+        outcome:
+            patch instanceof CodecError && patch.kind === 'slice'
+                ? null
+                : hostOutcome({ keyUpdates: () => patch }, schema, changed),
+    }
+}
+
+/**
+ * A pet of a kind: a dog has an owner, and a cat or a fish has lives. Every variant decides the
+ * constant `TAG`. A dog has no shelter key, and the status of a pet selects the key of its place.
+ */
+const kinds: Tagged = {
+    name: 'kinds',
+    tag: 'kind',
+    literals: ['DOG', 'CAT', 'FISH'],
+    decided: [['TAG', 'PET']],
+    keys: [
+        { name: 'PK', tree: parts('petId'), ofTable: true },
+        {
+            name: 'GSI1PK',
+            tree: match(
+                'kind',
+                ['DOG', parts('ownerId')],
+                ['CAT', parts('lives')],
+                ['FISH', parts('lives')],
+            ),
+        },
+        { name: 'GSI2PK', tree: parts('TAG', 'shelter') },
+        {
+            name: 'GSI3PK',
+            tree: match(
+                'status',
+                ['ADOPTED', parts('ownerId')],
+                ['AVAILABLE', parts('shelter')],
+            ),
+        },
+        {
+            name: 'GSI4PK',
+            tree: match(
+                'kind',
+                ['DOG', nothing],
+                ['CAT', parts('shelter')],
+                ['FISH', parts('shelter')],
+            ),
+        },
+    ],
+}
+
+const sliceCases: readonly [string, readonly string[], Changes][] = [
+    ['agrees', ['CAT', 'FISH'], [['lives', '3']]],
+    ['disagrees_at_an_arm', ['DOG', 'CAT'], [['lives', '3']]],
+    [
+        'disagrees_at_a_null_arm',
+        ['DOG', 'CAT'],
+        [
+            ['status', 'AVAILABLE'],
+            ['shelter', 's1'],
+        ],
+    ],
+    ['refuses_alike', ['CAT', 'FISH'], [['shelter', 's1']]],
+    ['refuses_a_removal_alike', ['CAT', 'FISH'], [['lives', null]]],
+    ['writes_the_tag_outside', ['CAT', 'FISH'], [['kind', 'DOG']]],
+    ['writes_the_tag_inside', ['CAT', 'FISH'], [['kind', 'CAT']]],
+    ['removes_the_tag', ['CAT', 'FISH'], [['kind', null]]],
+    ['writes_another_decided_value', ['CAT', 'FISH'], [['TAG', 'FISH']]],
+    [
+        'holds_one_variant',
+        ['DOG'],
+        [
+            ['status', 'ADOPTED'],
+            ['ownerId', 'ann'],
+        ],
+    ],
+    ['agrees_on_every_variant', ['DOG', 'CAT', 'FISH'], [['petId', 'p2']]],
+]
+
+const slices: readonly SliceUpdateRow[] = sliceCases.map(
+    ([name, literals, changed]) =>
+        sliceRowOf(`${kinds.name}_${name}`, kinds, literals, changed),
+)
+
+const sliceRow = (name: string): SliceUpdateRow => {
+    const found = slices.find((candidate) => candidate.name === name)
+    if (found === undefined) throw new Error(`no slice row ${name}`)
+    return found
+}
+
 const row = (name: string): UpdateRow => {
     const found = rows.find((candidate) => candidate.name === name)
     if (found === undefined) throw new Error(`no row ${name}`)
@@ -651,14 +829,60 @@ describe('the key updates of the pool', () => {
         ])
     })
 
+    it('gives the update of a slice where its variants agree, and no verdict where two disagree', () => {
+        expect(sliceRow('kinds_agrees').outcome).toEqual({
+            kind: 'patch',
+            entries: [['GSI1PK', [false, 'LIVES#3']]],
+        })
+        expect(sliceRow('kinds_disagrees_at_an_arm').outcome).toBeNull()
+        expect(sliceRow('kinds_disagrees_at_a_null_arm').outcome).toBeNull()
+        expect(sliceRow('kinds_holds_one_variant').outcome).toEqual({
+            kind: 'patch',
+            entries: [
+                ['GSI1PK', [false, 'OWNERID#ann']],
+                ['GSI3PK', [false, 'OWNERID#ann']],
+            ],
+        })
+    })
+
+    it('gives the refusal of a slice where every variant refuses alike', () => {
+        expect(sliceRow('kinds_refuses_alike').outcome).toEqual({
+            kind: 'rewrite',
+        })
+        expect(sliceRow('kinds_refuses_a_removal_alike').outcome).toEqual({
+            kind: 'unbuilt',
+        })
+        expect(sliceRow('kinds_writes_another_decided_value').outcome).toEqual({
+            kind: 'decided',
+        })
+    })
+
+    it('refuses a write of the tag outside the slice as decided, and a write inside as a disagreement', () => {
+        expect(sliceRow('kinds_writes_the_tag_outside').outcome).toEqual({
+            kind: 'decided',
+        })
+        expect(sliceRow('kinds_removes_the_tag').outcome).toEqual({
+            kind: 'decided',
+        })
+        expect(sliceRow('kinds_writes_the_tag_inside').outcome).toBeNull()
+    })
+
     it('emits the update rows for the gate', () => {
-        const text = leanUpdateModule(rows)
+        const text = leanUpdateModule(rows, slices)
         if (process.env.EMIT_LEAN_REFUSALS) {
             writeFileSync(join(process.cwd(), 'formal', '.updates.lean'), text)
         }
         expect(text).toContain(
             'theorem updateRows_check : failingUpdates updateRows = []',
         )
+        expect(text).toContain(
+            'theorem sliceRows_check : failingSlices sliceRows = []',
+        )
+        // a disagreement is no verdict of `updateSlice`, and a verdict of the slice is a verdict of the model
+        const verdict = (name: string) =>
+            new RegExp(`"${name}",[\\s\\S]*?host := (\\S+)`).exec(text)?.[1]
+        expect(verdict('kinds_disagrees_at_an_arm')).toBe('none')
+        expect(verdict('kinds_refuses_alike')).toBe('some')
         expect(text.trimEnd().endsWith('#assert_axioms_module')).toBe(true)
     })
 })

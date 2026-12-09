@@ -191,7 +191,7 @@ describe('a slice of a table item', () => {
             petId: 'p',
         })
         expect(order).toBeInstanceOf(CodecError)
-        expect((order as CodecError).kind).toBe('rewrite')
+        expect((order as CodecError).kind).toBe('slice')
         expect((order as CodecError).message).toContain(
             "the variants 'DOG' and 'CAT' of the slice give different key updates",
         )
@@ -235,7 +235,7 @@ describe('a slice of a table item', () => {
                 .slice(object({ kind: string('DOG', 'CAT') }))
                 .keyUpdates({ age: 4 })
             expect(refused).toBeInstanceOf(CodecError)
-            expect((refused as CodecError).kind).toBe('rewrite')
+            expect((refused as CodecError).kind).toBe('slice')
         }
         // a sparse key: DOG removes the key, CAT leaves it alone
         type Named =
@@ -283,7 +283,7 @@ describe('a slice of a table item', () => {
             object({ kind: string('DOG', 'CAT') }),
         ).keyUpdates(removal)
         expect(removed).toBeInstanceOf(CodecError)
-        expect((removed as CodecError).kind).toBe('rewrite')
+        expect((removed as CodecError).kind).toBe('slice')
     })
 
     it('gives the refusal of its variants where every variant refuses alike', () => {

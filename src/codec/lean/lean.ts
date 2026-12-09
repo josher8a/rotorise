@@ -2031,14 +2031,15 @@ const reach = (
     return andThen(reached, (codec) => atResult(codec, segments))
 }
 
-/** The kinds `key`, `separator`, `decided` and `rewrite` are no decision of `at`, so they map to `refused`. */
+/** The kinds `key`, `separator`, `decided`, `rewrite` and `slice` are no decision of `at`, so they map to `refused`. */
 const decision = (
     kind: CodecError['kind'],
 ): 'refused' | 'vacant' | 'someVariants' | 'ambiguous' =>
     kind === 'key' ||
     kind === 'separator' ||
     kind === 'decided' ||
-    kind === 'rewrite'
+    kind === 'rewrite' ||
+    kind === 'slice'
         ? 'refused'
         : kind
 
@@ -3615,16 +3616,16 @@ export type UpdateTree =
           readonly arms: readonly (readonly [string, UpdateTree])[]
       }
 
-/**
- * **One key of an update row**: the name, whether its member is a number, the spec as a tree,
- * whether the key addresses the table, and the components that `keyComponents` read at the item
- * that the update reads.
- */
-export type UpdateKey = {
+/** **One key of a schema**: the name, whether its member is a number, the spec as a tree, and whether the key addresses the table. */
+export type SchemaKey = {
     readonly name: string
     readonly numeric: boolean
     readonly tree: UpdateTree
     readonly ofTable: boolean
+}
+
+/** **One key of an update row**: the key, and the components that `keyComponents` read at the item that the update reads. */
+export type UpdateKey = SchemaKey & {
     readonly footprint: readonly (readonly string[])[]
 }
 
@@ -3649,6 +3650,22 @@ export type UpdateRow = {
     readonly changed: readonly (readonly [readonly string[], string | null])[]
     readonly separator: string
     readonly outcome: UpdateOutcome
+}
+
+/**
+ * **A row of the update over a slice**: the keys, the values that every variant decides, the tag and
+ * the literals of the slice, the change, and what `keyUpdates` of the slice gave. `null` is the
+ * refusal where two variants of the slice give different updates.
+ */
+export type SliceUpdateRow = {
+    readonly name: string
+    readonly keys: readonly SchemaKey[]
+    readonly decided: readonly (readonly [readonly string[], string])[]
+    readonly tag: readonly string[]
+    readonly literals: readonly string[]
+    readonly changed: readonly (readonly [readonly string[], string | null])[]
+    readonly separator: string
+    readonly outcome: UpdateOutcome | null
 }
 
 const leanUpdateArm = (arm: UpdateArm): string =>
@@ -3695,30 +3712,46 @@ const leanUpdateOutcome = (outcome: UpdateOutcome): string =>
               .join(', ')}]`
         : `.${outcome.kind}`
 
+const leanSchemaKey = (key: SchemaKey): string =>
+    `name := ${leanString(key.name)}, numeric := ${key.numeric}, tree := ${leanUpdateTree(key.tree)}, ofTable := ${key.ofTable}`
+
 /**
- * A row is a structure of `Calculus.Bridge.UpdateRows`. The separator is one character, as in a key row.
- * Generated at gate time and elaborated, never committed.
+ * A row is a structure of `Calculus.Bridge.UpdateRows`, and so is a slice row. The separator is one
+ * character, as in a key row. Generated at gate time and elaborated, never committed.
  */
-export const leanUpdateModule = (rows: readonly UpdateRow[]): string => {
-    const chars = rows.map((row) => [...row.separator])
-    const bad = chars.findIndex((c) => c.length !== 1)
+export const leanUpdateModule = (
+    rows: readonly UpdateRow[],
+    slices: readonly SliceUpdateRow[],
+): string => {
+    const all = [...rows, ...slices]
+    const bad = all.findIndex((row) => [...row.separator].length !== 1)
     if (bad >= 0) {
         return refuse(
             'update',
-            `the model has a one-character separator, and the row ${rows[bad]?.name} has another`,
+            `the model has a one-character separator, and the row ${all[bad]?.name} has another`,
         )
     }
+    const sep = (separator: string): string =>
+        `Char.ofNat ${separator.codePointAt(0)}`
     const lines = rows.map(
-        (row, i) =>
+        (row) =>
             `  { name := ${leanString(row.name)},
     keys := [${row.keys
         .map(
             (key) =>
-                `{ name := ${leanString(key.name)}, numeric := ${key.numeric}, tree := ${leanUpdateTree(key.tree)}, ofTable := ${key.ofTable}, footprint := [${key.footprint.map(leanNames).join(', ')}] }`,
+                `{ ${leanSchemaKey(key)}, footprint := [${key.footprint.map(leanNames).join(', ')}] }`,
         )
         .join(',\n      ')}],
     decided := ${leanPairs(row.decided)}, changed := ${leanChanges(row.changed)},
-    sep := Char.ofNat ${(chars[i]?.[0] ?? '').codePointAt(0)}, host := ${leanUpdateOutcome(row.outcome)} }`,
+    sep := ${sep(row.separator)}, host := ${leanUpdateOutcome(row.outcome)} }`,
+    )
+    const sliceLines = slices.map(
+        (row) =>
+            `  { name := ${leanString(row.name)},
+    keys := [${row.keys.map((key) => `{ ${leanSchemaKey(key)} }`).join(',\n      ')}],
+    decided := ${leanPairs(row.decided)}, tag := ${leanNames(row.tag)},
+    literals := [${row.literals.map(leanString).join(', ')}], changed := ${leanChanges(row.changed)},
+    sep := ${sep(row.separator)}, host := ${row.outcome === null ? 'none' : `some (${leanUpdateOutcome(row.outcome)})`} }`,
     )
     return leanModule(`import Calculus.Bridge.UpdateRows
 
@@ -3732,6 +3765,10 @@ each key at that item is the set that the host read, and that \`update\` of the 
 of the host: a refusal of the same kind, or the same patch, where each written key is the attribute
 at the member of the key, and a removed key has no value. A row reads one change, so the row states
 a witness and not the law.
+
+A slice row reads \`keyUpdates\` of a slice of a tagged codec. The checker of the slice rows states
+that \`updateSlice\` of the model gives the result of the host, and no verdict where the host refuses
+a change because two variants of the slice disagree.
 -/
 
 namespace Calculus
@@ -3746,6 +3783,15 @@ ${lines.join(',\n')}]
 theorem updateRows_check : failingUpdates updateRows = [] := kernel_rfl%
 
 #eval (failingUpdates updateRows).forM IO.println
+
+set_option maxRecDepth ${leanMaxRecDepth} in
+set_option maxHeartbeats ${leanMaxHeartbeats} in
+def sliceRows : List SliceUpdateRow := [
+${sliceLines.join(',\n')}]
+
+theorem sliceRows_check : failingSlices sliceRows = [] := kernel_rfl%
+
+#eval (failingSlices sliceRows).forM IO.println
 
 end Calculus
 `)

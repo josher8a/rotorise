@@ -21,6 +21,10 @@ A part of a row names the attribute that it reads, and prints the value as the p
 the host does: the upper case name, then the value. A change writes a value or removes the attribute.
 A part with a transform or a tag is outside the rows. A name is a path, a list of names, and a name may hold a `.`. The model reads a path through
 `PathName`: a write to a path reaches the paths above it and the paths below it, as the host reads it.
+
+A slice row reads the update of a slice of a tagged codec. The row holds the tag and the literals
+of the slice, and the host gives no verdict where two variants of the slice disagree. The model of
+the row is `updateSlice`.
 -/
 
 namespace Calculus
@@ -41,14 +45,21 @@ def Out.written (c : Char) (numeric : Bool) (o : Out) : Option (Option (Bool × 
   (DerivedItem.carrierOf libraryView c (memberOfNumeric numeric) (memberOfNumeric_ne_b numeric) o).map
     (renderKey (memberOfNumeric numeric))
 
-/-- A key of the schema, as the host read it: the name, whether the member is a number, the tree of
-    the spec, whether the key addresses the table, and the footprint that the host read at the given
-    item. -/
-structure UpdateKey where
+/-- A key of the schema: the name, whether the member is a number, the tree of the spec, and whether
+    the key addresses the table. -/
+structure SchemaKey where
   name : String
   numeric : Bool
   tree : Tree (List String)
   ofTable : Bool
+
+/-- The key of the model for a key of the schema. -/
+def SchemaKey.keyDef (k : SchemaKey) : KeyDef (List String) Bool :=
+  KeyDef.ofTree k.name k.numeric k.tree k.ofTable
+
+/-- A key of the schema, as the host read it: the key, and the footprint that the host read at the
+    given item. -/
+structure UpdateKey extends SchemaKey where
   footprint : List (List String)
 
 /-- What the host did with an update. A refusal is of one kind: the change writes a decided
@@ -73,15 +84,18 @@ structure UpdateRow where
 
 /-- The keys of a row, as the model reads them. -/
 def UpdateRow.keyDefs (r : UpdateRow) : List (KeyDef (List String) Bool) :=
-  r.keys.map fun k => KeyDef.ofTree k.name k.numeric k.tree k.ofTable
+  r.keys.map (·.keyDef)
 
-/-- What the model gives for a row. -/
-def UpdateRow.model (r : UpdateRow) : HostUpdate :=
-  match update (Out.written r.sep) r.keyDefs r.decided r.changed with
+/-- A verdict of the model, as the host states it: the kind of a refusal, or the patch. -/
+def HostUpdate.ofVerdict : Verdict (Bool × String) → HostUpdate
   | .refused .decided => .decided
   | .refused (.rewrite _) => .rewrite
   | .refused (.unbuilt _) => .unbuilt
   | .patch p => .patch p
+
+/-- What the model gives for a row. -/
+def UpdateRow.model (r : UpdateRow) : HostUpdate :=
+  .ofVerdict (update (Out.written r.sep) r.keyDefs r.decided r.changed)
 
 /-- The names of two lists are the same set. -/
 def sameNames {α : Type} [BEq α] (a b : List α) : Bool := a.all (b.contains ·) && b.all (a.contains ·)
@@ -116,6 +130,37 @@ theorem updateRowOk_of_failing {rows : List UpdateRow} (h : failingUpdates rows 
     ((congrArg (r.name ∈ ·) h).mp
       (List.mem_map_of_mem (List.mem_filter.mpr ⟨hr, by rw [hq]; rfl⟩)))
     List.not_mem_nil
+
+/-- A row of the key update over a slice: the keys, the values that every variant decides, the
+    tag and the literals of the slice, the change, and what the host gave. The host gives `none`
+    where two variants of the slice give different updates. A row reads one footprint for each
+    literal, so the row holds no footprint, and the rows of `UpdateRow` check the footprint. -/
+structure SliceUpdateRow where
+  name : String
+  keys : List SchemaKey
+  decided : List (List String × String)
+  tag : List String
+  literals : List String
+  changed : List (List String × Option String)
+  sep : Char
+  host : Option HostUpdate
+
+/-- What the model gives for a slice row: the verdict that every literal gives, or `none`. -/
+def SliceUpdateRow.model (r : SliceUpdateRow) : Option HostUpdate :=
+  (updateSlice (Out.written r.sep) (r.keys.map (·.keyDef)) r.decided r.tag r.literals
+    r.changed).map HostUpdate.ofVerdict
+
+/-- The names of the slice rows that fail. -/
+def failingSlices (rows : List SliceUpdateRow) : List String :=
+  (rows.filter fun r => !decide (r.model = r.host)).map SliceUpdateRow.name
+
+/-- **A slice row that passes states what the host did.** -/
+theorem sliceUpdateRow_of_failing {rows : List SliceUpdateRow} (h : failingSlices rows = []) :
+    ∀ r ∈ rows, r.model = r.host := fun r hr =>
+  of_decide_eq_true (Bool.eq_false_imp_eq_true.mp fun hq => absurd
+    ((congrArg (r.name ∈ ·) h).mp
+      (List.mem_map_of_mem (List.mem_filter.mpr ⟨hr, by rw [hq]; rfl⟩)))
+    List.not_mem_nil)
 
 section Connect
 

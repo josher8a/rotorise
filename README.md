@@ -271,7 +271,7 @@ A table item with a tagged codec has slices. `slice(pattern)` is the sugar of `e
 a name that the variant holds, and narrows no attribute. The item holds one variant of the slice, and
 the update does not know which. `keyUpdates` of the slice gives the update that every variant gives,
 so the change names no tag. Where two variants give different updates, the refusal is a `CodecError`
-of the kind `rewrite`. A write of the tag outside the slice is refused as `decided`. A pattern that
+of the kind `slice`. A write of the tag outside the slice is refused as `decided`. A pattern that
 keeps no variant, or that narrows an attribute, is refused at construction.
 
 ```ts
@@ -606,9 +606,9 @@ names no separator. A bare string as the second argument is refused.
 
 ## Error Handling
 
-`RotoriseError` (exported) is the error of a refusal at construction, so you can distinguish library errors from your own. `encode` and `decode` of a table item return a `CodecError` as a value where the codec refuses the item or the row. `encode`, `toEntry`, `key`, `keys`, `keyCondition` and `keyUpdates` return a key that cannot be built as a `CodecError` too, and its kind is `key`, `separator`, `decided` or `rewrite`. The codec gives a `CodecError` of another kind. A call that the type refuses, such as a key name that the schema does not declare, throws `RotoriseError`.
+`RotoriseError` (exported) is the error of a refusal at construction, so you can distinguish library errors from your own. `encode` and `decode` of a table item return a `CodecError` as a value where the codec refuses the item or the row. `encode`, `toEntry`, `key`, `keys`, `keyCondition` and `keyUpdates` return a key that cannot be built as a `CodecError` too, and its kind is `key`, `separator`, `decided` or `rewrite`. `keyUpdates` of a slice also returns the kind `slice`. The codec gives a `CodecError` of another kind. A call that the type refuses, such as a key name that the schema does not declare, throws `RotoriseError`.
 
-Each error holds a `kind`. A `CodecError` that `encode`, `toEntry`, `key`, `keys`, `keyCondition` or `keyUpdates` returns for a key is `'separator'`, `'decided'` or `'rewrite'` where the refusal has one of those causes, and `'key'` otherwise. A `RotoriseError` is the error of a refusal at construction and of a broken call, and its kind is `'refused'`. A `CodecError` from `at` is `'vacant'`, `'someVariants'` or `'ambiguous'`, and `'refused'` otherwise. Branch on `kind`, not on the message text.
+Each error holds a `kind`. A `CodecError` that `encode`, `toEntry`, `key`, `keys`, `keyCondition` or `keyUpdates` returns for a key is `'separator'`, `'decided'` or `'rewrite'` where the refusal has one of those causes, and `'key'` otherwise. `keyUpdates` of a slice returns `'slice'` where two variants of the slice give different updates. A `RotoriseError` is the error of a refusal at construction and of a broken call, and its kind is `'refused'`. A `CodecError` from `at` is `'vacant'`, `'someVariants'` or `'ambiguous'`, and `'refused'` otherwise. Branch on `kind`, not on the message text.
 
 ```ts
 import { CodecError } from 'rotorise'

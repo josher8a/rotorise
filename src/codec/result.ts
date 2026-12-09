@@ -11,6 +11,7 @@ type CodecErrorKind =
     | 'separator'
     | 'decided'
     | 'rewrite'
+    | 'slice'
 
 /** The function reads no frame format, so a stack of another form gets the copy's header above it. */
 const headed = (
@@ -33,7 +34,8 @@ export class CodecError extends Error {
     /**
      * The class of the refusal. `refused` is the default. `vacant`, `someVariants` and `ambiguous` are
      * refusals of `at`. `key`, `separator`, `decided` and `rewrite` are refusals of a key. `decided`
-     * writes a decided attribute at another value. `rewrite` cannot rebuild a touched key.
+     * writes a decided attribute at another value. `rewrite` cannot rebuild a touched key. `slice`
+     * refuses a change where two variants of a slice give different key updates.
      */
     readonly kind: CodecErrorKind
 
