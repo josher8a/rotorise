@@ -38,6 +38,8 @@ import type { ObjectCodec, OptionalCodec, UndefinableCodec } from './scope'
 import type {
     Body,
     Field,
+    MarkedField,
+    markedCodec,
     OptionsMark,
     Term,
     TermMark,
@@ -305,6 +307,97 @@ export function object(
         }
     }
     return objectFromMap(fields, rest)
+}
+
+/** A codec that holds a spec: an object codec, or the item codec of one. */
+type Derivable = {
+    readonly spec: Record<string, ObjectSlot>
+    readonly rest: AnyCodec | undefined
+}
+
+/** The codec that a marked slot holds, or the slot itself where the slot is a codec. */
+type SlotCodec<S> = S extends { readonly [markedCodec]: infer C } ? C : S
+
+/** An `optional` slot stays. Any other slot becomes `optional` of its codec, as {@link optional} types it. */
+type OptionalSlot<S> = S extends MarkedField<'optional', unknown>
+    ? S
+    : SlotCodec<S> extends infer C extends AnyCodec
+      ? OptionalCodec<Decoded<C>, AttributeOf<C>, C> &
+            TermMark<['optional', TermOf<C>]>
+      : never
+
+/** The slot at each name, read from the spec where the caller's type does not know the name. */
+const slotsAt = (
+    codec: Derivable,
+    names: readonly string[],
+): readonly (readonly [string, ObjectSlot])[] =>
+    names.map((name) => {
+        const slot = Object.hasOwn(codec.spec, name)
+            ? codec.spec[name]
+            : undefined
+        if (slot === undefined) {
+            throw new CodecError(`'${name}' is not a name of this codec`)
+        }
+        return [name, slot] as const
+    })
+
+/**
+ * **The codec of some names of a codec**: TypeScript's `Pick`, on codecs. Each name keeps its slot,
+ * and the result declares no other name and no open entry, so a write of another name is refused.
+ * Wrap the result in {@link item} to read and write a DynamoDB item.
+ */
+export const pick = <
+    const C extends Derivable,
+    const K extends keyof C['spec'] & string,
+>(
+    codec: C,
+    ...names: readonly K[]
+): ObjectCodec<show<Pick<C['spec'], K>>> => {
+    const fields: Record<string, ObjectSlot> = {}
+    for (const [name, slot] of slotsAt(codec, names)) setOwn(fields, name, slot)
+    // the slots come from a spec that `object` accepted, so the spec checks hold
+    return objectFromMap(fields as never, undefined) as never
+}
+
+/**
+ * **A codec whose names may be absent**: TypeScript's `Partial`, on codecs. Each named field becomes
+ * {@link optional}, and the other names keep their slots. With no name, every field becomes optional.
+ *
+ * A `fill` field becomes optional too: a write that lacks the name writes no attribute, so the stored
+ * value stays. A nested object is written whole. The open entry stays.
+ */
+export const partial = <
+    const C extends Derivable,
+    const K extends keyof C['spec'] & string = keyof C['spec'] & string,
+>(
+    codec: C,
+    ...names: readonly K[]
+): ObjectCodec<
+    show<{
+        readonly [N in keyof C['spec']]: N extends K
+            ? OptionalSlot<C['spec'][N]>
+            : C['spec'][N]
+    }>,
+    C['rest']
+> => {
+    const chosen = new Set<string>(
+        names.length === 0
+            ? Object.keys(codec.spec)
+            : slotsAt(codec, names).map(([name]) => name),
+    )
+    const fields: Record<string, ObjectSlot> = {}
+    for (const name of Object.keys(codec.spec)) {
+        const slot = codec.spec[name] as ObjectSlot
+        const field = fieldOf(slot)
+        setOwn(
+            fields,
+            name,
+            chosen.has(name) && field.mark !== 'optional'
+                ? markField('optional', field.def)
+                : slot,
+        )
+    }
+    return objectFromMap(fields as never, codec.rest) as never
 }
 
 // The term is matched too. An entry of a scope is a union at its term, and reads as one option.

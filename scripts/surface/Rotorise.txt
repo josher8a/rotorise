@@ -106,7 +106,9 @@ object
 opaque
 optional
 orThrow
+partial
 path
+pick
 pin
 preconditions
 ref

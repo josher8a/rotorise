@@ -35,7 +35,7 @@ export type {
 } from './derivedItem'
 export type { PathTerminal, Segment } from './frontier'
 export { meet } from './meet'
-export { object, optional, undefinable } from './objects'
+export { object, optional, partial, pick, undefinable } from './objects'
 export { opaque } from './opaque'
 export type { DecodeObject } from './pathModel'
 export type {
