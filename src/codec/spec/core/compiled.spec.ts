@@ -10,6 +10,7 @@ import {
     failed,
     held,
     item,
+    list,
     nullable,
     number,
     object,
@@ -155,6 +156,36 @@ describe('the compiled read and write of an item', () => {
     it('refuses a value that is neither the option nor null in a nullable field, as denote does', () => {
         const row = item(object({ id: string, note: nullable(string) }))
         expect(failed(row.encode({ id: 'p1', note: 4 as never }))).toBe(true)
+    })
+
+    describe('a tuple', () => {
+        const row = item(object({ id: string, pair: list(string, number) }))
+
+        it('refuses a stored list longer than the tuple, as denote does', () => {
+            const stored = {
+                id: { S: 'p1' },
+                pair: { L: [{ S: 'a' }, { N: '1' }, { S: 'b' }] },
+            }
+            expect(failed(row.decode(stored))).toBe(true)
+        })
+
+        it('refuses a stored tuple whose L is no array, as denote does', () => {
+            const stored = {
+                id: { S: 'p1' },
+                pair: { L: { length: 2, 0: { S: 'a' }, 1: { N: '1' } } },
+            }
+            expect(failed(row.decode(stored as never))).toBe(true)
+        })
+
+        it('refuses to write a value longer than the tuple, as denote does', () => {
+            const value = { id: 'p1', pair: ['a', 1, 'b'] }
+            expect(failed(row.encode(value as never))).toBe(true)
+        })
+
+        it('refuses to write a value that is no array where the codec writes a tuple, as denote does', () => {
+            const value = { id: 'p1', pair: { length: 2, 0: 'a', 1: 1 } }
+            expect(failed(row.encode(value as never))).toBe(true)
+        })
     })
 
     it('refuses an array where the codec writes a set, as denote does', () => {

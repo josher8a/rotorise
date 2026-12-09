@@ -294,13 +294,34 @@ const emit = <I, O>(body: Body, base = 0, one?: Term): Compiled<I, O> => {
                 return { value, late: [] }
             }
             case 'list': {
-                if (
-                    t.pre.length > 0 ||
-                    t.suf.length > 0 ||
-                    t.spread === undefined ||
-                    depth >= MAX_DEPTH
-                )
-                    break
+                if (depth >= MAX_DEPTH) break
+                // a list with no spread has one length, and its elements are the prefix, then the
+                // suffix, as `listPair` aligns them
+                if (t.spread === undefined) {
+                    const elements = [...t.pre, ...t.suf]
+                    const list = fresh('l')
+                    out.push(
+                        `if (!isRecord(${source}) || !Array.isArray(${source}.L) || ${source}.L.length !== ${elements.length}) return FAIL;`,
+                        `const ${list} = ${source}.L; const ${value} = new Array(${elements.length});`,
+                    )
+                    elements.forEach((element, at) => {
+                        const one = fresh('e')
+                        out.push(`const ${one} = ${list}[${at}];`)
+                        const read = node(element, one, depth + 1, out, [
+                            ...path,
+                            `${at}`,
+                        ])
+                        out.push(
+                            `${value}[${at}] = ${read.value};`,
+                            defer(value, `${at}`, read.late, [
+                                ...path,
+                                `${at}`,
+                            ]),
+                        )
+                    })
+                    return { value, late: [] }
+                }
+                if (t.pre.length > 0 || t.suf.length > 0) break
                 const list = fresh('l')
                 const index = fresh('i')
                 const element = fresh('e')
@@ -546,13 +567,30 @@ const emitWrite = <I, O>(body: Body, base = 0, one?: Term): Compiled<I, O> => {
                 return node(t.inner, held, depth, out, path)
             }
             case 'list': {
-                if (
-                    t.pre.length > 0 ||
-                    t.suf.length > 0 ||
-                    t.spread === undefined ||
-                    depth >= MAX_DEPTH
-                )
-                    break
+                if (depth >= MAX_DEPTH) break
+                if (t.spread === undefined) {
+                    const elements = [...t.pre, ...t.suf]
+                    const list = fresh('l')
+                    out.push(
+                        `if (!Array.isArray(${source}) || ${source}.length !== ${elements.length}) return FAIL;`,
+                        `const ${list} = new Array(${elements.length});`,
+                    )
+                    elements.forEach((element, at) => {
+                        const each = fresh('e')
+                        out.push(`const ${each} = ${source}[${at}];`)
+                        const one = node(element, each, depth + 1, out, [
+                            ...path,
+                            `${at}`,
+                        ])
+                        out.push(
+                            `${list}[${at}] = ${one.value};`,
+                            defer(list, `${at}`, one.late, [...path, `${at}`]),
+                        )
+                    })
+                    out.push(`const ${written} = { L: ${list} };`)
+                    return { value: written, late: [] }
+                }
+                if (t.pre.length > 0 || t.suf.length > 0) break
                 const list = fresh('l')
                 const index = fresh('i')
                 const each: string[] = []
