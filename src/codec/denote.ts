@@ -2256,16 +2256,31 @@ export const valueKinds = (t: Term): readonly Shape[] => {
  *
  * An `encode` must not consult admission, or asking would not terminate.
  */
+/**
+ * The answer is a boolean, so no refusal that the run builds is observed. Each refusal builds its stack
+ * on construction, and that stack is most of the cost of a refused option of a union, so the run
+ * builds none. Caller code that the run reaches sees no stack on an error that it builds.
+ */
+const quietly = (run: () => Result<unknown>): boolean => {
+    const limit = Error.stackTraceLimit
+    Error.stackTraceLimit = 0
+    try {
+        return !failed(run())
+    } finally {
+        Error.stackTraceLimit = limit
+    }
+}
+
 export const accepts = (codec: AnyCodec, value: unknown): boolean =>
-    !failed(encodeAny(codec, value))
+    quietly(() => encodeAny(codec, value))
 
 const writesAt = (pair: Pair, value: unknown, enclosing: number): boolean =>
-    !failed(writeAny(pair, value, enclosing))
+    quietly(() => writeAny(pair, value, enclosing))
 
 export const readsBack = (
     codec: AnyCodec,
     attribute: AttributeValue,
-): boolean => !failed(codec.decode(attribute))
+): boolean => quietly(() => codec.decode(attribute))
 
 /**
  * A term's kind, as the constructor the caller wrote. A numeric policy of `opaque` takes the name `opaque`.
