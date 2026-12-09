@@ -24,6 +24,12 @@ The law of the update (`update_commute`): where the update gives a patch, and `x
 agrees with the decided values, the key part of `x` with the change applied is the key part of `x`
 with the patch written over it. The proof reads the antitone footprint and the dynamic congruence.
 
+A slice is a set of literals of a tag: the item holds one literal of the set, and the update does not
+know which. The item does not change: a member of the slice is the decided values with the tag at
+the literal. The update over a slice (`updateSlice`) is the verdict that every member gives, and no
+verdict where two members disagree. So the law over a slice (`updateSlice_commute`) is the law of
+the member that the item holds, and it needs no proof of its own.
+
 The footprint of a spec is a predicate, because the arms are a function of the literal. A computed
 footprint needs a finite presentation of the spec, which is `Tree`. A key of the schema carries the
 computed footprint and the proof that it is the predicate, so the update is a function and the laws
@@ -239,6 +245,7 @@ def Step.entry (k : KeyDef N M) : Step A → Option (String × Option A)
 inductive Verdict (A : Type) where
   | refused (r : Refusal)
   | patch (p : List (String × Option A))
+  deriving DecidableEq
 
 /-- **The key update.** The decided values and the change are lists of a name and a printed value.
     The printer `print` reads the member of a key and the key, and gives the printed key, `none` for
@@ -432,6 +439,58 @@ theorem update_commute {print : M → Out → Option (Option A)}
               refine hnot w ?_
               rw [← hP']
               exact List.mem_filterMap.mpr ⟨k, hk, by rw [hs]; rfl⟩
+
+/-! ## The key update over a slice -/
+
+section Slice
+
+variable [DecidableEq A]
+
+/-- **The update of one member of a slice**: the update where the codec decides the tag at the
+    literal `v`. -/
+def updateAt (print : M → Out → Option (Option A)) (keys : List (KeyDef N M))
+    (dec : List (N × String)) (tag : N) (ch : List (N × Option String)) (v : String) : Verdict A :=
+  update print keys ((tag, v) :: dec) ch
+
+/-- **The update over a slice**: the verdict of the first literal where every literal gives that
+    verdict, and `none` where two literals disagree or the slice is empty. -/
+def updateSlice (print : M → Out → Option (Option A)) (keys : List (KeyDef N M))
+    (dec : List (N × String)) (tag : N) (lits : List String) (ch : List (N × Option String)) :
+    Option (Verdict A) :=
+  (lits.head?.map (updateAt print keys dec tag ch)).filter fun r =>
+    lits.all fun v => decide (updateAt print keys dec tag ch v = r)
+
+/-- **A slice of one literal is the update of that literal.** -/
+theorem updateSlice_single {print : M → Out → Option (Option A)} {keys : List (KeyDef N M)}
+    {dec : List (N × String)} {tag : N} {ch : List (N × Option String)} {v : String} :
+    updateSlice print keys dec tag [v] ch = some (updateAt print keys dec tag ch v) := by
+  simp [updateSlice]
+
+/-- **Each member of a slice gives the verdict of the slice.** -/
+theorem updateSlice_member {print : M → Out → Option (Option A)} {keys : List (KeyDef N M)}
+    {dec : List (N × String)} {tag : N} {lits : List String} {ch : List (N × Option String)}
+    {r : Verdict A} (h : updateSlice print keys dec tag lits ch = some r) :
+    ∀ v ∈ lits, updateAt print keys dec tag ch v = r := fun v hv =>
+  of_decide_eq_true (List.all_eq_true.mp (Option.filter_eq_some_iff.mp h).2 v hv)
+
+/-- **The update over a slice commutes with encode.** Where the slice gives a patch `P`, and `x`
+    is an item that agrees with the decided values and holds the literal `v` of the slice at the
+    tag, the law of the update holds at `x`: the update of the member `v` gives `P`. -/
+theorem updateSlice_commute {print : M → Out → Option (Option A)} {keys : List (KeyDef N M)}
+    {dec : List (N × String)} {tag : N} {lits : List String} {ch : List (N × Option String)}
+    {P : List (String × Option A)} (hnd : (keys.map KeyDef.name).Nodup)
+    (hP : updateSlice print keys dec tag lits ch = some (.patch P)) {v : String} (hv : v ∈ lits)
+    {x : Item N} (hx : ∀ n w, ((tag, v) :: dec).lookup n = some w → x n = some w) :
+    ∀ k ∈ keys,
+      (∀ w, (k.name, w) ∈ P →
+        print k.mem (keyOf false false (applied (fun n => ((tag, v) :: dec).lookup n) ⟨ch⟩ x)
+          k.spec) = some w) ∧
+      ((∀ w, (k.name, w) ∉ P) →
+        keyOf false false (applied (fun n => ((tag, v) :: dec).lookup n) ⟨ch⟩ x) k.spec =
+          keyOf false false x k.spec) :=
+  update_commute hnd (updateSlice_member hP v hv) hx
+
+end Slice
 
 /-! ## The finite presentation of a spec -/
 
