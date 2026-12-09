@@ -198,8 +198,10 @@ describe('Rotorise Performance Baseline', () => {
         // 6175 -> 4641: the check compares no signature of the encode side, so the checker builds no type that an encode returns
         // 4641 -> 3908: the check omits the pin of the written attributes, which the codec and the check build from one spec
         // 3908 -> 3256: the check reads the spec without NoInfer, so the decoded object of the codec is one instantiation
-        attest.instantiations([3256, 'instantiations'])
-        floor(3256)
+        // 3256 -> 3625: the block builds a `tableItem`. The block measured 3557 when the table item split from the
+        // entry, and 3625 when the entry lost its codec. The three blocks of `tableEntry` fell by 54 in that pass
+        attest.instantiations([3625, 'instantiations'])
+        floor(3625)
     })
 
     it('measures the codec of a union of many fields, because the decoded type of each option reads no encode result', () => {

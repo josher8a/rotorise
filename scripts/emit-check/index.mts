@@ -27,6 +27,7 @@ import {
     spread,
     string,
     tableEntry,
+    tableItem,
     undefinable,
     union,
     item,
@@ -86,11 +87,11 @@ export const Packs = scope({
 export const { Pet: PackPet } = Packs
 export const Families = scope({ Family: object({ name: string, children: optional(array(ref('Family'))) }) })
 export const { Family } = Families
-export const CodedPets = tableEntry<{ petId: string; name: string }>()(
+export const CodedPets = tableItem<{ petId: string; name: string }>()(
     { PK: ['petId'], GSI1SK: 'name' },
     { codec: item(object({ petId: string, name: string })), key: { partition: 'PK' } },
 )
-export const TaggedPets = tableEntry<PetRow>()(
+export const TaggedPets = tableItem<PetRow>()(
     { PK: ['petId'], SK: { discriminator: 'kind', spec: { DOG: ['ownerId'], CAT: null } } },
     {
         codec: item(
@@ -176,12 +177,11 @@ export const PetRowKeys = PetRows.keys(['PK'], { petId: 'p1', kind: 'CAT' })
 export const PetRowUpdate = PetRows.keyUpdates({ petId: 'p1' })
 export const PetRowPath = PetRows.path()
 export const CodedKey = CodedPets.key('PK', { petId: 'p1' })
-export const CodedEntry = CodedPets.toEntry({ petId: 'p1', name: 'Rex' })
 export const CodedKeys = CodedPets.keys(['PK'], { petId: 'p1', name: 'Rex' })
 export const CodedCondition = CodedPets.keyCondition({ petId: 'p1' })
 export const CodedUpdate = CodedPets.keyUpdates({ name: 'Tom' })
-export const CodedItem = CodedPets.toItem({ petId: 'p1', name: 'Rex' })
-export const CodedFrom = CodedPets.fromItem({ petId: { S: 'p1' }, name: { S: 'Rex' } })
+export const CodedItem = CodedPets.encode({ petId: 'p1', name: 'Rex' })
+export const CodedFrom = CodedPets.decode({ petId: { S: 'p1' }, name: { S: 'Rex' } })
 export const CodedPath = CodedPets.path()
 
 // One record for each entry. `satisfies` asks for each key of the entry, so a method that a later pass adds
@@ -206,9 +206,6 @@ export const PetRowPins = {
     path: PetRows.path(),
 } satisfies { [K in keyof typeof PetRows]: unknown }
 export const CodedPins = {
-    toEntry: CodedPets.toEntry({ petId: 'p1', name: 'Rex' }),
-    unsafeToEntry: CodedPets.unsafeToEntry({ petId: 'p1', name: 'Rex' }),
-    fromEntry: CodedPets.fromEntry(CodedPets.unsafeToEntry({ petId: 'p1', name: 'Rex' })),
     key: {
         plain: CodedPets.key('PK', { petId: 'p1' }),
         depth: CodedPets.key('PK', { petId: 'p1' }, { depth: 1 }),
@@ -235,16 +232,13 @@ export const CodedPins = {
     unsafeKeyCondition: CodedPets.unsafeKeyCondition({ petId: 'p1' }),
     infer: CodedPets.infer,
     path: CodedPets.path(),
-    toItem: CodedPets.toItem({ petId: 'p1', name: 'Rex' }),
-    unsafeToItem: CodedPets.unsafeToItem({ petId: 'p1', name: 'Rex' }),
-    fromItem: CodedPets.fromItem({ petId: { S: 'p1' }, name: { S: 'Rex' } }),
-    unsafeFromItem: CodedPets.unsafeFromItem({ petId: { S: 'p1' }, name: { S: 'Rex' } }),
+    encode: CodedPets.encode({ petId: 'p1', name: 'Rex' }),
+    unsafeEncode: CodedPets.unsafeEncode({ petId: 'p1', name: 'Rex' }),
+    decode: CodedPets.decode({ petId: { S: 'p1' }, name: { S: 'Rex' } }),
+    unsafeDecode: CodedPets.unsafeDecode({ petId: { S: 'p1' }, name: { S: 'Rex' } }),
     codec: CodedPets.codec,
 } satisfies { [K in keyof typeof CodedPets]: unknown }
 export const TaggedPins = {
-    toEntry: TaggedPets.toEntry({ petId: 'p1', kind: 'CAT' }),
-    unsafeToEntry: TaggedPets.unsafeToEntry({ petId: 'p1', kind: 'CAT' }),
-    fromEntry: TaggedPets.fromEntry(TaggedPets.unsafeToEntry({ petId: 'p1', kind: 'CAT' })),
     key: TaggedPets.key('PK', { petId: 'p1' }),
     unsafeKey: TaggedPets.unsafeKey('PK', { petId: 'p1' }),
     keyUpdates: TaggedPets.keyUpdates({ petId: 'p1' }),
@@ -253,14 +247,14 @@ export const TaggedPins = {
     unsafeKeys: TaggedPets.unsafeKeys(['PK'], { petId: 'p1', kind: 'CAT' }),
     infer: TaggedPets.infer,
     path: TaggedPets.path(),
-    toItem: TaggedPets.toItem({ petId: 'p1', kind: 'CAT' }),
-    unsafeToItem: TaggedPets.unsafeToItem({ petId: 'p1', kind: 'CAT' }),
-    fromItem: TaggedPets.fromItem({ petId: { S: 'p1' }, kind: { S: 'CAT' } }),
-    unsafeFromItem: TaggedPets.unsafeFromItem({ petId: { S: 'p1' }, kind: { S: 'CAT' } }),
+    encode: TaggedPets.encode({ petId: 'p1', kind: 'CAT' }),
+    unsafeEncode: TaggedPets.unsafeEncode({ petId: 'p1', kind: 'CAT' }),
+    decode: TaggedPets.decode({ petId: { S: 'p1' }, kind: { S: 'CAT' } }),
+    unsafeDecode: TaggedPets.unsafeDecode({ petId: { S: 'p1' }, kind: { S: 'CAT' } }),
     codec: TaggedPets.codec,
 } satisfies { [K in keyof typeof TaggedPets]: unknown }
 // the form of `keyCondition` with the name of an index
-export const IndexedPets = tableEntry<{ petId: string; name: string }>()(
+export const IndexedPets = tableItem<{ petId: string; name: string }>()(
     { PK: ['petId'], GSI1PK: 'name' },
     { codec: item(object({ petId: string, name: string })), key: { partition: 'PK' }, indexes: { GSI1: { partition: 'GSI1PK' } } },
 )
@@ -270,5 +264,5 @@ export const IndexedCondition = IndexedPets.keyCondition('GSI1', { name: 'Rex' }
 // `tableEntry`. The declaration has no name for the type of `key`, `toEntry` and `keyUpdates` on
 // TypeScript 5 and 6 (TS2742 or TS2883, TS4023, TS7056), and none for the function on each compiler
 // (TS5088):
-//   export const { key, toEntry, keyUpdates } = CodedPets
+//   export const { key, toEntry, keyUpdates } = PetRows
 //   export const forPets = tableEntry<PetRow>()

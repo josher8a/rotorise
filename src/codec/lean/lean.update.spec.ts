@@ -7,7 +7,7 @@
  * one of three kinds, or a patch where each written key is the attribute at a member with a text, and
  * a removed key has no value. The member of a key comes from the declaration of the schema, and the
  * member of a written attribute comes from what the host wrote, so the comparator holds the host to
- * the member that `toItem` writes. The gate checks each row in the kernel against `update` and
+ * the member that `encode` writes. The gate checks each row in the kernel against `update` and
  * `Tree.foot`.
  *
  * The host spec of each key comes from the tree of the row, so the host and the row cannot read two
@@ -17,7 +17,12 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CodecError, keyComponents, tableEntry } from '../../Rotorise'
+import {
+    CodecError,
+    keyComponents,
+    tableEntry,
+    tableItem,
+} from '../../Rotorise'
 import { item, number, object, string } from '../codec'
 import {
     leanUpdateModule,
@@ -160,10 +165,10 @@ type Host = {
 
 /** The table entry of `src/` for the keys of a schema, with the constants that the codec decides. */
 const entryOf = (schema: Schema): Host => {
-    const make = tableEntry<Record<string, unknown>>() as unknown as (
-        keys: unknown,
-        options: unknown,
-    ) => Host
+    // a schema with a codec is a table item, and the key layer of the two tables is one
+    const make = (schema.plain ? tableEntry : tableItem)<
+        Record<string, unknown>
+    >() as unknown as (keys: unknown, options: unknown) => Host
     const names = new Set<string>(schema.decided.map(([name]) => name))
     const visit = (tree: UpdateTree): void => {
         if (tree.kind === 'match') {
@@ -605,7 +610,7 @@ describe('the key updates of the pool', () => {
         })
     })
 
-    it('writes the member of a number key as N, the member that toItem writes', () => {
+    it('writes the member of a number key as N, the member that encode writes', () => {
         expect(row('aged_writes_a_number').outcome).toEqual({
             kind: 'patch',
             entries: [['GSI1SK', [true, '3']]],

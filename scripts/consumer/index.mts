@@ -21,6 +21,7 @@ import {
     string,
     type StringCodec,
     tableEntry,
+    tableItem,
     union,
 } from 'rotorise'
 import { arbitraryOf, checkRoundTrip, rngFrom } from 'rotorise/testing'
@@ -95,14 +96,22 @@ type Sort<Name extends string> =
     | { readonly name: Name; readonly equals: Member }
     | { readonly name: Name; readonly beginsWith: Attribute<'S'> }
 
-// The methods of an entry with a codec. One record holds one pin for each key of the entry, so a method
+// The methods of a table item. One record holds one pin for each key of the table item, so a method
 // that a later pass adds with no pin is an error here: `satisfies` asks for each key of `Kennels`. A method
 // with more than one form holds one pin for each form.
 type Kennel = { petId: string; shelterId: string; name: string; age: number }
-export const Kennels = tableEntry<Kennel>()(
+export const Kennels = tableItem<Kennel>()(
     { PK: ['petId'], SK: ['name'], GSI1PK: 'shelterId', GSI1SK: ['age'] },
     {
         codec: item(object({ petId: string, shelterId: string, name: string, age: number })),
+        key: { partition: 'PK', sort: 'SK' },
+        indexes: { GSI1: { partition: 'GSI1PK', sort: 'GSI1SK' } },
+    },
+)
+// The entry of the same schema, with no codec: the row operations of an entry.
+export const KennelEntries = tableEntry<Kennel>()(
+    { PK: ['petId'], SK: ['name'], GSI1PK: 'shelterId', GSI1SK: ['age'] },
+    {
         key: { partition: 'PK', sort: 'SK' },
         indexes: { GSI1: { partition: 'GSI1PK', sort: 'GSI1SK' } },
     },
@@ -138,9 +147,6 @@ const storedKennel = {
     age: { N: '3' },
 } as const
 export const kennelPins = {
-    toEntry: pinned<Result<KennelEntry>>()(Kennels.toEntry(kennel)),
-    unsafeToEntry: pinned<KennelEntry>()(Kennels.unsafeToEntry(kennel)),
-    fromEntry: pinned<Kennel>()(Kennels.fromEntry(Kennels.unsafeToEntry(kennel))),
     key: {
         plain: pinned<Result<'PETID#p1'>>()(Kennels.key('PK', ids)),
         ofOne: pinned<Result<'s1'>>()(Kennels.key('GSI1PK', shelter)),
@@ -207,10 +213,10 @@ export const kennelPins = {
         // @ts-expect-error the entity holds no attribute `nope`, so the path refuses the name
         Kennels.path().nope,
     ],
-    toItem: pinned<Result<KennelRow>>()(Kennels.toItem(kennel)),
-    unsafeToItem: pinned<KennelRow>()(Kennels.unsafeToItem(kennel)),
-    fromItem: pinned<Result<Kennel>>()(Kennels.fromItem(storedKennel)),
-    unsafeFromItem: pinned<Kennel>()(Kennels.unsafeFromItem(storedKennel)),
+    encode: pinned<Result<KennelRow>>()(Kennels.encode(kennel)),
+    unsafeEncode: pinned<KennelRow>()(Kennels.unsafeEncode(kennel)),
+    decode: pinned<Result<Kennel>>()(Kennels.decode(storedKennel)),
+    unsafeDecode: pinned<Kennel>()(Kennels.unsafeDecode(storedKennel)),
     codec: pinned<
         ItemCodec<
             Kennel,
@@ -223,6 +229,15 @@ export const kennelPins = {
         >
     >()(Kennels.codec),
 } satisfies { [K in keyof typeof Kennels]: unknown }
+
+// The row operations of an entry, which a table item does not have.
+export const kennelEntryPins = {
+    toEntry: pinned<Result<KennelEntry>>()(KennelEntries.toEntry(kennel)),
+    unsafeToEntry: pinned<KennelEntry>()(KennelEntries.unsafeToEntry(kennel)),
+    fromEntry: pinned<Kennel>()(
+        KennelEntries.fromEntry(KennelEntries.unsafeToEntry(kennel)),
+    ),
+}
 
 // The entry of a union, with a match key: an arm that names no key gives no key.
 const pet: Pet = { petId: 'p1', kind: 'CAT' }

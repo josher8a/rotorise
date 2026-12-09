@@ -16,7 +16,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { tableEntry } from '../../Rotorise'
+import { tableEntry, tableItem } from '../../Rotorise'
 import type { AttributeMap, AttributeValue } from '../attribute'
 import {
     CodecError,
@@ -1323,7 +1323,7 @@ describe('the sort condition rows, against the model of a condition', () => {
 /**
  * **The item rows, against the model of the row of an item.**
  *
- * `toItem` of `src/` writes the row of the codec with the key of each key name. The keys of the pool
+ * `encode` of a table item of `src/` writes the row of the codec with the key of each key name. The keys of the pool
  * are a composite key of text, a key of one attribute of a string, of a number, of a decimal and of a
  * number below an object, and a key of one optional attribute. Each item is a draw that the keys
  * build, and a draw that a key refuses. The gate checks each row in the kernel against
@@ -1456,7 +1456,7 @@ const printedAt = (value: AttrText, prefix = ''): [string, string][] =>
           )
         : [[prefix, value.value]]
 
-/** The attribute that `toItem` wrote at a key name: a member and a text, or none. */
+/** The attribute that `encode` wrote at a key name: a member and a text, or none. */
 const writtenAt = (
     row: AttributeMap,
     name: string,
@@ -1471,7 +1471,7 @@ const writtenAt = (
 }
 
 /**
- * The rows that a refusal of a key in `toItem` gives: the separator, the empty value, a lacking component, the
+ * The rows that a refusal of a key in `encode` gives: the separator, the empty value, a lacking component, the
  * empty value of `sparse`, and the empty component of the composite key of `composite`.
  */
 const REFUSED_ITEM_ROWS = 5
@@ -1481,11 +1481,11 @@ const itemRows = (): ItemRow[] => {
     const seen = new Set<string>()
     const separator = '#'
     for (const one of itemSpecs) {
-        const make = tableEntry<Record<string, unknown>>() as unknown as (
+        const make = tableItem<Record<string, unknown>>() as unknown as (
             schema: unknown,
             options: unknown,
         ) => {
-            readonly toItem: (item: object) => unknown
+            readonly encode: (item: object) => unknown
             readonly codec: {
                 readonly encode: (item: object) => unknown
             }
@@ -1532,7 +1532,7 @@ const itemRows = (): ItemRow[] => {
             }))
             // a refusal of a key has a kind of a key. The model has no row for a write that the codec
             // refuses, and the pool draws none, so a refusal of another kind is a defect of the draw
-            const result = entry.toItem(draw)
+            const result = entry.encode(draw)
             if (
                 result instanceof CodecError &&
                 !['key', 'separator', 'decided', 'rewrite'].includes(

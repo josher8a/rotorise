@@ -11,7 +11,8 @@
  * constraint that types the parameter `any` removes the refusal at a name and fails these tests.
  */
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { tableEntry } from '../../../Rotorise'
+import { tableEntry, tableItem } from '../../../Rotorise'
+import { item, number, object, string } from '../../codec'
 
 type Pet = {
     petId: string
@@ -256,5 +257,23 @@ describe('a function with no annotation reads the type of the value of its compo
             },
         })
         expect(Pets.unsafeKey('PK', pet)).toBe('AGE#3')
+    })
+    it('gives the parameter the type of the attribute on a table item, while the checker still infers the codec', () => {
+        const Aged = tableItem<{ petId: string; age: number }>()(
+            {
+                PK: ['petId'],
+                SK: [
+                    {
+                        at: 'age',
+                        value: (x) => {
+                            expectTypeOf(x).toEqualTypeOf<number>()
+                            return x.toFixed(0)
+                        },
+                    },
+                ],
+            },
+            { codec: item(object({ petId: string, age: number })) },
+        )
+        expect(Aged.unsafeKey('SK', { petId: 'p1', age: 3 })).toBe('AGE#3')
     })
 })

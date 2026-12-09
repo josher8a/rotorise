@@ -53,9 +53,16 @@ import {
 } from '../../codec'
 import { keyValueOf } from '../../nativeWrite'
 
-/** The entry, without the types that a cast would otherwise ask for. */
-const loose = (schema: unknown, options?: unknown) =>
-    (tableEntry as unknown as () => (...a: unknown[]) => any)()(schema, options)
+/** The table, without the types that a cast would otherwise ask for. A codec makes it a table item. */
+const loose = (
+    schema: unknown,
+    options?: { readonly codec?: unknown; readonly [option: string]: unknown },
+) =>
+    (
+        (options?.codec === undefined
+            ? tableEntry
+            : tableItem) as unknown as () => (...a: unknown[]) => any
+    )()(schema, options)
 
 type Row = { a: string; b: string }
 

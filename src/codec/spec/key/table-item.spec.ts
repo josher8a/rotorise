@@ -18,10 +18,11 @@ const Pets = tableItem<Pet>()(
     { PK: ['petId'], SK: ['shelterId', 'petId'], GSI1PK: ['shelterId'] },
     { codec },
 )
-const PetEntries = tableEntry<Pet>()(
-    { PK: ['petId'], SK: ['shelterId', 'petId'], GSI1PK: ['shelterId'] },
-    { codec },
-)
+const PetEntries = tableEntry<Pet>()({
+    PK: ['petId'],
+    SK: ['shelterId', 'petId'],
+    GSI1PK: ['shelterId'],
+})
 
 const pets: readonly Pet[] = [
     { petId: 'p1', shelterId: 's1', price: '10.5', age: 3 },
@@ -29,9 +30,16 @@ const pets: readonly Pet[] = [
 ]
 
 describe('a table item', () => {
-    it('writes the item that the coded entry writes, keys included', () => {
+    it('writes each key that the entry of the same schema writes, beside the attributes of the codec', () => {
         for (const pet of pets) {
-            expect(Pets.encode(pet)).toEqual(PetEntries.toItem(pet))
+            const written = Pets.unsafeEncode(pet)
+            expect(Pets.encode(pet)).toEqual(written)
+            const keys = PetEntries.unsafeKeys(['PK', 'SK', 'GSI1PK'], pet)
+            expect({
+                PK: written.PK,
+                SK: written.SK,
+                GSI1PK: written.GSI1PK,
+            }).toEqual(keys)
         }
         expect(Pets.unsafeEncode(pets[0] as Pet)).toEqual({
             petId: { S: 'p1' },
@@ -94,5 +102,12 @@ describe('a table item', () => {
             // @ts-expect-error the codec is required
             tableItem<Pet>()({ PK: ['petId'] }, {}),
         ).toThrow('a table item needs a codec')
+    })
+
+    it('is the only table that holds a codec: an entry refuses a codec at construction, and names tableItem', () => {
+        const options: object = { codec }
+        expect(() =>
+            tableEntry<Pet>()({ PK: ['petId'] }, options as never),
+        ).toThrow('The codec of a whole row is `tableItem`')
     })
 })

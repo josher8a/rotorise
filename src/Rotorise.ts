@@ -2802,8 +2802,6 @@ export type TableEntryDefinition<
     in out Entity,
     in out Schema,
     in out Separator extends string,
-    in out CodecSpec = undefined,
-    in out CodecRest = undefined,
     in out Roles = undefined,
     in out Indexes = undefined,
 > = {
@@ -2811,19 +2809,9 @@ export type TableEntryDefinition<
         Entity,
         Schema,
         Separator,
-        CodecSpec,
-        CodecRest,
         Roles,
         Indexes
-    >]: TableEntryBody<
-        Entity,
-        Schema,
-        Separator,
-        CodecSpec,
-        CodecRest,
-        Roles,
-        Indexes
-    >[K]
+    >]: TableEntryBody<Entity, Schema, Separator, Roles, Indexes>[K]
 }
 
 /**
@@ -2882,40 +2870,27 @@ type TableEntryBody<
     Entity,
     Schema,
     Separator extends string,
-    CodecSpec = undefined,
-    CodecRest = undefined,
     Roles = undefined,
     Indexes = undefined,
-> = EntryRows<Entity, Schema, Separator, CodecSpec, CodecRest> &
-    KeyLayer<Entity, Schema, Separator, CodecSpec, CodecRest, Roles, Indexes> &
-    ([CodecSpec] extends [undefined]
-        ? Record<never, never>
-        : EntryCodecMethods<Entity, Schema, CodecSpec, CodecRest, Separator>)
+> = EntryRows<Entity, Schema, Separator> &
+    KeyLayer<Entity, Schema, Separator, undefined, undefined, Roles, Indexes>
 
 /** The row operations of an entry: the entity to the entry, and the entry back to the entity. */
-type EntryRows<
-    Entity,
-    Schema,
-    Separator extends string,
-    CodecSpec,
-    CodecRest,
-> = {
+type EntryRows<Entity, Schema, Separator extends string> = {
     /**
      * Converts a raw entity into a table entry with all keys computed.
      *
-     * With a codec, the codec owns the names of the item: the run time refuses a name that the codec
-     * does not write, and the type checks no name. Without a codec, the entry checks no value of the
-     * item, so the type refuses a name that the entity does not hold. A variable typed as the entity
-     * passes that check. A refusal is a `CodecError` value.
+     * The entry checks no value of the item, so the type refuses a name that the entity does not hold.
+     * A variable typed as the entity passes that check. A refusal of a key is a `CodecError` value.
      */
     toEntry: <const ExactEntity extends Entity>(
-        item: NamesChecked<CodecSpec, Entity, ExactEntity>,
-    ) => Result<HeldEntry<ExactEntity, Schema, Separator, CodecSpec, CodecRest>>
+        item: ExactDeep<Entity, ExactEntity>,
+    ) => Result<HeldEntry<ExactEntity, Schema, Separator, undefined, undefined>>
 
     /** The same, throwing the error that `toEntry` returns. */
     unsafeToEntry: <const ExactEntity extends Entity>(
-        item: NamesChecked<CodecSpec, Entity, ExactEntity>,
-    ) => HeldEntry<ExactEntity, Schema, Separator, CodecSpec, CodecRest>
+        item: ExactDeep<Entity, ExactEntity>,
+    ) => HeldEntry<ExactEntity, Schema, Separator, undefined, undefined>
 
     /**
      * Removes the computed keys. A read never reads a key, so a stale key and a missing key give the
@@ -2926,8 +2901,8 @@ type EntryRows<
             Entity,
             Schema,
             Separator,
-            CodecSpec,
-            CodecRest
+            undefined,
+            undefined
         >,
     >(
         entry: Entry,
@@ -3068,32 +3043,6 @@ type KeyLayer<
                   attributes: Partial<Entity> & Record<string, unknown>,
               ): KeyCondition<Extract<Indexes[Index], KeyRoles>, Index>
           })
-
-/** Present only when a codec spec was given. `fromItem` never reads the computed keys. */
-type EntryCodecMethods<
-    Entity,
-    Schema,
-    CodecSpec,
-    CodecRest,
-    Separator extends string,
-> = {
-    /** Entity to a complete item. A refusal of the codec and a refusal of a key are both values. */
-    toItem: (
-        item: Entity,
-    ) => Result<EncodedItem<Entity, Schema, CodecSpec, CodecRest, Separator>>
-    /** The same, throwing. */
-    unsafeToItem: (
-        item: Entity,
-    ) => EncodedItem<Entity, Schema, CodecSpec, CodecRest, Separator>
-    /** Item back to the entity. Key attributes are not decoded, because they are not the entity. */
-    fromItem: (item: StoredItem) => Result<Entity>
-    /** The same, throwing. */
-    unsafeFromItem: (item: StoredItem) => Entity
-    /** The attribute codecs. A union entity takes a tagged codec. */
-    codec: IsVariantSpec<CodecSpec> extends true
-        ? TaggedCodec<Entity, CodecSpec>
-        : ItemCodec<Entity, CodecSpec>
-}
 
 /**
  * Intersected with the options argument, because the codec arrives there and fixes `CodecSpec`. A
@@ -3632,26 +3581,16 @@ const refuseBareSeparator = (): never => {
 }
 
 /**
- * DynamoDB normalises a number on write, so `1e-7` and `0.0000001` are one key.
+ * An entry has no codec, so the numeral of a key of `N` is the print of a `number` or of a `bigint`.
  * The AWS SDK marshaller writes an integer past the safe range in full, as a `bigint`.
  */
 const heldKey = (
-    name: string,
     key: Carrying<KeyMember>,
-): Result<string | number | bigint | Uint8Array> => {
+): string | number | bigint | Uint8Array => {
     if ('S' in key) return key.S
     if ('B' in key) return key.B
-    const numeral = key.N
-    const held = Number(numeral)
-    if (Math.abs(held) <= Number.MAX_SAFE_INTEGER) {
-        const same = DynamoNumber.fromNumber(held)
-        if (!(same instanceof CodecError) && same.digits === numeral)
-            return held
-    }
-    if (/^-?\d+$/.test(numeral)) return BigInt(numeral)
-    return keyRefusal(
-        `'${name}' holds a number that the AWS SDK marshaller cannot write: it is no integer, and no JS number holds it exactly. Read the key from toItem, which writes it as the attribute that it is.`,
-    )
+    const held = Number(key.N)
+    return Math.abs(held) <= Number.MAX_SAFE_INTEGER ? held : BigInt(key.N)
 }
 
 /** The kind lets a caller tell a key refusal from a codec refusal. */
@@ -4064,12 +4003,964 @@ type CodecRefused<Entity, CodecSpec> = IsUnion<Entity> extends true
     : false
 
 /** The record infers `CodecSpec`, and the error lands on `codec` with its text first. */
-type TaggedOrRefused<Entity, CodecSpec> = undefined extends CodecSpec
+type TaggedOrRefused<Entity, CodecSpec> = IsVariantSpec<CodecSpec> extends true
     ? TaggedCodec<Entity, CodecSpec>
-    : IsVariantSpec<CodecSpec> extends true
-      ? TaggedCodec<Entity, CodecSpec>
-      : ErrorMessage<'[tableEntry] an entity that is a union takes a codec `union` built with a discriminator, because a record of codecs states the attributes of one variant'> &
-            CodecSpec
+    : ErrorMessage<'[tableEntry] an entity that is a union takes a codec `union` built with a discriminator, because a record of codecs states the attributes of one variant'> &
+          CodecSpec
+
+/**
+ * The run time of a table: the key layer, and the row operations. Without a codec the row operations are
+ * those of an entry, and with a codec those of a table item. The run time states none of the type
+ * parameters, so each public constructor casts the result.
+ */
+const buildTable = (
+    schema: Record<string, unknown>,
+    options: unknown,
+): Record<string, unknown> => {
+    // TS2339: the type of `options` holds an `ErrorMessage` for a bare separator, which `refuseBareSeparator` throws on.
+    const {
+        codec: codecSpec,
+        separator,
+        key: roles,
+        indexes,
+    } = (
+        typeof options === 'string' ? refuseBareSeparator() : (options ?? {})
+    ) as {
+        codec?: unknown
+        separator?: string
+        key?: KeyRoles
+        indexes?: Readonly<Record<string, KeyRoles>>
+    }
+
+    const sep = separator ?? '#'
+    // a plain `string` separator is no literal, so the type cannot refuse it
+    if (sep === '' || typeof sep !== 'string') {
+        throw new RotoriseError('Separator must not be an empty string')
+    }
+    // a longer separator joins two lists into one key
+    if (Array.from(sep).length !== 1) {
+        throw new RotoriseError('Separator must be one character')
+    }
+
+    const expanded = Object.fromEntries(
+        Object.entries(schema).map(([name, spec]) => [
+            name,
+            expandCases(readPaths(name, spec)),
+        ]),
+    )
+
+    // construction refuses a role that names no key, or one key twice, as the type does
+    const namesOf = (where: string, given: KeyRoles): string[] => {
+        const names =
+            given.sort === undefined
+                ? [given.partition]
+                : [given.partition, given.sort]
+        for (const name of names) {
+            if (!Object.hasOwn(expanded, name)) {
+                throw new RotoriseError(
+                    `${where} names '${name}', which is no key of the schema`,
+                )
+            }
+        }
+        if (given.sort !== undefined && given.sort === given.partition) {
+            throw new RotoriseError(
+                `${where} names '${given.sort}' as the sort key and the partition key`,
+            )
+        }
+        return names
+    }
+    const tableKeyNames =
+        roles === undefined ? [] : namesOf('the key option', roles)
+    for (const [index, given] of Object.entries(indexes ?? {}))
+        namesOf(`the index '${index}'`, given)
+
+    const readItem = valueAt
+    const readGiven = readItem
+
+    checkComponents(expanded, sep)
+    // the type ties `schema` to the caller's literal type. No type ties `expanded`, the record that runs.
+    const buildKey = key()(
+        expanded as never,
+        sep,
+        // each reader is declared below, and runs at the first key, after construction
+        {
+            component: (path, value, given) => storedText(path, value, given),
+            alone: (path, value, given) => storedValue(path, value, given),
+        },
+    )
+
+    /** The codec is probed once, so the reject and the choose cannot disagree about it. */
+    const accepted: Accepted | undefined = (() => {
+        if (codecSpec === undefined) return undefined
+        if (isItemCodec(codecSpec) || isTagged(codecSpec)) {
+            const reads = carriedReads(codecSpec)
+            if (reads === undefined) {
+                throw new RotoriseError(
+                    'the codec passed here carries no reader of paths, and a key component is read by path. Build the codec with `item` or `tagged`, and pass that codec',
+                )
+            }
+            return { codec: codecSpec, reads }
+        }
+        if (isCodecLike(codecSpec)) {
+            throw new RotoriseError(
+                'the codec passed here is neither an item codec nor a tagged one. A union of maps only knows which attributes an item has once it knows which variant the item is, so it has to be able to say — which is what `tagged` adds and a bare union codec does not.',
+            )
+        }
+        throw new RotoriseError(
+            'the codec passed here is no codec. A record of attributes is no codec: wrap the record, as `item(object({ ... }))`, and pass that',
+        )
+    })()
+    const attributes = accepted?.codec
+
+    /** The choice depends on the codec only, so it is made once, not per component. */
+    const constantAt =
+        attributes === undefined
+            ? undefined
+            : isTagged(attributes)
+              ? (component: Path) =>
+                    agreedConstant(attributes, decidedName(component))
+              : (component: Path) => {
+                    // the spec, not the codec, carries the decided constant.
+                    // A component meets a decided attribute through its first name
+                    const found = own(attributes.spec, decidedName(component))
+                    return found && decidedBy(shown(component), fieldOf(found))
+                }
+
+    /** Read only from key components: a constant that no key mentions is no fact about a key. */
+    const decided: Record<string, unknown> = {}
+
+    /** A key whose discriminant chooses its components is walked again per update. */
+    const keys = Object.keys(expanded).map((name) => {
+        const spec = expanded[name]
+        const { components, narrows } = componentsOf(spec, {}, valueAt)
+        if (constantAt) {
+            for (const component of components) {
+                const value = constantAt(component)
+                if (value !== undefined) decided[decidedName(component)] = value
+            }
+        }
+        return {
+            name,
+            spec,
+            ofTable: tableKeyNames.includes(name),
+            fixed: narrows ? undefined : components,
+        }
+    })
+
+    const quoted = (names: Iterable<Path>) =>
+        [...names].map((x) => `'${shown(x)}'`).join(', ')
+
+    /** A component meets a decided attribute through its first name. */
+    const isDecided = (component: Path): boolean =>
+        Object.hasOwn(decided, decidedName(component))
+
+    /** The one statement of the predicate. The step and the refusal message both read it. */
+    const touchedBy = (changed: Record<string, unknown>) => {
+        const written = Object.keys(changed).map(pathOfName)
+        return (component: Path) =>
+            relatedToAny(component, written) && !isDecided(component)
+    }
+
+    /** The walk repeats until no key adds an attribute. A decided component joins no block. */
+    const blockOf = (
+        changed: Record<string, unknown>,
+        given: Record<string, unknown>,
+    ): Path[] => {
+        const block = Object.keys(changed)
+            .filter((name) => !Object.hasOwn(decided, name))
+            .map(pathOfName)
+        for (let grew = true; grew; ) {
+            grew = false
+            for (const key of keys) {
+                const components =
+                    key.fixed ??
+                    componentsOf(key.spec, given, readGiven).components
+                if (![...components].some((c) => relatedToAny(c, block)))
+                    continue
+                for (const component of components) {
+                    if (
+                        isDecided(component) ||
+                        block.some((held) => samePath(held, component))
+                    )
+                        continue
+                    block.push(component)
+                    grew = true
+                }
+            }
+        }
+        return block
+    }
+
+    const refusal = (
+        changed: Record<string, unknown>,
+        given: Record<string, unknown>,
+        step: {
+            key: string
+            ofTable: boolean
+            components: ReadonlySet<Path>
+        },
+    ): CodecError => {
+        const block = blockOf(changed, given)
+        const touched = [...step.components].filter(touchedBy(changed))
+        const givenNames = Object.keys(given).map(pathOfName)
+        const missing = [...step.components].filter(
+            (c) => !holdsPath(c, givenNames),
+        )
+        const head = step.ofTable
+            ? `'${step.key}' is the table's own key and is built from ${quoted(step.components)}. This change writes ${quoted(Object.keys(changed).map(pathOfName))}.`
+            : `'${step.key}' is built from ${quoted(step.components)} and this change touches ${quoted(touched)}, so it has to be rebuilt, but ${quoted(missing)} ${missing.length === 1 ? 'is' : 'are'} not given.`
+        for (const key of keys) {
+            if (!key.ofTable) continue
+            const components =
+                key.fixed ?? componentsOf(key.spec, given, readGiven).components
+            const held = [...components].filter((c) => relatedToAny(c, block))
+            if (held.length === 0) continue
+            return keyRefusal(
+                `${head} The keys tie ${step.ofTable ? 'it' : 'the change'} to ${quoted(block)}, and the block holds ${quoted(held)} of '${key.name}'. A table key freezes its block, because rewriting the block would move the item and DynamoDB cannot update a key attribute. Write the new item and delete the old one.`,
+                'rewrite',
+            )
+        }
+        const needed = [...block].filter((c) => !holdsPath(c, givenNames))
+        return keyRefusal(
+            `${head} The keys tie ${quoted(block)} together. Write ${quoted(needed)} in the change.`,
+            'rewrite',
+        )
+    }
+
+    /** `NULL` gives no key, so the set drops it. */
+    const storedAt = (slot: Field): Set<AttributeName> => {
+        const walk = (t: Term): Set<AttributeName> => {
+            if (t.kind === 'union')
+                return new Set(t.options.flatMap((o) => [...walk(o)]))
+            if (t.kind === 'held' || t.kind === 'refine' || t.kind === 'legacy')
+                return walk(t.inner)
+            const stored = member(t)
+            return new Set(stored === undefined ? [] : [stored])
+        }
+        const found = walk(slot.def)
+        found.delete('NULL')
+        return found
+    }
+
+    const slotsAt = (field: string): Field[] => {
+        if (attributes === undefined) return []
+        if (!isTagged(attributes)) {
+            const slot = own(attributes.spec, field)
+            return slot === undefined ? [] : [fieldOf(slot)]
+        }
+        return Object.values(attributes.spec)
+            .map((variant) => own(variant, field))
+            .filter((slot) => slot !== undefined)
+            .map(fieldOf)
+    }
+
+    const pathSlots = new Map<Path, Field>()
+    const pathRefusal = (path: Path, error: CodecError): CodecError =>
+        keyRefusal(
+            `'${shown(path)}' is a component of a key, and the codec cannot address that path, so the key cannot print the stored text. ${error.message}`,
+        )
+    const pathAt = (path: Path): Field | CodecError | undefined => {
+        // an entry without a codec states no slot
+        if (accepted === undefined) return undefined
+        if (pathSlots.has(path)) return pathSlots.get(path)
+        const refused = (error: CodecError) => pathRefusal(path, error)
+        const segments = path
+        // the type of `at` reads the codec, so the casts pass the arguments as `never`
+        const found = accepted.reads.atResult(
+            accepted.codec as never,
+            segments as never,
+        )
+        if (found instanceof CodecError) return refused(found)
+        // an unaddressable path is a `never` term whose `encode` refuses every value.
+        // The refusal moves to the schema.
+        const address =
+            found.def.kind === 'never' ? encodeAny(found, undefined) : undefined
+        if (address instanceof CodecError) return refused(address)
+        const slot = fieldOf(found)
+        pathSlots.set(path, slot)
+        return slot
+    }
+
+    /** A rest writes each attribute the fields lack, so a key reads it through the rest. */
+    const fieldSlots = (
+        field: string,
+        item?: Record<string, unknown>,
+    ): Field[] => {
+        if (attributes === undefined) return []
+        if (isTagged(attributes)) {
+            // a tag under a caller's adapter selects by the stored literal, as `encode` reads it.
+            // An item without a tag reads every variant.
+            const named =
+                item === undefined ||
+                item[attributes.discriminator] === undefined
+                    ? undefined
+                    : attributes.variantOf(item)
+            if (named instanceof CodecError) return []
+            const variants =
+                named === undefined ? attributes.variants() : [named]
+            return variants.flatMap((variant) => {
+                const declared = own(variant.spec, field)
+                if (declared !== undefined) return [fieldOf(declared)]
+                return variant.rest === undefined ? [] : [fieldOf(variant.rest)]
+            })
+        }
+        const declared = slotsAt(field)
+        if (declared.length > 0) return declared
+        // the erased item codec types its rest as `undefined`, and the run time holds a codec there
+        const rest = attributes.rest
+        return rest === undefined ? [] : [fieldOf(rest)]
+    }
+
+    const componentSlots = (
+        name: Path,
+        item?: Record<string, unknown>,
+    ): readonly Field[] => {
+        // slots depend on the item only through a tagged codec, so the other slots are memoized
+        const ofSchema =
+            item === undefined ||
+            attributes === undefined ||
+            !isTagged(attributes)
+        const held = ofSchema ? slotMemo.get(name) : undefined
+        if (held !== undefined) return held
+        const slots = slotsOf(name, item)
+        if (ofSchema) slotMemo.set(name, slots)
+        return slots
+    }
+    const slotMemo = new Map<Path, readonly Field[]>()
+    const slotsOf = (
+        name: Path,
+        item?: Record<string, unknown>,
+    ): readonly Field[] => {
+        const [field, ...below] = name
+        if (field !== undefined && below.length === 0)
+            return fieldSlots(field, item)
+        if (attributes === undefined) return []
+        // construction refused each unaddressable path, so a path here has its slot
+        const slot = pathSlots.get(name)
+        if (slot === undefined)
+            throw new Error(
+                `the key layer holds no slot for the path '${shown(name)}': construction missed the path`,
+            )
+        return [slot]
+    }
+
+    /** The run time returns an error value for each item of such a key, so the refusal moves to construction. */
+    const slotsAtConstruction = (name: Path): readonly Field[] => {
+        const [field, ...below] = name
+        if (field === undefined || below.length > 0) {
+            const slot = pathAt(name)
+            if (failed(slot)) throw new RotoriseError(slot.message)
+        }
+        const slots = componentSlots(name)
+        if (attributes !== undefined && slots.length === 0)
+            throw new RotoriseError(
+                `'${shown(name)}' is a component of a key, and the codec declares no attribute of that name, so the key cannot print the stored text`,
+            )
+        return slots
+    }
+
+    /** Under a caller's adapter, the key holds the stored payload, not the value. */
+    const storedValue = (
+        path: Path,
+        value: unknown,
+        item: Record<string, unknown>,
+    ): Result<unknown> => {
+        if (attributes === undefined) return value
+        const slots = componentSlots(path, item)
+        if (slots.length === 0) return value
+        const written = keyAttribute(slots, value)
+        if (written instanceof CodecError) return codecRefuses(path, written)
+        if (!slots.some((slot) => isCallerPin(storedPin(slot.def))))
+            return value
+        if (written === undefined) return value
+        // the codec wrote `written`, so it carries one member and the read needs no parse
+        if (typeof written.S === 'string') return written.S
+        if (typeof written.N === 'string') return written.N
+        if (written.B instanceof Uint8Array) return written.B
+        return value
+    }
+
+    /** A key follows its attribute on every route that writes a row. */
+    const storedText = (
+        path: Path,
+        value: unknown,
+        item: Record<string, unknown>,
+    ): Result<unknown> => {
+        if (attributes === undefined) return value
+        const slots = componentSlots(path, item)
+        if (slots.length === 0) return value
+        const written = keyAttribute(slots, value)
+        if (written instanceof CodecError) return codecRefuses(path, written)
+        if (written !== undefined) {
+            if (typeof written.S === 'string') return written.S
+            if (typeof written.N === 'string') return written.N
+        }
+        return keyRefusal(
+            `'${shown(path)}' is a component of a key, and the codec writes no text or number for the value, so the key cannot print it.`,
+        )
+    }
+
+    /**
+     * No value exists at construction, so the test compares the terms. The discriminator is exempt: each variant states its own literal.
+     */
+    const oneCodec = (
+        name: string,
+        field: Path,
+        slots: readonly Field[],
+    ): void => {
+        const [top, ...below] = field
+        if (
+            isTagged(attributes) &&
+            below.length === 0 &&
+            top === attributes.discriminator
+        )
+            return
+        const [firstSlot, ...otherSlots] = slots
+        if (
+            firstSlot !== undefined &&
+            otherSlots.some((other) => !sameTerm(firstSlot.def, other.def))
+        ) {
+            throw new RotoriseError(
+                `'${name}' is built from '${shown(field)}', which two variants write with two codecs. A key attribute has one codec, so every variant writes the key one way.`,
+            )
+        }
+    }
+
+    /**
+     * A `legacy` reads two stored forms as one value, so one key would split across two items.
+     * A type twin costs more checker work than the attest baselines allow, so the refusal runs at construction only.
+     */
+    const noLegacy = (
+        name: string,
+        field: Path,
+        slots: readonly Field[],
+    ): void => {
+        if (slots.some((slot) => widensRead(slot.def)))
+            throw new RotoriseError(
+                `'${name}' is built from '${shown(field)}', which reads a \`legacy\`. A key addresses one item, and a \`legacy\` reads two stored forms as one value, so one identity splits across two items. A lookup by the current form misses the item that holds the older form. Migrate the attribute first, or key on a field that does not change.`,
+            )
+    }
+
+    /** An entry without a codec has no member here, so the run time reads the member of each value. */
+    const memberOfKey = (
+        name: string,
+        spec: Expanded,
+    ): AttributeName | undefined => {
+        const found = new Map<AttributeName, string>()
+        const arm = (value: Expanded): void => {
+            if (isMatch(value)) {
+                for (const next of Object.values(value.spec)) arm(next)
+            } else if (Array.isArray(value)) {
+                found.set('S', 'a list of components')
+                // a component without a transform prints the text that the codec writes
+                for (const { at: field, value: transform } of value) {
+                    const slots = slotsAtConstruction(field)
+                    noLegacy(name, field, slots)
+                    if (typeof transform === 'function') continue
+                    oneCodec(name, field, slots)
+                    for (const slot of slots) {
+                        const stored = storedAt(slot)
+                        if (![...stored].every((m) => m === 'S' || m === 'N'))
+                            throw new RotoriseError(
+                                `'${name}' prints '${shown(field)}' as a component, and the codec writes it as ${[...stored].join(' and ')}. A component is text or a number: write the attribute as S or N.`,
+                            )
+                    }
+                }
+            } else if (isWhole(value)) {
+                // a second slot of the field is another variant.
+                const field = value.at
+                const written = slotsAtConstruction(field)
+                oneCodec(name, field, written)
+                noLegacy(name, field, written)
+                for (const [at, slot] of written.entries()) {
+                    const stored = storedAt(slot)
+                    if (stored.size > 1) {
+                        throw new RotoriseError(
+                            `'${name}' is built from '${shown(field)}', which is stored as more than one type (${[...stored].join(' and ')}). A key attribute has one type.`,
+                        )
+                    }
+                    for (const member of stored)
+                        if (!found.has(member))
+                            found.set(
+                                member,
+                                at === 0
+                                    ? `'${shown(field)}'`
+                                    : `'${shown(field)}' in another variant`,
+                            )
+                }
+            }
+        }
+        arm(spec)
+        const [first, second] = [...found]
+        if (second !== undefined) {
+            throw new RotoriseError(
+                `'${name}' stores ${first?.[1]} as ${first?.[0]} and ${second[1]} as ${second[0]}. A key attribute has one type, so the arms of a key give one member.`,
+            )
+        }
+        return first?.[0]
+    }
+
+    /** `toItem` writes the key over a field of the same name, so the codec may not write one. */
+    for (const { name } of keys) {
+        if (slotsAt(name).length > 0) {
+            throw new RotoriseError(
+                `'${name}' is a key of the schema and a field of the codec. The codec writes no key name, because the item holds each key name once. Rename the key or the field.`,
+            )
+        }
+    }
+
+    const keyMembers = new Map(
+        keys.map((key) => [key.name, memberOfKey(key.name, key.spec)]),
+    )
+
+    /** With a codec, the codec writes the member of the key: a decimal that it writes as `N` is an `N` key. */
+    const carried = (
+        name: string,
+        item: Record<string, unknown>,
+        value: unknown,
+        written?: AttributeMap,
+        read: KeyNameReader = readItem,
+    ): Result<Carrying<KeyMember>> => {
+        const selected = select(expanded[name], item, read)
+        // a list of components and a `null` arm read no attribute of the codec
+        if (selected.kind !== 'attr') return asKey(name, value)
+        const field = selected.name
+        // a path of more than one name is no attribute, so `written` does not hold it
+        const [top] = field
+        let encoded: AttributeValue | CodecError | undefined =
+            top === undefined || field.length > 1 ? undefined : written?.[top]
+        if (encoded === undefined) {
+            const slots = componentSlots(field, item)
+            encoded = keyAttribute(slots, read(item, field))
+        }
+        if (encoded === undefined) return asKey(name, value)
+        // the key builder refuses a value that the codec refuses, so no refusal reaches here
+        if (encoded instanceof CodecError)
+            throw new Error(
+                `the key '${name}' holds a value that the codec refuses: the builder of the key missed the refusal`,
+            )
+        const stored = keyMembers.get(name)
+        // the member is decided at construction, so a write at another member is no key
+        if (stored !== undefined && memberOf(encoded) !== stored)
+            return notAKey(name)
+        return keyOfAttribute(name, encoded)
+    }
+
+    /** The codec admits one value for a decided attribute. The message names the constant, never the given value. */
+    const overDecided = (
+        given: Record<string, unknown>,
+    ): Result<Record<string, unknown>> => {
+        for (const name of Object.keys(decided)) {
+            if (
+                Object.hasOwn(given, name) &&
+                !sameConstant(given[name], decided[name])
+            ) {
+                return keyRefusal(
+                    `'${name}' is decided by the codec as '${String(decided[name])}', and this change writes another value. The codec admits one value, so write '${String(decided[name])}' or leave '${name}' out.`,
+                    'decided',
+                )
+            }
+        }
+        return { ...decided, ...given }
+    }
+
+    /** A tagged codec reads only the variant that the change names, when the change holds the discriminator. */
+    const landedBy = (
+        changed: Record<string, unknown>,
+    ):
+        | readonly (readonly [string, readonly Segment[], Reached])[]
+        | CodecError => {
+        if (accepted === undefined) return []
+        const { codec, reads } = accepted
+        const root =
+            isTagged(codec) && Object.hasOwn(changed, codec.discriminator)
+                ? codec.variantOf(changed)
+                : codec
+        if (root instanceof CodecError) return root
+        const landed: (readonly [string, readonly Segment[], Reached])[] = []
+        for (const name of Object.keys(changed)) {
+            const read: readonly [Segment, ...Segment[]] = [name]
+            // the erased TaggedRuntime states no `def`, so the cast passes the codec as `never`
+            const reached = reads.reachAt(root as never, read, name)
+            if (reached instanceof CodecError) return reached
+            landed.push([name, read, reached])
+        }
+        return landed
+    }
+
+    /**
+     * A frontier of codecs refuses only where every codec refuses. A write of `undefined` is a removal, and holds no value to check.
+     */
+    const valueRefusal = (
+        changed: Record<string, unknown>,
+        landed: readonly (readonly [string, readonly Segment[], Reached])[],
+    ): CodecError | undefined => {
+        for (const [name, segments, reached] of landed) {
+            const given = changed[name]
+            if (given === undefined) continue
+            const refusals = reached.frontier.map((codec) =>
+                encodeAny(codec, given),
+            )
+            const [first] = refusals
+            if (
+                first instanceof CodecError &&
+                refusals.every((one) => one instanceof CodecError)
+            ) {
+                // the refusal names the path of the change, as `toItem` names it
+                return segments.reduceRight<CodecError>(
+                    (error, segment) => error.under(segment),
+                    first,
+                )
+            }
+        }
+        return undefined
+    }
+
+    /** A built key is carried at the member of the key, so the patch holds the attribute that `toItem` writes. */
+    const updateKeys = (
+        changed: Record<string, unknown>,
+    ): Result<KeyUpdate<string>> => {
+        const landed = landedBy(changed)
+        if (landed instanceof CodecError) return landed
+        // `setOwn`, so a key named `__proto__` is an own attribute of the result
+        const set: Record<string, AttributeValue> = {}
+        const remove: string[] = []
+        const given = overDecided(changed)
+        if (failed(given)) return given
+        const touched = touchedBy(changed)
+
+        for (const key of keys) {
+            const components =
+                key.fixed ?? componentsOf(key.spec, given, readGiven).components
+
+            // A decided component is held, not touched, so it does not lack.
+            let touches = false
+            let lacks = false
+            for (const component of components) {
+                if (touched(component)) touches = true
+                else if (!isDecided(component)) lacks = true
+            }
+            if (!touches) continue
+
+            if (key.ofTable || lacks) {
+                return refusal(changed, given, {
+                    key: key.name,
+                    ofTable: key.ofTable,
+                    components,
+                })
+            }
+
+            // the step keeps the kind of the refusal, from the builder or the carrier
+            const stepRefusal = (error: CodecError) =>
+                keyRefusal(
+                    `'${key.name}' cannot be rebuilt from this change: ${error.message}`,
+                    error.kind,
+                )
+            const built = buildKey(key.name, given)
+            if (failed(built)) return stepRefusal(built)
+            if (built === undefined) {
+                // a key that builds no value leaves no entry, as a sparse key has no value
+                remove.push(key.name)
+                continue
+            }
+            const value = carried(key.name, given, built, undefined, readGiven)
+            if (failed(value)) return stepRefusal(value)
+            setOwn(set, key.name, value)
+        }
+
+        const wrong = valueRefusal(changed, landed)
+        if (wrong !== undefined) return wrong
+        return { set, remove }
+    }
+
+    const keyNames = keys.map((key) => key.name)
+
+    const address = (
+        name: string,
+        attributes: Record<string, unknown>,
+    ): Result<Carrying<KeyMember>> => {
+        const built = buildKey(name, attributes)
+        if (failed(built)) return built
+        if (built === undefined) {
+            return keyRefusal(
+                `'${name}' gives no key for these attributes, so it cannot address the item`,
+            )
+        }
+        return carried(name, attributes, built)
+    }
+
+    /**
+     * A leading part gives `beginsWith` with the boundary, so the prefix does not match a component that only starts with the last value.
+     */
+    const sortCondition = (
+        name: string,
+        attributes: Record<string, unknown>,
+    ): Result<SortCondition | undefined> => {
+        const arm = select(expanded[name], attributes, readItem)
+        const components =
+            arm.kind === 'leaf'
+                ? arm.components
+                : arm.kind === 'attr'
+                  ? [{ at: arm.name }]
+                  : []
+        const printed = parts(components, attributes, readItem)
+        // a `null` arm and a missing arm have no part, so the names of the spec stand for the parts
+        const given =
+            arm.kind === 'null' || arm.kind === 'missing'
+                ? [
+                      ...componentsOf(expanded[name], attributes, readItem)
+                          .components,
+                  ].some((c) => isValue(readItem(attributes, c)))
+                : arm.kind === 'attr'
+                  ? isValue(readItem(attributes, arm.name))
+                  : printed.some((part) => part !== undefined)
+        if (!given) {
+            const [first] = arm.kind === 'leaf' ? arm.components : []
+            if (first === undefined) return undefined
+            if (componentOf(first)?.tag === false) return undefined
+            const closed = buildKey(name, attributes, {
+                allowPartial: true,
+                enforceBoundary: true,
+            })
+            if (failed(closed)) return closed
+            return closed === undefined
+                ? undefined
+                : { name, beginsWith: carrying('S', String(closed)) }
+        }
+        const built = buildKey(name, attributes, {
+            allowPartial: true,
+            enforceBoundary: true,
+        })
+        if (failed(built)) return built
+        if (built === undefined) {
+            return keyRefusal(
+                `'${name}' gives no key and no prefix for these attributes, so the condition selects nothing`,
+            )
+        }
+        if (!printed.every((part) => part !== undefined))
+            return { name, beginsWith: carrying('S', String(built)) }
+        const equals = carried(name, attributes, built)
+        return failed(equals) ? equals : { name, equals }
+    }
+
+    const dropKeys = fromEntry(expanded)
+
+    /**
+     * The carrier is the one difference between the routes, so each route passes its own `carry`.
+     * `Object.fromEntries` makes a key named `__proto__` an own attribute.
+     */
+    const keyPart = <V>(
+        item: Record<string, unknown>,
+        carry: (name: string, value: unknown) => Result<V>,
+    ): Result<Record<string, V>> => {
+        const entries: (readonly [string, V])[] = []
+        for (const name of keyNames) {
+            const value = buildKey(name, item)
+            if (failed(value)) return value
+            if (value === undefined) continue
+            const carriedValue = carry(name, value)
+            if (failed(carriedValue)) return carriedValue
+            entries.push([name, carriedValue] as const)
+        }
+        return Object.fromEntries(entries)
+    }
+
+    /** A key that builds no value leaves no value in the row, even where the row holds `undefined` at the name. */
+    const joinRow = <V>(
+        row: Record<string, V>,
+        part: Record<string, V>,
+    ): Record<string, V> => ({ ...dropKeys(row), ...part })
+
+    /** `toItem` writes the key over an attribute of a key name, and `fromItem` removes it, so the row may not hold one. */
+    const holdsKeyName = (
+        row: Record<string, unknown>,
+        holder: 'the write of the codec' | 'the entity',
+    ): string | undefined => {
+        const held = keyNames.find(
+            (name) => Object.hasOwn(row, name) && row[name] !== undefined,
+        )
+        return held === undefined
+            ? undefined
+            : `'${held}' is a key of the schema, and ${holder} holds an attribute of that name. The item holds each key name once. Remove the attribute from the entity, or rename the key`
+    }
+
+    const buildEntry = (item: Record<string, unknown>) => {
+        const held = holdsKeyName(item, 'the entity')
+        if (held !== undefined) return keyRefusal(held)
+        const entry = andThen(
+            keyPart(item, (name, value) =>
+                andThen(carried(name, item, value), heldKey),
+            ),
+            (part) => joinRow(item, part),
+        )
+        return entry
+    }
+
+    /** A call that the type refuses is a broken call, so it throws. Every other refusal is a value. */
+    const keysOf = (
+        first: readonly string[] | Record<string, unknown>,
+        second?: Record<string, unknown>,
+    ): Result<AttributeMap> => {
+        const noItem = (): never => {
+            throw new RotoriseError(
+                'the call names keys and gives no item, so each component of a key has no attributes to be read from. The second argument is the item',
+            )
+        }
+        // `Array.isArray` does not narrow `readonly string[]` in the false branch (TS2345), so the cast stays
+        const [names, given] = Array.isArray(first)
+            ? [first, second ?? noItem()]
+            : [tableKeyNames, first as Record<string, unknown>]
+        if (!Array.isArray(first) && names.length === 0) {
+            throw new RotoriseError(
+                'the entry declares no `key` option, so the schema does not say which keys address the table',
+            )
+        }
+        const unknown = names.find((name) => !keyNames.includes(name))
+        if (unknown !== undefined) {
+            throw new RotoriseError(`Key ${unknown} not found in schema`)
+        }
+        // a decided component is refused only when the caller passes another value
+        const attributes = overDecided(given)
+        if (failed(attributes)) return attributes
+        if (names.length === 0) {
+            return keyRefusal(
+                'the call names no key, so the schema does not say which keys address the table',
+            )
+        }
+        const entries: (readonly [string, Carrying<KeyMember>])[] = []
+        for (const name of names) {
+            const built = address(name, attributes)
+            if (failed(built)) return built
+            entries.push([name, built] as const)
+        }
+        return Object.fromEntries(entries)
+    }
+
+    /** An undeclared index, or a missing `key` option, is a broken call, so it throws. */
+    const keyConditionOf = (
+        first: string | Record<string, unknown>,
+        second?: Record<string, unknown>,
+    ): Result<KeyCondition> => {
+        const [index, passed] =
+            typeof first === 'string'
+                ? [first, second ?? {}]
+                : [undefined, first]
+        const given =
+            index === undefined
+                ? roles
+                : indexes !== undefined && Object.hasOwn(indexes, index)
+                  ? indexes[index]
+                  : undefined
+        if (given === undefined) {
+            throw new RotoriseError(
+                index === undefined
+                    ? 'the entry declares no `key` option, so the schema does not say which keys address the table'
+                    : `the indexes option declares no index '${index}'`,
+            )
+        }
+        // a decided component is refused only when the caller passes another value
+        const attributes = overDecided(passed)
+        if (failed(attributes)) return attributes
+        const sort =
+            given.sort === undefined
+                ? undefined
+                : sortCondition(given.sort, attributes)
+        if (failed(sort)) return sort
+        const value = address(given.partition, attributes)
+        if (failed(value)) return value
+        return {
+            ...(index === undefined ? {} : { index }),
+            partition: { name: given.partition, value },
+            ...(sort === undefined ? {} : { sort }),
+        }
+    }
+
+    /** A name the schema does not declare, or a bad depth, is a broken call, so it throws. */
+    const keyValue = (
+        name: string,
+        attributes: Record<string, unknown>,
+        config?: { depth?: number },
+    ): Result<string | undefined> => {
+        if (!keyNames.includes(name)) {
+            throw new RotoriseError(`Key ${name} not found in schema`)
+        }
+        if (
+            config?.depth !== undefined &&
+            (!Number.isInteger(config.depth) || config.depth < 0)
+        ) {
+            throw new RotoriseError(
+                `Key ${name}: depth is a non-negative integer`,
+            )
+        }
+        return buildKey(name, attributes, config)
+    }
+
+    const definition = {
+        keyUpdates: updateKeys,
+        unsafeKeyUpdates: (changed: Record<string, unknown>) =>
+            orThrow(updateKeys(changed)),
+        keys: keysOf,
+        unsafeKeys: (
+            first: readonly string[] | Record<string, unknown>,
+            second?: Record<string, unknown>,
+        ) => orThrow(keysOf(first, second)),
+        keyCondition: keyConditionOf,
+        unsafeKeyCondition: (
+            first: string | Record<string, unknown>,
+            second?: Record<string, unknown>,
+        ) => orThrow(keyConditionOf(first, second)),
+        key: keyValue,
+        unsafeKey: (
+            name: string,
+            attributes: Record<string, unknown>,
+            config?: object,
+        ) => orThrow(keyValue(name, attributes, config)),
+        // `infer` is read through `typeof` only, so the runtime object keeps the proxy as a member
+        infer: chainableNoOpProxy,
+        path: () => pathBuilder(),
+    }
+
+    if (attributes === undefined)
+        return {
+            ...definition,
+            toEntry: buildEntry,
+            unsafeToEntry: (item: Record<string, unknown>) =>
+                orThrow(buildEntry(item)),
+            fromEntry: dropKeys,
+        }
+
+    const toItem = (item: Record<string, unknown>): Result<AttributeMap> =>
+        andThen(attributes.encode(item), (written: AttributeMap) => {
+            const held = holdsKeyName(written, 'the write of the codec')
+            return held !== undefined
+                ? new CodecError(held)
+                : andThen(
+                      keyPart(item, (name, value) =>
+                          carried(name, item, value, written),
+                      ),
+                      (part) => joinRow(written, part),
+                  )
+        })
+    /**
+     * A closed codec refuses a key attribute it does not declare, so the read unsets each key. A decode
+     * reads an `undefined` attribute as absent. A `delete` moves the copy to the slow dictionary form.
+     */
+    const fromItem = (item: AttributeMap) => {
+        const read: Record<string, AttributeValue | undefined> = { ...item }
+        for (const name in expanded)
+            if (Object.hasOwn(read, name)) read[name] = undefined
+        return attributes.decode(read)
+    }
+
+    return {
+        ...definition,
+        codec: attributes,
+        encode: toItem,
+        decode: fromItem,
+        unsafeEncode: (item: Record<string, unknown>) => orThrow(toItem(item)),
+        unsafeDecode: (item: AttributeMap) => orThrow(fromItem(item)),
+    }
+}
 
 /**
  * The double call is required, because TypeScript cannot infer `Entity` and the schema in one call.
@@ -4089,8 +4980,6 @@ export const tableEntry =
     >() =>
     <
         const Schema extends Record<string, FullKeySpec<KeyedBy>>,
-        const CodecSpec extends Record<string, unknown> | undefined = undefined,
-        const CodecRest = undefined,
         Separator extends string = '#',
         const Roles extends
             | KeyRoles<keyof Schema & string>
@@ -4099,7 +4988,7 @@ export const tableEntry =
             | Readonly<Record<string, KeyRoles<keyof Schema & string>>>
             | undefined = undefined,
     >(
-        schema: Schema & ValidateSchema<Schema, KeyedBy, CodecSpec, CodecRest>,
+        schema: Schema & ValidateSchema<Schema, KeyedBy, undefined, undefined>,
         ...[options]: [Separator] extends ['']
             ? [ErrorMessage<'Separator must not be an empty string'>]
             : ManyCharacters<Separator> extends true
@@ -4109,21 +4998,6 @@ export const tableEntry =
                      * A bare `Separator` in a union with the options object infers `string`. The named slot keeps the default `'#'`.
                      */
                     options?: {
-                        /**
-                         * A record of attributes is no codec, so the entry refuses it. On a union, the codec is a `union` with a discriminator.
-                         */
-                        readonly codec?: IsUnion<Entity> extends true
-                            ? TaggedOrRefused<Entity, CodecSpec>
-                            :
-                                  | (CodecSpec &
-                                        BuiltCodecOnly<NoInfer<CodecSpec>>)
-                                  | (FieldsCheck<Entity, CodecSpec> &
-                                        NarrowerItemCodec<
-                                            Entity,
-                                            CodecSpec,
-                                            CodecRest
-                                        > &
-                                        Closed)
                         readonly separator?: Separator
                         /**
                          * The partition key and the sort key. `keyUpdates` refuses a change to either, because DynamoDB cannot update a key attribute.
@@ -4134,8 +5008,8 @@ export const tableEntry =
                         Pinned,
                         Entity,
                         ExpandCases<Schema>,
-                        CodecSpec,
-                        CodecRest,
+                        undefined,
+                        undefined,
                         Separator
                     >,
                 ]
@@ -4143,994 +5017,22 @@ export const tableEntry =
         Entity,
         ExpandCases<Schema>,
         Separator,
-        CodecSpec,
-        CodecRest,
         Roles,
         Indexes
     > => {
-        // TS2339: the type of `options` holds an `ErrorMessage` for a bare separator, which `refuseBareSeparator` throws on.
-        const {
-            codec: codecSpec,
-            separator,
-            key: roles,
-            indexes,
-        } = (
-            typeof options === 'string'
-                ? refuseBareSeparator()
-                : (options ?? {})
-        ) as {
-            codec?: unknown
-            separator?: Separator
-            key?: KeyRoles
-            indexes?: Readonly<Record<string, KeyRoles>>
-        }
-
-        const sep = separator ?? '#'
-        // a plain `string` separator is no literal, so the type cannot refuse it
-        if (sep === '' || typeof sep !== 'string') {
-            throw new RotoriseError('Separator must not be an empty string')
-        }
-        // a longer separator joins two lists into one key
-        if (Array.from(sep).length !== 1) {
-            throw new RotoriseError('Separator must be one character')
-        }
-
-        const expanded = Object.fromEntries(
-            Object.entries(schema).map(([name, spec]) => [
-                name,
-                expandCases(readPaths(name, spec)),
-            ]),
-        )
-
-        // construction refuses a role that names no key, or one key twice, as the type does
-        const namesOf = (where: string, given: KeyRoles): string[] => {
-            const names =
-                given.sort === undefined
-                    ? [given.partition]
-                    : [given.partition, given.sort]
-            for (const name of names) {
-                if (!Object.hasOwn(expanded, name)) {
-                    throw new RotoriseError(
-                        `${where} names '${name}', which is no key of the schema`,
-                    )
-                }
-            }
-            if (given.sort !== undefined && given.sort === given.partition) {
-                throw new RotoriseError(
-                    `${where} names '${given.sort}' as the sort key and the partition key`,
-                )
-            }
-            return names
-        }
-        const tableKeyNames =
-            roles === undefined ? [] : namesOf('the key option', roles)
-        for (const [index, given] of Object.entries(indexes ?? {}))
-            namesOf(`the index '${index}'`, given)
-
-        const readItem = valueAt
-        const readGiven = readItem
-
-        checkComponents(expanded, sep)
-        // the type ties `schema` to the caller's literal type. No type ties `expanded`, the record that runs.
-        const buildKey = key()(
-            expanded as never,
-            sep,
-            // each reader is declared below, and runs at the first key, after construction
-            {
-                component: (path, value, given) =>
-                    storedText(path, value, given),
-                alone: (path, value, given) => storedValue(path, value, given),
-            },
-        )
-
-        /** The codec is probed once, so the reject and the choose cannot disagree about it. */
-        const accepted: Accepted | undefined = (() => {
-            if (codecSpec === undefined) return undefined
-            if (isItemCodec(codecSpec) || isTagged(codecSpec)) {
-                const reads = carriedReads(codecSpec)
-                if (reads === undefined) {
-                    throw new RotoriseError(
-                        'the codec passed here carries no reader of paths, and a key component is read by path. Build the codec with `item` or `tagged`, and pass that codec',
-                    )
-                }
-                return { codec: codecSpec, reads }
-            }
-            if (isCodecLike(codecSpec)) {
-                throw new RotoriseError(
-                    'the codec passed here is neither an item codec nor a tagged one. A union of maps only knows which attributes an item has once it knows which variant the item is, so it has to be able to say — which is what `tagged` adds and a bare union codec does not.',
-                )
-            }
+        // a caller in plain JavaScript can pass a codec, which the type refuses
+        if (
+            typeof options === 'object' &&
+            options !== null &&
+            'codec' in options &&
+            options.codec !== undefined
+        ) {
             throw new RotoriseError(
-                'the codec passed here is no codec. A record of attributes is no codec: wrap the record, as `item(object({ ... }))`, and pass that',
-            )
-        })()
-        const attributes = accepted?.codec
-
-        /** The choice depends on the codec only, so it is made once, not per component. */
-        const constantAt =
-            attributes === undefined
-                ? undefined
-                : isTagged(attributes)
-                  ? (component: Path) =>
-                        agreedConstant(attributes, decidedName(component))
-                  : (component: Path) => {
-                        // the spec, not the codec, carries the decided constant.
-                        // A component meets a decided attribute through its first name
-                        const found = own(
-                            attributes.spec,
-                            decidedName(component),
-                        )
-                        return (
-                            found && decidedBy(shown(component), fieldOf(found))
-                        )
-                    }
-
-        /** Read only from key components: a constant that no key mentions is no fact about a key. */
-        const decided: Record<string, unknown> = {}
-
-        /** A key whose discriminant chooses its components is walked again per update. */
-        const keys = Object.keys(expanded).map((name) => {
-            const spec = expanded[name]
-            const { components, narrows } = componentsOf(spec, {}, valueAt)
-            if (constantAt) {
-                for (const component of components) {
-                    const value = constantAt(component)
-                    if (value !== undefined)
-                        decided[decidedName(component)] = value
-                }
-            }
-            return {
-                name,
-                spec,
-                ofTable: tableKeyNames.includes(name),
-                fixed: narrows ? undefined : components,
-            }
-        })
-
-        const quoted = (names: Iterable<Path>) =>
-            [...names].map((x) => `'${shown(x)}'`).join(', ')
-
-        /** A component meets a decided attribute through its first name. */
-        const isDecided = (component: Path): boolean =>
-            Object.hasOwn(decided, decidedName(component))
-
-        /** The one statement of the predicate. The step and the refusal message both read it. */
-        const touchedBy = (changed: Record<string, unknown>) => {
-            const written = Object.keys(changed).map(pathOfName)
-            return (component: Path) =>
-                relatedToAny(component, written) && !isDecided(component)
-        }
-
-        /** The walk repeats until no key adds an attribute. A decided component joins no block. */
-        const blockOf = (
-            changed: Record<string, unknown>,
-            given: Record<string, unknown>,
-        ): Path[] => {
-            const block = Object.keys(changed)
-                .filter((name) => !Object.hasOwn(decided, name))
-                .map(pathOfName)
-            for (let grew = true; grew; ) {
-                grew = false
-                for (const key of keys) {
-                    const components =
-                        key.fixed ??
-                        componentsOf(key.spec, given, readGiven).components
-                    if (![...components].some((c) => relatedToAny(c, block)))
-                        continue
-                    for (const component of components) {
-                        if (
-                            isDecided(component) ||
-                            block.some((held) => samePath(held, component))
-                        )
-                            continue
-                        block.push(component)
-                        grew = true
-                    }
-                }
-            }
-            return block
-        }
-
-        const refusal = (
-            changed: Record<string, unknown>,
-            given: Record<string, unknown>,
-            step: {
-                key: string
-                ofTable: boolean
-                components: ReadonlySet<Path>
-            },
-        ): CodecError => {
-            const block = blockOf(changed, given)
-            const touched = [...step.components].filter(touchedBy(changed))
-            const givenNames = Object.keys(given).map(pathOfName)
-            const missing = [...step.components].filter(
-                (c) => !holdsPath(c, givenNames),
-            )
-            const head = step.ofTable
-                ? `'${step.key}' is the table's own key and is built from ${quoted(step.components)}. This change writes ${quoted(Object.keys(changed).map(pathOfName))}.`
-                : `'${step.key}' is built from ${quoted(step.components)} and this change touches ${quoted(touched)}, so it has to be rebuilt, but ${quoted(missing)} ${missing.length === 1 ? 'is' : 'are'} not given.`
-            for (const key of keys) {
-                if (!key.ofTable) continue
-                const components =
-                    key.fixed ??
-                    componentsOf(key.spec, given, readGiven).components
-                const held = [...components].filter((c) =>
-                    relatedToAny(c, block),
-                )
-                if (held.length === 0) continue
-                return keyRefusal(
-                    `${head} The keys tie ${step.ofTable ? 'it' : 'the change'} to ${quoted(block)}, and the block holds ${quoted(held)} of '${key.name}'. A table key freezes its block, because rewriting the block would move the item and DynamoDB cannot update a key attribute. Write the new item and delete the old one.`,
-                    'rewrite',
-                )
-            }
-            const needed = [...block].filter((c) => !holdsPath(c, givenNames))
-            return keyRefusal(
-                `${head} The keys tie ${quoted(block)} together. Write ${quoted(needed)} in the change.`,
-                'rewrite',
+                'an entry holds no codec: an entry is the entity with its keys, in host values. The codec of a whole row is `tableItem`',
             )
         }
-
-        /** `NULL` gives no key, so the set drops it. */
-        const storedAt = (slot: Field): Set<AttributeName> => {
-            const walk = (t: Term): Set<AttributeName> => {
-                if (t.kind === 'union')
-                    return new Set(t.options.flatMap((o) => [...walk(o)]))
-                if (
-                    t.kind === 'held' ||
-                    t.kind === 'refine' ||
-                    t.kind === 'legacy'
-                )
-                    return walk(t.inner)
-                const stored = member(t)
-                return new Set(stored === undefined ? [] : [stored])
-            }
-            const found = walk(slot.def)
-            found.delete('NULL')
-            return found
-        }
-
-        const slotsAt = (field: string): Field[] => {
-            if (attributes === undefined) return []
-            if (!isTagged(attributes)) {
-                const slot = own(attributes.spec, field)
-                return slot === undefined ? [] : [fieldOf(slot)]
-            }
-            return Object.values(attributes.spec)
-                .map((variant) => own(variant, field))
-                .filter((slot) => slot !== undefined)
-                .map(fieldOf)
-        }
-
-        const pathSlots = new Map<Path, Field>()
-        const pathRefusal = (path: Path, error: CodecError): CodecError =>
-            keyRefusal(
-                `'${shown(path)}' is a component of a key, and the codec cannot address that path, so the key cannot print the stored text. ${error.message}`,
-            )
-        const pathAt = (path: Path): Field | CodecError | undefined => {
-            // an entry without a codec states no slot
-            if (accepted === undefined) return undefined
-            if (pathSlots.has(path)) return pathSlots.get(path)
-            const refused = (error: CodecError) => pathRefusal(path, error)
-            const segments = path
-            // the type of `at` reads the codec, so the casts pass the arguments as `never`
-            const found = accepted.reads.atResult(
-                accepted.codec as never,
-                segments as never,
-            )
-            if (found instanceof CodecError) return refused(found)
-            // an unaddressable path is a `never` term whose `encode` refuses every value.
-            // The refusal moves to the schema.
-            const address =
-                found.def.kind === 'never'
-                    ? encodeAny(found, undefined)
-                    : undefined
-            if (address instanceof CodecError) return refused(address)
-            const slot = fieldOf(found)
-            pathSlots.set(path, slot)
-            return slot
-        }
-
-        /** A rest writes each attribute the fields lack, so a key reads it through the rest. */
-        const fieldSlots = (
-            field: string,
-            item?: Record<string, unknown>,
-        ): Field[] => {
-            if (attributes === undefined) return []
-            if (isTagged(attributes)) {
-                // a tag under a caller's adapter selects by the stored literal, as `encode` reads it.
-                // An item without a tag reads every variant.
-                const named =
-                    item === undefined ||
-                    item[attributes.discriminator] === undefined
-                        ? undefined
-                        : attributes.variantOf(item)
-                if (named instanceof CodecError) return []
-                const variants =
-                    named === undefined ? attributes.variants() : [named]
-                return variants.flatMap((variant) => {
-                    const declared = own(variant.spec, field)
-                    if (declared !== undefined) return [fieldOf(declared)]
-                    return variant.rest === undefined
-                        ? []
-                        : [fieldOf(variant.rest)]
-                })
-            }
-            const declared = slotsAt(field)
-            if (declared.length > 0) return declared
-            // the erased item codec types its rest as `undefined`, and the run time holds a codec there
-            const rest = attributes.rest
-            return rest === undefined ? [] : [fieldOf(rest)]
-        }
-
-        const componentSlots = (
-            name: Path,
-            item?: Record<string, unknown>,
-        ): readonly Field[] => {
-            // slots depend on the item only through a tagged codec, so the other slots are memoized
-            const ofSchema =
-                item === undefined ||
-                attributes === undefined ||
-                !isTagged(attributes)
-            const held = ofSchema ? slotMemo.get(name) : undefined
-            if (held !== undefined) return held
-            const slots = slotsOf(name, item)
-            if (ofSchema) slotMemo.set(name, slots)
-            return slots
-        }
-        const slotMemo = new Map<Path, readonly Field[]>()
-        const slotsOf = (
-            name: Path,
-            item?: Record<string, unknown>,
-        ): readonly Field[] => {
-            const [field, ...below] = name
-            if (field !== undefined && below.length === 0)
-                return fieldSlots(field, item)
-            if (attributes === undefined) return []
-            // construction refused each unaddressable path, so a path here has its slot
-            const slot = pathSlots.get(name)
-            if (slot === undefined)
-                throw new Error(
-                    `the key layer holds no slot for the path '${shown(name)}': construction missed the path`,
-                )
-            return [slot]
-        }
-
-        /** The run time returns an error value for each item of such a key, so the refusal moves to construction. */
-        const slotsAtConstruction = (name: Path): readonly Field[] => {
-            const [field, ...below] = name
-            if (field === undefined || below.length > 0) {
-                const slot = pathAt(name)
-                if (failed(slot)) throw new RotoriseError(slot.message)
-            }
-            const slots = componentSlots(name)
-            if (attributes !== undefined && slots.length === 0)
-                throw new RotoriseError(
-                    `'${shown(name)}' is a component of a key, and the codec declares no attribute of that name, so the key cannot print the stored text`,
-                )
-            return slots
-        }
-
-        /** Under a caller's adapter, the key holds the stored payload, not the value. */
-        const storedValue = (
-            path: Path,
-            value: unknown,
-            item: Record<string, unknown>,
-        ): Result<unknown> => {
-            if (attributes === undefined) return value
-            const slots = componentSlots(path, item)
-            if (slots.length === 0) return value
-            const written = keyAttribute(slots, value)
-            if (written instanceof CodecError)
-                return codecRefuses(path, written)
-            if (!slots.some((slot) => isCallerPin(storedPin(slot.def))))
-                return value
-            if (written === undefined) return value
-            // the codec wrote `written`, so it carries one member and the read needs no parse
-            if (typeof written.S === 'string') return written.S
-            if (typeof written.N === 'string') return written.N
-            if (written.B instanceof Uint8Array) return written.B
-            return value
-        }
-
-        /** A key follows its attribute on every route that writes a row. */
-        const storedText = (
-            path: Path,
-            value: unknown,
-            item: Record<string, unknown>,
-        ): Result<unknown> => {
-            if (attributes === undefined) return value
-            const slots = componentSlots(path, item)
-            if (slots.length === 0) return value
-            const written = keyAttribute(slots, value)
-            if (written instanceof CodecError)
-                return codecRefuses(path, written)
-            if (written !== undefined) {
-                if (typeof written.S === 'string') return written.S
-                if (typeof written.N === 'string') return written.N
-            }
-            return keyRefusal(
-                `'${shown(path)}' is a component of a key, and the codec writes no text or number for the value, so the key cannot print it.`,
-            )
-        }
-
-        /**
-         * No value exists at construction, so the test compares the terms. The discriminator is exempt: each variant states its own literal.
-         */
-        const oneCodec = (
-            name: string,
-            field: Path,
-            slots: readonly Field[],
-        ): void => {
-            const [top, ...below] = field
-            if (
-                isTagged(attributes) &&
-                below.length === 0 &&
-                top === attributes.discriminator
-            )
-                return
-            const [firstSlot, ...otherSlots] = slots
-            if (
-                firstSlot !== undefined &&
-                otherSlots.some((other) => !sameTerm(firstSlot.def, other.def))
-            ) {
-                throw new RotoriseError(
-                    `'${name}' is built from '${shown(field)}', which two variants write with two codecs. A key attribute has one codec, so every variant writes the key one way.`,
-                )
-            }
-        }
-
-        /**
-         * A `legacy` reads two stored forms as one value, so one key would split across two items.
-         * A type twin costs more checker work than the attest baselines allow, so the refusal runs at construction only.
-         */
-        const noLegacy = (
-            name: string,
-            field: Path,
-            slots: readonly Field[],
-        ): void => {
-            if (slots.some((slot) => widensRead(slot.def)))
-                throw new RotoriseError(
-                    `'${name}' is built from '${shown(field)}', which reads a \`legacy\`. A key addresses one item, and a \`legacy\` reads two stored forms as one value, so one identity splits across two items. A lookup by the current form misses the item that holds the older form. Migrate the attribute first, or key on a field that does not change.`,
-                )
-        }
-
-        /** An entry without a codec has no member here, so the run time reads the member of each value. */
-        const memberOfKey = (
-            name: string,
-            spec: Expanded,
-        ): AttributeName | undefined => {
-            const found = new Map<AttributeName, string>()
-            const arm = (value: Expanded): void => {
-                if (isMatch(value)) {
-                    for (const next of Object.values(value.spec)) arm(next)
-                } else if (Array.isArray(value)) {
-                    found.set('S', 'a list of components')
-                    // a component without a transform prints the text that the codec writes
-                    for (const { at: field, value: transform } of value) {
-                        const slots = slotsAtConstruction(field)
-                        noLegacy(name, field, slots)
-                        if (typeof transform === 'function') continue
-                        oneCodec(name, field, slots)
-                        for (const slot of slots) {
-                            const stored = storedAt(slot)
-                            if (
-                                ![...stored].every(
-                                    (m) => m === 'S' || m === 'N',
-                                )
-                            )
-                                throw new RotoriseError(
-                                    `'${name}' prints '${shown(field)}' as a component, and the codec writes it as ${[...stored].join(' and ')}. A component is text or a number: write the attribute as S or N.`,
-                                )
-                        }
-                    }
-                } else if (isWhole(value)) {
-                    // a second slot of the field is another variant.
-                    const field = value.at
-                    const written = slotsAtConstruction(field)
-                    oneCodec(name, field, written)
-                    noLegacy(name, field, written)
-                    for (const [at, slot] of written.entries()) {
-                        const stored = storedAt(slot)
-                        if (stored.size > 1) {
-                            throw new RotoriseError(
-                                `'${name}' is built from '${shown(field)}', which is stored as more than one type (${[...stored].join(' and ')}). A key attribute has one type.`,
-                            )
-                        }
-                        for (const member of stored)
-                            if (!found.has(member))
-                                found.set(
-                                    member,
-                                    at === 0
-                                        ? `'${shown(field)}'`
-                                        : `'${shown(field)}' in another variant`,
-                                )
-                    }
-                }
-            }
-            arm(spec)
-            const [first, second] = [...found]
-            if (second !== undefined) {
-                throw new RotoriseError(
-                    `'${name}' stores ${first?.[1]} as ${first?.[0]} and ${second[1]} as ${second[0]}. A key attribute has one type, so the arms of a key give one member.`,
-                )
-            }
-            return first?.[0]
-        }
-
-        /** `toItem` writes the key over a field of the same name, so the codec may not write one. */
-        for (const { name } of keys) {
-            if (slotsAt(name).length > 0) {
-                throw new RotoriseError(
-                    `'${name}' is a key of the schema and a field of the codec. The codec writes no key name, because the item holds each key name once. Rename the key or the field.`,
-                )
-            }
-        }
-
-        const keyMembers = new Map(
-            keys.map((key) => [key.name, memberOfKey(key.name, key.spec)]),
-        )
-
-        /** With a codec, the codec writes the member of the key: a decimal that it writes as `N` is an `N` key. */
-        const carried = (
-            name: string,
-            item: Record<string, unknown>,
-            value: unknown,
-            written?: AttributeMap,
-            read: KeyNameReader = readItem,
-        ): Result<Carrying<KeyMember>> => {
-            const selected = select(expanded[name], item, read)
-            // a list of components and a `null` arm read no attribute of the codec
-            if (selected.kind !== 'attr') return asKey(name, value)
-            const field = selected.name
-            // a path of more than one name is no attribute, so `written` does not hold it
-            const [top] = field
-            let encoded: AttributeValue | CodecError | undefined =
-                top === undefined || field.length > 1
-                    ? undefined
-                    : written?.[top]
-            if (encoded === undefined) {
-                const slots = componentSlots(field, item)
-                encoded = keyAttribute(slots, read(item, field))
-            }
-            if (encoded === undefined) return asKey(name, value)
-            // the key builder refuses a value that the codec refuses, so no refusal reaches here
-            if (encoded instanceof CodecError)
-                throw new Error(
-                    `the key '${name}' holds a value that the codec refuses: the builder of the key missed the refusal`,
-                )
-            const stored = keyMembers.get(name)
-            // the member is decided at construction, so a write at another member is no key
-            if (stored !== undefined && memberOf(encoded) !== stored)
-                return notAKey(name)
-            return keyOfAttribute(name, encoded)
-        }
-
-        /** The codec admits one value for a decided attribute. The message names the constant, never the given value. */
-        const overDecided = (
-            given: Record<string, unknown>,
-        ): Result<Record<string, unknown>> => {
-            for (const name of Object.keys(decided)) {
-                if (
-                    Object.hasOwn(given, name) &&
-                    !sameConstant(given[name], decided[name])
-                ) {
-                    return keyRefusal(
-                        `'${name}' is decided by the codec as '${String(decided[name])}', and this change writes another value. The codec admits one value, so write '${String(decided[name])}' or leave '${name}' out.`,
-                        'decided',
-                    )
-                }
-            }
-            return { ...decided, ...given }
-        }
-
-        /** A tagged codec reads only the variant that the change names, when the change holds the discriminator. */
-        const landedBy = (
-            changed: Record<string, unknown>,
-        ):
-            | readonly (readonly [string, readonly Segment[], Reached])[]
-            | CodecError => {
-            if (accepted === undefined) return []
-            const { codec, reads } = accepted
-            const root =
-                isTagged(codec) && Object.hasOwn(changed, codec.discriminator)
-                    ? codec.variantOf(changed)
-                    : codec
-            if (root instanceof CodecError) return root
-            const landed: (readonly [string, readonly Segment[], Reached])[] =
-                []
-            for (const name of Object.keys(changed)) {
-                const read: readonly [Segment, ...Segment[]] = [name]
-                // the erased TaggedRuntime states no `def`, so the cast passes the codec as `never`
-                const reached = reads.reachAt(root as never, read, name)
-                if (reached instanceof CodecError) return reached
-                landed.push([name, read, reached])
-            }
-            return landed
-        }
-
-        /**
-         * A frontier of codecs refuses only where every codec refuses. A write of `undefined` is a removal, and holds no value to check.
-         */
-        const valueRefusal = (
-            changed: Record<string, unknown>,
-            landed: readonly (readonly [string, readonly Segment[], Reached])[],
-        ): CodecError | undefined => {
-            for (const [name, segments, reached] of landed) {
-                const given = changed[name]
-                if (given === undefined) continue
-                const refusals = reached.frontier.map((codec) =>
-                    encodeAny(codec, given),
-                )
-                const [first] = refusals
-                if (
-                    first instanceof CodecError &&
-                    refusals.every((one) => one instanceof CodecError)
-                ) {
-                    // the refusal names the path of the change, as `toItem` names it
-                    return segments.reduceRight<CodecError>(
-                        (error, segment) => error.under(segment),
-                        first,
-                    )
-                }
-            }
-            return undefined
-        }
-
-        /** A built key is carried at the member of the key, so the patch holds the attribute that `toItem` writes. */
-        const updateKeys = (
-            changed: Record<string, unknown>,
-        ): Result<KeyUpdate<string>> => {
-            const landed = landedBy(changed)
-            if (landed instanceof CodecError) return landed
-            // `setOwn`, so a key named `__proto__` is an own attribute of the result
-            const set: Record<string, AttributeValue> = {}
-            const remove: string[] = []
-            const given = overDecided(changed)
-            if (failed(given)) return given
-            const touched = touchedBy(changed)
-
-            for (const key of keys) {
-                const components =
-                    key.fixed ??
-                    componentsOf(key.spec, given, readGiven).components
-
-                // A decided component is held, not touched, so it does not lack.
-                let touches = false
-                let lacks = false
-                for (const component of components) {
-                    if (touched(component)) touches = true
-                    else if (!isDecided(component)) lacks = true
-                }
-                if (!touches) continue
-
-                if (key.ofTable || lacks) {
-                    return refusal(changed, given, {
-                        key: key.name,
-                        ofTable: key.ofTable,
-                        components,
-                    })
-                }
-
-                // the step keeps the kind of the refusal, from the builder or the carrier
-                const stepRefusal = (error: CodecError) =>
-                    keyRefusal(
-                        `'${key.name}' cannot be rebuilt from this change: ${error.message}`,
-                        error.kind,
-                    )
-                const built = buildKey(key.name, given)
-                if (failed(built)) return stepRefusal(built)
-                if (built === undefined) {
-                    // a key that builds no value leaves no entry, as a sparse key has no value
-                    remove.push(key.name)
-                    continue
-                }
-                const value = carried(
-                    key.name,
-                    given,
-                    built,
-                    undefined,
-                    readGiven,
-                )
-                if (failed(value)) return stepRefusal(value)
-                setOwn(set, key.name, value)
-            }
-
-            const wrong = valueRefusal(changed, landed)
-            if (wrong !== undefined) return wrong
-            return { set, remove }
-        }
-
-        const keyNames = keys.map((key) => key.name)
-
-        const address = (
-            name: string,
-            attributes: Record<string, unknown>,
-        ): Result<Carrying<KeyMember>> => {
-            const built = buildKey(name, attributes)
-            if (failed(built)) return built
-            if (built === undefined) {
-                return keyRefusal(
-                    `'${name}' gives no key for these attributes, so it cannot address the item`,
-                )
-            }
-            return carried(name, attributes, built)
-        }
-
-        /**
-         * A leading part gives `beginsWith` with the boundary, so the prefix does not match a component that only starts with the last value.
-         */
-        const sortCondition = (
-            name: string,
-            attributes: Record<string, unknown>,
-        ): Result<SortCondition | undefined> => {
-            const arm = select(expanded[name], attributes, readItem)
-            const components =
-                arm.kind === 'leaf'
-                    ? arm.components
-                    : arm.kind === 'attr'
-                      ? [{ at: arm.name }]
-                      : []
-            const printed = parts(components, attributes, readItem)
-            // a `null` arm and a missing arm have no part, so the names of the spec stand for the parts
-            const given =
-                arm.kind === 'null' || arm.kind === 'missing'
-                    ? [
-                          ...componentsOf(expanded[name], attributes, readItem)
-                              .components,
-                      ].some((c) => isValue(readItem(attributes, c)))
-                    : arm.kind === 'attr'
-                      ? isValue(readItem(attributes, arm.name))
-                      : printed.some((part) => part !== undefined)
-            if (!given) {
-                const [first] = arm.kind === 'leaf' ? arm.components : []
-                if (first === undefined) return undefined
-                if (componentOf(first)?.tag === false) return undefined
-                const closed = buildKey(name, attributes, {
-                    allowPartial: true,
-                    enforceBoundary: true,
-                })
-                if (failed(closed)) return closed
-                return closed === undefined
-                    ? undefined
-                    : { name, beginsWith: carrying('S', String(closed)) }
-            }
-            const built = buildKey(name, attributes, {
-                allowPartial: true,
-                enforceBoundary: true,
-            })
-            if (failed(built)) return built
-            if (built === undefined) {
-                return keyRefusal(
-                    `'${name}' gives no key and no prefix for these attributes, so the condition selects nothing`,
-                )
-            }
-            if (!printed.every((part) => part !== undefined))
-                return { name, beginsWith: carrying('S', String(built)) }
-            const equals = carried(name, attributes, built)
-            return failed(equals) ? equals : { name, equals }
-        }
-
-        const dropKeys = fromEntry(expanded)
-
-        /**
-         * The carrier is the one difference between the routes, so each route passes its own `carry`.
-         * `Object.fromEntries` makes a key named `__proto__` an own attribute.
-         */
-        const keyPart = <V>(
-            item: Record<string, unknown>,
-            carry: (name: string, value: unknown) => Result<V>,
-        ): Result<Record<string, V>> => {
-            const entries: (readonly [string, V])[] = []
-            for (const name of keyNames) {
-                const value = buildKey(name, item)
-                if (failed(value)) return value
-                if (value === undefined) continue
-                const carriedValue = carry(name, value)
-                if (failed(carriedValue)) return carriedValue
-                entries.push([name, carriedValue] as const)
-            }
-            return Object.fromEntries(entries)
-        }
-
-        /** A key that builds no value leaves no value in the row, even where the row holds `undefined` at the name. */
-        const joinRow = <V>(
-            row: Record<string, V>,
-            part: Record<string, V>,
-        ): Record<string, V> => ({ ...dropKeys(row), ...part })
-
-        /** `toItem` writes the key over an attribute of a key name, and `fromItem` removes it, so the row may not hold one. */
-        const holdsKeyName = (
-            row: Record<string, unknown>,
-            holder: 'the write of the codec' | 'the entity',
-        ): string | undefined => {
-            const held = keyNames.find(
-                (name) => Object.hasOwn(row, name) && row[name] !== undefined,
-            )
-            return held === undefined
-                ? undefined
-                : `'${held}' is a key of the schema, and ${holder} holds an attribute of that name. The item holds each key name once. Remove the attribute from the entity, or rename the key`
-        }
-
-        const buildEntry = (item: Record<string, unknown>) => {
-            const held = holdsKeyName(item, 'the entity')
-            if (held !== undefined) return keyRefusal(held)
-            const entry = andThen(
-                keyPart(item, (name, value) =>
-                    andThen(carried(name, item, value), (key) =>
-                        heldKey(name, key),
-                    ),
-                ),
-                (part) => joinRow(item, part),
-            )
-            // a refusal of a key keeps its own kind and text, so the codec checks the item last
-            if (failed(entry) || attributes === undefined) return entry
-            const written = attributes.encode(item)
-            return written instanceof CodecError ? written : entry
-        }
-
-        /** A call that the type refuses is a broken call, so it throws. Every other refusal is a value. */
-        const keysOf = (
-            first: readonly string[] | Record<string, unknown>,
-            second?: Record<string, unknown>,
-        ): Result<AttributeMap> => {
-            const noItem = (): never => {
-                throw new RotoriseError(
-                    'the call names keys and gives no item, so each component of a key has no attributes to be read from. The second argument is the item',
-                )
-            }
-            // `Array.isArray` does not narrow `readonly string[]` in the false branch (TS2345), so the cast stays
-            const [names, given] = Array.isArray(first)
-                ? [first, second ?? noItem()]
-                : [tableKeyNames, first as Record<string, unknown>]
-            if (!Array.isArray(first) && names.length === 0) {
-                throw new RotoriseError(
-                    'the entry declares no `key` option, so the schema does not say which keys address the table',
-                )
-            }
-            const unknown = names.find((name) => !keyNames.includes(name))
-            if (unknown !== undefined) {
-                throw new RotoriseError(`Key ${unknown} not found in schema`)
-            }
-            // a decided component is refused only when the caller passes another value
-            const attributes = overDecided(given)
-            if (failed(attributes)) return attributes
-            if (names.length === 0) {
-                return keyRefusal(
-                    'the call names no key, so the schema does not say which keys address the table',
-                )
-            }
-            const entries: (readonly [string, Carrying<KeyMember>])[] = []
-            for (const name of names) {
-                const built = address(name, attributes)
-                if (failed(built)) return built
-                entries.push([name, built] as const)
-            }
-            return Object.fromEntries(entries)
-        }
-
-        /** An undeclared index, or a missing `key` option, is a broken call, so it throws. */
-        const keyConditionOf = (
-            first: string | Record<string, unknown>,
-            second?: Record<string, unknown>,
-        ): Result<KeyCondition> => {
-            const [index, passed] =
-                typeof first === 'string'
-                    ? [first, second ?? {}]
-                    : [undefined, first]
-            const given =
-                index === undefined
-                    ? roles
-                    : indexes !== undefined && Object.hasOwn(indexes, index)
-                      ? indexes[index]
-                      : undefined
-            if (given === undefined) {
-                throw new RotoriseError(
-                    index === undefined
-                        ? 'the entry declares no `key` option, so the schema does not say which keys address the table'
-                        : `the indexes option declares no index '${index}'`,
-                )
-            }
-            // a decided component is refused only when the caller passes another value
-            const attributes = overDecided(passed)
-            if (failed(attributes)) return attributes
-            const sort =
-                given.sort === undefined
-                    ? undefined
-                    : sortCondition(given.sort, attributes)
-            if (failed(sort)) return sort
-            const value = address(given.partition, attributes)
-            if (failed(value)) return value
-            return {
-                ...(index === undefined ? {} : { index }),
-                partition: { name: given.partition, value },
-                ...(sort === undefined ? {} : { sort }),
-            }
-        }
-
-        /** A name the schema does not declare, or a bad depth, is a broken call, so it throws. */
-        const keyValue = (
-            name: string,
-            attributes: Record<string, unknown>,
-            config?: { depth?: number },
-        ): Result<string | undefined> => {
-            if (!keyNames.includes(name)) {
-                throw new RotoriseError(`Key ${name} not found in schema`)
-            }
-            if (
-                config?.depth !== undefined &&
-                (!Number.isInteger(config.depth) || config.depth < 0)
-            ) {
-                throw new RotoriseError(
-                    `Key ${name}: depth is a non-negative integer`,
-                )
-            }
-            return buildKey(name, attributes, config)
-        }
-
-        const definition = {
-            keyUpdates: updateKeys,
-            unsafeKeyUpdates: (changed: Record<string, unknown>) =>
-                orThrow(updateKeys(changed)),
-            keys: keysOf,
-            unsafeKeys: (
-                first: readonly string[] | Record<string, unknown>,
-                second?: Record<string, unknown>,
-            ) => orThrow(keysOf(first, second)),
-            keyCondition: keyConditionOf,
-            unsafeKeyCondition: (
-                first: string | Record<string, unknown>,
-                second?: Record<string, unknown>,
-            ) => orThrow(keyConditionOf(first, second)),
-            toEntry: buildEntry,
-            unsafeToEntry: (item: Record<string, unknown>) =>
-                orThrow(buildEntry(item)),
-            fromEntry: dropKeys,
-            key: keyValue,
-            unsafeKey: (
-                name: string,
-                attributes: Record<string, unknown>,
-                config?: object,
-            ) => orThrow(keyValue(name, attributes, config)),
-            // `infer` is read through `typeof` only, so the runtime object keeps the proxy as a member
-            infer: chainableNoOpProxy,
-            path: () => pathBuilder(),
-        }
-
         // the run time object states none of the type parameters, so the return casts to `never`
-        if (attributes === undefined) return definition as never
-
-        const toItem = (item: Record<string, unknown>): Result<AttributeMap> =>
-            andThen(attributes.encode(item), (written: AttributeMap) => {
-                const held = holdsKeyName(written, 'the write of the codec')
-                return held !== undefined
-                    ? new CodecError(held)
-                    : andThen(
-                          keyPart(item, (name, value) =>
-                              carried(name, item, value, written),
-                          ),
-                          (part) => joinRow(written, part),
-                      )
-            })
-        /**
-         * A closed codec refuses a key attribute it does not declare, so the read unsets each key. A decode
-         * reads an `undefined` attribute as absent. A `delete` moves the copy to the slow dictionary form.
-         */
-        const fromItem = (item: AttributeMap) => {
-            const read: Record<string, AttributeValue | undefined> = { ...item }
-            for (const name in expanded)
-                if (Object.hasOwn(read, name)) read[name] = undefined
-            return attributes.decode(read)
-        }
-
-        return {
-            ...definition,
-            codec: attributes,
-            toItem,
-            fromItem,
-            unsafeToItem: (item: Record<string, unknown>) =>
-                orThrow(toItem(item)),
-            unsafeFromItem: (item: AttributeMap) => orThrow(fromItem(item)),
-        } as never
+        return buildTable(schema, options) as never
     }
 
 /**
@@ -5290,27 +5192,8 @@ export const tableItem =
                 'a table item needs a codec: pass a codec that `item` builds as the option `codec`. An entry with no codec is `tableEntry`',
             )
         }
-        // the entry holds the key layer and the row operations of a codec, and the item renames the row operations
-        const {
-            toEntry: _toEntry,
-            unsafeToEntry: _unsafeToEntry,
-            fromEntry: _fromEntry,
-            toItem,
-            unsafeToItem,
-            fromItem,
-            unsafeFromItem,
-            ...shared
-        } = tableEntry()(schema as never, options as never) as Record<
-            string,
-            unknown
-        >
-        return {
-            ...shared,
-            encode: toItem,
-            unsafeEncode: unsafeToItem,
-            decode: fromItem,
-            unsafeDecode: unsafeFromItem,
-        } as never
+        // the run time object states none of the type parameters, so the return casts to `never`
+        return buildTable(schema, options) as never
     }
 
 export type {

@@ -45,7 +45,6 @@ The double-call `<Entity>()(schema)` is required because TypeScript does not sup
 - **`separator`** — Joins the components of a key. Defaults to `'#'`. The separator is one character: a longer one is refused at construction, because a key with a segment that holds it reads back as another list.
 - **`key`** — The keys that address the item: `{ partition: 'PK', sort: 'SK' }`, or `{ partition: 'PK' }`. `keys` builds these with no names, and `keyUpdates` refuses a change that touches them. Construction refuses a name that is no key of the schema, and one key in the two roles.
 - **`indexes`** — The keys of each secondary index, by the name of the index: `{ GSI1: { partition: 'GSI1PK', sort: 'GSI1SK' } }`. `keyCondition` with the name of an index reads these. Construction refuses a name that is no key of the schema, and one key in the two roles of an index.
-- **`codec`** — The attributes of the item, which `toItem` and `fromItem` encode and decode.
 
 ### `.key(keyName, attributes, config?)`
 
@@ -117,7 +116,7 @@ const user = UserTable.fromEntry(entry)
 // user => { orgId: 'acme', id: '123', role: 'admin', email: 'a@b.com' }
 ```
 
-`fromEntry` cannot fail. `fromItem` returns a `Result`, because the decode of the item can fail.
+`fromEntry` cannot fail. `decode` of a table item returns a `Result`, because the decode of the item can fail.
 
 ### `.keys(names?, attributes)`
 
@@ -540,18 +539,15 @@ before `'9'`.
 - One key name has one member, so the type refuses a match whose arms give `S` and `N`.
 - `null` and `undefined` give no key in every method.
 - DynamoDB refuses an empty string or an empty `Uint8Array` at a key, so `keyUpdates`,
-  `keys`, `keyCondition`, `toEntry` and `toItem` return a `CodecError` of the kind `key`. The message names the key and not the value.
+  `keys`, `keyCondition`, `toEntry` and `encode` return a `CodecError` of the kind `key`. The message names the key and not the value.
   `key` and `keyCondition` refuse an empty full key too, also where a transform prints the empty
   string at a component. A partial key, which is a call with
   `allowPartial` or with a `depth` below the count of components, has no empty text: a partial key of
   no component is a `CodecError`, and so is a hole.
-- `toEntry` holds a key of `N` as the value that `marshall` of `@aws-sdk/util-dynamodb` writes: a
-  `number` where the number is within the safe integer range and equals the numeral that `toItem`
-  writes (DynamoDB normalises a number, so `1e-7` and `0.0000001` are one number), else a `bigint`
-  where the numeral is an integer. A numeral that is no integer and that no `number` holds exactly
-  has no such form, so `toEntry` returns a `CodecError` that points to `toItem`. `marshall` of
-  the entry writes the key that `toItem` writes, and `unmarshall` gives the held key back. So does
-  `native.encode`.
+- `toEntry` holds a key of `N` as the value that `marshall` of `@aws-sdk/util-dynamodb` writes. A
+  `bigint` key within the safe integer range is a `number` in the entry, and a `bigint` key outside
+  that range stays a `bigint`. `marshall` of the entry writes the key that `keys` writes, and
+  `unmarshall` gives the held key back. So does `native.encode`.
 - DynamoDB limits a partition key to 2048 bytes and a sort key to 1024 bytes. DynamoDB refuses a
   write over the limit, and Rotorise does not check the length.
 
@@ -569,9 +565,9 @@ names no separator. A bare string as the second argument is refused.
 
 ## Error Handling
 
-`RotoriseError` (exported) is the error of a refusal at construction, so you can distinguish library errors from your own. `toItem` and `fromItem` return a `CodecError` as a value where the codec refuses the item or the row. `toItem`, `toEntry`, `key`, `keys`, `keyCondition` and `keyUpdates` return a key that cannot be built as a `CodecError` too, and its kind is `key`, `separator`, `decided` or `rewrite`. The codec gives a `CodecError` of another kind. A call that the type refuses, such as a key name that the schema does not declare, throws `RotoriseError`.
+`RotoriseError` (exported) is the error of a refusal at construction, so you can distinguish library errors from your own. `encode` and `decode` of a table item return a `CodecError` as a value where the codec refuses the item or the row. `encode`, `toEntry`, `key`, `keys`, `keyCondition` and `keyUpdates` return a key that cannot be built as a `CodecError` too, and its kind is `key`, `separator`, `decided` or `rewrite`. The codec gives a `CodecError` of another kind. A call that the type refuses, such as a key name that the schema does not declare, throws `RotoriseError`.
 
-Each error holds a `kind`. A `CodecError` that `toItem`, `toEntry`, `key`, `keys`, `keyCondition` or `keyUpdates` returns for a key is `'separator'`, `'decided'` or `'rewrite'` where the refusal has one of those causes, and `'key'` otherwise. A `RotoriseError` is the error of a refusal at construction and of a broken call, and its kind is `'refused'`. A `CodecError` from `at` is `'vacant'`, `'someVariants'` or `'ambiguous'`, and `'refused'` otherwise. Branch on `kind`, not on the message text.
+Each error holds a `kind`. A `CodecError` that `encode`, `toEntry`, `key`, `keys`, `keyCondition` or `keyUpdates` returns for a key is `'separator'`, `'decided'` or `'rewrite'` where the refusal has one of those causes, and `'key'` otherwise. A `RotoriseError` is the error of a refusal at construction and of a broken call, and its kind is `'refused'`. A `CodecError` from `at` is `'vacant'`, `'someVariants'` or `'ambiguous'`, and `'refused'` otherwise. Branch on `kind`, not on the message text.
 
 ```ts
 import { CodecError } from 'rotorise'

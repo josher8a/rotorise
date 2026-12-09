@@ -3584,7 +3584,7 @@ theorem conditionRows_check : failingConditions conditionRows = [] := kernel_rfl
 
 #eval (failingConditions conditionRows).forM IO.println
 
-/-- The items of the pool: what \`toItem\` of \`src/\` did for the keys of an entry. A row states that
+/-- The items of the pool: what \`encode\` of a table item of \`src/\` did for the keys of an entry. A row states that
     the model builds the same key part: a refusal where a key is refused, and at each key name no
     attribute, or the text at the member. -/
 def itemRows : List ItemRow := [
