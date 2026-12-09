@@ -112,7 +112,29 @@ const memberNames = completeNames([
     'NULL',
 ])
 
+const members: ReadonlySet<string> = new Set(memberNames)
+const isMember = (name: string): name is AttributeName => members.has(name)
+
+/**
+ * A stored attribute has one key, so the read takes that key where the key is a member. Any other
+ * attribute takes the first member in the order of `memberNames`. A `for...in` costs less than ten
+ * reads of absent keys.
+ */
 export const memberOf = (value: AttributeValue): AttributeName | undefined => {
+    let only: string | undefined
+    let count = 0
+    for (const name in value) {
+        only = name
+        count++
+        if (count > 1) break
+    }
+    if (
+        count === 1 &&
+        only !== undefined &&
+        isMember(only) &&
+        value[only] !== undefined
+    )
+        return only
     for (const name of memberNames) {
         if (value[name] !== undefined) return name
     }

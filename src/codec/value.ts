@@ -140,8 +140,16 @@ export const notAnAttribute = (member: unknown): CodecError =>
 export const expect = <K extends AttributeName>(
     name: K,
     attribute: AttributeValue,
+): Result<AttributeCarriesOf<K>> =>
+    asRecord(attribute) === undefined
+        ? notAnAttribute(attribute)
+        : carriedBy(name, attribute)
+
+/** The payload of `name`, for an attribute that the caller already read as a record. */
+export const carriedBy = <K extends AttributeName>(
+    name: K,
+    attribute: AttributeValue,
 ): Result<AttributeCarriesOf<K>> => {
-    if (asRecord(attribute) === undefined) return notAnAttribute(attribute)
     const carried = attribute[name]
     if (carried === undefined) {
         return new CodecError(

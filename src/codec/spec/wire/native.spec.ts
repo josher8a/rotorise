@@ -539,6 +539,14 @@ describe('native in a container', () => {
 })
 
 describe('what native refuses and reads back', () => {
+    it('reads a member that holds undefined as an absent member, so the attribute carries no member', () => {
+        const refused = native.decode({ S: undefined } as never)
+        expect(refused).toBeInstanceOf(CodecError)
+        expect((refused as CodecError).reason).toBe(
+            'an AttributeValue carrying no member',
+        )
+    })
+
     it('native refuses a set the store cannot hold', () => {
         expect(native.encode(new Set(['a', 1]))).toBeInstanceOf(CodecError)
         expect(native.encode(new Set([1, 1n]))).toBeInstanceOf(CodecError)

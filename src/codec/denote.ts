@@ -75,6 +75,7 @@ import {
 import type { SetFamily, SetFault, Shape } from './value'
 import {
     asRecord,
+    carriedBy,
     describeShape,
     expect,
     faultOfSet,
@@ -2035,46 +2036,61 @@ const decodeWith = (
     ): Result<unknown> => {
         if (asRecord(attribute) === undefined) return notAnAttribute(attribute)
         const member = memberOf(attribute)
+        if (member === undefined) {
+            return new CodecError('an AttributeValue carrying no member')
+        }
+        const carried = carriedBy(member, attribute)
+        if (failed(carried)) return carried
+        const deeper = enclosing + 1
         switch (member) {
             case 'NULL':
-                return andThen(expect(member, attribute), () => null)
-            case 'S':
-            case 'B':
-            case 'BOOL':
-                return expect(member, attribute)
+                return null
             case 'N':
-                return andThen(expect(member, attribute), read)
+                return read(carried as string)
             case 'NS':
             case 'SS':
-            case 'BS':
-                return andThen(expect(member, attribute), (carried) => {
-                    const members: readonly unknown[] = carried
-                    const fault = faultOfSet(member, members)
-                    return fault !== undefined
-                        ? setFaultError(member, fault)
-                        : member === 'NS'
-                          ? andThen(
-                                every(members as readonly string[], read),
-                                (numbers) => new Set(numbers),
-                            )
-                          : new Set(members)
-                })
-            case 'L':
-                return andThen(expect(member, attribute), (carried) =>
-                    enclosing >= MAX_DOCUMENT_NESTING
-                        ? storedTooDeep(enclosing)
-                        : every(carried, (one) => walk(one, enclosing + 1)),
-                )
-            case 'M':
-                return andThen(expect(member, attribute), (carried) =>
-                    enclosing >= MAX_DOCUMENT_NESTING
-                        ? storedTooDeep(enclosing)
-                        : everyEntry(carried, (one) =>
-                              walk(one, enclosing + 1),
-                          ),
-                )
+            case 'BS': {
+                const members = carried as readonly unknown[]
+                const fault = faultOfSet(member, members)
+                return fault !== undefined
+                    ? setFaultError(member, fault)
+                    : member === 'NS'
+                      ? andThen(
+                            every(members as readonly string[], read),
+                            (numbers) => new Set(numbers),
+                        )
+                      : new Set(members)
+            }
+            // the two loops are `every` and `everyEntry` written out: a walk of a document calls them
+            // at each node, and the call through a closure cost half of the read
+            case 'L': {
+                if (enclosing >= MAX_DOCUMENT_NESTING) {
+                    return storedTooDeep(enclosing)
+                }
+                const list = carried as readonly AttributeValue[]
+                const out = new Array<unknown>(list.length)
+                for (let index = 0; index < list.length; index++) {
+                    const one = walk(list[index] as AttributeValue, deeper)
+                    if (failed(one)) return one.under(index)
+                    out[index] = one
+                }
+                return out
+            }
+            case 'M': {
+                if (enclosing >= MAX_DOCUMENT_NESTING) {
+                    return storedTooDeep(enclosing)
+                }
+                const map = carried as Record<string, AttributeValue>
+                const out: Record<string, unknown> = {}
+                for (const key in map) {
+                    const one = walk(map[key] as AttributeValue, deeper)
+                    if (failed(one)) return one.under(key)
+                    setOwn(out, key, one)
+                }
+                return out
+            }
             default:
-                return new CodecError('an AttributeValue carrying no member')
+                return carried
         }
     }
     return (attribute, enclosing = 0) => walk(attribute, enclosing)
