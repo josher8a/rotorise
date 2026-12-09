@@ -57,6 +57,7 @@ import Calculus.Alg.Positions
 import Calculus.Alg.Containers
 import Calculus.Alg.Recursion
 import Calculus.Alg.System
+import Calculus.Alg.Inverse
 import Calculus.Lang.Term
 import Calculus.Lang.Scope
 import Calculus.Dynamo.Analysis.ScopePrecondition
