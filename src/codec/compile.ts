@@ -1,12 +1,12 @@
 import type { AttributeValue } from './attribute'
 import { DynamoNumber } from './attribute'
 import type { ItemPair } from './denote'
-import { namedOption, pairOf, quiet, readThrough } from './denote'
+import { namedOption, pairOf, quiet, readThrough, wireSet } from './denote'
 import type { Result } from './result'
 import { CodecError, failed, isEmptyName } from './result'
 import type { Body, Term } from './term'
-import { alwaysWritten } from './term'
-import { asRecord, fillRead } from './value'
+import { alwaysWritten, member as memberOf, setMember } from './term'
+import { asRecord, faultOfSet, fillRead } from './value'
 
 /** The answer of a compiled check that failed. The item then goes to the read of `denote`. */
 const FAIL: unique symbol = Symbol('a compiled check failed')
@@ -116,6 +116,21 @@ const holdsRest = (t: Term): boolean => {
             return false
     }
 }
+
+/** The stored family of a set whose element writes `S`, `N` or `B`, or none. */
+const familyOf = (
+    t: Term & { readonly kind: 'set' },
+):
+    | { readonly member: 'S' | 'N' | 'B'; readonly family: 'SS' | 'NS' | 'BS' }
+    | undefined => {
+    const member = memberOf(t.elem)
+    return member === 'S' || member === 'N' || member === 'B'
+        ? { member, family: setMember[member] }
+        : undefined
+}
+
+/** A refusal of the compiled write of a set is discarded, so its texts are never read. */
+const unread = { empty: '', repeated: '' }
 
 /** One option of a union, as a body with one required field, so the emitters of a body write it. */
 const single = (option: Term): Body => ({
@@ -319,7 +334,24 @@ const emit = (body: Body, base = 0): CompiledRead => {
                 )
                 return { value, late: [] }
             }
-            case 'set':
+            case 'set': {
+                const stored = familyOf(t)
+                if (keepsDenote(t) || stored === undefined) break
+                // the rule of a stored set, then each member as the element reads it, then no two
+                // members that read to one value, as `setPair` reads a set
+                const members = fresh('s')
+                const index = fresh('i')
+                const element = fresh('e')
+                const each: string[] = []
+                const read = node(t.elem, element, depth, each, path)
+                out.push(
+                    `if (!isRecord(${source}) || !Array.isArray(${source}.${stored.family})) return FAIL;`,
+                    `const ${members} = ${source}.${stored.family}; if (${constant(faultOfSet)}('${stored.family}', ${members}) !== undefined) return FAIL;`,
+                    `const ${value} = new Set(); for (let ${index} = 0; ${index} < ${members}.length; ${index}++) { const ${element} = { ${stored.member}: ${members}[${index}] }; ${each.join(' ')} ${value}.add(${read.value}) }`,
+                    `if (${value}.size !== ${members}.length) return FAIL;`,
+                )
+                return { value, late: [] }
+            }
             case 'ref':
             case 'opaq':
             case 'never':
@@ -536,7 +568,20 @@ const emitWrite = (body: Body, base = 0): CompiledWrite => {
                 )
                 return { value: written, late: [] }
             }
-            case 'set':
+            case 'set': {
+                const stored = familyOf(t)
+                if (keepsDenote(t) || stored === undefined) break
+                const members = fresh('s')
+                const element = fresh('e')
+                const each: string[] = []
+                const one = node(t.elem, element, depth, each, path)
+                out.push(
+                    `if (!(${source} instanceof Set)) return FAIL;`,
+                    `const ${members} = []; for (const ${element} of ${source}) { ${each.join(' ')} ${members}.push(${one.value}.${stored.member}) }`,
+                    `const ${written} = ${constant(wireSet)}('${stored.family}', ${members}, ${constant(unread)}); if (${written} instanceof CodecError) return FAIL;`,
+                )
+                return { value: written, late: [] }
+            }
             case 'ref':
             case 'opaq':
             case 'never':

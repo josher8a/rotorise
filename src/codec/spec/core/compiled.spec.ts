@@ -13,6 +13,7 @@ import {
     number,
     object,
     refine,
+    set,
     string,
     union,
 } from '../../codec'
@@ -148,6 +149,13 @@ describe('the compiled read and write of an item', () => {
         })
         expect(pets.decode(written as never)).toEqual(value)
         expect(seen).toEqual([true, true])
+    })
+
+    it('refuses an array where the codec writes a set, as denote does', () => {
+        const row = item(object({ id: string, tags: set(string) }))
+        expect(failed(row.encode({ id: 'p1', tags: ['a'] as never }))).toBe(
+            true,
+        )
     })
 
     it('refuses a value that is no DynamoNumber where the codec writes a DynamoNumber, as denote does', () => {

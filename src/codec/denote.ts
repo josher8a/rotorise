@@ -1985,7 +1985,7 @@ const storedNumber = (carried: string): Result<DynamoNumber> => {
 }
 
 /** The members are sorted, so the stored form does not depend on insertion order. */
-const wireSet = (
+export const wireSet = (
     family: SetFamily,
     stored: readonly (string | Uint8Array)[],
     texts: { readonly empty: string; readonly repeated: string },
