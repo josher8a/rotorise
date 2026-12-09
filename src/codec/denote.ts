@@ -671,17 +671,26 @@ const lookupIn = (
     return lookupIn(node.children.get(literal), attribute)
 }
 
-/** The index of the option that the stored literals name, by the lookup that the read of a union runs first. */
-export const namedOption = (
+/**
+ * The index of the option that the read of a union tries first: the option that the stored literals
+ * name, or else the first option whose member is the member of the attribute. Where that option reads
+ * the attribute, the read of the union answers that read.
+ */
+export const firstOption = (
     options: readonly Term[],
-): ((attribute: AttributeValue) => number | undefined) => {
+): ((attribute: AttributeValue) => number) => {
     const all = options.map(optionOfTerm)
     const tree = literalTreeOf(all)
     return (attribute) => {
         const hit = lookupIn(tree, attribute)
-        return hit === undefined
-            ? undefined
-            : all.findIndex((option) => option === hit)
+        if (hit !== undefined) return all.findIndex((option) => option === hit)
+        const member = memberOf(attribute)
+        return all.findIndex(
+            (option) =>
+                option.member === undefined ||
+                member === undefined ||
+                option.member === member,
+        )
     }
 }
 

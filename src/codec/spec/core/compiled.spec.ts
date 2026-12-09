@@ -10,6 +10,7 @@ import {
     failed,
     held,
     item,
+    nullable,
     number,
     object,
     refine,
@@ -149,6 +150,11 @@ describe('the compiled read and write of an item', () => {
         })
         expect(pets.decode(written as never)).toEqual(value)
         expect(seen).toEqual([true, true])
+    })
+
+    it('refuses a value that is neither the option nor null in a nullable field, as denote does', () => {
+        const row = item(object({ id: string, note: nullable(string) }))
+        expect(failed(row.encode({ id: 'p1', note: 4 as never }))).toBe(true)
     })
 
     it('refuses an array where the codec writes a set, as denote does', () => {

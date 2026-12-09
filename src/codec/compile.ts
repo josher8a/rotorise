@@ -1,7 +1,7 @@
 import type { AttributeValue } from './attribute'
 import { DynamoNumber } from './attribute'
 import type { ItemPair } from './denote'
-import { namedOption, pairOf, quiet, readThrough, wireSet } from './denote'
+import { firstOption, pairOf, quiet, readThrough, wireSet } from './denote'
 import type { Result } from './result'
 import { CodecError, failed, isEmptyName } from './result'
 import type { Body, Term } from './term'
@@ -12,12 +12,8 @@ import { asRecord, faultOfSet, fillRead } from './value'
 const FAIL: unique symbol = Symbol('a compiled check failed')
 
 type Item = Readonly<Record<string, AttributeValue>>
-type CompiledRead = (
-    item: Item,
-) => Result<Record<string, unknown>> | typeof FAIL
-type CompiledWrite = (
-    held: Record<string, unknown>,
-) => Result<Record<string, AttributeValue>> | typeof FAIL
+/** A compiled read or write: the answer, or `FAIL` where a compiled check failed. */
+type Compiled<I, O> = (input: I) => Result<O> | typeof FAIL
 
 /** The comparison that a test installs: each read and each write runs both tiers, and the test compares them. */
 export type Shadow = (
@@ -132,33 +128,20 @@ const familyOf = (
 /** A refusal of the compiled write of a set is discarded, so its texts are never read. */
 const unread = { empty: '', repeated: '' }
 
-/** One option of a union, as a body with one required field, so the emitters of a body write it. */
-const single = (option: Term): Body => ({
-    fields: { x: { kind: 'field', mark: 'req', def: option } },
-})
-
 /**
- * The read of a union with no caller code: the option that the stored literals name reads the
- * attribute through its compiled read. A failed read hands the item to `denote`, which attempts each
- * option. Where the literals name no option, the pair of `denote` reads the attribute.
+ * The read of a union with no caller code: the option that `denote` tries first reads the attribute
+ * through its compiled read. A failed read hands the item to `denote`, which attempts each option.
  */
 const unionRead = (
     t: Term & { readonly kind: 'union' },
     depth: number,
 ): ((attribute: AttributeValue) => unknown) => {
-    const lookup = namedOption(t.options)
-    const reads = t.options.map((option) => emit(single(option), depth))
-    const pair = pairOf(t)
+    const first = firstOption(t.options)
+    const reads = t.options.map((option) => emitOne(option, depth))
     return (attribute) => {
-        const index = isRecord(attribute) ? lookup(attribute) : undefined
-        if (index === undefined) {
-            const read = pair.decode(attribute, depth)
-            return failed(read) ? FAIL : read
-        }
-        const read = reads[index]?.({ x: attribute })
-        return read === undefined || read === FAIL || failed(read)
-            ? FAIL
-            : read.x
+        if (!isRecord(attribute)) return FAIL
+        const read = reads[first(attribute)]?.(attribute)
+        return read === undefined || failed(read) ? FAIL : read
     }
 }
 
@@ -171,17 +154,27 @@ const unionWrite = (
     t: Term & { readonly kind: 'union' },
     depth: number,
 ): ((value: unknown) => unknown) => {
-    const writes = t.options.map((option) => emitWrite(single(option), depth))
+    const writes = t.options.map((option) => emitWriteOne(option, depth))
     // a refused option is discarded, and a refused union goes to `denote`, which builds the refusal
     return (value) =>
         quiet(() => {
             for (const write of writes) {
-                const written = write({ x: value })
-                if (written !== FAIL && !failed(written)) return written.x
+                const written = write(value)
+                if (written !== FAIL && !failed(written)) return written
             }
             return FAIL
         })
 }
+
+/** The read of one term with no caller code, as an option of a union reads: the value, or `FAIL`. */
+const emitOne = (t: Term, depth: number): Compiled<AttributeValue, unknown> =>
+    emit({ fields: {} }, depth, t)
+
+/** The write of one term with no caller code: the attribute, or `FAIL`. */
+const emitWriteOne = (
+    t: Term,
+    depth: number,
+): Compiled<unknown, AttributeValue> => emitWrite({ fields: {} }, depth, t)
 
 /** A slot that holds its input until the late step runs the steps of the slot. */
 interface Late {
@@ -221,7 +214,7 @@ const late = (
     return result
 }
 
-const emit = (body: Body, base = 0): CompiledRead => {
+const emit = <I, O>(body: Body, base = 0, one?: Term): Compiled<I, O> => {
     const values: unknown[] = []
     const names: string[] = []
     const constant = (value: unknown): string => {
@@ -256,6 +249,14 @@ const emit = (body: Body, base = 0): CompiledRead => {
                     out.push(
                         `if (!isRecord(${source}) || ${source}.${member} !== ${literal}) return FAIL;`,
                         `const ${value} = ${literal};`,
+                    )
+                    return { value, late: [] }
+                }
+                // the payload of a stored `NULL` is `true`, as `nullPair` reads it
+                if (t.base === 'null') {
+                    out.push(
+                        `if (!isRecord(${source}) || ${source}.NULL !== true) return FAIL;`,
+                        `const ${value} = null;`,
                     )
                     return { value, late: [] }
                 }
@@ -444,7 +445,11 @@ const emit = (body: Body, base = 0): CompiledRead => {
     }
 
     const out: string[] = []
-    const result = fields(body, 'item', base, out, [])
+    // a term alone holds no caller code, so it has no late step
+    const result =
+        one === undefined
+            ? fields(body, 'item', base, out, [])
+            : node(one, 'item', base, out, []).value
     const source = deferred
         ? `return (item) => { const q = [];\n${out.join('\n')}\nreturn late(q, ${result}) }`
         : `return (item) => { ${out.join('\n')}\nreturn ${result} }`
@@ -458,11 +463,14 @@ const emit = (body: Body, base = 0): CompiledRead => {
         'CodecError',
         ...names,
         source,
-    )(isRecord, storedNumber, late, FAIL, CodecError, ...values) as CompiledRead
+    )(isRecord, storedNumber, late, FAIL, CodecError, ...values) as Compiled<
+        I,
+        O
+    >
 }
 
 /** The write of `denote` for one body, as `emit` writes the read: the same kinds, the same order of checks. */
-const emitWrite = (body: Body, base = 0): CompiledWrite => {
+const emitWrite = <I, O>(body: Body, base = 0, one?: Term): Compiled<I, O> => {
     const values: unknown[] = []
     const names: string[] = []
     const constant = (value: unknown): string => {
@@ -495,6 +503,13 @@ const emitWrite = (body: Body, base = 0): CompiledWrite => {
                     out.push(
                         `if (${source} !== ${constant(t.v)}) return FAIL;`,
                         `const ${written} = { ${member}: ${source} };`,
+                    )
+                    return { value: written, late: [] }
+                }
+                if (t.base === 'null') {
+                    out.push(
+                        `if (${source} !== null) return FAIL;`,
+                        `const ${written} = { NULL: true };`,
                     )
                     return { value: written, late: [] }
                 }
@@ -672,7 +687,10 @@ const emitWrite = (body: Body, base = 0): CompiledWrite => {
     }
 
     const out: string[] = []
-    const result = fields(body, 'held', base, out, [])
+    const result =
+        one === undefined
+            ? fields(body, 'held', base, out, [])
+            : node(one, 'held', base, out, []).value
     const source = deferred
         ? `return (held) => { const q = [];\n${out.join('\n')}\nreturn late(q, ${result}) }`
         : `return (held) => { ${out.join('\n')}\nreturn ${result} }`
@@ -685,14 +703,10 @@ const emitWrite = (body: Body, base = 0): CompiledWrite => {
         'CodecError',
         ...names,
         source,
-    )(
-        isRecord,
-        DynamoNumber,
-        late,
-        FAIL,
-        CodecError,
-        ...values,
-    ) as CompiledWrite
+    )(isRecord, DynamoNumber, late, FAIL, CodecError, ...values) as Compiled<
+        I,
+        O
+    >
 }
 
 /**
@@ -752,7 +766,10 @@ export const compiledRead = (
     pair: ItemPair,
 ): ((item: Item) => Result<Record<string, unknown>>) =>
     tiered(
-        () => (writtenBody(body) ? emit(body) : null),
+        () =>
+            writtenBody(body)
+                ? emit<Item, Record<string, unknown>>(body)
+                : null,
         (item: Item) => pair.decode(item),
         keepsDenote(term),
     )
@@ -766,7 +783,13 @@ export const compiledWrite = (
     held: Record<string, unknown>,
 ) => Result<Record<string, AttributeValue>>) =>
     tiered(
-        () => (writtenBody(body) ? emitWrite(body) : null),
+        () =>
+            writtenBody(body)
+                ? emitWrite<
+                      Record<string, unknown>,
+                      Record<string, AttributeValue>
+                  >(body)
+                : null,
         (held: Record<string, unknown>) => pair.encode(held),
         keepsDenote(term),
     )
