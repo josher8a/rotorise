@@ -252,6 +252,15 @@ const emit = <I, O>(body: Body, base = 0, one?: Term): Compiled<I, O> => {
                     )
                     return { value, late: [] }
                 }
+                // the digits of a number literal are the normal spelling, and the store returns the
+                // normal spelling, so the stored numeral of the literal is its digits
+                if (t.v !== undefined && t.base === 'number') {
+                    out.push(
+                        `if (!isRecord(${source}) || ${source}.N !== ${constant(t.v.digits)}) return FAIL;`,
+                        `const ${value} = ${constant(t.v)};`,
+                    )
+                    return { value, late: [] }
+                }
                 // the payload of a stored `NULL` is `true`, as `nullPair` reads it
                 if (t.base === 'null') {
                     out.push(
@@ -524,6 +533,14 @@ const emitWrite = <I, O>(body: Body, base = 0, one?: Term): Compiled<I, O> => {
                     out.push(
                         `if (${source} !== ${constant(t.v)}) return FAIL;`,
                         `const ${written} = { ${member}: ${source} };`,
+                    )
+                    return { value: written, late: [] }
+                }
+                if (t.v !== undefined && t.base === 'number') {
+                    const digits = constant(t.v.digits)
+                    out.push(
+                        `if (!(${source} instanceof DynamoNumber) || ${source}.digits !== ${digits}) return FAIL;`,
+                        `const ${written} = { N: ${digits} };`,
                     )
                     return { value: written, late: [] }
                 }

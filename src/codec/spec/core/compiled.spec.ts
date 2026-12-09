@@ -4,6 +4,7 @@
  * These tests pin where the compiled code applies, and compare the two tiers where the shadow does not.
  */
 import { afterEach, describe, expect, it } from 'vitest'
+import { DynamoNumber } from '../../attribute'
 import {
     array,
     CodecError,
@@ -14,6 +15,7 @@ import {
     nullable,
     number,
     object,
+    orThrow,
     refine,
     set,
     string,
@@ -193,6 +195,18 @@ describe('the compiled read and write of an item', () => {
         expect(failed(row.encode({ id: 'p1', tags: ['a'] as never }))).toBe(
             true,
         )
+    })
+
+    it('refuses to write a value that is no DynamoNumber to a number literal, as denote does', () => {
+        const row = item(
+            object({
+                id: string,
+                size: dynamoNumber(orThrow(DynamoNumber.from('7'))),
+            }),
+        )
+        for (const size of [null, { digits: '7' }]) {
+            expect(failed(row.encode({ id: 'p1', size } as never))).toBe(true)
+        }
     })
 
     it('refuses a value that is no DynamoNumber where the codec writes a DynamoNumber, as denote does', () => {
