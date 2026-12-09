@@ -671,6 +671,20 @@ const lookupIn = (
     return lookupIn(node.children.get(literal), attribute)
 }
 
+/** The index of the option that the stored literals name, by the lookup that the read of a union runs first. */
+export const namedOption = (
+    options: readonly Term[],
+): ((attribute: AttributeValue) => number | undefined) => {
+    const all = options.map(optionOfTerm)
+    const tree = literalTreeOf(all)
+    return (attribute) => {
+        const hit = lookupIn(tree, attribute)
+        return hit === undefined
+            ? undefined
+            : all.findIndex((option) => option === hit)
+    }
+}
+
 const storedKeyAt = (
     attribute: AttributeValue,
     path: readonly (string | number)[],
@@ -2250,27 +2264,30 @@ export const valueKinds = (t: Term): readonly Shape[] => {
 }
 
 /**
+ * A run whose refusals the caller discards. Each refusal builds its stack on construction, and that
+ * stack is most of the cost of a refused option of a union, so the run builds none. Caller code that
+ * the run reaches sees no stack on an error that it builds.
+ */
+export const quiet = <T>(run: () => T): T => {
+    const limit = Error.stackTraceLimit
+    Error.stackTraceLimit = 0
+    try {
+        return run()
+    } finally {
+        Error.stackTraceLimit = limit
+    }
+}
+
+/** The answer is a boolean, so no refusal that the run builds is observed. */
+const quietly = (run: () => Result<unknown>): boolean => !failed(quiet(run))
+
+/**
  * Admission is "encode succeeds". A value outside the type of the codec gives a refusal, never a throw.
  *
  * `encodeAny` holds the one cast from `unknown` to the codec input type. Each caller shares it.
  *
  * An `encode` must not consult admission, or asking would not terminate.
  */
-/**
- * The answer is a boolean, so no refusal that the run builds is observed. Each refusal builds its stack
- * on construction, and that stack is most of the cost of a refused option of a union, so the run
- * builds none. Caller code that the run reaches sees no stack on an error that it builds.
- */
-const quietly = (run: () => Result<unknown>): boolean => {
-    const limit = Error.stackTraceLimit
-    Error.stackTraceLimit = 0
-    try {
-        return !failed(run())
-    } finally {
-        Error.stackTraceLimit = limit
-    }
-}
-
 export const accepts = (codec: AnyCodec, value: unknown): boolean =>
     quietly(() => encodeAny(codec, value))
 

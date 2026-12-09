@@ -1,7 +1,7 @@
 import type { AttributeValue } from './attribute'
 import { DynamoNumber } from './attribute'
 import type { ItemPair } from './denote'
-import { pairOf, readThrough } from './denote'
+import { namedOption, pairOf, quiet, readThrough } from './denote'
 import type { Result } from './result'
 import { CodecError, failed, isEmptyName } from './result'
 import type { Body, Term } from './term'
@@ -88,6 +88,86 @@ const keepsDenote = (t: Term, seen: Set<Term> = new Set()): boolean => {
 const writtenBody = (body: Body): boolean =>
     !Object.hasOwn(body.fields, '__proto__')
 
+/**
+ * Whether a term holds an open rest at any depth. A compiled check refuses an open key named
+ * `__proto__` that `denote` admits, so the write of a union over such a term cannot take a compiled
+ * refusal as the refusal of an option, and keeps the pair of `denote`. The read chooses no option.
+ */
+const holdsRest = (t: Term): boolean => {
+    switch (t.kind) {
+        case 'object':
+            return (
+                t.body.rest !== undefined ||
+                Object.values(t.body.fields).some((field) =>
+                    holdsRest(field.def),
+                )
+            )
+        case 'list':
+            return [...t.pre, ...(t.spread ? [t.spread] : []), ...t.suf].some(
+                holdsRest,
+            )
+        case 'set':
+            return holdsRest(t.elem)
+        case 'union':
+            return t.options.some(holdsRest)
+        case 'held':
+            return holdsRest(t.inner)
+        default:
+            return false
+    }
+}
+
+/** One option of a union, as a body with one required field, so the emitters of a body write it. */
+const single = (option: Term): Body => ({
+    fields: { x: { kind: 'field', mark: 'req', def: option } },
+})
+
+/**
+ * The read of a union with no caller code: the option that the stored literals name reads the
+ * attribute through its compiled read. A failed read hands the item to `denote`, which attempts each
+ * option. Where the literals name no option, the pair of `denote` reads the attribute.
+ */
+const unionRead = (
+    t: Term & { readonly kind: 'union' },
+    depth: number,
+): ((attribute: AttributeValue) => unknown) => {
+    const lookup = namedOption(t.options)
+    const reads = t.options.map((option) => emit(single(option), depth))
+    const pair = pairOf(t)
+    return (attribute) => {
+        const index = isRecord(attribute) ? lookup(attribute) : undefined
+        if (index === undefined) {
+            const read = pair.decode(attribute, depth)
+            return failed(read) ? FAIL : read
+        }
+        const read = reads[index]?.({ x: attribute })
+        return read === undefined || read === FAIL || failed(read)
+            ? FAIL
+            : read.x
+    }
+}
+
+/**
+ * The write of a union with no caller code: the first option whose compiled write answers writes the
+ * value, as `denote` writes through the first option that admits it. Each compiled refusal is a
+ * refusal of `denote`, because no option holds an open rest.
+ */
+const unionWrite = (
+    t: Term & { readonly kind: 'union' },
+    depth: number,
+): ((value: unknown) => unknown) => {
+    const writes = t.options.map((option) => emitWrite(single(option), depth))
+    // a refused option is discarded, and a refused union goes to `denote`, which builds the refusal
+    return (value) =>
+        quiet(() => {
+            for (const write of writes) {
+                const written = write({ x: value })
+                if (written !== FAIL && !failed(written)) return written.x
+            }
+            return FAIL
+        })
+}
+
 /** A slot that holds its input until the late step runs the steps of the slot. */
 interface Late {
     readonly into: Record<string | number, unknown>
@@ -126,7 +206,7 @@ const late = (
     return result
 }
 
-const emit = (body: Body): CompiledRead => {
+const emit = (body: Body, base = 0): CompiledRead => {
     const values: unknown[] = []
     const names: string[] = []
     const constant = (value: unknown): string => {
@@ -219,8 +299,14 @@ const emit = (body: Body): CompiledRead => {
                     late: [],
                 }
             }
+            case 'union': {
+                if (keepsDenote(t)) break
+                out.push(
+                    `const ${value} = ${constant(unionRead(t, depth))}(${source}); if (${value} === FAIL) return FAIL;`,
+                )
+                return { value, late: [] }
+            }
             case 'set':
-            case 'union':
             case 'ref':
             case 'opaq':
             case 'never':
@@ -313,7 +399,7 @@ const emit = (body: Body): CompiledRead => {
     }
 
     const out: string[] = []
-    const result = fields(body, 'item', 0, out, [])
+    const result = fields(body, 'item', base, out, [])
     const source = deferred
         ? `return (item) => { const q = [];\n${out.join('\n')}\nreturn late(q, ${result}) }`
         : `return (item) => { ${out.join('\n')}\nreturn ${result} }`
@@ -331,7 +417,7 @@ const emit = (body: Body): CompiledRead => {
 }
 
 /** The write of `denote` for one body, as `emit` writes the read: the same kinds, the same order of checks. */
-const emitWrite = (body: Body): CompiledWrite => {
+const emitWrite = (body: Body, base = 0): CompiledWrite => {
     const values: unknown[] = []
     const names: string[] = []
     const constant = (value: unknown): string => {
@@ -419,8 +505,14 @@ const emitWrite = (body: Body): CompiledWrite => {
                 out.push(`const ${written} = { M: ${map} };`)
                 return { value: written, late: [] }
             }
+            case 'union': {
+                if (keepsDenote(t) || holdsRest(t)) break
+                out.push(
+                    `const ${written} = ${constant(unionWrite(t, depth))}(${source}); if (${written} === FAIL) return FAIL;`,
+                )
+                return { value: written, late: [] }
+            }
             case 'set':
-            case 'union':
             case 'ref':
             case 'opaq':
             case 'never':
@@ -511,7 +603,7 @@ const emitWrite = (body: Body): CompiledWrite => {
     }
 
     const out: string[] = []
-    const result = fields(body, 'held', 0, out, [])
+    const result = fields(body, 'held', base, out, [])
     const source = deferred
         ? `return (held) => { const q = [];\n${out.join('\n')}\nreturn late(q, ${result}) }`
         : `return (held) => { ${out.join('\n')}\nreturn ${result} }`

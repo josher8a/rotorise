@@ -122,6 +122,34 @@ describe('the compiled read and write of an item', () => {
         expect(seen).toEqual([true])
     })
 
+    it('reads and writes a union of objects through the compiled code, which agrees with denote', () => {
+        const seen = watch()
+        const dog = object({ kind: string('DOG'), name: string })
+        const cat = object({ kind: string('CAT'), lives: number })
+        const pets = item(
+            object({ id: string, pets: array(union([dog, cat])) }),
+        )
+        const value = {
+            id: 'p1',
+            pets: [
+                { kind: 'DOG' as const, name: 'rex' },
+                { kind: 'CAT' as const, lives: 9 },
+            ],
+        }
+        const written = pets.encode(value)
+        expect(written).toEqual({
+            id: { S: 'p1' },
+            pets: {
+                L: [
+                    { M: { kind: { S: 'DOG' }, name: { S: 'rex' } } },
+                    { M: { kind: { S: 'CAT' }, lives: { N: '9' } } },
+                ],
+            },
+        })
+        expect(pets.decode(written as never)).toEqual(value)
+        expect(seen).toEqual([true, true])
+    })
+
     it('refuses a value that is no DynamoNumber where the codec writes a DynamoNumber, as denote does', () => {
         const row = item(object({ id: string, size: dynamoNumber }))
         expect(failed(row.encode({ id: 'p1', size: 4 as never }))).toBe(true)
