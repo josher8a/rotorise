@@ -96,7 +96,7 @@ export { ref, scope } from './scope'
 export type { Precondition } from './scoped'
 export type { LocatedCodec, PathOf } from './scopePath'
 export { at, narrow, path, pathBuilder, preconditions } from './scopePath'
-export { exclude, extract } from './scopeSlice'
+export { drop, exclude, extract } from './scopeSlice'
 export type { TaggedCodec } from './sums'
 export { discriminatedUnion, item, nullable, union } from './sums'
 export type {

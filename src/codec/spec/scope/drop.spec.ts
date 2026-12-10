@@ -1,0 +1,118 @@
+/**
+ * `drop`: the options that `narrow` drops.
+ *
+ * `narrow` keeps each option that a pattern does not separate. `drop` keeps each option that the
+ * pattern separates, whole. The four selections form a square of opposition: `extract` and `exclude`
+ * are complements, `narrow` and `drop` are complements, `extract` keeps a part of what `narrow`
+ * keeps, and `drop` keeps a part of what `exclude` keeps. The type of `drop` is the type of
+ * `exclude`, which holds each value that `drop` keeps.
+ */
+import { describe, expect, it } from 'vitest'
+import {
+    at,
+    CodecError,
+    discriminatedUnion,
+    drop,
+    exclude,
+    item,
+    narrow,
+    number,
+    object,
+    path,
+    preconditions,
+    string,
+    union,
+} from '../../codec'
+
+const AB = union([
+    object({ k: string('A'), x: string }),
+    object({ k: string('B'), x: number }),
+])
+
+const Doc = item(
+    object({
+        u: union([
+            object({ k: string('A'), a: number }),
+            object({ k: string('B'), b: string }),
+        ]),
+    }),
+)
+
+const Tagged = item(
+    object({
+        u: discriminatedUnion('k', [
+            object({ k: string('A'), x: string }),
+            object({ k: string('B'), x: number }),
+            object({ k: string('C'), x: string('b') }),
+        ]),
+    }),
+)
+
+describe('drop', () => {
+    it('drop keeps the options that the pattern separates', () => {
+        const rest = drop(AB, object({ k: string('A') }))
+        expect(rest.encode({ k: 'B', x: 1 })).not.toBeInstanceOf(CodecError)
+        // @ts-expect-error the pattern separates no value of the option tagged 'B' only
+        expect(rest.encode({ k: 'A', x: 'a' })).toBeInstanceOf(CodecError)
+    })
+
+    it('drop keeps no option that the pattern meets in part, where exclude keeps that option', () => {
+        // `x: string` meets `x: 'a'`, so `narrow` keeps the option, and `drop` keeps none of it
+        const P = object({ x: string('a') })
+        expect(exclude(AB, P).encode({ k: 'A', x: 'b' })).not.toBeInstanceOf(
+            CodecError,
+        )
+        // the type of `drop` is the type of `exclude`, so the call types, and the run time refuses it
+        expect(drop(AB, P).encode({ k: 'A', x: 'b' })).toBeInstanceOf(
+            CodecError,
+        )
+        expect(drop(AB, P).encode({ k: 'B', x: 1 })).not.toBeInstanceOf(
+            CodecError,
+        )
+    })
+
+    it('drop takes a pattern that is no object', () => {
+        const rest = drop(union([string('a'), string('b')]), string('a'))
+        expect(rest.encode('b')).toEqual({ S: 'b' })
+        // @ts-expect-error the pattern holds 'a'
+        expect(rest.encode('a')).toBeInstanceOf(CodecError)
+    })
+
+    it('drop keeps the place of its codec, so `at` continues from it', () => {
+        const rest = drop(at(Doc, ['u']), object({ k: string('A') }))
+        const b = at(rest, ['b'])
+        expect(path(b)).toBe('u.b')
+        expect(b.encode('x')).toEqual({ S: 'x' })
+        // @ts-expect-error the drop removes the option that declares `a`
+        expect(() => at(rest, ['a'])).toThrow(
+            /no attribute is declared at 'u.a'/,
+        )
+    })
+
+    it('drop after narrow by one pattern keeps no option, because narrow keeps only the options that the pattern meets', () => {
+        const P = object({ k: string('A') })
+        const none = drop(narrow(at(Doc, ['u']), P), P)
+        expect(none.encode({ k: 'A', a: 1 } as never)).toBeInstanceOf(
+            CodecError,
+        )
+    })
+
+    it('the guard of a drop is the tag of the kept options, because no clause states the items outside a pattern', () => {
+        expect(
+            preconditions(drop(at(Tagged, ['u']), object({ x: string('a') }))),
+        ).toEqual([{ segments: ['u', 'k'], in: [{ S: 'B' }, { S: 'C' }] }])
+    })
+
+    it('a drop of a dissection keeps its tag, so a later selection reads the tag', () => {
+        const once = drop(at(Tagged, ['u']), object({ k: string('A') }))
+        expect(preconditions(drop(once, object({ k: string('B') })))).toEqual([
+            { segments: ['u', 'k'], in: [{ S: 'B' }, { S: 'C' }] },
+            { segments: ['u', 'k'], in: [{ S: 'C' }] },
+        ])
+    })
+
+    it('a drop that removes an option refuses its guard on a union with no tag', () => {
+        const rest = drop(at(Doc, ['u']), object({ k: string('A') }))
+        expect(String(preconditions(rest))).toMatch(/the union has no tag/)
+    })
+})

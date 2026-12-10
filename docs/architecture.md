@@ -526,7 +526,11 @@ options read (`narrowC_reads`), and a dropped option reads nothing that the view
 options that the clause describes.
 
 **The host takes the clause as a codec.** `extract(codec, pattern)` keeps the options of the codec
-that fit the pattern, and `exclude(codec, pattern)` keeps the rest. A selection is a step of the
+that fit the pattern, and `exclude(codec, pattern)` keeps the rest. `drop(codec, pattern)` keeps
+each option that the host test of `narrow(located, pattern)` separates from the pattern, whole: the
+options that the narrowing drops. Every value that the drop keeps lies in the exclusion, so the type
+of `drop(codec, pattern)` is the type of `exclude(codec, pattern)`, and its guard is the tag of the
+kept options. A selection is a step of the
 location of the codec, as a clause of `narrow(located, pattern)` is: `at` continues from the result,
 and a bare codec is located at itself. The guard of a selection is the set of the items of the kept
 options. Where each dropped option stores no value that the pattern stores, the pattern of an

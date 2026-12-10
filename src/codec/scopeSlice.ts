@@ -4,13 +4,14 @@ import { codecOfTerm } from './capabilities'
 import { opened } from './clause'
 import { termOf } from './denote'
 import type { Declares, DerivedUnion } from './derivedItem'
-import type { Refused, UnionKeys, Wide } from './frontier'
+import type { Refused, Selection, UnionKeys, Wide } from './frontier'
 import type { DecodeTerm, NodeOf, Norm, OpenT, Same } from './pathModel'
 import { never } from './prisms'
 import type { FixedElements, LeadingElements, ListCodec } from './products'
 import { CodecError, orThrow, setOwn } from './result'
 import type { MarkLike, ObjectCodec, UnionCodec, UnionIx } from './scope'
 import { dissectionOf } from './scope'
+import { callerApart } from './scoped'
 import type { FocusAt, RootKind, RootOf, StartOf } from './scopePath'
 import { selectResult } from './scopePath'
 import type {
@@ -92,11 +93,8 @@ export type Slice<C, P, Keep extends boolean> = C extends OptionsMark<
  */
 export const slicedDissection = (
     ks: readonly string[],
-    options: readonly Term[],
-    pattern: unknown,
-    keep: boolean,
+    kept: readonly Term[],
 ): Term => {
-    const kept = picked(options, pattern, keep, false)
     if (kept.length === 0) return termOf(never)
     const keyed: TermNode<'union'> = { kind: 'union', options: kept, keys: ks }
     // the index of the slice, on the term: a slice keeps each key, and the members that stay still
@@ -1241,22 +1239,15 @@ export const picked = (
     })
 }
 
-const slicedUnion = (
-    options: readonly Term[],
-    pattern: unknown,
-    keep: boolean,
-): Term => joinOf(picked(options, pattern, keep, true))
+/** The options of a union that a selection keeps. A dissection keeps its members whole. */
+type Pick = (options: readonly Term[], splits: boolean) => readonly Term[]
 
 /**
- * The result is `unknown`: `extract` and `exclude` cast it once, to the type of the call. A typed
- * helper over `sliced` fails with TS2375, because the `Slice` of its own arguments differs from the
- * `Slice` of the call. A dissection keeps every key, because each member still writes its tag.
+ * The result is `unknown`: the selections cast it once, to the type of the call. A typed helper over
+ * `sliced` fails with TS2375, because the `Slice` of its own arguments differs from the `Slice` of
+ * the call. A dissection keeps every key, because each member still writes its tag.
  */
-export const sliced = (
-    codec: AnyCodec,
-    pattern: unknown,
-    keep: boolean,
-): unknown => {
+export const sliced = (codec: AnyCodec, pick: Pick): unknown => {
     const t = termOf(codec)
     // a slice of `never` keeps nothing, and leaves nothing to exclude
     if (t.kind === 'never') return codec
@@ -1265,8 +1256,8 @@ export const sliced = (
     const ks = whole.keys
     return codecOfTerm(
         ks
-            ? slicedDissection(ks, whole.options, pattern, keep)
-            : slicedUnion(whole.options, pattern, keep),
+            ? slicedDissection(ks, pick(whole.options, false))
+            : joinOf(pick(whole.options, true)),
     )
 }
 
@@ -1329,24 +1320,52 @@ export const extract = <const C extends AnyCodec, const P extends AnyCodec>(
     codec: C & Closed,
     pattern: P & ValidatePattern<P>,
 ): Selected<C, P, true> =>
-    selected(codec, pattern, true) as Selected<C, P, true>
+    selected(codec, pattern, 'extract') as Selected<C, P, true>
 
 export const exclude = <const C extends AnyCodec, const P extends AnyCodec>(
     codec: C & Closed,
     pattern: P & ValidatePattern<P>,
 ): Selected<C, P, false> =>
-    selected(codec, pattern, false) as Selected<C, P, false>
+    selected(codec, pattern, 'exclude') as Selected<C, P, false>
+
+/**
+ * **The options that `narrow` drops**: each option that the pattern separates, whole. `drop` reads
+ * the apartness test of `narrow`, so `drop` is the negation of `narrow`, as `exclude` is the negation
+ * of `extract`. The test is sound, so every value that `drop` keeps lies outside the pattern.
+ *
+ * The type is the type of `exclude`. Every value that `drop` keeps lies in `exclude`, so the type
+ * holds each value that the codec decodes, and `encode` refuses a value of a dropped option.
+ */
+export const drop = <const C extends AnyCodec, const P extends AnyCodec>(
+    codec: C & Closed,
+    pattern: P & ValidatePattern<P>,
+): Selected<C, P, false> =>
+    selected(codec, pattern, 'drop') as Selected<C, P, false>
 
 /**
  * A selection is a step of the location of the codec, as `narrow` is, so `at` continues from the
  * result and `preconditions` reads the step. A bare codec is located at itself.
  */
-const selected = (codec: AnyCodec, pattern: unknown, keep: boolean): unknown =>
-    orThrow(
+const selected = (
+    codec: AnyCodec,
+    pattern: unknown,
+    name: Selection['name'],
+): unknown => {
+    const written = opened(termOf(pattern as AnyCodec))
+    // `drop` reads the apartness test of `narrow`, which decides no containment, so the run time of
+    // `drop` refuses no refinement in a pattern
+    const pick: Pick =
+        name === 'drop'
+            ? (options) =>
+                  options.filter((option) => callerApart(written, option))
+            : (options, splits) =>
+                  picked(options, pattern, name === 'extract', splits)
+    return orThrow(
         selectResult(codec, {
             kind: 'slice',
-            keep,
-            pattern: opened(termOf(pattern as AnyCodec)),
-            slice: (one) => sliced(one, pattern, keep) as AnyCodec,
+            name,
+            pattern: written,
+            slice: (one) => sliced(one, pick) as AnyCodec,
         }),
     )
+}

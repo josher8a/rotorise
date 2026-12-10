@@ -5541,6 +5541,7 @@ export {
     CodecError,
     decimal,
     discriminatedUnion,
+    drop,
     every,
     exclude,
     extract,

@@ -159,12 +159,12 @@ export type Reached = {
 export const asIndex = /^\d+$/
 
 /**
- * A selection keeps the parts of each codec of the frontier that `extract` keeps, or that `exclude`
+ * A selection keeps the parts of each codec of the frontier that `extract`, `exclude` or `drop`
  * keeps. `scopeSlice.ts` builds `slice`, because the slice rule lives there.
  */
 export type Selection = {
     readonly kind: 'slice'
-    readonly keep: boolean
+    readonly name: 'extract' | 'exclude' | 'drop'
     /** The opened term of the pattern, which the guard of the selection reads. */
     readonly pattern: Term
     readonly slice: (codec: AnyCodec) => AnyCodec

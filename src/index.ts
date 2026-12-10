@@ -94,6 +94,7 @@ export {
     DynamoNumber,
     decimal,
     discriminatedUnion,
+    drop,
     every,
     exclude,
     extract,

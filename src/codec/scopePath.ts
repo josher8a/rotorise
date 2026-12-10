@@ -1171,23 +1171,25 @@ const tagOf = (frontier: readonly AnyCodec[]): string | undefined => {
  * selection drops stores no value that the pattern stores, the pattern of an extraction states that
  * set, as a clause does. Elsewhere the tag of the kept options states it: an option `{ k: 'B', x:
  * string }` meets `x IN ['a']`, and its tag tells it apart. An exclusion that splits an option keeps
- * the items outside the pattern, and no conjunction states them.
+ * the items outside the pattern, and no conjunction states them. `drop` keeps whole options, and a
+ * clause states no item outside a pattern, so only the tag states its guard.
  */
 const selectionGuard = (
     frontier: readonly AnyCodec[],
     parts: readonly AnyCodec[],
     step: Selection,
 ): readonly Clause[] | CodecError => {
-    const which = step.keep ? 'extract' : 'exclude'
+    const which = step.name
+    const keep = which === 'extract'
     const options = frontier.flatMap(optionsOf)
     const kept = parts.filter((part) => !admitsNothing(part)).flatMap(optionsOf)
     const split = kept.some((k) => !options.some((o) => sameTerm(k, o)))
-    if (split && !step.keep)
+    if (split && !keep)
         return new CodecError(
             `the ${which} splits an option, and no precondition states the items of the part outside the pattern`,
         )
     const { pattern } = step
-    if (step.keep && pattern.kind !== 'object')
+    if (keep && pattern.kind !== 'object')
         return new CodecError(
             `the pattern of a located ${which} is no object, so no precondition reads it`,
         )
@@ -1209,10 +1211,9 @@ const selectionGuard = (
             ? !kept.some((k) => sameTerm(k, o))
             : !tags([o]).some((t) => keptTags.some((k) => sameTerm(k, t))),
     )
-    const clause = pattern.kind === 'object' && step.keep ? [pattern] : []
+    const clause = pattern.kind === 'object' && keep ? [pattern] : []
     if (dropped.length === 0) return clause
-    if (step.keep && dropped.every((o) => storedApart(pattern, o)))
-        return clause
+    if (keep && dropped.every((o) => storedApart(pattern, o))) return clause
     if (key === undefined || keptTags.length === 0)
         return new CodecError(
             `the ${which} drops an option that no precondition tells apart from a kept one, and the union has no tag`,

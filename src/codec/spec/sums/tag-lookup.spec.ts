@@ -704,9 +704,7 @@ describe('a keyed union with two options under one assignment', () => {
      */
     it('is refused at construction, through the slice and through the meet', () => {
         const options = [left, right].map(termOf)
-        expect(() =>
-            slicedDissection(['k'], options, object({}), true),
-        ).toThrow(refusal)
+        expect(() => slicedDissection(['k'], options)).toThrow(refusal)
         const keyed = Object.freeze({
             kind: 'union' as const,
             options,

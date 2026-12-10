@@ -31,6 +31,7 @@ import {
     CodecError,
     decimal,
     discriminatedUnion,
+    drop as dropApart,
     exclude,
     extract,
     fill,
@@ -2969,6 +2970,10 @@ describe('fits is the order of the meet', () => {
  *   of two extractions keeps the same. `exclude` is its complement on the values of the codec. Two
  *   `narrow` steps keep what both steps keep. The join law of `narrow` has no form: a pattern of
  *   `narrow` is an object, and the join of two objects is a union.
+ * - **The four selections form a square of opposition.** `drop` keeps the options that `narrow`
+ *   drops, so every value lies in one of the two, and `drop` after `narrow` by one pattern keeps no
+ *   value. A value that `drop` keeps lies outside the pattern, so `extract` keeps no such value, and
+ *   `exclude` keeps each one.
  *
  * A law that skips every case proves nothing, so each asserts the number of cases that it decides
  * and pins the cases that it skips and the cases that it cannot decide. A pool change that moves a
@@ -3260,7 +3265,7 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         })
     })
 
-    it('extract keeps meets, exclude is its complement, and two narrow steps keep what both keep', () => {
+    it('extract keeps meets, exclude is its complement, two narrow steps keep what both keep, and drop completes the square', () => {
         const { slices } = poolOf()
         type Accepts = { encode: (v: unknown) => unknown }
         const select = (op: unknown, c: unknown, p: AnyCodec): Accepts =>
@@ -3280,6 +3285,10 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             kept: 0,
             separated: 0,
             skipped: 0,
+            squares: 0,
+            dropped: 0,
+            between: 0,
+            unsquared: 0,
         }
         const broken: string[] = []
         for (const s of slices) {
@@ -3329,6 +3338,45 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
                         broken.push(
                             `${s.name} ${i} exclude is no complement ${shown(v)}`,
                         )
+                    }
+                }
+                let square:
+                    | { apart: Accepts; some: Accepts; none: Accepts }
+                    | undefined
+                try {
+                    const some = select(narrow, locate(root), P)
+                    square = {
+                        apart: select(dropApart, c, P),
+                        some,
+                        none: select(dropApart, some, P),
+                    }
+                    count.squares++
+                } catch {
+                    count.unsquared++
+                }
+                // `square` is `undefined` where `narrow` refuses the pattern
+                if (square !== undefined) {
+                    const { apart, some, none } = square
+                    for (const v of values) {
+                        const out = accepts(apart, v)
+                        if (out) count.dropped++
+                        if (accepts(rest, v) && !out) count.between++
+                        if (out && accepts(kept, v))
+                            broken.push(
+                                `${s.name} ${i} extract and drop share ${shown(v)}`,
+                            )
+                        if (out && !accepts(rest, v))
+                            broken.push(
+                                `${s.name} ${i} drop lies outside exclude ${shown(v)}`,
+                            )
+                        if (!out && !accepts(some, v))
+                            broken.push(
+                                `${s.name} ${i} neither narrow nor drop ${shown(v)}`,
+                            )
+                        if (accepts(none, v))
+                            broken.push(
+                                `${s.name} ${i} drop after narrow keeps ${shown(v)}`,
+                            )
                     }
                 }
                 for (const [j, Q] of patterns.slice(0, i).entries()) {
@@ -3409,6 +3457,11 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             kept: 46,
             separated: 11264,
             skipped: 8,
+            squares: 2453,
+            dropped: 13958,
+            // the clauses of the pool pin literals, so no value lies in `exclude` and outside `drop`
+            between: 0,
+            unsquared: 879,
         })
     })
 })
