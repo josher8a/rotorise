@@ -9,17 +9,21 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+    array,
     at,
     CodecError,
     discriminatedUnion,
     drop,
     exclude,
+    extract,
     item,
     narrow,
     number,
     object,
     path,
     preconditions,
+    ref,
+    scope,
     string,
     union,
 } from '../../codec'
@@ -47,6 +51,17 @@ const Tagged = item(
         ]),
     }),
 )
+
+// `n` names the union through a `ref`, so the codec at `n` is a `ref`, as at an element of `kids`
+const { Holder } = scope({
+    Node: discriminatedUnion('k', [
+        object({ k: string('leaf'), v: string }),
+        object({ k: string('branch'), kids: array(ref('Node')) }),
+    ]),
+    Holder: object({ n: ref('Node') }),
+})
+
+const Tree = item(Holder)
 
 describe('drop', () => {
     it('drop keeps the options that the pattern separates', () => {
@@ -114,5 +129,25 @@ describe('drop', () => {
     it('a drop that removes an option refuses its guard on a union with no tag', () => {
         const rest = drop(at(Doc, ['u']), object({ k: string('A') }))
         expect(String(preconditions(rest))).toMatch(/the union has no tag/)
+    })
+
+    it('a recursive place splits into the options of its union, for narrow and for each selection', () => {
+        // the codec at an element of `kids` is a `ref` to the union, and each operator reads its options
+        const place = at(Tree, ['n', 'kids', 0])
+        const P = object({ k: string('leaf') })
+        const leaf = { k: 'leaf', v: 'x' } as never
+        const branch = { k: 'branch', kids: [] } as never
+        expect(narrow(place, P).encode(leaf)).not.toBeInstanceOf(CodecError)
+        expect(extract(place, P).encode(leaf)).not.toBeInstanceOf(CodecError)
+        expect(exclude(place, P).encode(leaf)).toBeInstanceOf(CodecError)
+        expect(drop(place, P).encode(branch)).not.toBeInstanceOf(CodecError)
+        expect(drop(place, P).encode(leaf)).toBeInstanceOf(CodecError)
+    })
+
+    it('the guard of a selection at a recursive place reads the options and the tag of the union', () => {
+        const place = at(Tree, ['n'])
+        expect(
+            preconditions(drop(place, object({ k: string('leaf') }))),
+        ).toEqual([{ segments: ['n', 'k'], in: [{ S: 'branch' }] }])
     })
 })

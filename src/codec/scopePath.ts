@@ -214,6 +214,17 @@ const acrossVariants = (
 }
 
 /**
+ * The head of a codec of the frontier, through its `ref`s. `narrow`, the selections and their guards
+ * read the options of a codec here, so a codec at a recursive place splits into the options of its
+ * union for each of them, and `narrow` and `drop` stay complements there.
+ */
+export const headOf = (codec: { readonly def: Term }): Term => {
+    let t = codec.def
+    while (t.kind === 'ref') t = usedTargetOf(t)
+    return t
+}
+
+/**
  * The test reads the caller views: an option is dropped where the apartness test shows that it
  * writes no value that the clause writes. The test is sound and not complete, so the kept options
  * contain `∃_π` on the values (`narrowV`), on the leg that `extract` reads, so one option map serves
@@ -228,8 +239,7 @@ const narrowAcross = (
     const apart = (t: Term) => callerApart(clause, t)
     let kept: readonly AnyCodec[] = []
     for (const one of frontier) {
-        let t = one.def
-        while (t.kind === 'ref') t = usedTargetOf(t)
+        const t = headOf(one)
         if (t.kind !== 'union') {
             if (!apart(t)) kept = including(kept, one)
             continue
@@ -260,9 +270,7 @@ const unguardedAt = (
     clause: Clause,
 ): CodecError | undefined => {
     for (const one of frontier) {
-        let t = one.def
-        while (t.kind === 'ref') t = usedTargetOf(t)
-        for (const option of t.kind === 'union' ? t.options : [t]) {
+        for (const option of optionsOf(one)) {
             if (callerApart(clause, option) && !storedApart(clause, option)) {
                 const keys = Object.keys(clause.body.fields)
                     .map((key) => `'${key}'`)
@@ -1141,7 +1149,7 @@ const slicedAcross = (
 
 /** The options of a codec of the frontier, as the slice reads them. */
 const optionsOf = (codec: AnyCodec): readonly Term[] => {
-    const t = termOf(codec)
+    const t = headOf(codec)
     return t.kind === 'union' ? t.options : [t]
 }
 
@@ -1155,7 +1163,7 @@ const tagAt = (option: Term, key: string): Term | undefined => {
 /** The tag that every codec of the frontier dissects by, or `undefined`. */
 const tagOf = (frontier: readonly AnyCodec[]): string | undefined => {
     const keysOf = (codec: AnyCodec) => {
-        const t = termOf(codec)
+        const t = headOf(codec)
         return t.kind === 'union' ? (t.keys ?? []) : []
     }
     const [first] = frontier

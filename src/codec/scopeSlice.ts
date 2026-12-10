@@ -13,7 +13,7 @@ import type { MarkLike, ObjectCodec, UnionCodec, UnionIx } from './scope'
 import { dissectionOf } from './scope'
 import { callerApart } from './scoped'
 import type { FocusAt, RootKind, RootOf, StartOf } from './scopePath'
-import { selectResult } from './scopePath'
+import { headOf, selectResult } from './scopePath'
 import type {
     AbsentBelow,
     AllOf,
@@ -1248,7 +1248,7 @@ type Pick = (options: readonly Term[], splits: boolean) => readonly Term[]
  * the call. A dissection keeps every key, because each member still writes its tag.
  */
 export const sliced = (codec: AnyCodec, pick: Pick): unknown => {
-    const t = termOf(codec)
+    const t = headOf(codec)
     // a slice of `never` keeps nothing, and leaves nothing to exclude
     if (t.kind === 'never') return codec
     const whole: TermNode<'union'> =
