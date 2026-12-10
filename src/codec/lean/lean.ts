@@ -2464,8 +2464,10 @@ export const leanPath = (
         ]
         if (claim) {
             const row = `([${prefix.map(leanSeg).join(', ')}], ${leanPreconditionClaim(claim)})`
-            // The guard reads the options of the union, so the rows group by the union and the clause.
-            const key = `${os} ${phi}`
+            // The guard reads the options of the union and its keys, so the rows group by the union, the
+            // clause and the keys.
+            const keys = (options.keys ?? []).map(leanString).join(', ')
+            const key = `${os} ${phi} [${keys}]`
             const known = preconditions.get(key) ?? new Set<string>()
             preconditions.set(key, known.add(row))
         }

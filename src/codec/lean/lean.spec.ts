@@ -3267,6 +3267,21 @@ describe('the decision of a path under a clause', () => {
     })
     // a write at the place replaces the value, so the options that the clause keeps are one codec,
     // and the row states each kept option as a frame of that codec
+    it('the guard rows of a dissection name its keys, because the guard of a narrow reads the tag', () => {
+        const codec = erase(
+            object({
+                u: discriminatedUnion('k', [
+                    object({ k: string('A'), x: string }),
+                    object({ k: string('B'), x: number }),
+                ]),
+            }),
+        )
+        const steps: PathStep[] = ['u', { narrow: object({ x: string }) }]
+        expect(leanPath({ name: 'p', codec, paths: [steps] })).toMatch(
+            /PreRowsC \[[^\]]*\] \w+ \["k"\]/,
+        )
+    })
+
     it('is resolved at the place of a narrow that keeps two options, and the row states each kept option', () => {
         const codec = erase(
             object({

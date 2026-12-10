@@ -24,6 +24,7 @@ import {
     object,
     optional,
     path,
+    preconditions,
     refine,
     scope,
     string,
@@ -182,6 +183,59 @@ describe('a clause narrows the frontier of `at`', () => {
         ).not.toBeInstanceOf(CodecError)
         // @ts-expect-error the clause separates the option that declares `b`
         expect(place.encode({ tag: 'B', b: 'x' })).toBeInstanceOf(CodecError)
+    })
+
+    // A narrow keeps whole options, so its guard is the set of the items of the kept options. At a
+    // dissection the tag of the kept options states that set, and the clause does not
+    it('the guard of a narrow at a dissection is the tag of the kept options, and not the clause', () => {
+        const Tagged = itemOf(
+            object({
+                u: discriminatedUnion('k', [
+                    object({ k: string('A'), x: string }),
+                    object({ k: string('B'), x: number }),
+                    object({ k: string('C'), x: string('b') }),
+                ]),
+            }),
+        )
+        // `x: string` meets `x: 'a'`, so the narrow keeps the option of 'A' whole, with `x: 'zz'`
+        const kept = narrow(atOf(Tagged, ['u']), object({ x: string('a') }))
+        expect(kept.encode({ k: 'A', x: 'zz' })).not.toBeInstanceOf(CodecError)
+        expect(preconditions(kept)).toEqual([
+            { segments: ['u', 'k'], in: [{ S: 'A' }] },
+        ])
+    })
+
+    it('a narrow that keeps each option of a dissection needs no guard', () => {
+        const Tagged = itemOf(
+            object({
+                u: discriminatedUnion('k', [
+                    object({ k: string('A'), x: string }),
+                    object({ k: string('B'), x: number }),
+                ]),
+            }),
+        )
+        expect(
+            preconditions(narrow(atOf(Tagged, ['u']), object({ k: string }))),
+        ).toEqual([])
+    })
+
+    // The guard of a narrow is the set of the items of the kept options, and no tag states the
+    // empty set, so the guard refuses as the path does
+    it('a narrow that keeps no option of a dissection has no guard', () => {
+        const Tagged = itemOf(
+            object({
+                u: discriminatedUnion('k', [
+                    object({ k: string('A'), x: string }),
+                    object({ k: string('B'), x: number }),
+                ]),
+            }),
+        )
+        const none = narrow(
+            atOf(Tagged, ['u']),
+            // @ts-expect-error the clause separates every option
+            object({ k: string('Z') }),
+        )
+        expect(preconditions(none)).toBeInstanceOf(CodecError)
     })
 
     it('narrows a union with no tag by the presence of a key', () => {

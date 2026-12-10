@@ -62,6 +62,7 @@ import Calculus.Alg.Select
 import Calculus.Lang.Term
 import Calculus.Lang.Scope
 import Calculus.Dynamo.Analysis.ScopePrecondition
+import Calculus.Dynamo.Analysis.ScopeGuard
 import Calculus.Lang.Universe
 import Calculus.Lang.CodecPath
 import Calculus.Dynamo.Lang.Universe

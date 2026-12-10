@@ -134,6 +134,26 @@ describe('drop', () => {
         ).toContainEqual({ segments: ['u', 'k'], in: [{ S: 'C' }] })
     })
 
+    it('the guard of a drop reads the key that tells the options apart, where the first key of a compound dissection repeats a tag', () => {
+        // the two options share `k: 'p'`, so an `in` at `k` holds on an item of the dropped option
+        const Compound = item(
+            object({
+                r: discriminatedUnion(
+                    ['k', 's'],
+                    [
+                        object({ k: string('p'), s: string('x'), x: number }),
+                        object({ k: string('p'), s: string('y'), y: string }),
+                    ],
+                ),
+            }),
+        )
+        expect(
+            preconditions(
+                drop(at(Compound, ['r']), object({ s: string('x') })),
+            ),
+        ).toEqual([{ segments: ['r', 's'], in: [{ S: 'y' }] }])
+    })
+
     it('a drop that removes an option refuses its guard on a union with no tag', () => {
         const rest = drop(at(Doc, ['u']), object({ k: string('A') }))
         expect(String(preconditions(rest))).toMatch(/the union has no tag/)

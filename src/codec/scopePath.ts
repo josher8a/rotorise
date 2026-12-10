@@ -1082,12 +1082,15 @@ const walkSteps = (
             frontier = parts
             continue
         }
-        guards.push(step)
-        if (typeof step === 'object') unguarded ??= unguardedAt(frontier, step)
         const next =
             typeof step === 'object'
                 ? narrowAcross(frontier, step)
                 : acrossVariants(frontier, step, cycles)
+        if (typeof step === 'object') {
+            const guard = narrowGuard(frontier, step, next)
+            if (guard instanceof CodecError) unguarded ??= guard
+            else guards.push(...guard)
+        } else guards.push(step)
         if (next instanceof CodecError) return refused(next)
         if (next.every(admitsNothing)) {
             return {
@@ -1173,18 +1176,31 @@ const tagAt = (option: Term, key: string): Term | undefined => {
     return t.kind === 'object' ? t.body.fields[key]?.def : undefined
 }
 
-/** The tag that every codec of the frontier dissects by, or `undefined`. */
+/**
+ * The tag of the frontier: the first key of every codec of the frontier at which each option holds a
+ * tag, and no two options hold one tag (`Closed.dissects`), or `undefined`. The keys of a compound
+ * dissection tell the options apart together, so its first key can repeat a tag, and an `in` at that
+ * key holds on an item of an option that the selection drops.
+ */
 const tagOf = (frontier: readonly AnyCodec[]): string | undefined => {
     const keysOf = (codec: AnyCodec) => {
         const t = headOf(codec)
         return t.kind === 'union' ? (t.keys ?? []) : []
     }
+    const options = frontier.flatMap(optionsOf)
+    const dissects = (key: string) => {
+        const tags = options.map((option) => tagAt(option, key))
+        return tags.every(
+            (t, i) =>
+                t !== undefined &&
+                tags.findIndex((u) => u !== undefined && sameTerm(t, u)) === i,
+        )
+    }
     const [first] = frontier
-    const key = first === undefined ? undefined : keysOf(first)[0]
-    return key !== undefined &&
-        frontier.every((one) => keysOf(one).includes(key))
-        ? key
-        : undefined
+    return (first === undefined ? [] : keysOf(first)).find(
+        (key) =>
+            frontier.every((one) => keysOf(one).includes(key)) && dissects(key),
+    )
 }
 
 /**
@@ -1239,6 +1255,11 @@ const selectionGuard = (
         return new CodecError(
             `the ${which} drops an option that no precondition tells apart from a kept one, and the union has no tag`,
         )
+    return [...clause, byTag(key, keptTags)]
+}
+
+/** The clause on the tag of the kept options: the tag holds one of their tags. */
+const byTag = (key: string, keptTags: readonly Term[]): Clause => {
     const distinct = keptTags.filter(
         (t, i) => keptTags.findIndex((u) => sameTerm(t, u)) === i,
     )
@@ -1247,14 +1268,41 @@ const selectionGuard = (
         distinct.length === 1 && only !== undefined
             ? only
             : { kind: 'union', options: distinct }
-    const byTag: Clause = {
+    return {
         kind: 'object',
         body: {
             fields: { [key]: { kind: 'field', mark: 'req', def } },
             rest: { kind: 'opaq' },
         },
     }
-    return [...clause, byTag]
+}
+
+/**
+ * The guard of a narrow is the set of the items of the kept options, because a narrow keeps whole
+ * options (`narrowGuardC`). At a union with a tag, the tag of the kept options states that set
+ * exactly (`tagGuardC_exact`): an option `{ k: 'A', x: string }` that `x IN ['a']` meets keeps its
+ * item `{ k: 'A', x: 'zz' }`, which the clause refuses. At a union with no tag, the clause is the
+ * guard where the clause excludes each dropped option. That guard refuses no item of a dropped
+ * option, and it can refuse an item of a kept option.
+ */
+const narrowGuard = (
+    frontier: readonly AnyCodec[],
+    clause: Clause,
+    kept: readonly AnyCodec[] | CodecError,
+): readonly GuardStep[] | CodecError => {
+    const key = tagOf(frontier)
+    if (key === undefined) return unguardedAt(frontier, clause) ?? [clause]
+    // A narrow that keeps no option has no kept tag to state, and the walk refuses the path
+    if (kept instanceof CodecError) return kept
+    const options = frontier.flatMap(optionsOf)
+    const keptOptions = kept.flatMap(optionsOf)
+    if (keptOptions.length === options.length) return []
+    // `tagOf` gives a key at which each option holds a tag
+    const keptTags = keptOptions.flatMap((option) => {
+        const at = tagAt(option, key)
+        return at === undefined ? [] : [at]
+    })
+    return [byTag(key, keptTags)]
 }
 
 /**

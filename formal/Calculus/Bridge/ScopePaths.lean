@@ -2,6 +2,7 @@ import Calculus.Bridge.Kinds
 import Calculus.Bridge.Verdicts
 import Calculus.Dynamo.Analysis.ScopePath
 import Calculus.Dynamo.Analysis.ScopePrecondition
+import Calculus.Dynamo.Analysis.ScopeGuard
 
 /-!
 # The readings of a path row over a closed codec
@@ -206,13 +207,12 @@ abbrev NarrowRowsC (os : List Closed) (rows : List (Closed × List (List Seg × 
         ((narrowC (S := dynSyn) .host c.1.rooted (os.map Closed.rooted)).map Rooted.frame)) r.2) =
     rows.map (·.2.map (·.2.claim))
 
-/-- **The rows of the guard of a clause at a union of closed options**: where `guardedC` holds,
-    `Closed.preconditionOfC` at the path of the union reads what the host states. A refusal of the
-    host is `none`. -/
-abbrev PreRowsC (os : List Closed) (φ : Closed) (rows : List (List Seg × Option (List Cond))) :
-    Prop :=
-  rows.map (fun r => (φ.preconditionOfC r.1).filter fun _ =>
-      Alg.Scoped.guardedC (S := dynSyn) φ.rooted (os.map Closed.rooted)) = rows.map (·.2)
+/-- **The rows of the guard of a clause at a union of closed options**: `Closed.narrowGuardC` at
+    the path of the union reads what the host states. The keys are the keys of the union, and the
+    guard reads its tag from them. A refusal of the host is `none`. -/
+abbrev PreRowsC (os : List Closed) (φ : Closed) (keys : List String)
+    (rows : List (List Seg × Option (List Cond))) : Prop :=
+  rows.map (fun r => Closed.narrowGuardC os φ keys r.1) = rows.map (·.2)
 
 /-- **One codec is its frontier**: the frames of the graph are one frame, and they are the
     recorded frames, one for one. -/

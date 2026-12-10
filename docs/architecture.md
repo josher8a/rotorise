@@ -535,7 +535,11 @@ location of the codec, as a clause of `narrow(located, pattern)` is: `at` contin
 and a bare codec is located at itself. The guard of a selection is the set of the items of the kept
 options. Where each dropped option stores no value that the pattern stores, the pattern of an
 extraction states that set, as a clause does. Elsewhere the tag of the kept options states it, and
-`preconditions(located)` adds the tag. A union with no tag gives no such guard, and an exclusion
+`preconditions(located)` adds the tag. `narrow(located, pattern)` keeps whole options too, so its
+guard at a union with a tag is the tag of the kept options: on an attribute that the union reads,
+`in` at the tag holds exactly where a kept option reads the attribute (`Closed.tagGuardC_exact`). The
+tag is the first key of the union at which no two options store one literal (`Closed.dissects`): the
+keys of a compound dissection tell the options apart together, and one key can repeat a tag. A union with no tag gives no such guard, and an exclusion
 that splits an option keeps the items outside the pattern: no conjunction states either set, so
 `preconditions(located)` refuses there. A slice reads its guard from the same extraction as its
 variants. A field that may be absent,
@@ -605,7 +609,9 @@ of literals at one base, a base, `opaque`, an older reader (an alternate reader,
 is `opaque`) and an open object whose slots are each required give a precondition. An entry gives the
 precondition of its body. Every other stored view refuses, and so does a clause with no key below
 the root. `Closed.narrow_law_precondition` is the narrowing law with the precondition in
-place of the admission.
+place of the admission. The precondition of the clause is the guard of a narrowing at a union with
+no tag only. That guard holds on no item of a dropped option, and it can refuse an item of a kept
+option.
 Rotorise states the precondition as data and builds no expression string. An expression library
 renders the condition expression.
 
@@ -657,8 +663,9 @@ no two declarations (`pathKindC_place_ne_ambiguous`).
 to `pathKindC` (`pathKindC_reads_no_closure`). There the host decides by the identity of the closure,
 and a row of two declarations has no certificate.
 
-A vector puts the host's preconditions to `Closed.preconditionOfC` at each narrow path of the pool
-(`PreRowsC`), the rows of a nested object included.
+A vector puts the host's preconditions to `Closed.narrowGuardC` at each narrow path of the pool
+(`PreRowsC`), the rows of a nested object included: the tag guard of the kept options at a union
+with a tag (`Closed.tagGuardC`), and `Closed.preconditionOfC` at a union with no tag.
 
 ---
 

@@ -78,6 +78,7 @@ import Calculus.Dynamo.Analysis.ScopeKernel
 import Calculus.Dynamo.Analysis.ScopeDisjointWitness
 import Calculus.Bridge.Vectors
 import Calculus.Dynamo.Analysis.ScopePrecondition
+import Calculus.Dynamo.Analysis.ScopeGuard
 import Calculus.Axioms
 import Calculus.Lang.Universe
 import Calculus.Lang.CodecPath
