@@ -158,8 +158,18 @@ export type Reached = {
 
 export const asIndex = /^\d+$/
 
-/** A clause adds no segment, and narrows the frontier that the walk carries. */
-export type Step = string | number | Clause
+/**
+ * A selection keeps the parts of each codec of the frontier that `extract` keeps, or that `exclude`
+ * keeps. `scopeSlice.ts` builds `slice`, because the slice rule lives there.
+ */
+export type Selection = {
+    readonly kind: 'slice'
+    readonly keep: boolean
+    readonly slice: (codec: AnyCodec) => AnyCodec
+}
+
+/** A clause and a selection add no segment, and narrow the frontier that the walk carries. */
+export type Step = string | number | Clause | Selection
 
 export const segmentsIn = (
     steps: readonly Step[],

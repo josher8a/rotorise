@@ -1,16 +1,18 @@
 import type { ErrorMessage, show } from '../utils'
-import type { AnyCodec, Closed, Marks, ObjectSlot } from './build'
+import type { AnyCodec, Closed, Decoded, Marks, ObjectSlot } from './build'
 import { codecOfTerm } from './capabilities'
 import { opened } from './clause'
 import { termOf } from './denote'
 import type { Declares, DerivedUnion } from './derivedItem'
-import type { UnionKeys } from './frontier'
+import type { Refused, UnionKeys, Wide } from './frontier'
 import type { DecodeTerm, NodeOf, Norm, OpenT, Same } from './pathModel'
 import { never } from './prisms'
 import type { FixedElements, LeadingElements, ListCodec } from './products'
 import { CodecError, orThrow, setOwn } from './result'
 import type { MarkLike, ObjectCodec, UnionCodec, UnionIx } from './scope'
 import { dissectionOf } from './scope'
+import type { FocusAt, RootKind, RootOf, StartOf } from './scopePath'
+import { selectResult } from './scopePath'
 import type {
     AbsentBelow,
     AllOf,
@@ -39,6 +41,7 @@ import type { LiteralOptions } from './sums'
 import type {
     Field,
     IndexMark,
+    locatedFrom,
     OfParts,
     OptionsMark,
     sliceKey,
@@ -54,7 +57,6 @@ import {
     markField,
     nodeAs,
     nodeOf,
-    openRefusal,
     unboundRefs,
 } from './term'
 import { own } from './value'
@@ -1246,7 +1248,7 @@ const slicedUnion = (
 ): Term => joinOf(picked(options, pattern, keep, true))
 
 /**
- * The result is `unknown`: `extract` and `exclude` cast it once, to the `Slice` of the call. A typed
+ * The result is `unknown`: `extract` and `exclude` cast it once, to the type of the call. A typed
  * helper over `sliced` fails with TS2375, because the `Slice` of its own arguments differs from the
  * `Slice` of the call. A dissection keeps every key, because each member still writes its tag.
  */
@@ -1260,8 +1262,6 @@ export const sliced = (
     if (t.kind === 'never') return codec
     const whole: TermNode<'union'> =
         t.kind === 'union' ? t : { kind: 'union', options: [t] }
-    const open = openRefusal(whole)
-    if (open) throw open
     const ks = whole.keys
     return codecOfTerm(
         ks
@@ -1269,6 +1269,49 @@ export const sliced = (
             : slicedUnion(whole.options, pattern, keep),
     )
 }
+
+/** Whether a codec carries a place that `at`, `narrow`, `extract` or `exclude` gave. */
+type HasPlace<C> = C extends {
+    readonly [locatedFrom]?: [infer H, RootKind]
+}
+    ? unknown extends H
+        ? false
+        : true
+    : false
+
+/**
+ * `extract` and `exclude` at the place of a located codec. A bare codec has no place, and slices as
+ * `Slice`. At a place, the type is exact where the place holds the field codecs of each member, and
+ * reads the decoded values elsewhere, as `narrow` does. A located item root writes a row, and is no
+ * attribute codec, so the parameter refuses it: `item(extract(codec, pattern))` slices the row.
+ */
+export type Selected<C, P, Keep extends boolean> = HasPlace<C> extends true
+    ? FocusAt<SelectAt<StartOf<C>, P, Keep>, RootOf<C>>
+    : Slice<C, P, Keep>
+type SelectAt<H, P, Keep extends boolean> = H extends Wide
+    ? Wide
+    : H extends ['term', unknown, infer T, infer F, unknown]
+      ? SelectWith<NonNullable<T>, F, P, Keep>
+      : H extends ['path', infer T, infer F]
+        ? SelectWith<NonNullable<T>, F, P, Keep>
+        : Refused
+type SelectWith<T, F, P, Keep extends boolean> = unknown extends F
+    ? ['path', SelectedValues<T, P, Keep>, unknown]
+    : ['path', SelectedMembers<F, P, Keep>['t'], SelectedMembers<F, P, Keep>]
+type SelectedValues<T, P, Keep extends boolean> = Keep extends true
+    ? Extract<T, Decoded<P>>
+    : Exclude<T, Decoded<P>>
+/** Each member slices alone, as each codec of the frontier slices alone at run time. */
+type SelectedMembers<F, P, Keep extends boolean> = F extends {
+    readonly spec: infer S extends Record<string, ObjectSlot>
+    readonly rest: infer R extends AnyCodec | undefined
+}
+    ? KeptOptions<[ObjectCodec<S, R>], P, Keep>[number] extends infer K
+        ? K extends { readonly spec: infer KS; readonly rest: infer KR }
+            ? { readonly spec: KS; readonly rest: KR; readonly t: Decoded<K> }
+            : never
+        : never
+    : never
 
 /**
  * **The part of a codec that a pattern keeps**: TypeScript's `Extract`, on codecs. An option is kept
@@ -1285,9 +1328,24 @@ export const sliced = (
 export const extract = <const C extends AnyCodec, const P extends AnyCodec>(
     codec: C & Closed,
     pattern: P & ValidatePattern<P>,
-): Slice<C, P, true> => sliced(codec, pattern, true) as Slice<C, P, true>
+): Selected<C, P, true> =>
+    selected(codec, pattern, true) as Selected<C, P, true>
 
 export const exclude = <const C extends AnyCodec, const P extends AnyCodec>(
     codec: C & Closed,
     pattern: P & ValidatePattern<P>,
-): Slice<C, P, false> => sliced(codec, pattern, false) as Slice<C, P, false>
+): Selected<C, P, false> =>
+    selected(codec, pattern, false) as Selected<C, P, false>
+
+/**
+ * A selection is a step of the location of the codec, as `narrow` is, so `at` continues from the
+ * result and `preconditions` reads the step. A bare codec is located at itself.
+ */
+const selected = (codec: AnyCodec, pattern: unknown, keep: boolean): unknown =>
+    orThrow(
+        selectResult(codec, {
+            kind: 'slice',
+            keep,
+            slice: (one) => sliced(one, pattern, keep) as AnyCodec,
+        }),
+    )

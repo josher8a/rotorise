@@ -25,6 +25,7 @@ import type {
     Reached,
     Refused,
     Segment,
+    Selection,
     Spoken,
     Step,
     StoredText,
@@ -283,6 +284,13 @@ export const preconditionsOf = (
         if (typeof step !== 'object') {
             prefix.push(step)
             continue
+        }
+        // the guard of a selection is the set of the items of the kept options, and no conjunction of
+        // the pattern states that set where a dropped option shares a value with the pattern
+        if (step.kind === 'slice') {
+            return new CodecError(
+                `the ${step.keep ? 'extract' : 'exclude'} at '${asPath(prefix)}' keeps options that no precondition tells apart from the options that it drops`,
+            )
         }
         const fields = Object.entries(step.body.fields)
         if (fields.length === 0 && prefix.length > 0) {
@@ -713,7 +721,7 @@ type StartOfItem<C> = C extends {
  * The codec at a place. The root of an item writes and reads a row. A place that holds no one codec
  * refuses each value on use, so a `narrow` that keeps several options can continue.
  */
-type FocusAt<H, R extends RootKind> = H extends Wide
+export type FocusAt<H, R extends RootKind> = H extends Wide
     ? AnyCodec & { readonly [locatedFrom]?: [Wide, R] }
     : H extends ['term', infer Fs, unknown, unknown, infer Root]
       ? Root extends true
@@ -788,10 +796,10 @@ type LocatedRow<T, P, R extends RootKind> = {
     readonly [locatedFrom]?: [P, R]
 }
 
-type RootKind = 'item' | 'relative'
+export type RootKind = 'item' | 'relative'
 
 /** An object codec holds a `spec` too, so only the item mark tests an item. */
-type RootOf<C> = C extends {
+export type RootOf<C> = C extends {
     readonly [locatedFrom]?: [unknown, infer R extends RootKind]
 }
     ? RootKind extends R
@@ -872,6 +880,19 @@ export function narrow(
     pattern: ClausePattern,
 ): unknown {
     return orThrow(narrowResult(located, pattern))
+}
+
+/** A selection step on a located codec. A bare codec is located at itself, with no step. */
+export const selectResult = (
+    located: { readonly def: Term },
+    step: Selection,
+): Result<WalkedCodec> => {
+    const prior = locatedOf(located)
+    // `extract` of an open codec throws at the call, so the refusal of the root is a value here, and
+    // no codec that refuses each use stands in for it
+    const open = prior.reached ? undefined : openRefusal(termOf(prior.root))
+    if (open) return open
+    return locateResult(prior.root, [...prior.steps, step], prior)
 }
 
 /** `narrow` as a value. A field mark is no codec, so the term walk throws it: a defect of the program text. */
@@ -956,6 +977,10 @@ const walkSteps = (
     }
     // the cached frontier already holds the prior steps, so only the new steps walk
     for (const step of from ? steps.slice(prior.steps.length) : steps) {
+        if (typeof step === 'object' && step.kind === 'slice') {
+            frontier = slicedAcross(frontier, step)
+            continue
+        }
         if (typeof step === 'object') unguarded ??= unguardedAt(frontier, step)
         const next =
             typeof step === 'object'
@@ -968,6 +993,19 @@ const walkSteps = (
         frontier = next
     }
     return { kind: 'reached', reached: { frontier, cycles }, unguarded }
+}
+
+/**
+ * Each codec of the frontier slices alone, so an option goes or stays as it would in `extract` of the
+ * codec. A selection that keeps nothing leaves the `never` codec, as `extract` of one codec gives.
+ */
+const slicedAcross = (
+    frontier: readonly AnyCodec[],
+    step: Selection,
+): readonly AnyCodec[] => {
+    const parts = frontier.map(step.slice)
+    const kept = parts.filter((part) => !admitsNothing(part))
+    return kept.length > 0 ? kept : parts.slice(0, 1)
 }
 
 /**
