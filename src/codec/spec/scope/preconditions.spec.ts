@@ -12,6 +12,7 @@ import type { AttributeValue } from '../../attribute'
 import {
     array,
     at as atOf,
+    boolean,
     CodecError,
     decimal,
     discriminatedUnion,
@@ -78,15 +79,44 @@ describe('the preconditions of a path are the stored admission of each clause', 
         ).toEqual([{ segments: ['u', 'k'], in: [{ N: '1' }] }])
     })
 
-    it('a decimal tag pins the stored numeral, which a number tag stores too', () => {
-        expect(
-            preconditionsOf(
-                atOf(
-                    narrow(atOf(Numeric, ['u']), object({ k: decimal('1') })),
-                    ['a'],
-                ),
+    it('a decimal tag separates each number tag, so the path refuses', () => {
+        const a = atOf(
+            narrow(
+                atOf(Numeric, ['u']),
+                // @ts-expect-error the clause separates every member: the clause writes '1', and the tags write numbers
+                object({ k: decimal('1') }),
             ),
-        ).toEqual([{ segments: ['u', 'k'], in: [{ N: '1' }] }])
+            ['a'],
+        )
+        expect(a.encode('x')).toBeInstanceOf(CodecError)
+    })
+
+    /**
+     * The clause `decimal('1')` drops the option tagged `number(1)`, because the two write `'1'` and
+     * `1`. Both store `N "1"`, so the guard `u.k IN [N "1"]` admits an item of the dropped option, and
+     * a write at `b` leaves that item unreadable. The guard refuses.
+     */
+    it('a guard refuses where a dropped option stores what the clause stores', () => {
+        const Shared = itemOf(
+            object({
+                u: union([
+                    object({ k: number(1), a: string }),
+                    object({ k: decimal('1'), b: number }),
+                ]),
+            }),
+        )
+        const b = atOf(
+            narrow(atOf(Shared, ['u']), object({ k: decimal('1') })),
+            ['b'],
+        )
+        expect(b.unsafeEncode(5)).toEqual({ N: '5' })
+        expect(preconditionsOf(b)).toEqual(
+            expect.objectContaining({
+                message: expect.stringMatching(
+                    /drops an option that stores a value the clause stores/,
+                ),
+            }),
+        )
     })
 
     it('a presence clause states that the attribute exists', () => {
@@ -146,13 +176,13 @@ describe('the preconditions of a path are the stored admission of each clause', 
             object({
                 u: union([
                     object({ tag: string('A'), v: decimal }),
-                    object({ tag: string('B'), v: string }),
+                    object({ tag: string('B'), v: boolean }),
                 ]),
             }),
         )
         expect(
             preconditionsOf(
-                atOf(narrow(atOf(ByMember, ['u']), object({ v: number })), [
+                atOf(narrow(atOf(ByMember, ['u']), object({ v: decimal })), [
                     'tag',
                 ]),
             ),

@@ -247,6 +247,17 @@ def narrowC (φ : Rooted S.sig) (os : List (Rooted S.sig)) : List (Rooted S.sig)
   os.filter fun x => !decG (viewSys φ.d.graph o) (viewSys x.d.graph o)
     (fuel φ.N x.N) [] (.leaf φ.root) (.leaf x.root)
 
+/-- **The guard of a narrowing excludes each dropped option**: each option that the narrowing at the
+    host orientation drops is apart from the clause on the store too. The guard of a clause is its
+    stored view, so where this fails an item of a dropped option meets the guard. `number(1)` and
+    `decimal('1')` write `1` and `'1'`, and each stores `N "1"`. -/
+def guardedC (φ : Rooted S.sig) (os : List (Rooted S.sig)) : Bool :=
+  os.all fun y =>
+    !decG (viewSys φ.d.graph .host) (viewSys y.d.graph .host) (fuel φ.N y.N) []
+      (.leaf φ.root) (.leaf y.root) ||
+    decG (viewSys φ.d.graph .dual) (viewSys y.d.graph .dual) (fuel φ.N y.N) []
+      (.leaf φ.root) (.leaf y.root)
+
 variable {o}
 
 /-- An option that narrowing drops is one whose view the decision separates from the view of the
@@ -1036,32 +1047,42 @@ theorem Closed.strong_law (r : Rooted S.sig) (hty : Closed.Typed τ r.d)
 
 variable [Leaf S.sig] [Shapes S] [TopLaws S]
 
-/-- **The narrowing law over closed codecs.** Take an item that the view of the clause reads. No
-    option that narrowing drops reads the item. Where each kept option is typed and meets its
-    obligations, a write at a path whose frontier the kept options give keeps the item readable by
-    the options. -/
+/-- **The narrowing law over closed codecs.** The host narrows at the host orientation, on the values.
+    Take an item that the stored view of the clause reads, where the guard excludes each dropped
+    option. No option that narrowing drops reads the item. Where each kept option is typed and meets
+    its obligations, a write at a path whose frontier the kept options give keeps the item readable
+    by the options. -/
 theorem narrowC_law (laws : Laws S .dual) {φ : Rooted S.sig} {os : List (Rooted S.sig)}
-    (hty : ∀ x ∈ narrowC .dual φ os, Closed.Typed τ x.d ∧ Closed.Obligations τ x.d)
+    (hg : guardedC φ os = true)
+    (hty : ∀ x ∈ narrowC .host φ os, Closed.Typed τ x.d ∧ Closed.Obligations τ x.d)
     (π : List Seg) (res : List (GFrame S.sig))
-    (hat : atG GFrame.child π ((narrowC .dual φ os).map Rooted.frame) = some res) (w : S.C)
+    (hat : atG GFrame.child π ((narrowC .host φ os).map Rooted.frame) = some res) (w : S.C)
     (hw : ∀ g ∈ res, ∀ x a, w.e x = some a → ((g.sem τ).p a).isSome)
     {A A' x a : S.V} (hφ : (((Closed.viewToG τ .dual φ.d).e φ.root).p A).isSome = true)
     (hA : (select (os.map (·.meaning τ)) (·.p) A).isSome)
     (hx : w.e x = some a) (hput : putPath π a A = some A') :
-    (∀ y ∈ os, y ∉ narrowC .dual φ os → (y.meaning τ).p A = none) ∧
+    (∀ y ∈ os, y ∉ narrowC .host φ os → (y.meaning τ).p A = none) ∧
       (select (os.map (·.meaning τ)) (·.p) A').isSome := by
-  refine ⟨fun y hy hd => Option.not_isSome_iff_eq_none.mp (by
-    rw [narrowC_drops laws hy hd hφ]; exact Bool.false_ne_true), ?_⟩
-  rw [← narrowC_reads laws φ os hφ] at hA
-  obtain ⟨c, hc, hcA⟩ := (select_isSome_attempt _ _ _).mp hA
+  have drops : ∀ y ∈ os, y ∉ narrowC .host φ os → (y.meaning τ).p A = none := by
+    intro y hy hd
+    have hs := List.all_eq_true.mp hg y hy
+    simp only [decG_of_dropped hy hd, Bool.not_true, Bool.false_or] at hs
+    have hn : ((y.meaning τ).p A).isSome = false := view_apart laws hs hφ
+    exact Option.not_isSome_iff_eq_none.mp (by rw [hn]; exact Bool.false_ne_true)
+  refine ⟨drops, ?_⟩
+  have hK : (select ((narrowC .host φ os).map (·.meaning τ)) (·.p) A).isSome := by
+    unfold narrowC
+    rw [select_filterR os fun r hr hk => drops r hr fun hin =>
+      Bool.eq_false_iff.mp hk (List.mem_filter.mp hin).2]
+    exact hA
+  obtain ⟨c, hc, hcA⟩ := (select_isSome_attempt _ _ _).mp hK
   obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hc
   have h := GFrame.path_law π _ res hat
     (fun f hf => by
       obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hf
       exact ⟨(hty z hz).1, (hty z hz).2, trivial⟩)
     y.frame (List.mem_map_of_mem hy) A a A' hcA (fun g hg => hw g hg x a hx) hput
-  exact (select_isSome_attempt _ _ _).mpr
-    ⟨_, List.mem_map_of_mem (List.mem_filter.mp hy).1, h⟩
+  exact (select_isSome_attempt _ _ _).mpr ⟨_, List.mem_map_of_mem (List.mem_filter.mp hy).1, h⟩
 
 end Strong
 

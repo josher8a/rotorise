@@ -2212,7 +2212,7 @@ describe('the generated pool, against the model', () => {
                 "seed": 20261004,
                 "separations": 1102,
                 "slices": 109,
-                "whenPaths": 5904,
+                "whenPaths": 5929,
               },
               {
                 "assignments": 25,
@@ -2225,7 +2225,7 @@ describe('the generated pool, against the model', () => {
                 "seed": 1,
                 "separations": 1133,
                 "slices": 108,
-                "whenPaths": 5829,
+                "whenPaths": 5943,
               },
               {
                 "assignments": 35,
@@ -2238,7 +2238,7 @@ describe('the generated pool, against the model', () => {
                 "seed": 4,
                 "separations": 1106,
                 "slices": 117,
-                "whenPaths": 7002,
+                "whenPaths": 7026,
               },
             ],
           }
@@ -2405,7 +2405,7 @@ describe('the generated pool, against the model', () => {
                     ).length,
                 }).toEqual({
                     slots: { kept: 2952, repicked: 140, lost: 249, gained: 9 },
-                    removed: 20612,
+                    removed: 20455,
                     removedNamedRows: 210,
                     removedSlices: 33,
                 })
@@ -2770,10 +2770,10 @@ describe('the generated pool, against the model', () => {
             foreignRows: rowsOf('decoded', 'refuse') - pathForeign,
             pathForeignRows: pathForeign,
         }).toEqual({
-            resolvedPathRows: 5947,
-            decodedRows: 5806,
+            resolvedPathRows: 6115,
+            decodedRows: 5996,
             foreignRows: 7,
-            pathForeignRows: 5200,
+            pathForeignRows: 5386,
         })
         expect(files.map(([file]) => file)).toEqual([
             'codecs.ts',
@@ -3071,7 +3071,7 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             slices: 16918,
             unrooted: 0,
             values: 95868,
-            wider: 5420,
+            wider: 5797,
         })
     })
 

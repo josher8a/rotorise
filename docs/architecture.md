@@ -569,7 +569,10 @@ literals.
 
 **The strong law after narrowing needs a condition on the update, and the port states the condition
 as data.** `narrowC_law` holds for an item that the stored view of the clause admits, and a write to
-another item can reach a dropped option. The DynamoDB port states the condition as a precondition
+another item can reach a dropped option. The law holds where each option that the narrowing drops is
+apart from the clause on the store too (`guardedC`). `number(1)` and `decimal('1')` write `1` and `'1'`,
+and each stores `N "1"`, so a narrowing by one drops the other, and no guard of the clause tells
+their items apart: the host refuses the guard there. The DynamoDB port states the condition as a precondition
 (`Closed.preconditionOfC`): a conjunction of conditions, each a path into the item and one test that the
 store evaluates, `in`, `type` or `exists`. The precondition reads the stored view of the clause, so
 a tag behind an adapter gives the test of its stored literal. The port states the precondition

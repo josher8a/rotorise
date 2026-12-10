@@ -34,11 +34,11 @@ import { andThen, CodecError, failed, orThrow, type Result } from '../result'
 import {
     agrees,
     agreesApart,
+    callerApart,
     disjoint,
     type FlatScope,
     flatOf,
     sharedFlatOf,
-    storedApart,
     viewsDisjoint,
 } from '../scoped'
 import { atResult, narrowResult } from '../scopePath'
@@ -2141,7 +2141,7 @@ export const unionAt = (host: HostAt): boolean => {
 const nothingAt: Term = { kind: 'never' }
 
 const narrowedBy = (phi: Term, options: readonly Term[]): Term[] =>
-    options.filter((o) => !storedApart(phi, o))
+    options.filter((o) => !callerApart(phi, o))
 
 /**
  * **A frame of the graph walk of a narrowing row**: the option whose closed codec holds the frame,
@@ -2438,8 +2438,10 @@ export const leanPath = (
         ]
         if (claim) {
             const row = `([${prefix.map(leanSeg).join(', ')}], ${leanPreconditionClaim(claim)})`
-            const known = preconditions.get(phi) ?? new Set<string>()
-            preconditions.set(phi, known.add(row))
+            // The guard reads the options of the union, so the rows group by the union and the clause.
+            const key = `${os} ${phi}`
+            const known = preconditions.get(key) ?? new Set<string>()
+            preconditions.set(key, known.add(row))
         }
         const byClause = unions.get(os) ?? new Map<string, string[]>()
         const rows = byClause.get(phi) ?? []
@@ -2461,8 +2463,8 @@ export const leanPath = (
                     .join(',\n       ')}]`,
         ),
         ...[...preconditions].map(
-            ([phi, rows]) =>
-                `PreRowsC ${phi}\n      [${[...rows].join(',\n       ')}]`,
+            ([key, rows]) =>
+                `PreRowsC ${key}\n      [${[...rows].join(',\n       ')}]`,
         ),
     ]
     const proof =

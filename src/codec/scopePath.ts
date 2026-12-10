@@ -64,7 +64,14 @@ import {
 import type { Marked } from './scope'
 import { itemMark } from './scope'
 import type { Precondition } from './scoped'
-import { childAt, flatOf, guardAt, sideOf, storedApart } from './scoped'
+import {
+    callerApart,
+    childAt,
+    flatOf,
+    guardAt,
+    sideOf,
+    storedApart,
+} from './scoped'
 import { item } from './sums'
 import type {
     itemOfMarker,
@@ -201,14 +208,17 @@ const acrossVariants = (
 }
 
 /**
- * The test reads the stored views, because a path addresses a stored attribute. A test on the terms
- * separates nothing at a `number` tag, since an adapter is apart only from the bottom.
+ * The test reads the caller views: an option is kept where it writes a value that the clause writes.
+ * That is the functor `∃_π` on the values (`narrowV`), on the leg that `extract` reads, so one option
+ * map serves both. A test on the stored views keeps an option that shares only an attribute with the
+ * clause: `number(1)` and `decimal('1')` store `N "1"`, and write `1` and `'1'`
+ * (`pattern_reading_off_compat`).
  */
 const narrowAcross = (
     frontier: readonly AnyCodec[],
     clause: Clause,
 ): readonly AnyCodec[] | CodecError => {
-    const apart = (t: Term) => storedApart(clause, t)
+    const apart = (t: Term) => callerApart(clause, t)
     let kept: readonly AnyCodec[] = []
     for (const one of frontier) {
         let t = one.def
@@ -229,6 +239,34 @@ const narrowAcross = (
         `the clause on ${keys} separates every option that the path reaches, so no codec stands at the path`,
         'vacant',
     )
+}
+
+/**
+ * The guard of a clause is the stored view of the clause, and the guard excludes an item of a dropped
+ * option only where that option stores no value that the clause stores. `number(1)` and `decimal('1')`
+ * write `1` and `'1'`, and each stores `N "1"`: a narrowing by one drops the other, and no guard of
+ * the clause tells their items apart. A write under that guard can leave an item of the dropped
+ * option that no option reads, so the guard refuses (`guardedC`, `narrowC_law`).
+ */
+const unguardedAt = (
+    frontier: readonly AnyCodec[],
+    clause: Clause,
+): CodecError | undefined => {
+    for (const one of frontier) {
+        let t = one.def
+        while (t.kind === 'ref') t = usedTargetOf(t)
+        for (const option of t.kind === 'union' ? t.options : [t]) {
+            if (callerApart(clause, option) && !storedApart(clause, option)) {
+                const keys = Object.keys(clause.body.fields)
+                    .map((key) => `'${key}'`)
+                    .join(', ')
+                return new CodecError(
+                    `the clause on ${keys} drops an option that stores a value the clause stores, so no precondition of the clause excludes an item of that option`,
+                )
+            }
+        }
+    }
+    return undefined
 }
 
 /**
@@ -821,8 +859,8 @@ export const atResult = (
 }
 
 /**
- * Narrows a located codec to the options that a pattern does not separate. The test reads the stored
- * views, so `number(1)` and `decimal('1')` meet.
+ * Narrows a located codec to the options that a pattern does not separate. The test reads the values,
+ * so `number(1)` keeps no option tagged `decimal('1')`: the two write `1` and `'1'`.
  */
 export function narrow<L, const P extends ClausePattern>(
     located: Closed & L & { readonly def: Term },
@@ -883,10 +921,12 @@ const isItemReading = (codec: object): boolean => itemMark in codec
 const noAttribute = (located: string): CodecError =>
     new CodecError(`no attribute is declared at '${located}'`, 'vacant')
 
-type Walked =
+/** `unguarded` is the refusal of the guard of a clause on the path, whatever the walk reaches after it. */
+type Walked = { readonly unguarded: CodecError | undefined } & (
     | { readonly kind: 'reached'; readonly reached: Reached }
     | { readonly kind: 'refused'; readonly error: CodecError }
     | { readonly kind: 'vacant'; readonly error: CodecError }
+)
 
 const walkSteps = (
     root: AnyCodec,
@@ -894,7 +934,12 @@ const walkSteps = (
     prior: Located,
     located: string,
 ): Walked => {
-    const refused = (error: CodecError): Walked => ({ kind: 'refused', error })
+    let unguarded = prior.unguarded
+    const refused = (error: CodecError): Walked => ({
+        kind: 'refused',
+        error,
+        unguarded,
+    })
     const from: Reached | undefined = prior.reached
     let frontier: readonly AnyCodec[] = from?.frontier ?? [root]
     let cycles = from?.cycles
@@ -910,17 +955,18 @@ const walkSteps = (
     }
     // the cached frontier already holds the prior steps, so only the new steps walk
     for (const step of from ? steps.slice(prior.steps.length) : steps) {
+        if (typeof step === 'object') unguarded ??= unguardedAt(frontier, step)
         const next =
             typeof step === 'object'
                 ? narrowAcross(frontier, step)
                 : acrossVariants(frontier, step, cycles)
         if (next instanceof CodecError) return refused(next)
         if (next.every(admitsNothing)) {
-            return { kind: 'vacant', error: noAttribute(located) }
+            return { kind: 'vacant', error: noAttribute(located), unguarded }
         }
         frontier = next
     }
-    return { kind: 'reached', reached: { frontier, cycles } }
+    return { kind: 'reached', reached: { frontier, cycles }, unguarded }
 }
 
 /**
@@ -936,7 +982,7 @@ export const reachAt = (
     const walked = walkSteps(
         root,
         segments,
-        { root, steps: [], reached: undefined },
+        { root, steps: [], reached: undefined, unguarded: undefined },
         path,
     )
     return walked.kind === 'reached' ? walked.reached : walked.error
@@ -958,8 +1004,10 @@ const locateResult = (
      * end of the path, where a codec nobody declared would be used.
      */
     let reached: Reached | undefined
+    let unguarded: CodecError | undefined
     const walk = (): Result<AnyCodec> => {
         const walked = walkSteps(root, steps, prior, located)
+        unguarded = walked.unguarded
         if (walked.kind === 'vacant') return walked.error
         if (walked.kind === 'refused') return refusedAt(walked.error)
         const { frontier } = walked.reached
@@ -991,7 +1039,7 @@ const locateResult = (
     const here = walk()
     if (failed(here)) return here
 
-    const made: Located = { root, steps, reached }
+    const made: Located = { root, steps, reached, unguarded }
     return { ...here, [locatedSlot]: made }
 }
 
@@ -1004,12 +1052,14 @@ const locatedOf = (carrier: object): Located =>
         root: carrier as AnyCodec,
         steps: [],
         reached: undefined,
+        unguarded: undefined,
     }
 
 export type Located = {
     readonly root: AnyCodec
     readonly steps: readonly Step[]
     readonly reached: Reached | undefined
+    readonly unguarded: CodecError | undefined
 }
 
 /**
@@ -1044,7 +1094,10 @@ export function path(codec: {
  */
 export const preconditions = (located: {
     readonly def: Term
-}): Result<readonly Precondition[]> => preconditionsOf(locatedOf(located).steps)
+}): Result<readonly Precondition[]> => {
+    const { steps, unguarded } = locatedOf(located)
+    return unguarded ?? preconditionsOf(steps)
+}
 
 export const pathReads = { at, atResult, reachAt }
 export type PathReads = typeof pathReads

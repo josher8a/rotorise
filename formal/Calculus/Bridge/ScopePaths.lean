@@ -9,7 +9,7 @@ import Calculus.Dynamo.Analysis.ScopePrecondition
 A path row over a closed codec states the decision of `at` on the host, and the frontier of the
 graph at the path. `pathReadC` compares the two: the host gives a `HostAtC`, and the graph gives
 the frontier by `Rooted.at`, or after a clause by `narrowC` and the frontier of the rest of the
-path. `PathRowsC` and `NarrowRowsC` state the rows. `PreRowsC` states the precondition of a clause.
+path. `PathRowsC` and `NarrowRowsC` state the rows. `PreRowsC` states the guard of a clause at a union.
 
 **What a row says.** A refusal is no frontier. No
 codec is a frontier whose frames each have the head `never`. Some options is a frontier with a
@@ -186,18 +186,23 @@ abbrev PathRowsC (root : Closed) (rows : List (List Seg × HostAtC)) : Prop :=
   rows.map (fun r => pathReadC (Alg.Scoped.Rooted.at (S := dynSyn) root.rooted r.1) r.2) =
     rows.map (·.2.claim)
 
-/-- **The rows of the clauses at a union of closed options**: for each clause, `narrowC`, then the
-    frontier of the rest of each path reads what the host states. -/
+/-- **The rows of the clauses at a union of closed options**: for each clause, `narrowC` at the host
+    orientation, then the frontier of the rest of each path reads what the host states. The host
+    orientation reads the values: the host keeps an option that writes a value of the clause, the
+    functor `∃_π` of `Alg/Select.lean`. -/
 abbrev NarrowRowsC (os : List Closed) (rows : List (Closed × List (List Seg × HostAtC))) : Prop :=
   rows.map (fun c => c.2.map fun r =>
       pathReadC (Alg.atG (GFrame.child (S := dynSyn)) r.1
-        ((narrowC (S := dynSyn) .dual c.1.rooted (os.map Closed.rooted)).map Rooted.frame)) r.2) =
+        ((narrowC (S := dynSyn) .host c.1.rooted (os.map Closed.rooted)).map Rooted.frame)) r.2) =
     rows.map (·.2.map (·.2.claim))
 
-/-- **The rows of the preconditions of a clause**: `Closed.preconditionOfC` at the path of the union
-    reads what the host states. A refusal of the host is `none`. -/
-abbrev PreRowsC (φ : Closed) (rows : List (List Seg × Option (List Cond))) : Prop :=
-  rows.map (fun r => φ.preconditionOfC r.1) = rows.map (·.2)
+/-- **The rows of the guard of a clause at a union of closed options**: where `guardedC` holds,
+    `Closed.preconditionOfC` at the path of the union reads what the host states. A refusal of the
+    host is `none`. -/
+abbrev PreRowsC (os : List Closed) (φ : Closed) (rows : List (List Seg × Option (List Cond))) :
+    Prop :=
+  rows.map (fun r => (φ.preconditionOfC r.1).filter fun _ =>
+      Alg.Scoped.guardedC (S := dynSyn) φ.rooted (os.map Closed.rooted)) = rows.map (·.2)
 
 /-- **One codec is its frontier**: the frames of the graph are one frame, and they are the
     recorded frames, one for one. -/

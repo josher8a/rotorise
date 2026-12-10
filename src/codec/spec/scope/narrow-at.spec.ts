@@ -234,13 +234,13 @@ describe('a clause narrows the frontier of `at`', () => {
 })
 
 /**
- * **The type and the walk of `at` narrow on the stored side.** An adapter stores what its inner
- * codec stores: `number` and `decimal` each write `N`, and `number(1)` and `decimal('1')` each
- * store the text `1`. So a clause separates by the attribute that the store holds, not by the
- * value that the caller holds. Each case asserts that the member the type keeps is the member the
- * walk keeps, and that the member the type drops is a refusal at run time.
+ * **The type and the walk of `at` narrow on the caller side.** A clause keeps an option that writes
+ * a value that the clause writes: the functor `∃_π` on the values, on the leg that `extract` reads.
+ * `number(1)` writes `1` and `decimal('1')` writes `'1'`, so the two separate, although each stores
+ * `N "1"`. Each case asserts that the member the type keeps is the member the walk keeps, and that
+ * the member the type drops is a refusal at run time.
  */
-describe('the type and the walk of `at` agree on the stored side', () => {
+describe('the type and the walk of `at` agree on the caller side', () => {
     const nested = object({ nested: number })
     const z = object({ z: string })
     const NumberOrString = itemOf(
@@ -309,12 +309,11 @@ describe('the type and the walk of `at` agree on the stored side', () => {
     )
 
     /**
-     * The walk keeps both members, so `a` is declared by one kept member only, and the path refuses
-     * on use. The type cannot state that refusal: a path type admits a key that some members of the
-     * frontier declare. So this pins the frontier, not the refusal.
+     * The adapter hands the caller `'A'` alone, so its caller view is the literal, and the clause on
+     * `'B'` separates it as it separates the literal `'A'`.
      */
-    it('a clause keeps a member whose adapter decodes to a literal, as the walk keeps it', () => {
-        // the adapter decodes 'A' and stores any string, so the walk does not separate it from 'B'
+    it('a clause drops a member whose adapter hands the caller another literal, as the walk drops it', () => {
+        // the adapter stores any string, but it writes only 'A'
         const tagA = held(string, string('A'), {
             encode: (v: 'A') => v,
             decode: (v: string) =>
@@ -330,14 +329,12 @@ describe('the type and the walk of `at` agree on the stored side', () => {
                 ]),
             }),
         )
-        const a = atOf(
-            narrow(atOf(AdapterOrB, ['u']), object({ k: string('B') })),
-            // @ts-expect-error a kept member does not declare `a`, so the path refuses at the type as on use
-            ['a'],
-        )
-        expect(() => a.unsafeEncode('x')).toThrow(
-            /declared by some variants only/,
-        )
+        expect(() =>
+            atOf(narrow(atOf(AdapterOrB, ['u']), object({ k: string('B') })), [
+                // @ts-expect-error the clause separates the member that writes 'A', and no kept member has `a`
+                'a',
+            ]),
+        ).toThrow(/no attribute is declared at 'u.a'/)
         const LiteralOrB = itemOf(
             object({
                 u: union([
@@ -424,14 +421,16 @@ describe('the type and the walk of `at` agree on the stored side', () => {
         expect(a.encode(3)).toBeInstanceOf(CodecError)
     })
 
-    it('a numeric pin meets the decimal pin that stores the same text', () => {
+    it('a numeric pin separates the decimal pins, although one stores the same text', () => {
         const a = atOf(
-            narrow(atOf(DecimalTags, ['u']), object({ k: number(1) })),
+            narrow(
+                atOf(DecimalTags, ['u']),
+                // @ts-expect-error the clause separates every member: the pins write '1' and '2', and the clause writes 1
+                object({ k: number(1) }),
+            ),
             ['a'],
         )
-        expect(a.unsafeEncode('x')).toEqual({ S: 'x' })
-        // @ts-expect-error the clause separates the option pinned at 2
-        expect(a.encode(3)).toBeInstanceOf(CodecError)
+        expect(a.encode('x')).toBeInstanceOf(CodecError)
     })
 
     it('a `number` clause keeps a native number and drops a string', () => {
@@ -444,14 +443,14 @@ describe('the type and the walk of `at` agree on the stored side', () => {
         expect(tag.encode('B')).toBeInstanceOf(CodecError)
     })
 
-    it('a `decimal` clause keeps a native number and drops a string', () => {
+    it('a `decimal` clause keeps a string and drops a native number, because a decimal writes text', () => {
         const tag = atOf(
             narrow(atOf(NativeOrString, ['u']), object({ v: decimal })),
             ['tag'],
         )
-        expect(tag.unsafeEncode('A')).toEqual({ S: 'A' })
-        // @ts-expect-error the clause separates the member that stores `S`
-        expect(tag.encode('B')).toBeInstanceOf(CodecError)
+        expect(tag.unsafeEncode('B')).toEqual({ S: 'B' })
+        // @ts-expect-error the clause separates the member that writes a DynamoNumber
+        expect(tag.encode('A')).toBeInstanceOf(CodecError)
     })
 
     it('a map clause drops a decimal and keeps the map', () => {
@@ -463,34 +462,42 @@ describe('the type and the walk of `at` agree on the stored side', () => {
         expect(tag.encode('A')).toBeInstanceOf(CodecError)
     })
 
-    it('a `decimal` clause drops a string, although both decode to a string', () => {
+    it('a `decimal` clause keeps a string, because both write text', () => {
         const tag = atOf(
             narrow(atOf(DecimalOrString, ['u']), object({ v: decimal })),
+            // @ts-expect-error both members stay, and each pins its own tag
             ['tag'],
         )
-        expect(tag.unsafeEncode('A')).toEqual({ S: 'A' })
-        // @ts-expect-error the clause separates the member that stores `S`
-        expect(tag.encode('B')).toBeInstanceOf(CodecError)
+        expect(tag.encode('A')).toEqual(
+            expect.objectContaining({
+                message: expect.stringMatching(/declared differently/),
+            }),
+        )
     })
 
-    it('a `string` clause drops a decimal, although both decode to a string', () => {
+    it('a `string` clause keeps a decimal, because both write text', () => {
         const tag = atOf(
             narrow(atOf(DecimalOrString, ['u']), object({ v: string })),
+            // @ts-expect-error both members stay, and each pins its own tag
             ['tag'],
         )
-        expect(tag.unsafeEncode('B')).toEqual({ S: 'B' })
-        // @ts-expect-error the clause separates the member that stores `N`
-        expect(tag.encode('A')).toBeInstanceOf(CodecError)
+        expect(tag.encode('A')).toEqual(
+            expect.objectContaining({
+                message: expect.stringMatching(/declared differently/),
+            }),
+        )
     })
 
-    it('a `number` clause keeps a decimal and drops a map', () => {
+    it('a `number` clause separates a decimal and a map, because neither writes a number', () => {
         const tag = atOf(
-            narrow(atOf(DecimalOrMap, ['u']), object({ v: number })),
+            narrow(
+                atOf(DecimalOrMap, ['u']),
+                // @ts-expect-error the clause separates every member: a decimal writes text, and a map an object
+                object({ v: number }),
+            ),
             ['tag'],
         )
-        expect(tag.unsafeEncode('A')).toEqual({ S: 'A' })
-        // @ts-expect-error the clause separates the member that stores `M`
-        expect(tag.encode('B')).toBeInstanceOf(CodecError)
+        expect(tag.encode('A')).toBeInstanceOf(CodecError)
     })
 })
 

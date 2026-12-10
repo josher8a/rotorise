@@ -874,8 +874,56 @@ type ClauseT<CT> = [
     ['mk', { [K in keyof CT]: ['req', OpenT<CT[K]>] }, ['some', ['opaq']]],
 ]
 
+/**
+ * The caller view of a term, as `viewAt` reads it at run time: a `held` node is its outer term, the
+ * value that the caller holds, and an older reader is its current form. The view maps the scopes of
+ * the stack too, so a name resolves to the view of its entry.
+ */
+type CallerT<T> = T extends ['held', unknown, unknown, infer O, ...unknown[]]
+    ? CallerT<O>
+    : T extends ['legacy', infer I, unknown]
+      ? CallerT<I>
+      : T extends ['object', ['mk', infer F, infer W]]
+        ? [
+              'object',
+              [
+                  'mk',
+                  {
+                      [K in keyof F]: F[K] extends [infer M, infer S]
+                          ? [M, CallerT<S>]
+                          : F[K]
+                  },
+                  W extends ['some', infer R] ? ['some', CallerT<R>] : W,
+              ],
+          ]
+        : T extends ['union', infer Os]
+          ? ['union', { [I in keyof Os]: CallerT<Os[I]> }]
+          : T extends ['list', infer Pre, infer Sp, infer Suf]
+            ? [
+                  'list',
+                  { [I in keyof Pre]: CallerT<Pre[I]> },
+                  Sp extends ['some', infer S] ? ['some', CallerT<S>] : Sp,
+                  { [I in keyof Suf]: CallerT<Suf[I]> },
+              ]
+            : T extends ['set', infer E]
+              ? ['set', CallerT<E>]
+              : T extends ['refine', infer I, ...infer R]
+                ? ['refine', CallerT<I>, ...R]
+                : T extends ['scope', infer D, infer K]
+                  ? ['scope', { [N in keyof D]: CallerT<D[N]> }, K]
+                  : T
+type CallerEnv<E> = {
+    [I in keyof E]: E[I] extends ['scope', infer D]
+        ? ['scope', { [N in keyof D]: CallerT<D[N]> }]
+        : E[I]
+}
+
+/**
+ * A clause separates an option where their caller views share no value: narrowing is the functor
+ * `∃_π` on the values (`narrowV` of `Alg/Select.lean`), as at run time.
+ */
 type Separates<H, CT> = H extends [infer T0, infer E0 extends unknown[]]
-    ? ApartG<ClauseT<CT>, [], T0, E0, []>
+    ? ApartG<CallerT<ClauseT<CT>>, [], CallerT<T0>, CallerEnv<E0>, []>
     : false
 type KeptOptions<Hs, CT> = Hs extends [infer H, ...infer R]
     ? Separates<H, CT> extends true

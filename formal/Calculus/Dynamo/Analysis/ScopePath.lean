@@ -10,8 +10,10 @@ a list shape with a suffix is a refusal, because the codec of the position depen
 An entry that a cycle returns to is one entry, so a path past the cycle lands on the entry again. Each
 child of a container is an entry, so a vector reads an entry as the operation of its body.
 
-Narrowing keeps each option whose view at the dual meets the view of the clause. The narrowing law
-at DynamoDB (`Closed.narrowC_law`) reads the laws of the decision at the dual (`dynLaws`).
+The host narrows at the host orientation: it keeps each option whose view of the values meets the
+view of the clause. The narrowing law at DynamoDB (`Closed.narrowC_law`) holds where the guard
+excludes each dropped option (`guardedC`), and reads the laws of the decision at the dual
+(`dynLaws`).
 -/
 
 namespace Calculus
@@ -26,16 +28,18 @@ def Closed.rooted (t : Closed) : Rooted dynSig := ⟨t.N, t.scope, t.root⟩
 theorem Closed.rooted_meaning (α : Table) (t : Closed) :
     Alg.Scoped.Rooted.meaning (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) t.rooted = t.meaning α := rfl
 
-/-- **The narrowing law at DynamoDB, over closed codecs.** Take an item that the stored view of
-    the clause reads. No option that narrowing drops reads the item. Where each kept option is typed
+/-- **The narrowing law at DynamoDB, over closed codecs.** The host narrows on the values. Take an
+    item that the stored view of the clause reads, where the guard excludes each dropped option. No
+    option that narrowing drops reads the item. Where each kept option is typed
     and meets its obligations, a write at a path whose frontier the kept options give keeps the item
     readable by the options. -/
 theorem Closed.narrowC_law (α : Table) {φ : Closed} {os : List Closed}
-    (hty : ∀ x ∈ narrowC (S := dynSyn) .dual φ.rooted (os.map Closed.rooted),
+    (hg : Alg.Scoped.guardedC (S := dynSyn) φ.rooted (os.map Closed.rooted) = true)
+    (hty : ∀ x ∈ narrowC (S := dynSyn) .host φ.rooted (os.map Closed.rooted),
       Alg.Scoped.Closed.Typed (Alg.tables dynSyn.o α dynTableA) x.d ∧
         Alg.Scoped.Closed.Obligations (Alg.tables dynSyn.o α dynTableA) x.d)
     (π : List Seg) (res : List (GFrame dynSig))
-    (hat : Alg.atG (GFrame.child (S := dynSyn)) π ((narrowC (S := dynSyn) .dual φ.rooted (os.map Closed.rooted)).map Rooted.frame) =
+    (hat : Alg.atG (GFrame.child (S := dynSyn)) π ((narrowC (S := dynSyn) .host φ.rooted (os.map Closed.rooted)).map Rooted.frame) =
       some res) (w : Codec)
     (hw : ∀ g ∈ res, ∀ x a, w.e x = some a →
       ((Alg.Scoped.GFrame.sem (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) g).p a).isSome)
@@ -44,14 +48,14 @@ theorem Closed.narrowC_law (α : Table) {φ : Closed} {os : List Closed}
       φ.root).p A).isSome = true)
     (hA : (select (os.map (·.meaning α)) (·.p) A).isSome)
     (hx : w.e x = some a) (hput : Alg.putPath (S := dynSyn) π a A = some A') :
-    (∀ y ∈ os.map Closed.rooted, y ∉ narrowC (S := dynSyn) .dual φ.rooted (os.map Closed.rooted) →
+    (∀ y ∈ os.map Closed.rooted, y ∉ narrowC (S := dynSyn) .host φ.rooted (os.map Closed.rooted) →
         (Alg.Scoped.Rooted.meaning (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) y).p A = none) ∧
       (select (os.map (·.meaning α)) (·.p) A').isSome := by
   have e1 : os.map (·.meaning α) =
       (os.map Closed.rooted).map (Alg.Scoped.Rooted.meaning (S := dynSyn) (Alg.tables dynSyn.o α dynTableA)) := by
     rw [List.map_map]; rfl
   rw [e1] at hA ⊢
-  exact Alg.Scoped.narrowC_law (dynLaws .dual) hty π res hat w hw hφ hA hx hput
+  exact Alg.Scoped.narrowC_law (dynLaws .dual) hg hty π res hat w hw hφ hA hx hput
 
 /-! ## Vectors -/
 
