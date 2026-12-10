@@ -20,6 +20,13 @@ variable {V M : Type} {member : V → M}
 def Sub (c d : Codec V M) : Prop :=
   ∀ (o : Orient) (x : V) (y : V), c.f o x = some y → d.f o x = some y
 
+/-- Inclusion of graphs is reflexive. -/
+theorem sub_refl (c : Codec V M) : Sub c c := fun _ _ _ h => h
+
+/-- Inclusion of graphs is transitive. -/
+theorem sub_trans {c d u : Codec V M} (h : Sub c d) (h' : Sub d u) : Sub c u :=
+  fun o x y hxy => h' o x y (h o x y hxy)
+
 /-- **A fiber codec is below the identity**: it sends a datum only to itself. -/
 theorem sub_fiberCodec [DecidableEq M] (member : V → M) (m : M) :
     Sub (fiberCodec member m) idCodec := fun o x y h => by

@@ -110,10 +110,6 @@ class Shapes (S : Syn) [Sem S] where
 section Combinators
 variable {V M : Type}
 
-/-- Inclusion of graphs is transitive. -/
-theorem sub_trans {c d u : Codec V M} (h : Sub c d) (h' : Sub d u) : Sub c u :=
-  fun o x y hxy => h' o x y (h o x y hxy)
-
 /-- A union of codecs below `u` is below `u`, because the selector returns the answer of one
     option. -/
 theorem sub_altCodec {os : List (Codec V M)} {u : Codec V M} (h : ∀ o ∈ os, Sub o u)

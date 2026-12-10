@@ -208,9 +208,10 @@ const acrossVariants = (
 }
 
 /**
- * The test reads the caller views: an option is kept where it writes a value that the clause writes.
- * That is the functor `∃_π` on the values (`narrowV`), on the leg that `extract` reads, so one option
- * map serves both. A test on the stored views keeps an option that shares only an attribute with the
+ * The test reads the caller views: an option is dropped where the apartness test shows that it
+ * writes no value that the clause writes. The test is sound and not complete, so the kept options
+ * contain `∃_π` on the values (`narrowV`), on the leg that `extract` reads, so one option map serves
+ * both. A test on the stored views keeps an option that shares only an attribute with the
  * clause: `number(1)` and `decimal('1')` store `N "1"`, and write `1` and `'1'`
  * (`pattern_reading_off_compat`).
  */

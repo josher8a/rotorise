@@ -1,5 +1,6 @@
 import Calculus.Lang.ScopeSound
 import Calculus.Lang.CodecPath
+import Calculus.Alg.Select
 
 /-!
 # A path into a closed codec, and narrowing on the graph
@@ -1083,6 +1084,21 @@ theorem narrowC_law (laws : Laws S .dual) {φ : Rooted S.sig} {os : List (Rooted
       exact ⟨(hty z hz).1, (hty z hz).2, trivial⟩)
     y.frame (List.mem_map_of_mem hy) A a A' hcA (fun g hg => hw g hg x a hx) hput
   exact (select_isSome_attempt _ _ _).mpr ⟨_, List.mem_map_of_mem (List.mem_filter.mp hy).1, h⟩
+
+/-- **The narrowing on the graph contains `∃_π`**: an option that writes a value of the clause stays
+    at the host orientation. So `narrowC .host` drops no option that `narrowV` keeps. The theorem
+    states this direction only. -/
+theorem narrowC_of_narrowV (laws : Laws S .host) {φ x : Rooted S.sig} {os : List (Rooted S.sig)}
+    (hx : x ∈ os)
+    (hn : narrowV (fun r : Rooted S.sig => r.meaning τ) (fun v => ((φ.meaning τ).e v).isSome) x) :
+    x ∈ narrowC .host φ os := by
+  refine List.mem_filter.mpr ⟨hx, Bool.not_eq_eq_eq_not.mpr (Bool.eq_false_iff.mpr fun h => ?_)⟩
+  obtain ⟨v, hv, hA⟩ := hn
+  have hap := views_apart (τ := τ) laws h v
+  change ((Closed.meaning τ x.d x.root).f Orient.host v).isSome = true at hv
+  change ((Closed.meaning τ φ.d φ.root).f Orient.host v).isSome = true at hA
+  rw [hA, hv] at hap
+  exact absurd hap (by decide)
 
 end Strong
 

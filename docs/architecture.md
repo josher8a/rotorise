@@ -510,15 +510,18 @@ accepts there, where the codec is lawful. So the step laws read a lawful node at
 the path reaches. `Closed.lawfulNodes` gives that premise from `Closed.sound`: a typed closed codec
 whose obligations hold is lawful at each node of its graph, at the solution.
 
-**Narrowing is the restriction by a range idempotent, and the stored views decide it.** A clause
+**Narrowing is the restriction by a range idempotent, and the value views decide it.** A clause
 is a closed codec whose root entry is an open object: each named key is required at a term, and
 every other name is open. Each option of a union is a closed codec with its own root. `narrowC`
-keeps each option whose stored view the graph decision does not separate from the stored view of
-the clause. The precondition of a read is the stored admission, and the stored view admits each
+keeps each option whose view at an orientation the graph decision does not separate from the view
+of the clause, and the host narrows at the host orientation. The decision is sound, so
+`narrowC .host` contains `∃_π` on the values (`narrowC_of_narrowV`). The host test is not complete:
+a refinement hides its predicate, so the host keeps an option that writes no value of the clause.
+The precondition of a read is the stored admission, and the stored view admits each
 attribute that its term admits (`views_apart` at the dual). The decision reads a raw `held` as
-disjoint from the bottom alone, so a tag behind an adapter separates only under the stored view. On
-an attribute that the stored view of the clause admits, the narrowed options read what the options
-read (`narrowC_reads`), and a dropped option reads nothing that the stored view of the clause reads
+disjoint from the bottom alone, so a tag behind an adapter separates only under the stored view. At
+each orientation, on a datum that the view of the clause admits, the narrowed options read what the
+options read (`narrowC_reads`), and a dropped option reads nothing that the view of the clause reads
 (`narrowC_drops`). The slice of a certified union (`AltClause.extractC`) keeps fewer options: the
 options that the clause describes.
 

@@ -920,8 +920,9 @@ type CallerEnv<E> = {
 }
 
 /**
- * A clause separates an option where their caller views share no value: narrowing is the functor
- * `∃_π` on the values (`narrowV` of `Alg/Select.lean`), as at run time.
+ * A clause separates an option where the apartness test shows that their caller views share no
+ * value, as at run time. The test is sound and not complete, so narrowing contains `∃_π` on the
+ * values (`narrowV` of `Alg/Select.lean`).
  */
 type Separates<H, CT> = H extends [infer T0, infer E0 extends unknown[]]
     ? ApartG<CallerT<ClauseT<CT>>, [], CallerT<T0>, CallerEnv<E0>, []>

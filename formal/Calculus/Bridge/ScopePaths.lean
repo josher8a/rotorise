@@ -188,8 +188,8 @@ abbrev PathRowsC (root : Closed) (rows : List (List Seg × HostAtC)) : Prop :=
 
 /-- **The rows of the clauses at a union of closed options**: for each clause, `narrowC` at the host
     orientation, then the frontier of the rest of each path reads what the host states. The host
-    orientation reads the values: the host keeps an option that writes a value of the clause, the
-    functor `∃_π` of `Alg/Select.lean`. -/
+    orientation reads the values: the host keeps each option that writes a value of the clause, so
+    the rows contain `∃_π` of `Alg/Select.lean` (`narrowC_of_narrowV`). -/
 abbrev NarrowRowsC (os : List Closed) (rows : List (Closed × List (List Seg × HostAtC))) : Prop :=
   rows.map (fun c => c.2.map fun r =>
       pathReadC (Alg.atG (GFrame.child (S := dynSyn)) r.1
