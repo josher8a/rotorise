@@ -29,7 +29,7 @@ import {
     union,
 } from '../../codec'
 import { failed } from '../../result'
-import { disjoint, viewsDisjoint } from '../../scoped'
+import { callerApart, disjoint, viewsDisjoint } from '../../scoped'
 import type { RefSlot, Term } from '../../term'
 import { arbitraryOf, rngFrom } from '../../testing'
 
@@ -139,6 +139,16 @@ describe('an adapter is disjoint from the bottom alone, and the views read it', 
             expect(viewsDisjoint(termOf(x), termOf(y))).toBe(false)
             expect(viewsDisjoint(termOf(y), termOf(x))).toBe(false)
         }
+    })
+
+    /**
+     * `number(1)` and `number(2)` write the values `1` and `2`, so a narrowing by the values separates
+     * two numeric tags. The caller view reads the literal, as the caller view of `decimal('1')` does.
+     */
+    it('certifies two number literals apart at the caller view, because each writes one value', () => {
+        expect(callerApart(termOf(number(1)), termOf(number(2)))).toBe(true)
+        expect(callerApart(termOf(number(1)), termOf(number(1, 2)))).toBe(false)
+        expect(viewsDisjoint(termOf(number(1)), termOf(number(2)))).toBe(true)
     })
 
     /** `decimal` holds text and stores `N`, and `boolean` shares neither, so the views are apart. */

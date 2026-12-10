@@ -54,7 +54,7 @@ type LitsT<
     ? LitT<K, One>
     : ['union', { -readonly [I in keyof L]: LitT<K, L[I]> }]
 type DecimalT = HeldT<BaseT<'number'>, BaseT<'string'>, 'decimalText'>
-export type FloatT<I> = HeldT<I, BaseT<'number'>, ['caller', 'asFloat']>
+export type FloatT<I> = HeldT<I, I, ['caller', 'asFloat']>
 // a set of numbers is a member: the term excludes only a bare number
 export type EveryButNumberT = [
     'union',

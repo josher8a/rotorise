@@ -2703,7 +2703,7 @@ describe('the generated pool, against the model', () => {
                 typeFiles().find(([file]) => file === 'rows.json')?.[1] ?? '[]',
             )
             const ids = rows.map((row) => row.id)
-            const dissection = 'declaration|accept|ce03a404b2|dissection size'
+            const dissection = 'declaration|accept|cd0b8f25da|dissection size'
             const holding = (text: string) =>
                 ids.filter((id) => id.includes(text)).length
             expect({
@@ -2717,7 +2717,7 @@ describe('the generated pool, against the model', () => {
                 // an object with a rest and a value at an undeclared name
                 rest: holding('Decoded of the codec = { a: "x", c: "y" }'),
                 // the line of a union with a discriminator at a number tag and a text tag of one text
-                numberTag: holding('ce03a404b2|dissection size'),
+                numberTag: holding('cd0b8f25da|dissection size'),
                 // a row of a root that the type refuses reads the line of the root, so it has no verdict
                 readersOfTheNumberTag: rows.filter((row) =>
                     [row.after ?? []].flat(2).includes(dissection),
@@ -3483,7 +3483,7 @@ describe('arbitraryOf refuses a recursive codec that holds no finite value, and 
                 }
             }
         // the pin keeps the run from being vacuous: the one level of the type reads each such node
-        expect({ terms, empty }).toEqual({ terms: 21765, empty: 174 })
+        expect({ terms, empty }).toEqual({ terms: 21763, empty: 174 })
     })
 
     it('draws a value where the codec holds one, and refuses where it holds none, over the pool and the shapes', () => {

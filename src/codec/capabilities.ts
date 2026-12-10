@@ -294,11 +294,17 @@ export const asJsNumber = (held: DynamoNumber): Result<number> => {
         : value
 }
 
-const numberCall = (...allowed: readonly number[]) =>
-    numericAdapter<number>(
-        literalCapability('number')(...numericAlternatives(allowed)),
-        baseOf('number'),
+/**
+ * The held side is the literal of the inner term, so the caller view is exact, as the view of
+ * `decimal('1')` is. A float writes one spelling, so the inner literal names the values one to one.
+ */
+const numberCall = (...allowed: readonly number[]) => {
+    const inner = literalCapability('number')(...numericAlternatives(allowed))
+    return numericAdapter<number>(
+        inner,
+        termOf(inner),
         asFloat,
         asJsNumber,
         'float',
     )
+}

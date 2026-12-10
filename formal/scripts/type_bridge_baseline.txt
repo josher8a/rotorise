@@ -132,7 +132,7 @@ call|refuse|e305493d49|exclude({ a: string("y") })
 construct|accept|736943aa|nullableMeta.codecPath
 construct|accept|7f715b00|flatdot.attr
 construct|accept|a6221b0d|nullableMeta.noCodec
-declaration|accept|ce03a404b2|dissection size
+declaration|accept|cd0b8f25da|dissection size
 decoded|refuse|14b76f2a1d|at(C.p14b76f2a1d_w, ["r", "b"]) foreign 1
 decoded|refuse|14b76f2a1d|at(narrow(at(C.p14b76f2a1d_w, ["r", "b"]), object({ a: binary(new Uint8Array([1, 2])) })), []) foreign 1
 decoded|refuse|14b76f2a1d|at(narrow(at(C.p14b76f2a1d_w, ["r", "b"]), object({ a: boolean(false) })), []) foreign 1
