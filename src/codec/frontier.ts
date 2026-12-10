@@ -165,11 +165,16 @@ export const asIndex = /^\d+$/
 export type Selection = {
     readonly kind: 'slice'
     readonly keep: boolean
+    /** The opened term of the pattern, which the guard of the selection reads. */
+    readonly pattern: Term
     readonly slice: (codec: AnyCodec) => AnyCodec
 }
 
 /** A clause and a selection add no segment, and narrow the frontier that the walk carries. */
 export type Step = string | number | Clause | Selection
+
+/** A step of the guard: a selection becomes the clauses that state the items of its kept options. */
+export type GuardStep = string | number | Clause
 
 export const segmentsIn = (
     steps: readonly Step[],

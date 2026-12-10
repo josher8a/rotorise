@@ -31,7 +31,6 @@ import {
     extract,
     failed,
     item,
-    narrow,
     orThrow,
     pathBuilder,
     preconditions,
@@ -3546,7 +3545,8 @@ export type TableSlice<Entity, Schema, Roles, CodecSpec, Literal> = {
     /**
      * The guard of the slice: the condition that the item holds a variant of the slice. The patch of
      * `keyUpdates` holds only for such an item, so put the guard in the `ConditionExpression` of the
-     * write. The guard is `preconditions` of the root narrowed by the pattern of the slice.
+     * write. The guard is `preconditions` of the extraction at the root by the pattern of the slice, so
+     * the guard and the variants of the slice come from one selection.
      */
     readonly preconditions: Result<readonly Precondition[]>
 }
@@ -5188,9 +5188,9 @@ const buildTable = (
             keyUpdates: sliceKeyUpdates,
             unsafeKeyUpdates: (changed: Record<string, unknown>) =>
                 orThrow(sliceKeyUpdates(changed)),
-            // one pattern selects the variants of the update and of the guard
+            // one selection gives the variants of the update and the guard
             preconditions: preconditions(
-                narrow(at(attributes as never, [] as never), pattern as never),
+                extract(at(attributes as never, [] as never), pattern as never),
             ),
         }
     }

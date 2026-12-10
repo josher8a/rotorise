@@ -18,6 +18,7 @@ import type {
     Cycles,
     DecodeFrames,
     ElementOf,
+    GuardStep,
     ItemFrontier,
     Member,
     Narrowed,
@@ -88,6 +89,7 @@ import {
     locatedSlot,
     member as memberOf,
     openRefusal,
+    sameTerm,
     targetOf,
     usedTargetOf,
 } from './term'
@@ -276,7 +278,7 @@ const unguardedAt = (
  * is no item of a dropped option.
  */
 export const preconditionsOf = (
-    steps: readonly Step[],
+    steps: readonly GuardStep[],
 ): Result<readonly Precondition[]> => {
     const preconditions: Precondition[] = []
     const prefix: (string | number)[] = []
@@ -284,13 +286,6 @@ export const preconditionsOf = (
         if (typeof step !== 'object') {
             prefix.push(step)
             continue
-        }
-        // the guard of a selection is the set of the items of the kept options, and no conjunction of
-        // the pattern states that set where a dropped option shares a value with the pattern
-        if (step.kind === 'slice') {
-            return new CodecError(
-                `the ${step.keep ? 'extract' : 'exclude'} at '${asPath(prefix)}' keeps options that no precondition tells apart from the options that it drops`,
-            )
         }
         const fields = Object.entries(step.body.fields)
         if (fields.length === 0 && prefix.length > 0) {
@@ -944,7 +939,10 @@ const noAttribute = (located: string): CodecError =>
     new CodecError(`no attribute is declared at '${located}'`, 'vacant')
 
 /** `unguarded` is the refusal of the guard of a clause on the path, whatever the walk reaches after it. */
-type Walked = { readonly unguarded: CodecError | undefined } & (
+type Walked = {
+    readonly unguarded: CodecError | undefined
+    readonly guards: readonly GuardStep[]
+} & (
     | { readonly kind: 'reached'; readonly reached: Reached }
     | { readonly kind: 'refused'; readonly error: CodecError }
     | { readonly kind: 'vacant'; readonly error: CodecError }
@@ -957,10 +955,13 @@ const walkSteps = (
     located: string,
 ): Walked => {
     let unguarded = prior.unguarded
+    // a walk with no cached frontier walks every step again from the root, so it records each step again
+    const guards: GuardStep[] = prior.reached ? [...prior.guards] : []
     const refused = (error: CodecError): Walked => ({
         kind: 'refused',
         error,
         unguarded,
+        guards,
     })
     const from: Reached | undefined = prior.reached
     let frontier: readonly AnyCodec[] = from?.frontier ?? [root]
@@ -978,9 +979,14 @@ const walkSteps = (
     // the cached frontier already holds the prior steps, so only the new steps walk
     for (const step of from ? steps.slice(prior.steps.length) : steps) {
         if (typeof step === 'object' && step.kind === 'slice') {
-            frontier = slicedAcross(frontier, step)
+            const parts = slicedAcross(frontier, step)
+            const guard = selectionGuard(frontier, parts, step)
+            if (guard instanceof CodecError) unguarded ??= guard
+            else guards.push(...guard)
+            frontier = parts
             continue
         }
+        guards.push(step)
         if (typeof step === 'object') unguarded ??= unguardedAt(frontier, step)
         const next =
             typeof step === 'object'
@@ -988,11 +994,21 @@ const walkSteps = (
                 : acrossVariants(frontier, step, cycles)
         if (next instanceof CodecError) return refused(next)
         if (next.every(admitsNothing)) {
-            return { kind: 'vacant', error: noAttribute(located), unguarded }
+            return {
+                kind: 'vacant',
+                error: noAttribute(located),
+                unguarded,
+                guards,
+            }
         }
         frontier = next
     }
-    return { kind: 'reached', reached: { frontier, cycles }, unguarded }
+    return {
+        kind: 'reached',
+        reached: { frontier, cycles },
+        unguarded,
+        guards,
+    }
 }
 
 /**
@@ -1008,6 +1024,102 @@ const slicedAcross = (
     return kept.length > 0 ? kept : parts.slice(0, 1)
 }
 
+/** The options of a codec of the frontier, as the slice reads them. */
+const optionsOf = (codec: AnyCodec): readonly Term[] => {
+    const t = termOf(codec)
+    return t.kind === 'union' ? t.options : [t]
+}
+
+/** The term of an option at a tag, through its `ref`s. */
+const tagAt = (option: Term, key: string): Term | undefined => {
+    let t = option
+    while (t.kind === 'ref') t = usedTargetOf(t)
+    return t.kind === 'object' ? t.body.fields[key]?.def : undefined
+}
+
+/** The tag that every codec of the frontier dissects by, or `undefined`. */
+const tagOf = (frontier: readonly AnyCodec[]): string | undefined => {
+    const keysOf = (codec: AnyCodec) => {
+        const t = termOf(codec)
+        return t.kind === 'union' ? (t.keys ?? []) : []
+    }
+    const [first] = frontier
+    const key = first === undefined ? undefined : keysOf(first)[0]
+    return key !== undefined &&
+        frontier.every((one) => keysOf(one).includes(key))
+        ? key
+        : undefined
+}
+
+/**
+ * The guard of a selection is the set of the items of the kept options. Where each option that the
+ * selection drops stores no value that the pattern stores, the pattern of an extraction states that
+ * set, as a clause does. Elsewhere the tag of the kept options states it: an option `{ k: 'B', x:
+ * string }` meets `x IN ['a']`, and its tag tells it apart. An exclusion that splits an option keeps
+ * the items outside the pattern, and no conjunction states them.
+ */
+const selectionGuard = (
+    frontier: readonly AnyCodec[],
+    parts: readonly AnyCodec[],
+    step: Selection,
+): readonly Clause[] | CodecError => {
+    const which = step.keep ? 'extract' : 'exclude'
+    const options = frontier.flatMap(optionsOf)
+    const kept = parts.filter((part) => !admitsNothing(part)).flatMap(optionsOf)
+    const split = kept.some((k) => !options.some((o) => sameTerm(k, o)))
+    if (split && !step.keep)
+        return new CodecError(
+            `the ${which} splits an option, and no precondition states the items of the part outside the pattern`,
+        )
+    const { pattern } = step
+    if (step.keep && pattern.kind !== 'object')
+        return new CodecError(
+            `the pattern of a located ${which} is no object, so no precondition reads it`,
+        )
+    const key = tagOf(frontier)
+    if (split && key === undefined)
+        return new CodecError(
+            `the ${which} splits an option of a union with no tag, so no precondition tells the kept part from the rest`,
+        )
+    const tags = (terms: readonly Term[]) =>
+        key === undefined
+            ? []
+            : terms.flatMap((t) => {
+                  const at = tagAt(t, key)
+                  return at === undefined ? [] : [at]
+              })
+    const keptTags = tags(kept)
+    const dropped = options.filter((o) =>
+        key === undefined
+            ? !kept.some((k) => sameTerm(k, o))
+            : !tags([o]).some((t) => keptTags.some((k) => sameTerm(k, t))),
+    )
+    const clause = pattern.kind === 'object' && step.keep ? [pattern] : []
+    if (dropped.length === 0) return clause
+    if (step.keep && dropped.every((o) => storedApart(pattern, o)))
+        return clause
+    if (key === undefined || keptTags.length === 0)
+        return new CodecError(
+            `the ${which} drops an option that no precondition tells apart from a kept one, and the union has no tag`,
+        )
+    const distinct = keptTags.filter(
+        (t, i) => keptTags.findIndex((u) => sameTerm(t, u)) === i,
+    )
+    const [only] = distinct
+    const def: Term =
+        distinct.length === 1 && only !== undefined
+            ? only
+            : { kind: 'union', options: distinct }
+    const byTag: Clause = {
+        kind: 'object',
+        body: {
+            fields: { [key]: { kind: 'field', mark: 'req', def } },
+            rest: { kind: 'opaq' },
+        },
+    }
+    return [...clause, byTag]
+}
+
 /**
  * The frontier at the end of a path, as a value, so a caller inside the boundary reads the refusal
  * with no catch. A frontier that holds a codec that admits nothing beside one that admits a value is
@@ -1021,7 +1133,13 @@ export const reachAt = (
     const walked = walkSteps(
         root,
         segments,
-        { root, steps: [], reached: undefined, unguarded: undefined },
+        {
+            root,
+            steps: [],
+            reached: undefined,
+            unguarded: undefined,
+            guards: [],
+        },
         path,
     )
     return walked.kind === 'reached' ? walked.reached : walked.error
@@ -1044,9 +1162,11 @@ const locateResult = (
      */
     let reached: Reached | undefined
     let unguarded: CodecError | undefined
+    let guards: readonly GuardStep[] = []
     const walk = (): Result<AnyCodec> => {
         const walked = walkSteps(root, steps, prior, located)
         unguarded = walked.unguarded
+        guards = walked.guards
         if (walked.kind === 'vacant') return walked.error
         if (walked.kind === 'refused') return refusedAt(walked.error)
         const { frontier } = walked.reached
@@ -1078,7 +1198,7 @@ const locateResult = (
     const here = walk()
     if (failed(here)) return here
 
-    const made: Located = { root, steps, reached, unguarded }
+    const made: Located = { root, steps, reached, unguarded, guards }
     return { ...here, [locatedSlot]: made }
 }
 
@@ -1092,6 +1212,7 @@ const locatedOf = (carrier: object): Located =>
         steps: [],
         reached: undefined,
         unguarded: undefined,
+        guards: [],
     }
 
 export type Located = {
@@ -1099,6 +1220,8 @@ export type Located = {
     readonly steps: readonly Step[]
     readonly reached: Reached | undefined
     readonly unguarded: CodecError | undefined
+    /** The steps that the guard reads: the segments, the clauses, and the clauses of each selection. */
+    readonly guards: readonly GuardStep[]
 }
 
 /**
@@ -1134,8 +1257,8 @@ export function path(codec: {
 export const preconditions = (located: {
     readonly def: Term
 }): Result<readonly Precondition[]> => {
-    const { steps, unguarded } = locatedOf(located)
-    return unguarded ?? preconditionsOf(steps)
+    const { guards, unguarded } = locatedOf(located)
+    return unguarded ?? preconditionsOf(guards)
 }
 
 export const pathReads = { at, atResult, reachAt }

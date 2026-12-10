@@ -403,3 +403,42 @@ describe('a slice of a table item', () => {
         void Flat.slice
     })
 })
+
+describe('the guard of a slice', () => {
+    it('excludes a dropped variant that stores the value of the pattern, by the tag of the kept variants', () => {
+        // a `B` holds any `x`, so an item of `B` with `x: 'a'` meets `x IN ['a']`, and the slice drops `B`
+        type A = { id: string; kind: 'A'; x: 'a'; y: string }
+        type B = { id: string; kind: 'B'; x: string; y: string }
+        const Overlap = tableItem<A | B>()(
+            {
+                PK: ['id'],
+                SK: { discriminator: 'kind', spec: { A: ['y'], B: ['id'] } },
+            },
+            {
+                codec: item(
+                    discriminatedUnion('kind', [
+                        object({
+                            id: string,
+                            kind: string('A'),
+                            x: string('a'),
+                            y: string,
+                        }),
+                        object({
+                            id: string,
+                            kind: string('B'),
+                            x: string,
+                            y: string,
+                        }),
+                    ]),
+                ),
+            },
+        )
+        // @ts-expect-error the type refuses a pattern that narrows `x` of `B`, and the run time keeps the variants that fit
+        expect(Overlap.slice(object({ x: string('a') })).preconditions).toEqual(
+            [
+                { segments: ['x'], in: [{ S: 'a' }] },
+                { segments: ['kind'], in: [{ S: 'A' }] },
+            ],
+        )
+    })
+})

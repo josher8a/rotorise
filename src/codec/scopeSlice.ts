@@ -1346,6 +1346,7 @@ const selected = (codec: AnyCodec, pattern: unknown, keep: boolean): unknown =>
         selectResult(codec, {
             kind: 'slice',
             keep,
+            pattern: opened(termOf(pattern as AnyCodec)),
             slice: (one) => sliced(one, pattern, keep) as AnyCodec,
         }),
     )

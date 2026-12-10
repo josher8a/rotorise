@@ -2,13 +2,14 @@
  * `extract` and `exclude` at a place.
  *
  * A selection is a step of the location of a codec, as `narrow` is. `at` continues from the result,
- * `path` names the place, and `preconditions` reads the step. A bare codec is located at itself, so
+ * `path` names the place, and `preconditions` states the items of the kept options. A bare codec is located at itself, so
  * `extract(codec, pattern)` keeps the codec that it gave before.
  */
 import { describe, expect, it } from 'vitest'
 import {
     at,
     CodecError,
+    discriminatedUnion,
     exclude,
     extract,
     item,
@@ -20,6 +21,15 @@ import {
     string,
     union,
 } from '../../codec'
+
+const Tagged = item(
+    object({
+        u: discriminatedUnion('k', [
+            object({ k: string('A'), x: string('a') }),
+            object({ k: string('B'), x: string }),
+        ]),
+    }),
+)
 
 const Doc = item(
     object({
@@ -70,9 +80,28 @@ describe('a selection at a place', () => {
         expect(kept.encode({ a: 1 })).toBeInstanceOf(CodecError)
     })
 
-    it('the guard of a selection refuses, because no precondition tells the kept options from the dropped ones', () => {
-        // an item of `{ k: 'B', x: 'a' }` meets `x IN ['a']`, and the extraction drops that option
-        const Wide = item(
+    it('the guard of an extract adds the tag of the kept options, because a dropped option stores what the pattern stores', () => {
+        // an item of `{ k: 'B', x: 'a' }` meets `x IN ['a']`, and only the tag tells it apart
+        expect(
+            preconditions(
+                extract(at(Tagged, ['u']), object({ x: string('a') })),
+            ),
+        ).toEqual([
+            { segments: ['u', 'x'], in: [{ S: 'a' }] },
+            { segments: ['u', 'k'], in: [{ S: 'A' }] },
+        ])
+    })
+
+    it('the guard of an exclude is the tag of the kept options', () => {
+        expect(
+            preconditions(
+                exclude(at(Tagged, ['u']), object({ x: string('a') })),
+            ),
+        ).toEqual([{ segments: ['u', 'k'], in: [{ S: 'B' }] }])
+    })
+
+    it('a guard that needs a tag refuses on a union with no tag', () => {
+        const Untagged = item(
             object({
                 u: union([
                     object({ k: string('A'), x: string('a') }),
@@ -80,10 +109,23 @@ describe('a selection at a place', () => {
                 ]),
             }),
         )
-        const kept = extract(at(Wide, ['u']), object({ x: string('a') }))
-        expect(preconditions(kept)).toBeInstanceOf(CodecError)
-        expect(String(preconditions(kept))).toMatch(
-            /the extract at 'u' keeps options that no precondition tells apart/,
+        const kept = extract(at(Untagged, ['u']), object({ x: string('a') }))
+        expect(String(preconditions(kept))).toMatch(/the union has no tag/)
+    })
+
+    it('an exclude that splits an option refuses its guard, because no conjunction states the part outside the pattern', () => {
+        // a dissection splits no member, so the split needs a union
+        const Maybe = item(
+            object({
+                u: union([
+                    object({ k: string('A'), a: optional(string('x')) }),
+                    object({ k: string('B') }),
+                ]),
+            }),
+        )
+        const rest = exclude(at(Maybe, ['u']), object({ a: string('x') }))
+        expect(String(preconditions(rest))).toMatch(
+            /splits an option, and no precondition states the items of the part outside the pattern/,
         )
     })
 })

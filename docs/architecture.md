@@ -528,10 +528,13 @@ options that the clause describes.
 **The host takes the clause as a codec.** `extract(codec, pattern)` keeps the options of the codec
 that fit the pattern, and `exclude(codec, pattern)` keeps the rest. A selection is a step of the
 location of the codec, as a clause of `narrow(located, pattern)` is: `at` continues from the result,
-and a bare codec is located at itself. `preconditions(located)` refuses a path that holds a
-selection, because no conjunction of
-the pattern tells an item of a kept option from an item of a dropped option that shares a value with
-the pattern. A field that may be absent,
+and a bare codec is located at itself. The guard of a selection is the set of the items of the kept
+options. Where each dropped option stores no value that the pattern stores, the pattern of an
+extraction states that set, as a clause does. Elsewhere the tag of the kept options states it, and
+`preconditions(located)` adds the tag. A union with no tag gives no such guard, and an exclusion
+that splits an option keeps the items outside the pattern: no conjunction states either set, so
+`preconditions(located)` refuses there. A slice reads its guard from the same extraction as its
+variants. A field that may be absent,
 against a pattern that requires its key, splits the option into a present part and an absent part:
 the extraction keeps the present part with the key required, and the exclusion keeps the absent
 part. A dissection splits no member. A pattern has no decode of its own, so a pattern is a set of
