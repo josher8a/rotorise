@@ -2964,6 +2964,11 @@ describe('fits is the order of the meet', () => {
  *   more. The law is the inclusion.
  * - **The meet commutes.** `meet(a, b)` and `meet(b, a)` write and read one set of rows: one term,
  *   or two terms that agree on a sample.
+ * - **The selections keep the laws of their adjoints.** `extract` is the right adjoint along the
+ *   option map, so `extract` by the meet of two patterns keeps what both extractions keep, and a chain
+ *   of two extractions keeps the same. `exclude` is its complement on the values of the codec. Two
+ *   `narrow` steps keep what both steps keep. The join law of `narrow` has no form: a pattern of
+ *   `narrow` is an object, and the join of two objects is a union.
  *
  * A law that skips every case proves nothing, so each asserts the number of cases that it decides
  * and pins the cases that it skips and the cases that it cannot decide. A pool change that moves a
@@ -3252,6 +3257,158 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             sameAccepts: 0,
             undecided: 0,
             skipped: 41,
+        })
+    })
+
+    it('extract keeps meets, exclude is its complement, and two narrow steps keep what both keep', () => {
+        const { slices } = poolOf()
+        type Accepts = { encode: (v: unknown) => unknown }
+        const select = (op: unknown, c: unknown, p: AnyCodec): Accepts =>
+            (op as (c: unknown, p: AnyCodec) => Accepts)(c, p)
+        const locate = (root: unknown): unknown =>
+            (at as never as (c: unknown, p: readonly never[]) => unknown)(
+                root,
+                [],
+            )
+        const accepts = (c: Accepts, v: unknown): boolean =>
+            !failed(c.encode(v))
+        const count = {
+            slices: 0,
+            values: 0,
+            pairs: 0,
+            meets: 0,
+            kept: 0,
+            separated: 0,
+            skipped: 0,
+        }
+        const broken: string[] = []
+        for (const s of slices) {
+            const c = s.codec as AnyCodec
+            let root: unknown
+            try {
+                root = item(c as never)
+            } catch {
+                continue
+            }
+            count.slices++
+            const values: unknown[] = []
+            for (let seed = 1; seed <= 6; seed++) {
+                const value = drawn(c, seed)
+                if (value !== undefined && !failed(c.encode(value as never)))
+                    values.push(value)
+            }
+            count.values += values.length
+            // ten clauses bound the pairs of a slice, and keep the law inside the time of the suite. The pool
+            // puts its clauses key by key, so the ten clauses take each key in turn, and a meet names two keys
+            const byKey = new Map<
+                string,
+                Readonly<Record<string, AnyCodec>>[]
+            >()
+            for (const one of s.clauses) {
+                const key = Object.keys(one)[0] ?? ''
+                byKey.set(key, [...(byKey.get(key) ?? []), one])
+            }
+            const clauses = [...byKey.values()]
+                .flatMap((list) => list.map((one, at) => ({ one, at })))
+                .sort((a, b) => a.at - b.at)
+                .map(({ one }) => one)
+                .slice(0, 10)
+            const patterns = clauses.map((one) => erase(object(one as never)))
+            for (const [i, P] of patterns.entries()) {
+                let kept: Accepts
+                let rest: Accepts
+                try {
+                    kept = select(extract, c, P)
+                    rest = select(exclude, c, P)
+                } catch {
+                    count.skipped++
+                    continue
+                }
+                for (const v of values) {
+                    if (accepts(kept, v) === accepts(rest, v)) {
+                        broken.push(
+                            `${s.name} ${i} exclude is no complement ${shown(v)}`,
+                        )
+                    }
+                }
+                for (const [j, Q] of patterns.slice(0, i).entries()) {
+                    let both: Accepts
+                    let chain: Accepts
+                    let first: Accepts
+                    let second: Accepts
+                    let narrowed: Accepts
+                    try {
+                        both = select(extract, c, Q)
+                        chain = select(extract, kept, Q)
+                        first = select(narrow, locate(root), P)
+                        second = select(narrow, locate(root), Q)
+                        narrowed = select(narrow, first, Q)
+                    } catch {
+                        count.skipped++
+                        continue
+                    }
+                    count.pairs++
+                    // the meet of two clauses on two names is one pattern that names both
+                    const keys =
+                        Object.keys(clauses[i] ?? {})[0] !==
+                        Object.keys(clauses[j] ?? {})[0]
+                    let meetOf: Accepts | undefined
+                    if (keys) {
+                        try {
+                            meetOf = select(
+                                extract,
+                                c,
+                                erase(
+                                    object({
+                                        ...clauses[i],
+                                        ...clauses[j],
+                                    } as never),
+                                ),
+                            )
+                            count.meets++
+                        } catch {
+                            count.skipped++
+                        }
+                    }
+                    for (const v of values) {
+                        const inBoth = accepts(kept, v) && accepts(both, v)
+                        if (inBoth) count.kept++
+                        if (accepts(kept, v) !== accepts(both, v))
+                            count.separated++
+                        if (accepts(chain, v) !== inBoth) {
+                            broken.push(
+                                `${s.name} ${i},${j} a chain of extract ${shown(v)}`,
+                            )
+                        }
+                        if (
+                            meetOf !== undefined &&
+                            accepts(meetOf, v) !== inBoth
+                        ) {
+                            broken.push(
+                                `${s.name} ${i},${j} extract by the meet ${shown(v)}`,
+                            )
+                        }
+                        if (
+                            accepts(narrowed, v) !==
+                            (accepts(first, v) && accepts(second, v))
+                        ) {
+                            broken.push(
+                                `${s.name} ${i},${j} a chain of narrow ${shown(v)}`,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        expect(broken).toEqual([])
+        expect(count).toEqual({
+            slices: 334,
+            values: 1898,
+            pairs: 14988,
+            meets: 11027,
+            kept: 46,
+            separated: 11264,
+            skipped: 8,
         })
     })
 })
