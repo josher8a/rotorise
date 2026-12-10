@@ -16,11 +16,13 @@ import {
     CodecError,
     decimal,
     discriminatedUnion,
+    fill,
     held,
     item as itemOf,
     narrow,
     number,
     object,
+    optional,
     path,
     refine,
     scope,
@@ -498,6 +500,44 @@ describe('the type and the walk of `at` agree on the caller side', () => {
             ['tag'],
         )
         expect(tag.encode('A')).toBeInstanceOf(CodecError)
+    })
+
+    /**
+     * A caller writes a `fill` name, so the caller view reads the name as required, although the store
+     * may lack it. The clause separates the member whose required name holds another literal.
+     */
+    it('a clause reads a `fill` name as required, as the caller writes it', () => {
+        const Filled = itemOf(
+            object({
+                u: union([
+                    object({
+                        tag: string('X'),
+                        n: object({ k: fill(string('B'), 'B') }),
+                    }),
+                    object({ tag: string('Y'), n: object({ k: string('A') }) }),
+                ]),
+            }),
+        )
+        const tag = atOf(
+            narrow(
+                atOf(Filled, ['u']),
+                object({ n: object({ k: optional(string('B')) }) }),
+            ),
+            ['tag'],
+        )
+        expect(tag.unsafeEncode('X')).toEqual({ S: 'X' })
+        // @ts-expect-error the clause separates the member whose required name holds 'A'
+        expect(tag.encode('Y')).toBeInstanceOf(CodecError)
+        expect(
+            atOf(
+                narrow(
+                    atOf(Filled, ['u']),
+                    // @ts-expect-error the clause separates every member: the filled name writes 'B'
+                    object({ n: object({ k: optional(string('C')) }) }),
+                ),
+                ['tag'],
+            ).encode('X'),
+        ).toBeInstanceOf(CodecError)
     })
 })
 

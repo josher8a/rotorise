@@ -876,8 +876,9 @@ type ClauseT<CT> = [
 
 /**
  * The caller view of a term, as `viewAt` reads it at run time: a `held` node is its outer term, the
- * value that the caller holds, and an older reader is its current form. The view maps the scopes of
- * the stack too, so a name resolves to the view of its entry.
+ * value that the caller holds, and an older reader is its current form. A `fill` name is required,
+ * because the caller writes it. The view maps the scopes of the stack too, so a name resolves to the
+ * view of its entry.
  */
 type CallerT<T> = T extends ['held', unknown, unknown, infer O, ...unknown[]]
     ? CallerT<O>
@@ -890,7 +891,7 @@ type CallerT<T> = T extends ['held', unknown, unknown, infer O, ...unknown[]]
                   'mk',
                   {
                       [K in keyof F]: F[K] extends [infer M, infer S]
-                          ? [M, CallerT<S>]
+                          ? [M extends 'fill' ? 'req' : M, CallerT<S>]
                           : F[K]
                   },
                   W extends ['some', infer R] ? ['some', CallerT<R>] : W,
