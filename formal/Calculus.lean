@@ -11,6 +11,7 @@ import Calculus.Alg.Containers
 import Calculus.Alg.Recursion
 import Calculus.Alg.Agree
 import Calculus.Alg.Inverse
+import Calculus.Alg.Select
 import Calculus.Alg.Converse
 import Calculus.Alg.System
 import Calculus.Lang.Term
