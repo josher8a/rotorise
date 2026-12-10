@@ -454,3 +454,33 @@ bytes.
 **What decides it.** The first consumer that declares a binary literal or a key of bytes. That
 consumer decides the spelling of the text, and decides if a composite key joins bytes. A composite
 key is a joined string today, so the type of a component in `src/Rotorise.ts` admits no byte array.
+
+---
+
+## The guard of a narrowing is exact where a kept option shares a stored value with a dropped one
+
+**The future state.** The guard of a narrowing is the stored view of the clause AND the items of the
+kept options. Where the stored view of the clause admits an item of a dropped option, the guard adds
+a condition that each item of a kept option meets and that no other item of the union meets. The
+precondition language gains a disjunction, because a narrowing can keep more than one option. A
+negation of the dropped options does not serve: a union requires its options to agree, not to be
+apart on the store, so a kept option and a dropped option can read one item, and the negation
+refuses that item.
+
+**What the tree carries today.** The host narrows on the values (`narrowC` at the host
+orientation). Where an option that the narrowing drops is not apart from the clause on the store,
+`preconditions(codec)` refuses on the host (`src/codec/scopePath.ts`), and `guardedC` states the
+same test in `Lang/ScopePath.lean`, and `narrowC_law` takes `guardedC` as a premise. A `Cond` of
+`Dynamo/Lang/Clause.lean` is one test at one path, and a precondition is a conjunction of
+conditions. `Closed.preconditionOfC` refuses a root whose rest is not `opaque` or whose slot is not
+required. A kept option is usually a closed object with optional slots, so its condition needs its
+own reader of the required slots, a test that separates two options slot by slot, and a law of
+exactness for both.
+
+**The ruling today is that the form waits, and it is JH's.** The guard keeps the clause, so a
+clause still states a condition of the business. Where the narrowing keeps no option, the refusal is
+the exact guard.
+
+**What decides it.** A consumer that narrows a union where a kept option and a dropped option store
+a value in common: a `number` tag beside a `decimal` tag, or a tag behind an adapter. A narrowing
+that keeps two such options needs the disjunction.
