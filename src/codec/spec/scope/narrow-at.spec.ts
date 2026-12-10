@@ -172,6 +172,18 @@ describe('a clause narrows the frontier of `at`', () => {
         expect(dropped).toThrow(/no attribute is declared at 'u\.b'/)
     })
 
+    // A write at the place replaces the value, so the options that a clause keeps are one codec, the
+    // union of the kept options, at the type and at run time
+    it('a narrow that keeps two options is one codec at its place', () => {
+        const place = narrow(atOf(Pinned, ['u']), isA)
+        expect(place.encode({ tag: 'A', a: 1 })).not.toBeInstanceOf(CodecError)
+        expect(
+            atOf(place, []).encode({ tag: 'A', free: 2 }),
+        ).not.toBeInstanceOf(CodecError)
+        // @ts-expect-error the clause separates the option that declares `b`
+        expect(place.encode({ tag: 'B', b: 'x' })).toBeInstanceOf(CodecError)
+    })
+
     it('narrows a union with no tag by the presence of a key', () => {
         const Line = itemOf(
             object({

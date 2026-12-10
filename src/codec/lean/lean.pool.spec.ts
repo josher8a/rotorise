@@ -2213,7 +2213,7 @@ describe('the generated pool, against the model', () => {
                 "seed": 20261004,
                 "separations": 1102,
                 "slices": 109,
-                "whenPaths": 5929,
+                "whenPaths": 5912,
               },
               {
                 "assignments": 25,
@@ -2226,7 +2226,7 @@ describe('the generated pool, against the model', () => {
                 "seed": 1,
                 "separations": 1133,
                 "slices": 108,
-                "whenPaths": 5943,
+                "whenPaths": 5659,
               },
               {
                 "assignments": 35,
@@ -2239,7 +2239,7 @@ describe('the generated pool, against the model', () => {
                 "seed": 4,
                 "separations": 1106,
                 "slices": 117,
-                "whenPaths": 7026,
+                "whenPaths": 6984,
               },
             ],
           }
@@ -2406,7 +2406,7 @@ describe('the generated pool, against the model', () => {
                     ).length,
                 }).toEqual({
                     slots: { kept: 2952, repicked: 140, lost: 249, gained: 9 },
-                    removed: 20455,
+                    removed: 20496,
                     removedNamedRows: 210,
                     removedSlices: 33,
                 })
@@ -2771,10 +2771,10 @@ describe('the generated pool, against the model', () => {
             foreignRows: rowsOf('decoded', 'refuse') - pathForeign,
             pathForeignRows: pathForeign,
         }).toEqual({
-            resolvedPathRows: 6115,
-            decodedRows: 5996,
+            resolvedPathRows: 6315,
+            decodedRows: 6191,
             foreignRows: 7,
-            pathForeignRows: 5386,
+            pathForeignRows: 5513,
         })
         expect(files.map(([file]) => file)).toEqual([
             'codecs.ts',

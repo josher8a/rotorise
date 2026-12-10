@@ -456,23 +456,21 @@ pins the first call.
 **Observation.** A path below a union resolves where each option gives the same codec at the path.
 The run time compares the terms of the options, and tells two functions of a caller apart by object
 identity. A structural type holds no identity. So where the options at the path have one type and
-hold a function of a caller, the type answers that the path is ambiguous. Measured 2026-11-10 with
+hold a function of a caller, the type answers that the path is ambiguous. Measured 2026-12-10 with
 `tsc --noEmit` on TypeScript 7 and `npx vitest --run`:
 
     const h = refine(object({ x: string }), (v): v is { x: string } => v.x.length > 0)
-    const Pets = item(object({ op: union([h, h]) }))
-    at(narrow(at(Pets, ['op']), object({ x: string })), [])
+    const Pets = item(object({ op: union([object({ k: string('A'), f: h }), object({ k: string('B'), f: h })]) }))
+    at(Pets, ['op', 'f'])
       type checker: refused, the path is ambiguous: no one codec stands at the path
       runtime:      gives the codec
 
-The call gives the same two results where `h` is
-`legacy({ current: object({ x: string }), older: object({ x: string }) })`. The case where `h` is a
-`held` of a caller adapter is not measured.
+The place of `narrow(located, pattern)` is not such a path: the options that the call keeps are one
+codec, the union of the kept options, at the type and at run time.
 
 **Effect.** The call does not compile, and the run time gives the codec.
 
-**Pin.** The baseline of the type bridge, formal/scripts/type_bridge_baseline.txt, holds 1 id of the
-group path, for the call above with a refinement of a caller predicate.
+**Pin.** No test pins the call above.
 
 ---
 

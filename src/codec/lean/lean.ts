@@ -2048,8 +2048,14 @@ export const hostAt = (codec: AnyCodec, steps: readonly PathStep[]): HostAt => {
     const reached = reach(item, steps)
     if (failed(reached))
         return { kind: reached.kind === 'vacant' ? 'vacant' : 'refused' }
-    // A node that the root reaches is resolved. Any other node takes its refusal kind.
-    if (reachable(item.def).has(reached.def))
+    // A node that the root reaches is resolved, and so is a union of such nodes, which a narrow keeps
+    // at its place. Any other node takes its refusal kind.
+    const nodes = reachable(item.def)
+    const head = underRefs(reached.def)
+    if (
+        nodes.has(reached.def) ||
+        (head?.kind === 'union' && head.options.every((o) => nodes.has(o)))
+    )
         return {
             kind: 'resolved',
             codec: reached,
@@ -2352,7 +2358,27 @@ export const leanPath = (
                     closedPrint(node, at, bound).text
             )
         }
-        if (walked.length === 0 || walked.some((w) => !same(w.t)))
+        // The root reaches no union that a narrow keeps. Its frames are its options, in order.
+        const options =
+            node?.kind === 'union' && !reachable(def).has(node)
+                ? node.options
+                : undefined
+        const sameAt = (t: Term, i: number): boolean => {
+            const o = options?.[i]
+            if (o === undefined) return same(t)
+            const u = underRefs(t)
+            return (
+                u === o ||
+                (u !== undefined &&
+                    closedPrint(u, at, bound).text ===
+                        closedPrint(o, at, bound).text)
+            )
+        }
+        if (
+            walked.length === 0 ||
+            (options !== undefined && walked.length !== options.length) ||
+            walked.some((w, i) => !sameAt(w.t, i))
+        )
             return refuse(
                 at,
                 'the model reaches a frame that is no position of the resolved node',

@@ -940,8 +940,29 @@ type NarrowEach<Fs, CT> = Fs extends [
     [infer T, infer Env extends unknown[]],
     ...infer R,
 ]
-    ? [...KeptOptions<OptionsOf<Norm<T, Env>>, CT>, ...NarrowEach<R, CT>]
+    ? [
+          ...PlaceOf<KeptOptions<OptionsOf<Norm<T, Env>>, CT>>,
+          ...NarrowEach<R, CT>,
+      ]
     : []
+/** **A narrow keeps one frame of the place**: the union of the kept options, as at run time. */
+type PlaceOf<Ks> = Ks extends [unknown, unknown, ...unknown[]]
+    ? Ks extends [[unknown, infer Env], ...unknown[]]
+        ? [
+              [
+                  [
+                      'union',
+                      {
+                          [I in keyof Ks]: Ks[I] extends [infer T, unknown]
+                              ? T
+                              : never
+                      },
+                  ],
+                  Env,
+              ],
+          ]
+        : Ks
+    : Ks
 
 export type HoldsFree<Fs> = Fs extends unknown[]
     ? [

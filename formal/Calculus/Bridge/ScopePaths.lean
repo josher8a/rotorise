@@ -11,6 +11,12 @@ graph at the path. `pathReadC` compares the two: the host gives a `HostAtC`, and
 the frontier by `Rooted.at`, or after a clause by `narrowC` and the frontier of the rest of the
 path. `PathRowsC` and `NarrowRowsC` state the rows. `PreRowsC` states the guard of a clause at a union.
 
+**A narrowed place is one codec.** A clause keeps options of one union, and a write at the place
+replaces the value, so the kept options are one codec: their union. `pathKindC` reads the frames
+of a place as one codec, and never answers two declarations there (`pathKindC_place_ne_ambiguous`).
+Below the place, a segment splits the union into its options, so the rest of a path reads the
+frontier of the kept options.
+
 **What a row says.** A refusal is no frontier. No
 codec is a frontier whose frames each have the head `never`. Some options is a frontier with a
 `never` head and another head. One codec is a frontier with no `never` head whose frames are one
@@ -131,18 +137,21 @@ def HostAtC.kind : HostAtC → PathKind
   | .ambiguous => .ambiguous
   | .resolved _ _ => .resolved
 
-/-- **The decision that a frontier of graph frames names.** -/
-def pathKindC : Option (List (GFrame dynSig)) → PathKind
+/-- **The decision that a frontier of graph frames names.** The frames are one codec where they
+    are the kept options of a `place`, whose union is one codec, or where each frame is the first. -/
+def pathKindC (place : Bool) : Option (List (GFrame dynSig)) → PathKind
   | none => .refused
   | some [] => .vacant
   | some (f :: gs) =>
-      kindOf ((f :: gs).any frameNeverC) ((f :: gs).all frameNeverC) (gs.all (frameSameC f))
+      kindOf ((f :: gs).any frameNeverC) ((f :: gs).all frameNeverC)
+        (place || gs.all (frameSameC f))
 
-/-- **What a row reads**: the decision of the frontier, and the frontier where one codec stands. -/
-def pathReadC (r : Option (List (GFrame dynSig))) :
+/-- **What a row reads**: the decision of the frontier by `kind`, and the frontier where one codec
+    stands. -/
+def pathReadC (kind : Option (List (GFrame dynSig)) → PathKind) (r : Option (List (GFrame dynSig))) :
     HostAtC → Bool × Option (List (GFrame dynSig))
-  | .resolved _ _ => (decide (pathKindC r = .resolved), r)
-  | h => (decide (pathKindC r = h.kind), none)
+  | .resolved _ _ => (decide (kind r = .resolved), r)
+  | h => (decide (kind r = h.kind), none)
 
 /-- **What the host states that a row reads.** -/
 def HostAtC.claim : HostAtC → Bool × Option (List (GFrame dynSig))
@@ -183,16 +192,17 @@ def Closed.frameAt (c : Closed) (j : Nat) (path : List Sel) : GFrame dynSig :=
 /-- **The rows of the paths into a closed codec**: `Rooted.at` at each path reads what the host
     states. -/
 abbrev PathRowsC (root : Closed) (rows : List (List Seg × HostAtC)) : Prop :=
-  rows.map (fun r => pathReadC (Alg.Scoped.Rooted.at (S := dynSyn) root.rooted r.1) r.2) =
+  rows.map (fun r => pathReadC (pathKindC false) (Alg.Scoped.Rooted.at (S := dynSyn) root.rooted r.1) r.2) =
     rows.map (·.2.claim)
 
 /-- **The rows of the clauses at a union of closed options**: for each clause, `narrowC` at the host
     orientation, then the frontier of the rest of each path reads what the host states. The host
     orientation reads the values: the host keeps each option that writes a value of the clause, so
-    the rows contain `∃_π` of `Alg/Select.lean` (`narrowC_of_narrowV`). -/
+    the rows contain `∃_π` of `Alg/Select.lean` (`narrowC_of_narrowV`). The place reads the kept
+    options as one codec: a row of no segment reads a place. -/
 abbrev NarrowRowsC (os : List Closed) (rows : List (Closed × List (List Seg × HostAtC))) : Prop :=
   rows.map (fun c => c.2.map fun r =>
-      pathReadC (Alg.atG (GFrame.child (S := dynSyn)) r.1
+      pathReadC (pathKindC r.1.isEmpty) (Alg.atG (GFrame.child (S := dynSyn)) r.1
         ((narrowC (S := dynSyn) .host c.1.rooted (os.map Closed.rooted)).map Rooted.frame)) r.2) =
     rows.map (·.2.map (·.2.claim))
 
@@ -206,20 +216,21 @@ abbrev PreRowsC (os : List Closed) (φ : Closed) (rows : List (List Seg × Optio
 
 /-- **One codec is its frontier**: the frames of the graph are one frame, and they are the
     recorded frames, one for one. -/
-theorem pathReadC_resolved (r : Option (List (GFrame dynSig))) (f : GFrame dynSig)
-    (fs : List (GFrame dynSig)) :
-    pathReadC r (.resolved f fs) = (HostAtC.resolved f fs).claim ↔
-      pathKindC r = .resolved ∧ r = some (f :: fs) :=
+theorem pathReadC_resolved (kind : Option (List (GFrame dynSig)) → PathKind)
+    (r : Option (List (GFrame dynSig))) (f : GFrame dynSig) (fs : List (GFrame dynSig)) :
+    pathReadC kind r (.resolved f fs) = (HostAtC.resolved f fs).claim ↔
+      kind r = .resolved ∧ r = some (f :: fs) :=
   ⟨fun he => ⟨of_decide_eq_true (congrArg Prod.fst he), congrArg Prod.snd he⟩,
     fun ⟨hk, hr⟩ => by rw [pathReadC, decide_eq_true hk, hr]; rfl⟩
 
 /-- **A resolved row certifies meaning**: each frame of the frontier denotes what the recorded
     frame denotes, at every table. -/
-theorem pathReadC_resolved_sem {r : Option (List (GFrame dynSig))} {f : GFrame dynSig}
-    {fs : List (GFrame dynSig)} (h : pathReadC r (.resolved f fs) = (HostAtC.resolved f fs).claim)
+theorem pathReadC_resolved_sem {kind : Option (List (GFrame dynSig)) → PathKind}
+    {r : Option (List (GFrame dynSig))} {f : GFrame dynSig}
+    {fs : List (GFrame dynSig)} (h : pathReadC kind r (.resolved f fs) = (HostAtC.resolved f fs).claim)
     (τ : (s : Bool) → Alg.TableAt dynSig s) :
     (r.getD []).map (GFrame.sem (S := dynSyn) τ) = (f :: fs).map (GFrame.sem (S := dynSyn) τ) := by
-  rw [((pathReadC_resolved r f fs).mp h).2]; rfl
+  rw [((pathReadC_resolved kind r f fs).mp h).2]; rfl
 
 /-! ## One frame is one frame -/
 
@@ -341,22 +352,34 @@ theorem exists_ne_of_all_frameSameC {f : GFrame dynSig} :
 
 /-- **Two declarations hold two frames.** -/
 theorem two_frames_of_ambiguousC {r : Option (List (GFrame dynSig))}
-    (h : pathKindC r = .ambiguous) : ∃ f gs, r = some (f :: gs) ∧ ∃ g ∈ gs, g ≠ f := by
+    (h : pathKindC false r = .ambiguous) : ∃ f gs, r = some (f :: gs) ∧ ∃ g ∈ gs, g ≠ f := by
   rcases r with _ | _ | ⟨f, gs⟩
   · exact PathKind.noConfusion h
   · exact PathKind.noConfusion h
   · refine ⟨f, gs, rfl, exists_ne_of_all_frameSameC ?_⟩
     revert h
-    simp only [pathKindC]
+    simp only [pathKindC, Bool.false_or]
     generalize (f :: gs).any frameNeverC = a
     generalize (f :: gs).all frameNeverC = b
     generalize gs.all (frameSameC f) = c
     intro h
     rcases a <;> rcases b <;> rcases c <;> first | rfl | exact PathKind.noConfusion h
 
-/-- **A decision of no codec reads `pathKindC` alone.** -/
-theorem pathReadC_decided (r : Option (List (GFrame dynSig))) (h : HostAtC)
-    (hr : h.kind ≠ .resolved) : pathReadC r h = h.claim ↔ pathKindC r = h.kind := by
+/-- **Frames that are one codec answer no two declarations.** -/
+theorem kindOf_one_ne_ambiguous : ∀ a b : Bool, kindOf a b true ≠ .ambiguous := by decide
+
+/-- **A narrowed place answers no two declarations**: the kept options are one codec. -/
+theorem pathKindC_place_ne_ambiguous (r : Option (List (GFrame dynSig))) :
+    pathKindC true r ≠ .ambiguous :=
+  Option.casesOn (motive := fun r => pathKindC true r ≠ .ambiguous) r PathKind.noConfusion
+    fun fs => List.casesOn (motive := fun fs => pathKindC true (some fs) ≠ .ambiguous) fs
+      PathKind.noConfusion fun f gs =>
+        kindOf_one_ne_ambiguous ((f :: gs).any frameNeverC) ((f :: gs).all frameNeverC)
+
+/-- **A decision of no codec reads its decision alone.** -/
+theorem pathReadC_decided (kind : Option (List (GFrame dynSig)) → PathKind)
+    (r : Option (List (GFrame dynSig))) (h : HostAtC)
+    (hr : h.kind ≠ .resolved) : pathReadC kind r h = h.claim ↔ kind r = h.kind := by
   rcases h with _ | _ | _ | _ | ⟨f, fs⟩
   all_goals first
     | exact absurd rfl hr
@@ -370,7 +393,7 @@ private def refineFrame (q : Attr → Bool) : GFrame dynSig :=
 /-- **No closure is read**: two refinements of `string` by two closures are one codec to the
     decision, and the one admits a string that the other refuses. -/
 theorem pathKindC_reads_no_closure (α : Table) :
-    ∃ f g : GFrame dynSig, pathKindC (some [f, g]) = .resolved ∧
+    ∃ f g : GFrame dynSig, pathKindC false (some [f, g]) = .resolved ∧
       (GFrame.sem (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) f).T (.str "") ∧
       ¬ (GFrame.sem (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) g).T (.str "") := by
   refine ⟨refineFrame fun _ => true, refineFrame fun _ => false, rfl, ?_, ?_⟩

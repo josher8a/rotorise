@@ -126,6 +126,14 @@ describe('drop', () => {
         ])
     })
 
+    it('a drop after a narrow reads the tag, because the narrow keeps one union with its keys', () => {
+        // the clause keeps the options of 'A' and 'C', which write a string at `x`
+        const kept = narrow(at(Tagged, ['u']), object({ x: string }))
+        expect(
+            preconditions(drop(kept, object({ k: string('A') }))),
+        ).toContainEqual({ segments: ['u', 'k'], in: [{ S: 'C' }] })
+    })
+
     it('a drop that removes an option refuses its guard on a union with no tag', () => {
         const rest = drop(at(Doc, ['u']), object({ k: string('A') }))
         expect(String(preconditions(rest))).toMatch(/the union has no tag/)

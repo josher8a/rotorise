@@ -283,7 +283,6 @@ path|accept|8726a2d013|at(C.p8726a2d013_w, ["r", "a", "b"])
 path|accept|8726a2d013|at(narrow(at(C.p8726a2d013_w, ["r", "a"]), object({ b: string("a") })), ["b"])
 path|accept|8726a2d013|at(narrow(at(C.p8726a2d013_w, ["r", "a"]), object({ b: string("a", "b") })), ["b"])
 path|accept|8726a2d013|at(narrow(at(C.p8726a2d013_w, ["r", "a"]), object({ b: string("b") })), ["b"])
-path|accept|d255ceca7a|at(narrow(at(C.pd255ceca7a_w, ["r", "op"]), object({ x: string })), [])
 path|accept|f604ff027e|at(C.pf604ff027e_w, ["r", "a", "b"])
 site|construct|refuse|0150fdd4|kind_mixed.otherpath_spec_neg
 site|construct|refuse|0dc91cde|kind_mixed.nopath_spec_neg

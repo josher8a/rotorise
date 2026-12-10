@@ -244,9 +244,22 @@ const narrowAcross = (
             if (!apart(t)) kept = including(kept, one)
             continue
         }
-        for (const option of t.options) {
-            if (!apart(option)) kept = including(kept, codecOfTerm(option))
-        }
+        // A narrow keeps one codec of the place: the union of the kept options, with its keys. A write
+        // at the place replaces the value, so the kept options are one codec, and a later selection
+        // reads the tag of the union
+        const options = t.options.filter((option) => !apart(option))
+        const [only, ...others] = options
+        if (only === undefined) continue
+        kept = including(
+            kept,
+            codecOfTerm(
+                others.length === 0
+                    ? only
+                    : t.keys
+                      ? { kind: 'union', options, keys: t.keys }
+                      : { kind: 'union', options },
+            ),
+        )
     }
     if (kept.length > 0) return kept
     const keys = Object.keys(clause.body.fields)

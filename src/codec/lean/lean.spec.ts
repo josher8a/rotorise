@@ -73,6 +73,7 @@ import type {
     Dissection,
     ItemRead,
     LegacyRead,
+    PathStep,
     ReadResolution,
     ReadVerdict,
     Refusal,
@@ -3263,5 +3264,24 @@ describe('the decision of a path under a clause', () => {
     it('is vacant, and throws nothing, where no codec declares the name', () => {
         const codec = object({ a: string }) as AnyCodec
         expect(hostAt(codec, ['zz'])).toEqual({ kind: 'vacant' })
+    })
+    // a write at the place replaces the value, so the options that the clause keeps are one codec,
+    // and the row states each kept option as a frame of that codec
+    it('is resolved at the place of a narrow that keeps two options, and the row states each kept option', () => {
+        const codec = erase(
+            object({
+                u: union([
+                    object({ k: string('A'), a: number }),
+                    object({ k: string('B'), b: string }),
+                    object({ k: string('C'), a: number, b: string }),
+                ]),
+            }),
+        )
+        const steps: PathStep[] = ['u', { narrow: object({ a: number }) }]
+        expect(hostAt(codec, steps).kind).toBe('resolved')
+        const frame = String.raw`\(Alg\.Scoped\.Rooted\.frame \(Closed\.rooted \w+\)\)`
+        expect(leanPath({ name: 'p', codec, paths: [steps] })).toMatch(
+            new RegExp(String.raw`\(\[\], \.resolved ${frame} \[${frame}\]\)`),
+        )
     })
 })

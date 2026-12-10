@@ -624,7 +624,8 @@ every object open at every depth, as `extract(...)` reads a pattern. Each declar
 the term of its codec. The precondition of a nested object is `type M` at the object, then the
 precondition of each name. The host keeps each option whose stored view the
 host's disjointness test does not separate from the stored view of the clause. The call adds no
-segment to the path. The path type narrows too, and the path type is coarser where the path type
+segment to the path. A write at the place replaces the value, so the options that the call keeps are
+one codec at the place: the union of the kept options, with the keys of the union. The path type narrows too, and the path type is coarser where the path type
 knows only the decoded types. `preconditions(at(...))` is the conjunction of the preconditions of
 each `narrow(...)` on the path, by the rules that `Closed.preconditionOfC` states, or a refusal value that
 names the path where no exact precondition exists. A path with no `narrow(...)` has the empty
@@ -649,7 +650,9 @@ frames are equal only where the two hold one function, and equal frames have one
 at no position of the resolved node. `pathKindC` names the decision of each frontier, and each row
 reads it. One codec is a frontier of one frame, by `frameSameC`, which compares each datum and
 assumes each pair of entries that the two terms reach together while it compares the bodies, and
-two declarations hold two frames (`two_frames_of_ambiguousC`).
+two declarations hold two frames (`two_frames_of_ambiguousC`). The frames of a narrowed place are
+the kept options of one union, so the row of a place reads them as one codec, and a place answers
+no two declarations (`pathKindC_place_ne_ambiguous`).
 `frameSameC` reads no function and no fill value, so two refinements by two closures are one codec
 to `pathKindC` (`pathKindC_reads_no_closure`). There the host decides by the identity of the closure,
 and a row of two declarations has no certificate.
@@ -1067,7 +1070,7 @@ comparator of each evaluation form with its law (`writesOk_iff` and the others),
 separation forms, the cover of the meet (`meetCoversOk_sound`, `meetCovers_of_rows`), and the fit
 (`fitsOk_sound`, `fits_of_rows`).
 `ScopePaths.lean` holds `pathKindC` and `pathReadC`, with `pathReadC_resolved_sem` and
-`two_frames_of_ambiguousC`, and `frameSameC` with its proved limit `pathKindC_reads_no_closure`.
+`two_frames_of_ambiguousC`, `pathKindC_place_ne_ambiguous`, and `frameSameC` with its proved limit `pathKindC_reads_no_closure`.
 
 **A meet row asserts a cover, not an equation.** A row holds two pool factors, the term that
 `meet(...)` returned, a value, and the attribute that one factor writes from the value. The kernel
