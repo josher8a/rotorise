@@ -578,6 +578,14 @@ product. A union pattern is no product of its keys, so it splits an option that 
 and the parts that fit stay. A dissection changes no member, because its tag table is keyed by
 literals.
 
+**A located factor makes a meet a restriction.** `meet(at(codec, path), pattern)` keeps the place: the
+codec there meets the pattern, and the location keeps its root, its path and its guard. The located
+factor can stand at any position, because the meet commutes. Two located factors refuse, because one
+location holds the guards of one root. The guard of a restriction states each other factor at the
+place, as a clause one level up. A clause names keys only, so a restriction at an element of a list
+states no guard. Where a codec at the place and a factor read one stored value as two values, an
+item outside the restriction meets that clause, so `preconditions(located)` refuses there.
+
 **The strong law after narrowing needs a condition on the update, and the port states the condition
 as data.** `narrowC_law` holds for an item that the stored view of the clause admits, and a write to
 another item can reach a dropped option. The law holds where each option that the narrowing drops is

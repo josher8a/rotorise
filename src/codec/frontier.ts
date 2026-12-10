@@ -170,11 +170,31 @@ export type Selection = {
     readonly slice: (codec: AnyCodec) => AnyCodec
 }
 
-/** A clause and a selection add no segment, and narrow the frontier that the walk carries. */
-export type Step = string | number | Clause | Selection
+/**
+ * A restriction meets each codec of the frontier with the other factors of a `meet`. `meet.ts` builds
+ * `meet`, because the meet rule lives there.
+ */
+export type Restriction = {
+    readonly kind: 'meet'
+    /** The terms of the other factors, which the guard reads at the place. */
+    readonly factors: readonly Term[]
+    readonly meet: (codec: AnyCodec) => AnyCodec | CodecError
+}
 
-/** A step of the guard: a selection becomes the clauses that state the items of its kept options. */
-export type GuardStep = string | number | Clause
+/** A clause, a selection and a restriction add no segment, and narrow the frontier that the walk carries. */
+export type Step = string | number | Clause | Selection | Restriction
+
+/** The value at the place lies in each factor: the guard of a restriction. */
+export type Within = {
+    readonly kind: 'within'
+    readonly factors: readonly Term[]
+}
+
+/**
+ * A step of the guard: a selection becomes the clauses that state the items of its kept options, and a
+ * restriction states its factors at the place.
+ */
+export type GuardStep = string | number | Clause | Within
 
 export const segmentsIn = (
     steps: readonly Step[],

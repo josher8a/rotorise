@@ -35,6 +35,9 @@ import type {
 } from './scope'
 import { dissectionOf } from './scope'
 import { alignedRows, callerApart, storedApart } from './scoped'
+import type { FocusAt, RootOf } from './scopePath'
+import { isLocated, restrictResult } from './scopePath'
+import type { HasPlace } from './scopeSlice'
 import type {
     BelowT,
     FitsCodec,
@@ -928,7 +931,46 @@ export const meetResult = (factors: readonly AnyCodec[]): Result<AnyCodec> => {
  */
 export const meet = <const Fs extends readonly AnyCodec[]>(
     ...factors: Fs & ValidateMeet<Fs>
-): FoldMeet<Fs> =>
-    // The cast is needed. `meetResult` returns `AnyCodec`. `FoldMeet<Fs>` is the same fold on the
+): MeetOf<Fs> =>
+    // The cast is needed. `meetResult` returns `AnyCodec`. `MeetOf<Fs>` is the same fold on the
     // types, which the host cannot prove equal. Without the cast, `tsc` refuses the line.
-    orThrow(meetResult(factors)) as FoldMeet<Fs>
+    orThrow(locatedMeetResult(factors)) as MeetOf<Fs>
+
+/**
+ * A factor with a place makes the meet a codec at that place: the meet of the values is the value
+ * there, and the root keeps its kind.
+ */
+type MeetOf<Fs extends readonly AnyCodec[]> = [PlaceIn<Fs>] extends [never]
+    ? FoldMeet<Fs>
+    : FocusAt<['path', Decoded<FoldMeet<Fs>>, unknown], RootOf<PlaceIn<Fs>>>
+type PlaceIn<Fs> = Fs extends readonly [infer H, ...infer T]
+    ? HasPlace<H> extends true
+        ? H
+        : PlaceIn<T>
+    : never
+
+/**
+ * A located factor makes the meet a restriction at its place: the codec there meets the other
+ * factors, and the location keeps its root, its path and its guard. The factor can stand at any
+ * position, because the meet commutes. Two located factors refuse: each carries a guard from its own
+ * root, and one location holds one list of guards.
+ */
+export const locatedMeetResult = (
+    factors: readonly AnyCodec[],
+): Result<AnyCodec> => {
+    const places = factors.flatMap((one, at) => (isLocated(one) ? [at] : []))
+    const [place, ...more] = places
+    if (place === undefined) return meetResult(factors)
+    if (more.length > 0) {
+        return new CodecError(
+            '[meet] two factors are located, and one location holds the guards of one root',
+        )
+    }
+    const others = factors.filter((_, at) => at !== place)
+    return restrictResult(factors[place] as AnyCodec, {
+        kind: 'meet',
+        factors: others.map((one) => termOf(one)),
+        meet: (codec) =>
+            meetResult(factors.map((one, at) => (at === place ? codec : one))),
+    })
+}

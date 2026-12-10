@@ -10,7 +10,7 @@ import type {
 } from './build'
 import { codecOfTerm } from './capabilities'
 import type { Clause, ClausePattern } from './clause'
-import { clauseOf } from './clause'
+import { clauseOf, opened } from './clause'
 import { codecAtLevel, termOf } from './denote'
 import type { IsUnion } from './derivedItem'
 import type {
@@ -25,6 +25,7 @@ import type {
     PathTerminal,
     Reached,
     Refused,
+    Restriction,
     Segment,
     Selection,
     Spoken,
@@ -35,6 +36,7 @@ import type {
     UnionKeys,
     ValueAt,
     Wide,
+    Within,
     WrittenMembers,
 } from './frontier'
 import {
@@ -67,6 +69,7 @@ import type { Marked } from './scope'
 import { itemMark } from './scope'
 import type { Precondition } from './scoped'
 import {
+    agrees,
     callerApart,
     childAt,
     flatOf,
@@ -282,41 +285,91 @@ export const preconditionsOf = (
 ): Result<readonly Precondition[]> => {
     const preconditions: Precondition[] = []
     const prefix: (string | number)[] = []
-    for (const step of steps) {
-        if (typeof step !== 'object') {
-            prefix.push(step)
+    for (const one of steps) {
+        if (typeof one !== 'object') {
+            prefix.push(one)
             continue
         }
-        const fields = Object.entries(step.body.fields)
-        if (fields.length === 0 && prefix.length > 0) {
-            return new CodecError(
-                `the clause at '${asPath(prefix)}' names no key, so no precondition states that the attribute is a map`,
-            )
-        }
-        const side = sideOf(step, 'raw')
-        // A flat scope is refused for an unguarded cycle of refs or a wall. Then no path records the clause.
-        if (side === undefined && fields.length > 0) {
-            return new CodecError(
-                `the clause at '${asPath(prefix)}' has no scoped form, so no precondition reads it`,
-            )
-        }
-        for (const [key, field] of fields) {
-            if (side === undefined) break
-            const at = guardAt(
-                side,
-                childAt(side, field.def, false),
-                [...prefix, key],
-                side.bodies.length + 1,
-            )
-            if (at.inexact) {
+        const read =
+            one.kind === 'within'
+                ? withinClauses(one, prefix)
+                : [{ step: one, prefix }]
+        if (read instanceof CodecError) return read
+        for (const { step, prefix } of read) {
+            const fields = Object.entries(step.body.fields)
+            if (fields.length === 0 && prefix.length > 0) {
                 return new CodecError(
-                    `'${asPath(at.inexact.segments)}' gives no exact precondition: the clause stores ${at.inexact.what} there, and a condition on the path would admit more than the clause`,
+                    `the clause at '${asPath(prefix)}' names no key, so no precondition states that the attribute is a map`,
                 )
             }
-            preconditions.push(...at.conjuncts)
+            const side = sideOf(step, 'raw')
+            // A flat scope is refused for an unguarded cycle of refs or a wall. Then no path records the clause.
+            if (side === undefined && fields.length > 0) {
+                return new CodecError(
+                    `the clause at '${asPath(prefix)}' has no scoped form, so no precondition reads it`,
+                )
+            }
+            for (const [key, field] of fields) {
+                if (side === undefined) break
+                const at = guardAt(
+                    side,
+                    childAt(side, field.def, false),
+                    [...prefix, key],
+                    side.bodies.length + 1,
+                )
+                if (at.inexact) {
+                    return new CodecError(
+                        `'${asPath(at.inexact.segments)}' gives no exact precondition: the clause stores ${at.inexact.what} there, and a condition on the path would admit more than the clause`,
+                    )
+                }
+                preconditions.push(...at.conjuncts)
+            }
         }
     }
     return preconditions
+}
+
+/**
+ * The guard of a restriction: each factor at the place, as a clause one level up. At the root, a
+ * factor is the clause itself. A clause names keys only, so a restriction at an element of a list
+ * states no precondition.
+ */
+const withinClauses = (
+    within: Within,
+    prefix: readonly (string | number)[],
+):
+    | readonly { step: Clause; prefix: readonly (string | number)[] }[]
+    | CodecError => {
+    const last = prefix.at(-1)
+    const read: { step: Clause; prefix: readonly (string | number)[] }[] = []
+    for (const factor of within.factors) {
+        const def = opened(factor)
+        if (last === undefined) {
+            if (def.kind !== 'object') {
+                return new CodecError(
+                    'a factor of a meet at the root is no object, so no clause states it',
+                )
+            }
+            read.push({ step: def, prefix })
+            continue
+        }
+        if (typeof last === 'number') {
+            return new CodecError(
+                `the meet at '${asPath(prefix)}' restricts an element of a list, and a clause names keys only`,
+            )
+        }
+        read.push({
+            step: {
+                kind: 'object',
+                body: {
+                    fields: { [last]: { kind: 'field', mark: 'req', def } },
+                    rest: { kind: 'opaq' },
+                },
+            },
+            prefix: prefix.slice(0, -1),
+        })
+    }
+    return read
 }
 
 /**
@@ -859,7 +912,7 @@ export const atResult = (
     const { root } = prior
     const refusal = refusedSegment(path)
     if (refusal !== undefined) return refusal
-    return locateResult(root, [...prior.steps, ...path], prior)
+    return locateResult(root, [...prior.steps, ...path], prior, true)
 }
 
 /**
@@ -887,8 +940,22 @@ export const selectResult = (
     // no codec that refuses each use stands in for it
     const open = prior.reached ? undefined : openRefusal(termOf(prior.root))
     if (open) return open
-    return locateResult(prior.root, [...prior.steps, step], prior)
+    // a selection keeps the place of its codec: a bare codec stays a codec with no place, as its type says
+    return locateResult(prior.root, [...prior.steps, step], prior, prior.placed)
 }
+
+/** A restriction step on a located codec: the meet of `meet.ts` at the place. */
+export const restrictResult = (
+    located: { readonly def: Term },
+    step: Restriction,
+): Result<WalkedCodec> => {
+    const prior = locatedOf(located)
+    return locateResult(prior.root, [...prior.steps, step], prior, prior.placed)
+}
+
+/** A codec that `at` or `narrow` gave a place, as the type of a located codec states. */
+export const isLocated = (carrier: object): boolean =>
+    slotOf(carrier)?.placed === true
 
 /** `narrow` as a value. A field mark is no codec, so the term walk throws it: a defect of the program text. */
 export const narrowResult = (
@@ -898,7 +965,7 @@ export const narrowResult = (
     const prior = locatedOf(located)
     const clause = clauseOf(pattern)
     if (failed(clause)) return clause
-    return locateResult(prior.root, [...prior.steps, clause], prior)
+    return locateResult(prior.root, [...prior.steps, clause], prior, true)
 }
 
 /** A name that a DynamoDB expression reads as one name: a letter, then letters, digits and `_`. */
@@ -978,6 +1045,14 @@ const walkSteps = (
     }
     // the cached frontier already holds the prior steps, so only the new steps walk
     for (const step of from ? steps.slice(prior.steps.length) : steps) {
+        if (typeof step === 'object' && step.kind === 'meet') {
+            const met = restrictedAcross(frontier, step)
+            if (met instanceof CodecError) return refused(met)
+            unguarded ??= unagreedAt(frontier, step, located)
+            guards.push({ kind: 'within', factors: step.factors })
+            frontier = met
+            continue
+        }
         if (typeof step === 'object' && step.kind === 'slice') {
             const parts = slicedAcross(frontier, step)
             const guard = selectionGuard(frontier, parts, step)
@@ -1009,6 +1084,46 @@ const walkSteps = (
         unguarded,
         guards,
     }
+}
+
+/**
+ * Each codec of the frontier meets the factors alone. A restriction that keeps no value leaves the
+ * `never` codec, as `meet` of codecs that share no value gives.
+ */
+const restrictedAcross = (
+    frontier: readonly AnyCodec[],
+    step: Restriction,
+): readonly AnyCodec[] | CodecError => {
+    const parts: AnyCodec[] = []
+    for (const one of frontier) {
+        const met = step.meet(one)
+        if (met instanceof CodecError) return met
+        parts.push(met)
+    }
+    const kept = parts.filter((part) => !admitsNothing(part))
+    return kept.length > 0 ? kept : parts.slice(0, 1)
+}
+
+/**
+ * The guard of a restriction reads each factor on the stored side. A stored value that a codec of the
+ * frontier and a factor read as two values admits an item outside the restriction, so the guard is
+ * exact only where each codec agrees with each factor, or stores no value that the factor stores.
+ */
+const unagreedAt = (
+    frontier: readonly AnyCodec[],
+    step: Restriction,
+    located: string,
+): CodecError | undefined => {
+    const apart = frontier.every((one) =>
+        step.factors.every(
+            (factor) => agrees(one.def, factor) || storedApart(one.def, factor),
+        ),
+    )
+    return apart
+        ? undefined
+        : new CodecError(
+              `a codec at '${located}' and a factor of the meet read one stored value as two values, so no precondition states the restriction`,
+          )
 }
 
 /**
@@ -1139,6 +1254,7 @@ export const reachAt = (
             reached: undefined,
             unguarded: undefined,
             guards: [],
+            placed: false,
         },
         path,
     )
@@ -1151,6 +1267,7 @@ const locateResult = (
     root: AnyCodec,
     steps: readonly Step[],
     prior: Located,
+    placed: boolean,
 ): Result<WalkedCodec> => {
     const whole = isItemReading(root)
     const segments = segmentsIn(steps)
@@ -1198,7 +1315,7 @@ const locateResult = (
     const here = walk()
     if (failed(here)) return here
 
-    const made: Located = { root, steps, reached, unguarded, guards }
+    const made: Located = { root, steps, reached, unguarded, guards, placed }
     return { ...here, [locatedSlot]: made }
 }
 
@@ -1213,6 +1330,7 @@ const locatedOf = (carrier: object): Located =>
         reached: undefined,
         unguarded: undefined,
         guards: [],
+        placed: false,
     }
 
 export type Located = {
@@ -1222,6 +1340,11 @@ export type Located = {
     readonly unguarded: CodecError | undefined
     /** The steps that the guard reads: the segments, the clauses, and the clauses of each selection. */
     readonly guards: readonly GuardStep[]
+    /**
+     * `at` and `narrow` give a codec a place. A selection keeps the place of its codec, so a selection
+     * of a bare codec is a codec with no place, as its type `Slice` says.
+     */
+    readonly placed: boolean
 }
 
 /**

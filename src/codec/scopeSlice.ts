@@ -1271,7 +1271,7 @@ export const sliced = (
 }
 
 /** Whether a codec carries a place that `at`, `narrow`, `extract` or `exclude` gave. */
-type HasPlace<C> = C extends {
+export type HasPlace<C> = C extends {
     readonly [locatedFrom]?: [infer H, RootKind]
 }
     ? unknown extends H
