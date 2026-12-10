@@ -79,7 +79,11 @@ describe('the preconditions of a path are the stored admission of each clause', 
         ).toEqual([{ segments: ['u', 'k'], in: [{ N: '1' }] }])
     })
 
-    it('a decimal tag separates each number tag, so the path refuses', () => {
+    /**
+     * A slice reads its guard here. The clause keeps no option, and each option stores `N "1"`, so the
+     * stored view of the clause admits an item of a dropped option. The guard refuses, as the codec does.
+     */
+    it('a decimal tag separates each number tag, so the path and its guard refuse', () => {
         const a = atOf(
             narrow(
                 atOf(Numeric, ['u']),
@@ -89,6 +93,7 @@ describe('the preconditions of a path are the stored admission of each clause', 
             ['a'],
         )
         expect(a.encode('x')).toBeInstanceOf(CodecError)
+        expect(preconditionsOf(a)).toBeInstanceOf(CodecError)
     })
 
     /**
