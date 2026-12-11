@@ -6,9 +6,10 @@ import Calculus.Dynamo.Lang.ScopeSound
 # Containment of closed codecs at DynamoDB
 
 `Closed.below` is the scoped decision of containment over the graph at DynamoDB. DynamoDB supplies
-the order of two primitives (`dynLeafLe`, through `Ground.le`). The law that the decision reads
-holds at each orientation (`dynSLaws`), so each datum that the left meaning accepts, the right
-meaning accepts too (`Closed.below_sound`).
+the order of two primitives (`dynLeafLe`, through `Ground.le`), and the split of the boolean base
+into its two literals (`Ground.split`), as the host normal form splits it. The law that the
+decision reads holds at each orientation (`dynSLaws`), so each datum that the left meaning accepts,
+the right meaning accepts too (`Closed.below_sound`).
 
 The kernel checks the verdict of `Closed.below` on concrete pairs at the end of this file. An
 object is below an object where, at each name, the left slot is below the right slot at presence
@@ -26,9 +27,46 @@ def Ground.le : Ground → Ground → Bool
   | .literal k _, .base k' => decide (k' = k)
   | .literal k v, .literal k' v' => if h : k' = k then decide (v = h ▸ v') else false
 
-/-- **The order of DynamoDB primitives**: `Ground.le`. -/
+/-- **The split of a primitive**, as the host normal form splits it: the boolean base is the join
+    of its two literals. The host splits no other base. -/
+def Ground.split : Ground → Option (List Ground)
+  | .base .boolean => some [.literal .boolean true, .literal .boolean false]
+  | _ => none
+
+/-- **The order of DynamoDB primitives**: `Ground.le`, and the split `Ground.split`. -/
 instance dynLeafLe : Alg.Scoped.LeafLe dynSig where
   primLe := Ground.le
+  split := Ground.split
+
+/-- **The order is antisymmetric**: two primitives that the order puts each below the other are
+    one primitive. -/
+theorem Ground.le_antisymm : ∀ g g' : Ground, Ground.le g g' = true → Ground.le g' g = true → g = g'
+  | .base _, .base _, h, _ => by obtain rfl := of_decide_eq_true h; rfl
+  | .base _, .literal _ _, h, _ => nomatch h
+  | .literal _ _, .base _, _, h => nomatch h
+  | .literal k x, .literal k' x', h, _ => by
+      simp only [Ground.le] at h
+      split at h
+      · next he =>
+        subst he
+        obtain rfl := of_decide_eq_true h
+        rfl
+      · exact nomatch h
+
+/-- **The boolean base is the join of its two literals**: each value of the base is one of the two
+    literals, at the primitive rows. -/
+theorem admV_split : ∀ g gs, Ground.split g = some gs → ∀ v,
+    Alg.PrimAdm.admV (S := dynSyn) g v = true →
+      ∃ g' ∈ gs, Alg.PrimAdm.admV (S := dynSyn) g' v = true
+  | .base .boolean, _, rfl, v, h => by
+      cases v with
+      | bool b =>
+        cases b
+        · exact ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, rfl⟩
+        · exact ⟨_, List.mem_cons_self, rfl⟩
+      | _ => exact nomatch h
+  | .base .string, _, h, _, _ | .base .number, _, h, _, _ | .base .binary, _, h, _, _
+  | .base .null, _, h, _, _ | .literal _ _, _, h, _, _ => nomatch h
 
 /-- **A primitive below another writes no value outside the other**, at the primitive rows. -/
 theorem admV_prim_le : ∀ g g' : Ground, Ground.le g g' = true →
@@ -69,6 +107,20 @@ theorem dynSLaws (o : Orient) : Alg.Scoped.SLaws dynSyn o where
       congrFun (ground_selfdual g') v
     rw [← h1, ← h2]; exact h
   top := Ω_topLaws .host
+  primEq g g' h h' := by rw [Ground.le_antisymm g g' h h']
+  split g gs hs v := by
+    have e : ∀ g'' : Ground, PrimAdm.admV (S := dynSyn) g'' v =
+        ((Mean.ground (B := dynSig) g'').f .host v).isSome := fun g'' =>
+      Bool.eq_iff_iff.mpr (PrimAdm.admV_exact (S := dynSyn) g'' v)
+    have hd : ∀ g'' : Ground, ((Mean.ground (B := dynSig) g'').f o v).isSome =
+        ((Mean.ground (B := dynSig) g'').f .host v).isSome := fun g'' =>
+      Orient.both (P := fun o => ((Mean.ground (B := dynSig) g'').f o v).isSome =
+        ((Mean.ground (B := dynSig) g'').f .host v).isSome) rfl
+        (congrArg Option.isSome (congrFun (ground_selfdual g'') v).symm) o
+    intro hg
+    rw [hd, ← e] at hg
+    obtain ⟨g', hg', h⟩ := admV_split g gs hs v hg
+    exact ⟨g', hg', by rw [hd, ← e]; exact h⟩
 
 /-- **Whether each datum of a closed codec is a datum of another**: the decision over the graphs. -/
 def Closed.below (x y : Closed) : Bool := Alg.Scoped.below x.scope x.root y.scope y.root
@@ -226,6 +278,60 @@ theorem Closed.below_list_prefixSpread_spread :
 theorem Closed.not_below_list_spread_prefixSpread :
     (Closed.two (.list [] (some 1) []) .string).below
       (Closed.two (.list [1] (some 1) []) .string) = false := by
+  decide
+
+/-- **The boolean base is below the union of its two literals**: the split of the base gives the
+    two literals, and each literal is one option of the union. -/
+theorem Closed.below_boolean_unionLiterals :
+    (Closed.one .boolean).below
+      (Closed.one (.union [.literal .boolean true, .literal .boolean false])) = true := by
+  decide
+
+/-- **The boolean base is not below the literal `true`**: the literal `false` of the split is below
+    no option. -/
+theorem Closed.not_below_boolean_literal :
+    (Closed.one .boolean).below (Closed.one (.literal .boolean true)) = false := by
+  decide
+
+/-- A set of one `held` at the caller side: the inner term `number`, the outer term `string`, and
+    the text adapter `decimalText`. -/
+def setHeldNS : Closed :=
+  Closed.two (.set 1)
+    (.held false Scoped.Graph.Term.number Scoped.Graph.Term.string (.decimalText, false) [])
+
+/-- **A set of a `held` is below the same set**: the two elements are one term (`sameG`), so the two
+    sets are one set. -/
+theorem Closed.below_setHeld_self : setHeldNS.below setHeldNS = true := by
+  decide
+
+/-- A `held` at the caller side over the union of the numbers `1` and `2.5`, with the outer union
+    of the texts `"1"` and `"2.5"`, and the text adapter. -/
+def heldLits : Closed :=
+  Closed.one (.held false
+    (Scoped.Graph.Term.union [Scoped.Graph.Term.literal .number (WFNumeral.of "1"),
+      Scoped.Graph.Term.literal .number (WFNumeral.of "2.5")])
+    (Scoped.Graph.Term.union [Scoped.Graph.Term.literal .string "1",
+      Scoped.Graph.Term.literal .string "2.5"]) (.decimalText, false) [])
+
+/-- A `held` at the caller side over `number`, with the outer `string`, and the text adapter. -/
+def heldNS : Closed :=
+  Closed.one
+    (.held false Scoped.Graph.Term.number Scoped.Graph.Term.string (.decimalText, false) [])
+
+/-- **A `held` over less is below a `held` over more at the write**: at the host the caller side is
+    the side of the `held`, so the inner and the outer are each below at the host. -/
+theorem Closed.belowAt_host_heldLits_heldNS : heldLits.belowAt .host heldNS = true := by
+  decide
+
+/-- **A `held` over more is not below a `held` over less at the write**: the inner `number` writes
+    numbers that the union of two literals does not write. -/
+theorem Closed.not_belowAt_host_heldNS_heldLits : heldNS.belowAt .host heldLits = false := by
+  decide
+
+/-- **At both orientations the decision refuses the two `held`s**: at the read, the `held` reads the
+    outer at the host on the value that the inner writes, and the row of containment reads one
+    orientation, so only the same term is below. The refusal is a gap of completeness. -/
+theorem Closed.not_below_heldLits_heldNS : heldLits.below heldNS = false := by
   decide
 
 end Calculus
