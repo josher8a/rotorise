@@ -518,6 +518,17 @@ describe('the type and the walk of `at` agree on the caller side', () => {
         ).toThrow(/no attribute is declared at 'u.a'/)
     })
 
+    // No test reads a predicate, so at a refinement narrowing contains `∃_π` and is not equal to it
+    it('narrow keeps an option whose refinement writes no value of the clause, because no test reads a predicate', () => {
+        const onlyB = refine(string('a', 'b'), (v): v is 'b' => v === 'b')
+        const kept = narrow(
+            union([object({ k: onlyB }), object({ k: string('c') })]),
+            object({ k: string('a') }),
+        )
+        // the option writes no value of the clause, and the host keeps it
+        expect(kept.encode({ k: 'b' })).not.toBeInstanceOf(CodecError)
+    })
+
     it('a clause drops a member pinned through a refinement of a literal, as the walk drops it', () => {
         // the stored view of a refinement is the literal under the predicate, so 'B' separates it
         const onlyA = refine(string('A', 'C'), (v): v is 'A' => v === 'A')
