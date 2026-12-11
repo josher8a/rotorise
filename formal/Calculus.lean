@@ -21,6 +21,7 @@ import Calculus.Lang.ScopeFuel
 import Calculus.Lang.ScopeCompatFuel
 import Calculus.Lang.ScopeExact
 import Calculus.Lang.ScopeCompat
+import Calculus.Lang.ScopeBelow
 import Calculus.Lang.ScopeSound
 import Calculus.Lang.ScopePath
 import Calculus.Lang.ScopeHeldFree
@@ -67,6 +68,7 @@ import Calculus.Dynamo.Analysis.Separation
 import Calculus.Dynamo.Analysis.ScopeDisjoint
 import Calculus.Dynamo.Analysis.ScopeExact
 import Calculus.Dynamo.Analysis.ScopeCompat
+import Calculus.Dynamo.Analysis.ScopeBelow
 import Calculus.Dynamo.Analysis.ScopeCompatWitness
 import Calculus.Dynamo.Analysis.ScopeOrthogonality
 import Calculus.Dynamo.Analysis.ScopeSeparation

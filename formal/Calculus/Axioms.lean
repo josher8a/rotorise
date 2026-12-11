@@ -23,6 +23,7 @@ import Calculus.Dynamo.Lang.Equations
 import Calculus.Dynamo.Analysis.Separation
 import Calculus.Dynamo.Analysis.ScopeDisjoint
 import Calculus.Dynamo.Analysis.ScopeCompat
+import Calculus.Dynamo.Analysis.ScopeBelow
 import Calculus.Dynamo.Analysis.ScopeCompatWitness
 import Calculus.Dynamo.Analysis.ScopeOrthogonality
 import Calculus.Dynamo.Analysis.ScopeSeparation
@@ -34,6 +35,7 @@ import Calculus.Dynamo.Analysis.ScopeKernel
 import Calculus.Dynamo.Analysis.ScopeDisjointWitness
 import Calculus.Lang.ScopeDisjoint
 import Calculus.Lang.ScopeCompat
+import Calculus.Lang.ScopeBelow
 import Calculus.Lang.ScopeSound
 import Calculus.Lang.ScopePath
 import Calculus.Lang.ScopeHeldFree
