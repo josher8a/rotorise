@@ -69,6 +69,7 @@ instance, and JSON is a second instance.
 | `Lang/Universe.lean`, `Lang/ScopeDisjoint.lean` | the class `Leaf`, the one walk of the decisions (`Scoped.Row`, `Scoped.walk`) over pairs of terms, the structural disjointness decision `Scoped.disjoint` over two closed codecs with its soundness `Scoped.disjoint_sound`, the view `viewG` at an orientation, and `views_apart` |
 | `Lang/ScopeFuel.lean`, `Lang/ScopeExact.lean` | the adequacy of the fuel of the walk on a flat system, for each row that meets `Scoped.RowMono` and `Scoped.RowNever`, the witness laws `Scoped.WLaws`, the fragment `Scoped.Frag`, and the exactness `Scoped.disjoint_exact`; `Dynamo/Analysis/ScopeExact.lean` and `JSON/ScopeExact.lean` give the two universes |
 | `Lang/ScopeCompat.lean`, `Lang/ScopeCompatFuel.lean` | the compatibility decision `Scoped.compatPair` over two closed codecs under an identification of their entries, the row of agreement on the one walk, `Scoped.compatPair_sound`, and the adequacy of its fuel |
+| `Lang/ScopeBelow.lean` | the containment decision `Scoped.belowAt` over two closed codecs at an orientation, the row of containment on the one walk, `Scoped.below` at both orientations, and the soundness `Scoped.belowAt_sound`; the class `Scoped.LeafLe` gives the order and the split of the primitives, and `Scoped.SLaws` gives their laws; `Dynamo/Analysis/ScopeBelow.lean` gives the universe of DynamoDB and `Closed.belowAt_sound` |
 | `Lang/CodecPath.lean`, `Lang/ScopePath.lean` | the write of the store at a path `putPath` with `path_law`, the frontier of a closed codec `Rooted.at`, the strong law `Closed.strong_law`, and narrowing `narrowC` with `narrowC_law` |
 
 `Rows.lean` is generic too, in the namespace `Calculus`. It states the row combinators of the
@@ -554,7 +555,11 @@ part. A dissection splits no member. A pattern has no decode of its own, so a pa
 values: an option fits where every value that the option decodes, as written, is a value of the
 opening of the pattern. The opening holds every undeclared name of an object pattern at `opaque`.
 The host decides this on a fragment, and the order is the value order of the meet: an option fits
-exactly where the meet that reads the option as written and the pattern open is the option. `opaque`
+exactly where the meet that reads the option as written and the pattern open is the option. The
+model reads the fit as `extractF` reads it: the opened pattern writes from each value that the
+option writes from, at the host. `Closed.belowAt` at the host is a sound decision of that
+containment. A product whose fields split into parts is below a term where each choice of parts is
+below the term. `opaque`
 is the top, and a term that holds no value is the bottom. The value side reads a key that holds
 undefined as an absent key, because DynamoDB stores no undefined: `undefinable(...)` decodes the
 absent row to that key, and `opaque` refuses that key on a write. An open block that admitted the
@@ -1096,13 +1101,17 @@ and that each check settles. `meetCovers_of_rows` lifts the row to the pair of `
 two meanings. A row reads each factor as written, and the host reads each factor open, so the
 equation is out of reach. A term with a refinement or with a cycle states no row.
 
-**A fit row asserts a witness of the value order.** A row holds an option of a pool pair, the
-pattern as the host opens it, a value that the option writes, the attribute, and a flag. The flag
-is true where `fits(...)` says yes, and false where the host refuses the value through the opened
-pattern. The kernel checks that the model's option writes the attribute from the value, and that
-the model's opened pattern writes from the value exactly where the flag is true. The model states
-the order as `VSub` on the held sets. A row states one value, so a row is a witness and not the
-order. A term with a refinement or with a cycle states no row.
+**A fit row with the flag true asserts the containment, and a row with the flag false asserts a
+witness.** A row holds an option of a pool pair, the pattern as the host opens it, a value that the
+option writes, the attribute, and a flag. The flag is true where `fits(...)` says yes, and false
+where the host refuses the value through the opened pattern. The kernel checks that the model's
+option writes the attribute from the value, and that the model's opened pattern writes from the
+value exactly where the flag is true. Where the flag is true, the kernel also checks that
+`Closed.belowAt` at the host answers true, and `fits_of_rows` lifts the answer to the containment
+of the write maps at each value. That containment is the order that `extractF` reads, and the
+order of the held sets (`VSub`) is a different order. A row with the flag false states one value
+that the option writes and the pattern refuses, so the walk answers false there by its soundness.
+A term with a refinement or with a cycle states no row.
 
 **A read row asserts a decoded value.** A read vector states that the model's `p`, at the
 attribute that the library wrote, gives the value that `decode(...)` read back, by `vcheck`. The

@@ -93,7 +93,7 @@ HOST_ORDER = [
     ),
     ("codec/opaque.ts", "Dynamo/Alg/Opaque.lean and Dynamo/Lang/Term.lean: `opaque` as the identity codec of the carrier, as an operation of `dynSig`"),
     ("codec/objects.ts", "Dynamo/Alg/Objects.lean and Dynamo/Lang/Scope.lean: `objectCodec` over a field table, with the open block of the rule (record), as the terms `Term.object` and `Term.record`"),
-    ("codec/separation.ts", "Alg/Relations.lean and Dynamo/Lang/Clause.lean: `Sub`, the graph inclusion, and `VSub`, the value order, as `below` decides them on terms, with `altsSub` for the literals. The model has no decision of the order on terms"),
+    ("codec/separation.ts", "Alg/Relations.lean, Alg/Select.lean, Lang/ScopeBelow.lean, Dynamo/Lang/Clause.lean and Dynamo/Analysis/ScopeBelow.lean: `Sub`, the graph inclusion, and `VSub`, the value order, as `below` decides them on terms, with `altsSub` for the literals. `fits` is the containment of the write maps at the host that `extractF` reads, and `Closed.belowAt` at the host is the sound decision of the model that the fit rows check"),
     ("codec/scopeSlice.ts", "Dynamo/Analysis/ScopeSlice.lean: `AltClause.extractC`, the options that a clause describes, and `AltClause.excludeC`, the complement, which partition the options"),
     ("codec/meet.ts", "Alg/Relations.lean: `Codec.meet`, the meet of two codecs, as the codec of the term that the host `meet` builds. The model has no meet of terms"),
     ("codec/spec/slice/meet.testkit.ts", "none: `meetOrdered`, the meet that reads the option as written and the pattern open, which only the specs call"),
