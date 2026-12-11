@@ -235,7 +235,7 @@ export const headOf = (codec: { readonly def: Term }): Term => {
 const narrowAcross = (
     frontier: readonly AnyCodec[],
     clause: Clause,
-): readonly AnyCodec[] | CodecError => {
+): readonly AnyCodec[] => {
     const apart = (t: Term) => callerApart(clause, t)
     let kept: readonly AnyCodec[] = []
     for (const one of frontier) {
@@ -261,14 +261,8 @@ const narrowAcross = (
             ),
         )
     }
-    if (kept.length > 0) return kept
-    const keys = Object.keys(clause.body.fields)
-        .map((key) => `'${key}'`)
-        .join(', ')
-    return new CodecError(
-        `the clause on ${keys} separates every option that the path reaches, so no codec stands at the path`,
-        'vacant',
-    )
+    // A narrow that keeps no option leaves the bottom of the place, as `extract` of nothing gives
+    return kept.length > 0 ? kept : [codecOfTerm({ kind: 'never' })]
 }
 
 /**
@@ -476,7 +470,7 @@ type PathNarrowing<T, F> = IsUnion<T> extends true
            * or in a `tableEntry`, the type separates the decoded types only, so it is coarser.
            */
           narrow<const P extends ClausePattern>(
-              pattern: P & ClauseOn<T, F, P['spec']>,
+              pattern: P,
           ): unknown extends F
               ? PathOf<Narrowed<T, P['spec']>>
               : PathOf<Kept<F, P['spec']>['t'], Kept<F, P['spec']>>
@@ -538,16 +532,6 @@ type StoredPinOf<N, E> = N extends ['prim', ['literal', unknown, infer V]]
           ? never
           : StoredPinAt<LibraryInner<N>, E>
 
-type ClauseOn<T, F, C> = [Exclude<keyof C, UnionKeys<T>>] extends [never]
-    ? [unknown extends F ? Narrowed<T, C> : Kept<F, C>] extends [never]
-        ? ErrorMessage<'[narrow] the clause separates every member of this union'>
-        : unknown
-    : ErrorMessage<`[narrow] no member of this union declares '${Exclude<
-          keyof C,
-          UnionKeys<T>
-      > &
-          string}'`>
-
 /** The names that a path offers as a hop on an object. An index signature and a name in digits give no hop. */
 type HopNames<T> = T extends unknown
     ? keyof { [K in keyof T as HopName<K>]: unknown }
@@ -589,10 +573,6 @@ type PathList<Element> = {
     readonly [index: number]: PathOf<Element>
     at(index: number): PathOf<Element>
 }
-type ClauseOnFrames<K> = K extends []
-    ? ErrorMessage<'[narrow] the clause separates every member of this union'>
-    : unknown
-
 type StepAt<H, S> = H extends ['term', infer Fs, infer T, infer F, unknown]
     ? StepTerm<Fs, NonNullable<T>, F, OffersAt<Fs>, S>
     : H extends ['path', infer T, infer F]
@@ -818,34 +798,38 @@ type NarrowAt<H, C> = H extends Wide
           ? NarrowPath<NonNullable<T>, F, C>
           : NarrowFrames<Fs, ClauseTerms<C>> extends infer K
             ? K extends []
-                ? Refused
+                ? // a clause that keeps no option leaves the bottom, as at run time
+                  ['path', never, never]
                 : ['term', K, DecodeFrames<K>, unknown, Root]
             : never
       : H extends ['path', infer T, infer F]
         ? NarrowPath<NonNullable<T>, F, C>
         : Refused
-type NarrowPath<T, F, C> = [T] extends [readonly unknown[]]
-    ? Refused
-    : [T] extends [object]
-      ? IsUnion<T> extends true
-          ? unknown extends F
-              ? ['path', Narrowed<T, C>, unknown]
-              : ['path', Kept<F, C>['t'], Kept<F, C>]
-          : Refused
-      : Refused
+type NarrowPath<T, F, C> = [T] extends [never]
+    ? // a narrow of the bottom keeps no option, as at run time
+      ['path', never, never]
+    : [T] extends [readonly unknown[]]
+      ? Refused
+      : [T] extends [object]
+        ? IsUnion<T> extends true
+            ? unknown extends F
+                ? ['path', Narrowed<T, C>, unknown]
+                : ['path', Kept<F, C>['t'], Kept<F, C>]
+            : Refused
+        : Refused
 
 type CheckNarrow<H, C> = H extends Wide
     ? unknown
     : H extends ['term', infer Fs, infer T, infer F, unknown]
       ? HoldsFree<Fs> extends true
           ? CheckNarrowPath<NonNullable<T>, F, C>
-          : ClauseOnFrames<NarrowFrames<Fs, ClauseTerms<C>>>
+          : unknown
       : H extends ['path', infer T, infer F]
         ? CheckNarrowPath<NonNullable<T>, F, C>
         : ErrorMessage<'[narrow] no codec stands at the path'>
 type CheckNarrowPath<T, F, C> = NarrowPath<T, F, C> extends Refused
     ? ErrorMessage<'[narrow] the codec at the path is no union'>
-    : ClauseOn<T, F, C>
+    : unknown
 
 export type LocatedCodec<
     T,
@@ -938,7 +922,8 @@ export const atResult = (
 
 /**
  * Narrows a located codec to the options that a pattern does not separate. The test reads the values,
- * so `number(1)` keeps no option tagged `decimal('1')`: the two write `1` and `'1'`.
+ * so `number(1)` keeps no option tagged `decimal('1')`: the two write `1` and `'1'`. A pattern that
+ * separates every option gives `never`, as `extract` of nothing does.
  */
 export function narrow<L, const P extends ClausePattern>(
     located: Closed & L & { readonly def: Term },
@@ -1082,15 +1067,18 @@ const walkSteps = (
             frontier = parts
             continue
         }
-        const next =
-            typeof step === 'object'
-                ? narrowAcross(frontier, step)
-                : acrossVariants(frontier, step, cycles)
+        // A clause keeps options and adds no segment, so a clause that keeps no option leaves the
+        // bottom, and no path is vacant by a clause
         if (typeof step === 'object') {
+            const next = narrowAcross(frontier, step)
             const guard = narrowGuard(frontier, step, next)
             if (guard instanceof CodecError) unguarded ??= guard
             else guards.push(...guard)
-        } else guards.push(step)
+            frontier = next
+            continue
+        }
+        const next = acrossVariants(frontier, step, cycles)
+        guards.push(step)
         if (next instanceof CodecError) return refused(next)
         if (next.every(admitsNothing)) {
             return {
@@ -1288,12 +1276,15 @@ const byTag = (key: string, keptTags: readonly Term[]): Clause => {
 const narrowGuard = (
     frontier: readonly AnyCodec[],
     clause: Clause,
-    kept: readonly AnyCodec[] | CodecError,
+    kept: readonly AnyCodec[],
 ): readonly GuardStep[] | CodecError => {
     const key = tagOf(frontier)
     if (key === undefined) return unguardedAt(frontier, clause) ?? [clause]
-    // A narrow that keeps no option has no kept tag to state, and the walk refuses the path
-    if (kept instanceof CodecError) return kept
+    // `in` names at least one tag, so no tag states the empty set of items
+    if (kept.every(admitsNothing))
+        return new CodecError(
+            'the narrow keeps no option, and no precondition states the empty set of items',
+        )
     const options = frontier.flatMap(optionsOf)
     const keptOptions = kept.flatMap(optionsOf)
     if (keptOptions.length === options.length) return []
@@ -1369,8 +1360,13 @@ const locateResult = (
                           kind: 'union',
                           options: frontier.map((one) => one.def),
                       })
-            // the kept codec is one codec at run time, as the root is
-            return (whole ? item(kept as never) : kept) as AnyCodec
+            // The kept codec is one codec at run time, as the root is. `item` reads a row through an
+            // object or a union, and the bottom reads no row, so the bottom stays `never`, as its type says
+            return (
+                whole && !frontier.every(admitsNothing)
+                    ? item(kept as never)
+                    : kept
+            ) as AnyCodec
         }
         // the vacant check in walkSteps leaves a non-empty frontier
         const [first, ...ambiguous] = frontier as [AnyCodec, ...AnyCodec[]]
@@ -1388,6 +1384,13 @@ const locateResult = (
     const made: Located = { root, steps, reached, unguarded, guards, placed }
     return { ...here, [locatedSlot]: made }
 }
+
+/**
+ * The frontier that the walk of a located codec reached. A walk that refused reached none, and its
+ * codec has the term `never` as the bottom has, so only the frontier tells the two apart.
+ */
+export const frontierOf = (carrier: object): readonly AnyCodec[] | undefined =>
+    slotOf(carrier)?.reached?.frontier
 
 /** The one raw read of the location slot, which no published type declares. */
 const slotOf = (carrier: object): Located | undefined =>

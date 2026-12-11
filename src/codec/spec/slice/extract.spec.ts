@@ -529,8 +529,11 @@ describe('the clause carries no order', () => {
                 ['pen'],
             ).unsafeEncode('p1'),
         ).toEqual({ S: 'p1' })
-        // @ts-expect-error `food` is not a member of the extraction
-        narrow(at(Holder, ['x']), object({ kind: string('food') }))
+        // `food` is not a member of the extraction, so the clause keeps no option, and leaves the bottom
+        expect(
+            narrow(at(Holder, ['x']), object({ kind: string('food') })).def
+                .kind,
+        ).toBe('never')
     })
 
     it('gives the same members whichever order they were declared in', () => {

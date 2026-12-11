@@ -223,11 +223,12 @@ describe('members that disagree about kind', () => {
         expect(p.mixed.data.toString()).toBe('mixed.data')
     })
 
-    it('refuses a clause that separates every member', () => {
-        const _noSuchTag = () =>
-            // @ts-expect-error there is no such variant
-            p.mixed.narrow(object({ tag: string('MIDDLE') }))
-        void _noSuchTag
+    it('a clause that keeps no member gives a path with no name, because the bottom declares none', () => {
+        const none = p.mixed.narrow(object({ tag: string('MIDDLE') }))
+        const _noName = () =>
+            // @ts-expect-error the bottom declares no name
+            none.data
+        void _noName
     })
 
     it('holds the narrowing while walking further', () => {
@@ -284,10 +285,12 @@ describe('a union with nothing to switch on', () => {
         ).toBe('leg.sellerId')
     })
 
-    it('refuses a key neither member declares, at the call', () => {
-        // @ts-expect-error neither member carries this
-        const _neither = () => p.leg.narrow(object({ notAnAttribute: string }))
-        void _neither
+    it('a clause on a key that neither member declares keeps no member, so the path offers no name', () => {
+        const none = p.leg.narrow(object({ notAnAttribute: string }))
+        const _noName = () =>
+            // @ts-expect-error the bottom declares no name
+            none.sellerId
+        void _noName
     })
 })
 

@@ -3265,6 +3265,31 @@ describe('the decision of a path under a clause', () => {
         const codec = object({ a: string }) as AnyCodec
         expect(hostAt(codec, ['zz'])).toEqual({ kind: 'vacant' })
     })
+    // A path that refuses on use gives a codec with the term `never`, and the walk reached no frontier
+    it('a path that refuses on use keeps its kind in the vector, and is no bottom', () => {
+        const codec = erase(
+            union([
+                object({ k: string('A'), a: string }),
+                object({ k: string('B') }),
+            ]),
+        )
+        expect(hostAt(codec, ['a']).kind).toBe('someVariants')
+    })
+    // The model reads a frontier whose frames each have the head `never` as no codec, and a narrow
+    // that keeps no option leaves the `never` codec
+    it('a narrow that keeps no option is no codec in the vector, as the model reads the bottom', () => {
+        const codec = erase(
+            discriminatedUnion('k', [
+                object({ k: string('A'), x: string }),
+                object({ k: string('B'), x: number }),
+            ]),
+        )
+        expect(hostAt(codec, [{ narrow: object({ k: string('Z') }) }])).toEqual(
+            {
+                kind: 'vacant',
+            },
+        )
+    })
     // a write at the place replaces the value, so the options that the clause keeps are one codec,
     // and the row states each kept option as a frame of that codec
     it('the guard rows of a dissection name its keys, because the guard of a narrow reads the tag', () => {

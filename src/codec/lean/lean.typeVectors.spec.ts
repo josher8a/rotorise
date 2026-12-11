@@ -7,8 +7,26 @@
  * direct call reaches the refusal.
  */
 import { expect, it } from 'vitest'
-import { array, object, optional, ref, scope, string } from '../codec'
-import { printerOf, shared, TypeUnemittable } from './typeVectors'
+import type { AnyCodec } from '../codec'
+import {
+    array,
+    discriminatedUnion,
+    number,
+    object,
+    optional,
+    ref,
+    scope,
+    string,
+} from '../codec'
+import {
+    printerOf,
+    shared,
+    TypeUnemittable,
+    typeVectorFiles,
+} from './typeVectors'
+
+/** The emitter takes the erased codec; the constructors return precise ones. */
+const erase = (codec: unknown): AnyCodec => codec as AnyCodec
 
 const { Tree } = scope({
     Tree: object({ kids: array(ref('Tree')), name: optional(string) }),
@@ -23,4 +41,31 @@ it('the type-vector printer refuses a clause that holds a recursive ref, and giv
             'cannot emit TypeScript for at: a binder in a clause',
         )
     }
+})
+
+// A clause that keeps no option gives the bottom, a codec that admits no value: the type accepts the
+// call, and the host vector reads the bottom as no codec. The row expects the type to accept
+it('a path row of a clause that keeps no option expects the type to accept the call', () => {
+    const codec = erase(
+        discriminatedUnion('k', [
+            object({ k: string('A'), x: string }),
+            object({ k: string('B'), x: number }),
+        ]),
+    )
+    const files = typeVectorFiles({
+        slices: [],
+        paths: [
+            {
+                name: 'x',
+                codec,
+                paths: [[{ narrow: object({ k: string('Z') }) }]],
+            },
+        ],
+        meets: [],
+        foreign: [],
+        clauses: [],
+    })
+    const text = files.map(([, body]) => body).join('\n')
+    expect(text).toMatch(/path\|accept\|[^|]*\|at\(narrow\(/)
+    expect(text).not.toMatch(/path\|refuse\|[^|]*\|at\(narrow\(/)
 })

@@ -2567,8 +2567,9 @@ describe('the generated pool, against the model', () => {
      * fold gives none where a segment has no answer, which is the kind `vacant` or `refused`. The
      * row states the column of that hop. A path of the kind `ambiguous` or `someVariants` has a
      * frontier and refuses on use, so the whole tuple is the site. A prefix of those kinds is no
-     * site: the path `u.k.z` is ambiguous at `u.k` and gives none at `z`. The row has no
-     * directive, so the one compile of the program gives the verdict and the first error.
+     * site: the path `u.k.z` is ambiguous at `u.k` and gives none at `z`. A clause adds no
+     * segment: a clause that keeps no option gives the bottom, and the next segment is the site. The
+     * row has no directive, so the one compile of the program gives the verdict and the first error.
      */
     it('puts the error of a refused path at the first prefix where the walk gives none, and at the whole path where the path refuses on use', () => {
         const codec = erase(
@@ -2584,7 +2585,7 @@ describe('the generated pool, against the model', () => {
             ['a', 'a'],
             ['u', 'k'],
             ['u', 'k', 'z'],
-            ['u', { narrow: object({ k: string('z') }) }],
+            ['u', { narrow: object({ k: string('z') }) }, 'n'],
         ]
         const files = typeVectorFiles({
             slices: [],
@@ -2638,8 +2639,8 @@ describe('the generated pool, against the model', () => {
                 bare: true,
             },
             {
-                call: 'at(narrow(at(C.w, ["r", "u"]), object({ k: string("z") })), [])',
-                site: 'object({ k: string("z") })), [])',
+                call: 'at(narrow(at(C.w, ["r", "u"]), object({ k: string("z") })), ["n"])',
+                site: '"n"])',
                 directive: false,
                 bare: true,
             },
@@ -2765,13 +2766,14 @@ describe('the generated pool, against the model', () => {
                 row.id.startsWith('decoded|refuse|') &&
                 row.id.includes(' foreign '),
         ).length
+        // an accepted path row is a resolved path, or the bottom of a clause that keeps no option
         expect({
-            resolvedPathRows: rowsOf('path'),
+            acceptedPathRows: rowsOf('path'),
             decodedRows: rowsOf('decoded'),
             foreignRows: rowsOf('decoded', 'refuse') - pathForeign,
             pathForeignRows: pathForeign,
         }).toEqual({
-            resolvedPathRows: 6315,
+            acceptedPathRows: 19004,
             decodedRows: 6191,
             foreignRows: 7,
             pathForeignRows: 5513,
@@ -3457,11 +3459,11 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             kept: 46,
             separated: 11264,
             skipped: 8,
-            squares: 2453,
-            dropped: 13958,
-            // the clauses of the pool pin literals, so no value lies in `exclude` and outside `drop`
-            between: 0,
-            unsquared: 879,
+            squares: 3332,
+            dropped: 15992,
+            // a value of an option that the clause meets in part lies in `exclude` and outside `drop`
+            between: 1678,
+            unsquared: 0,
         })
     })
 })

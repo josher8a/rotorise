@@ -1016,6 +1016,8 @@ const foreignAt = (codec: AnyCodec): number | string | undefined => {
  * The number of steps of the shortest prefix where the walk of `at` gives none, or nothing. A prefix
  * that refuses keeps refusing, so the first one is the hop that the path cannot take. A prefix of the
  * kind `someVariants` or `ambiguous` gives none: the refusal is on use, and such kinds find no hop.
+ * A clause adds no hop: a clause that keeps no option gives the bottom, which the vector reads as
+ * `vacant`, and the next segment is the hop that the path cannot take.
  */
 const noneAt = (
     codec: AnyCodec,
@@ -1023,7 +1025,8 @@ const noneAt = (
 ): number | undefined => {
     for (let n = 1; n <= path.length; n++) {
         const at = hostAt(codec, path.slice(0, n)).kind
-        if (at === 'vacant' || at === 'refused') return n
+        const bottom = at === 'vacant' && typeof path[n - 1] === 'object'
+        if ((at === 'vacant' && !bottom) || at === 'refused') return n
     }
     return undefined
 }
@@ -1041,7 +1044,8 @@ const pathRoot = (
     )
     const spelled = (path: readonly PathStep[]) => {
         let call = `C.${p.full('w')}`
-        // offsets[i] is the column where step i starts
+        // offsets[i] is the column where segment i starts. A clause adds no hop, and `clauseOf` refuses
+        // only a pattern that is no object, which the printer cannot print, so a clause has no column
         let offsets: number[] = []
         let run: { text: string; step: number }[] = [
             { text: quoted('r'), step: -1 },
@@ -1069,7 +1073,6 @@ const pathRoot = (
             const mid = run.length === 0 ? '' : `, [${tuple}])`
             const moved = offsets.map((o) => o + head.length)
             placed(head.length + call.length + ', ['.length, moved)
-            moved[step] = head.length + call.length + mid.length + ', '.length
             call = `${head}${call}${mid}, object({ ${clause} }))`
             offsets = moved
             run = []
@@ -1086,14 +1089,17 @@ const pathRoot = (
     const b = block()
     for (const path of vectors.paths) {
         const host = hostAt(vectors.codec, path)
-        const expect = host.kind === 'resolved' ? 'accept' : 'refuse'
+        const none = noneAt(vectors.codec, path)
+        // A vacant path with no hop that the path cannot take is the bottom of a clause. The type
+        // accepts the call, and the codec admits no value
+        const bottom = host.kind === 'vacant' && none === undefined
+        const expect = host.kind === 'resolved' || bottom ? 'accept' : 'refuse'
         const spelling = spelled(path)
         const call = spelling.call
         const text = call
         const id = rowId('path', expect, root, text)
         if (expect === 'accept') assert(b, { id, expect }, call)
         else {
-            const none = noneAt(vectors.codec, path)
             const start =
                 (none === undefined ? undefined : spelling.offsets[none - 1]) ??
                 spelling.tuple

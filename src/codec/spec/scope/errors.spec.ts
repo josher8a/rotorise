@@ -62,7 +62,7 @@ describe('a refusal of `at`', () => {
         }
     })
 
-    it('a clause that separates every option is vacant, because no codec stands at the path', () => {
+    it('a segment below a clause that keeps no option is vacant, because the bottom declares no attribute', () => {
         const Pet = itemOf(
             object({
                 pet: union([
@@ -71,17 +71,18 @@ describe('a refusal of `at`', () => {
                 ]),
             }),
         )
-        const none = atOf(
-            narrow(
-                atOf(Pet, ['pet']),
-                // @ts-expect-error the clause separates every member
-                object({ kind: string('bird') }),
-            ),
-            ['name'],
+        const none = narrow(
+            atOf(Pet, ['pet']),
+            object({ kind: string('bird') }),
         )
-        const written = none.encode('Rex')
-        expect(written).toBeInstanceOf(CodecError)
-        expect((written as CodecError).kind).toBe('vacant')
+        try {
+            // @ts-expect-error the clause keeps no member, so the place offers no name
+            atOf(none, ['name'])
+            expect.unreachable()
+        } catch (thrown) {
+            expect(thrown).toBeInstanceOf(CodecError)
+            expect((thrown as CodecError).kind).toBe('vacant')
+        }
     })
 
     it('a path that some variants declare only is someVariants, because a write leaves another variant unreadable', () => {

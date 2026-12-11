@@ -631,7 +631,10 @@ the term of its codec. The precondition of a nested object is `type M` at the ob
 precondition of each name. The host keeps each option whose stored view the
 host's disjointness test does not separate from the stored view of the clause. The call adds no
 segment to the path. A write at the place replaces the value, so the options that the call keeps are
-one codec at the place: the union of the kept options, with the keys of the union. The path type narrows too, and the path type is coarser where the path type
+one codec at the place: the union of the kept options, with the keys of the union. A call that keeps no option
+gives `never`, the bottom of the place, as `extract(...)` of nothing gives. A clause adds no segment, so the
+path is not vacant, and a segment below the bottom is vacant. At a union with a tag, the guard of the bottom
+is a refusal value, because an `in` fact names at least one tag. The path type narrows too, and the path type is coarser where the path type
 knows only the decoded types. `preconditions(at(...))` is the conjunction of the preconditions of
 each `narrow(...)` on the path, by the rules that `Closed.preconditionOfC` states, or a refusal value that
 names the path where no exact precondition exists. A path with no `narrow(...)` has the empty

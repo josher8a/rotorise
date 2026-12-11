@@ -30,6 +30,7 @@ import {
     type Segment,
 } from '../codec'
 import { accepts, assignmentOf, defOf, judge, readsBack } from '../denote'
+import { admitsNothing } from '../frontier'
 import { andThen, CodecError, failed, orThrow, type Result } from '../result'
 import {
     agrees,
@@ -41,7 +42,7 @@ import {
     sharedFlatOf,
     viewsDisjoint,
 } from '../scoped'
-import { atResult, narrowResult } from '../scopePath'
+import { atResult, frontierOf, narrowResult } from '../scopePath'
 import type {
     Alternatives,
     Body,
@@ -2048,6 +2049,9 @@ export const hostAt = (codec: AnyCodec, steps: readonly PathStep[]): HostAt => {
     const reached = reach(item, steps)
     if (failed(reached))
         return { kind: reached.kind === 'vacant' ? 'vacant' : 'refused' }
+    // A frontier of the bottom alone is no codec, as a frontier of `never` frames is in the model. A
+    // narrow that keeps no option reaches it. A refusal on use has the term `never` and no frontier
+    if (frontierOf(reached)?.every(admitsNothing)) return { kind: 'vacant' }
     // A node that the root reaches is resolved, and so is a union of such nodes, which a narrow keeps
     // at its place. Any other node takes its refusal kind.
     const nodes = reachable(item.def)

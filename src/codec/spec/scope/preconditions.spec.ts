@@ -81,19 +81,14 @@ describe('the preconditions of a path are the stored admission of each clause', 
 
     /**
      * A slice reads its guard here. The clause keeps no option, and each option stores `N "1"`, so the
-     * stored view of the clause admits an item of a dropped option. The guard refuses, as the codec does.
+     * stored view of the clause admits an item of a dropped option. The codec is the bottom, and no
+     * precondition states the empty set of items, so the guard refuses.
      */
-    it('a decimal tag separates each number tag, so the path and its guard refuse', () => {
-        const a = atOf(
-            narrow(
-                atOf(Numeric, ['u']),
-                // @ts-expect-error the clause separates every member: the clause writes '1', and the tags write numbers
-                object({ k: decimal('1') }),
-            ),
-            ['a'],
-        )
-        expect(a.encode('x')).toBeInstanceOf(CodecError)
-        expect(preconditionsOf(a)).toBeInstanceOf(CodecError)
+    it('a decimal tag separates each number tag, so the place is the bottom and its guard refuses', () => {
+        const none = narrow(atOf(Numeric, ['u']), object({ k: decimal('1') }))
+        // @ts-expect-error the bottom admits no value
+        expect(none.encode('x')).toBeInstanceOf(CodecError)
+        expect(preconditionsOf(none)).toBeInstanceOf(CodecError)
     })
 
     /**

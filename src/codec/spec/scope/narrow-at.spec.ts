@@ -219,8 +219,55 @@ describe('a clause narrows the frontier of `at`', () => {
         ).toEqual([])
     })
 
-    // The guard of a narrow is the set of the items of the kept options, and no tag states the
-    // empty set, so the guard refuses as the path does
+    // The kept options of a narrow are one codec of the place, and no option is the bottom, as
+    // `extract` of nothing gives. A clause adds no segment, so the path is not vacant
+    it('a narrow that keeps no option gives the bottom, as extract of nothing does', () => {
+        const Tagged = itemOf(
+            object({
+                u: discriminatedUnion('k', [
+                    object({ k: string('A'), x: string }),
+                    object({ k: string('B'), x: number }),
+                ]),
+            }),
+        )
+        const none = narrowResult(
+            atOf(Tagged, ['u']),
+            object({ k: string('Z') }),
+        )
+        if (none instanceof CodecError) expect.unreachable(none.message)
+        expect(termOf(none).kind).toBe('never')
+        // a narrow of the bottom keeps no option, so the type and the run time give the bottom again
+        const twice = narrow(
+            narrow(atOf(Tagged, ['u']), object({ k: string('Z') })),
+            object({ k: string('A') }),
+        )
+        expect(termOf(twice).kind).toBe('never')
+        expect(
+            narrow(atOf(Tagged, ['u']), object({ k: string('Z') })).encode(
+                // @ts-expect-error the bottom admits no value
+                { k: 'A', x: 'a' },
+            ),
+        ).toBeInstanceOf(CodecError)
+    })
+
+    // `item` reads a row through an object or a union, and the bottom reads no row
+    it('a narrow that keeps no option at the root of an item gives the bottom', () => {
+        const Pet = itemOf(
+            union([
+                object({ kind: string('dog') }),
+                object({ kind: string('cat') }),
+            ]),
+        )
+        const none = narrowResult(
+            atOf(Pet, []),
+            object({ kind: string('bird') }),
+        )
+        if (none instanceof CodecError) expect.unreachable(none.message)
+        expect(termOf(none).kind).toBe('never')
+    })
+
+    // The guard of a narrow is the set of the items of the kept options. `in` names at least one tag,
+    // so no tag states the empty set, and the guard refuses while the codec is the bottom
     it('a narrow that keeps no option of a dissection has no guard', () => {
         const Tagged = itemOf(
             object({
@@ -230,11 +277,7 @@ describe('a clause narrows the frontier of `at`', () => {
                 ]),
             }),
         )
-        const none = narrow(
-            atOf(Tagged, ['u']),
-            // @ts-expect-error the clause separates every option
-            object({ k: string('Z') }),
-        )
+        const none = narrow(atOf(Tagged, ['u']), object({ k: string('Z') }))
         expect(preconditions(none)).toBeInstanceOf(CodecError)
     })
 
@@ -283,20 +326,14 @@ describe('a clause narrows the frontier of `at`', () => {
         expect(run).toThrow(CodecError)
     })
 
-    it('refuses on use where the clause separates every option, and names the keys', () => {
-        const none = atOf(
-            narrow(
-                atOf(Entity, ['op']),
-                // @ts-expect-error the clause separates every member
-                object({ type: string('REFUND') }),
-            ),
-            ['note'],
+    it('refuses at the call a segment below a clause that keeps no option, because the bottom declares no attribute', () => {
+        const none = narrow(
+            atOf(Entity, ['op']),
+            object({ type: string('REFUND') }),
         )
-        expect(path(none)).toBe('op.note')
-        const written = none.encode('x')
-        expect(written).toBeInstanceOf(CodecError)
-        expect(String(written)).toMatch(
-            /the clause on 'type' separates every option/,
+        // @ts-expect-error the clause keeps no member, so the place offers no name
+        expect(() => atOf(none, ['note'])).toThrow(
+            /no attribute is declared at 'op.note'/,
         )
     })
 })
@@ -490,15 +527,9 @@ describe('the type and the walk of `at` agree on the caller side', () => {
     })
 
     it('a numeric pin separates the decimal pins, although one stores the same text', () => {
-        const a = atOf(
-            narrow(
-                atOf(DecimalTags, ['u']),
-                // @ts-expect-error the clause separates every member: the pins write '1' and '2', and the clause writes 1
-                object({ k: number(1) }),
-            ),
-            ['a'],
-        )
-        expect(a.encode('x')).toBeInstanceOf(CodecError)
+        const none = narrow(atOf(DecimalTags, ['u']), object({ k: number(1) }))
+        // @ts-expect-error the clause keeps no member: the pins write '1' and '2', and the clause writes 1
+        expect(() => atOf(none, ['a'])).toThrow(CodecError)
     })
 
     it('a `number` clause keeps a native number and drops a string', () => {
@@ -557,15 +588,9 @@ describe('the type and the walk of `at` agree on the caller side', () => {
     })
 
     it('a `number` clause separates a decimal and a map, because neither writes a number', () => {
-        const tag = atOf(
-            narrow(
-                atOf(DecimalOrMap, ['u']),
-                // @ts-expect-error the clause separates every member: a decimal writes text, and a map an object
-                object({ v: number }),
-            ),
-            ['tag'],
-        )
-        expect(tag.encode('A')).toBeInstanceOf(CodecError)
+        const none = narrow(atOf(DecimalOrMap, ['u']), object({ v: number }))
+        // @ts-expect-error the clause keeps no member: a decimal writes text, and a map an object
+        expect(() => atOf(none, ['tag'])).toThrow(CodecError)
     })
 
     /**
@@ -594,16 +619,12 @@ describe('the type and the walk of `at` agree on the caller side', () => {
         expect(tag.unsafeEncode('X')).toEqual({ S: 'X' })
         // @ts-expect-error the clause separates the member whose required name holds 'A'
         expect(tag.encode('Y')).toBeInstanceOf(CodecError)
-        expect(
-            atOf(
-                narrow(
-                    atOf(Filled, ['u']),
-                    // @ts-expect-error the clause separates every member: the filled name writes 'B'
-                    object({ n: object({ k: optional(string('C')) }) }),
-                ),
-                ['tag'],
-            ).encode('X'),
-        ).toBeInstanceOf(CodecError)
+        const none = narrow(
+            atOf(Filled, ['u']),
+            object({ n: object({ k: optional(string('C')) }) }),
+        )
+        // @ts-expect-error the clause keeps no member: the filled name writes 'B'
+        expect(() => atOf(none, ['tag'])).toThrow(CodecError)
     })
 })
 
