@@ -19,6 +19,7 @@ import { codecOfTerm } from '../capabilities'
 import { clauseOf } from '../clause'
 import type { AnyCodec, ObjectSlot, Precondition, Refinement } from '../codec'
 import {
+    drop,
     encodeAny,
     exclude,
     extract,
@@ -41,7 +42,7 @@ import {
     sharedFlatOf,
     viewsDisjoint,
 } from '../scoped'
-import { atResult, frontierOf, narrowResult } from '../scopePath'
+import { atResult, frontierOf, narrow, narrowResult } from '../scopePath'
 import type {
     Alternatives,
     Body,
@@ -1781,12 +1782,16 @@ export const legacyReadOf = (
 export type Sliceable = AnyCodec & {
     readonly extract: (pattern: AnyCodec) => AnyCodec
     readonly exclude: (pattern: AnyCodec) => AnyCodec
+    readonly narrow: (pattern: AnyCodec) => AnyCodec
+    readonly drop: (pattern: AnyCodec) => AnyCodec
 }
 
 export const sliceableOf = (codec: AnyCodec): Sliceable => ({
     ...codec,
     extract: (pattern) => extract(codec, pattern),
     exclude: (pattern) => exclude(codec, pattern),
+    narrow: (pattern) => narrow(codec, pattern),
+    drop: (pattern) => drop(codec, pattern),
 })
 
 /** The clauses of `src/`'s `extract`, against `AltClause.admitsC`. */

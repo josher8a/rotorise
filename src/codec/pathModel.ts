@@ -652,8 +652,26 @@ type EntryOf<T, Env> = T extends ['scope', infer D, infer K]
           ? ['some', ['entry', D, N], M, [['scope', D]]]
           : None
       : None
-/** Apart means the two terms share no value. A `false` answer states nothing. */
+/**
+ * Apart means the two terms share no value. `true` says that the terms are apart, and `false` says
+ * that they share a value. `Undecided` says that the type knows less than the run time there: the
+ * bytes of two binary literals, the values of a wide literal type, a spread, or a `ref` that the type
+ * does not bind. A reader that needs one side of the answer reads `true` or `false` alone.
+ */
 export type ApartG<L, LE, R, RE, A extends unknown[]> = RowG<L, LE, R, RE, A>
+export type Undecided = 'undecided'
+/** Apart where one part is apart, and sharing a value where each part shares one. */
+type AnyApart<U> = true extends U
+    ? true
+    : Undecided extends U
+      ? Undecided
+      : false
+/** Apart where each part is apart, and sharing a value where one part shares one. */
+type AllApart<U> = false extends U
+    ? false
+    : Undecided extends U
+      ? Undecided
+      : true
 type RowG<L, LE, R, RE, A extends unknown[]> = EntryOf<L, LE> extends [
     'some',
     unknown,
@@ -662,7 +680,7 @@ type RowG<L, LE, R, RE, A extends unknown[]> = EntryOf<L, LE> extends [
 ]
     ? ApartG<M, ME, R, RE, A>
     : L extends ['ref', unknown]
-      ? RightG<L, LE, R, RE, A, ['none']>
+      ? RightG<L, LE, R, RE, A, ['ref']>
       : L extends ['never']
         ? true
         : L extends ['held', unknown, infer I, ...unknown[]]
@@ -672,11 +690,11 @@ type RowG<L, LE, R, RE, A extends unknown[]> = EntryOf<L, LE> extends [
             : L extends ['legacy', unknown, unknown] | ['opaq']
               ? RightG<L, LE, R, RE, A, ['none']>
               : L extends ['union', infer Os extends unknown[]]
-                ? false extends {
-                      [I in keyof Os]: RowG<Os[I], LE, R, RE, A>
-                  }[number]
-                    ? false
-                    : true
+                ? AllApart<
+                      {
+                          [I in keyof Os]: RowG<Os[I], LE, R, RE, A>
+                      }[number]
+                  >
                 : L extends ['prim', infer G]
                   ? RightG<L, LE, R, RE, A, ['prim', G]>
                   : L extends ['set', infer E]
@@ -685,7 +703,7 @@ type RowG<L, LE, R, RE, A extends unknown[]> = EntryOf<L, LE> extends [
                       ? RightG<L, LE, R, RE, A, ['list', LP, LS, LU, LE]>
                       : L extends ['object', ['mk', infer CF, infer CW]]
                         ? RightG<L, LE, R, RE, A, ['obj', CF, CW, LE]>
-                        : false
+                        : Undecided
 type RightG<L, LE, R, RE, A extends unknown[], Fam> = EntryOf<R, RE> extends [
     'some',
     unknown,
@@ -694,7 +712,7 @@ type RightG<L, LE, R, RE, A extends unknown[], Fam> = EntryOf<R, RE> extends [
 ]
     ? ApartG<L, LE, M, ME, A>
     : R extends ['ref', unknown]
-      ? false
+      ? Undecided
       : R extends ['never']
         ? true
         : R extends ['held', unknown, infer I, ...unknown[]]
@@ -702,17 +720,16 @@ type RightG<L, LE, R, RE, A extends unknown[], Fam> = EntryOf<R, RE> extends [
           : R extends ['refine', infer I, ...unknown[]]
             ? RightG<L, LE, I, RE, A, Fam>
             : R extends ['union', infer Os extends unknown[]]
-              ? false extends {
-                    [I in keyof Os]: RightG<L, LE, Os[I], RE, A, Fam>
-                }[number]
-                  ? false
-                  : true
+              ? AllApart<
+                    {
+                        [I in keyof Os]: RightG<L, LE, Os[I], RE, A, Fam>
+                    }[number]
+                >
               : R extends ['legacy', infer I, infer F]
-                ? false extends
+                ? AllApart<
                       | RightG<L, LE, I, RE, A, Fam>
                       | RightG<L, LE, F, RE, A, Fam>
-                    ? false
-                    : true
+                  >
                 : FamG<Fam, R, RE, A>
 type FamG<Fam, R, RE, A extends unknown[]> = Fam extends ['prim', infer G]
     ? R extends ['prim', infer G2]
@@ -740,7 +757,7 @@ type FamG<Fam, R, RE, A extends unknown[]> = Fam extends ['prim', infer G]
               : false
         : Fam extends ['obj', infer CF, infer CW, infer LE]
           ? R extends ['object', ['mk', infer F2, infer W2]]
-              ? true extends
+              ? AnyApart<
                     | {
                           [K in keyof CF]: IsReqT<CF[K]> extends true
                               ? PairG<
@@ -769,16 +786,17 @@ type FamG<Fam, R, RE, A extends unknown[]> = Fam extends ['prim', infer G]
                                     : true
                                 : false
                       }[keyof F2]
-                  ? true
-                  : false
+                >
               : R extends
                       | ['prim', unknown]
                       | ['set', unknown]
                       | ['list', unknown, unknown, unknown]
                 ? true
                 : false
-          : false
-/** A spread gives many lengths, so the type answers `false` there: not apart. */
+          : Fam extends ['ref']
+            ? Undecided
+            : false
+/** A spread gives many lengths, and the type reads no length, so the type cannot decide there. */
 type ListApart<LP, LS, LU, LE, RP, RS, RU, RE, A extends unknown[]> = [
     LS,
     RS,
@@ -790,18 +808,17 @@ type ListApart<LP, LS, LU, LE, RP, RS, RU, RE, A extends unknown[]> = [
           infer V extends unknown[],
       ]
         ? [...P, ...U]['length'] extends [...Q, ...V]['length']
-            ? ZipApart<[...P, ...U], LE, [...Q, ...V], RE, A>
+            ? AnyApart<ZipApart<[...P, ...U], LE, [...Q, ...V], RE, A>>
             : true
-        : false
-    : false
+        : Undecided
+    : Undecided
+/** The answer of each pair of positions. Two empty lists share the empty list. */
 type ZipApart<Xs, XE, Ys, YE, A extends unknown[]> = Xs extends [
     infer X,
     ...infer XR,
 ]
     ? Ys extends [infer Y, ...infer YR]
-        ? PairG<X, XE, Y, YE, A> extends true
-            ? true
-            : ZipApart<XR, XE, YR, YE, A>
+        ? PairG<X, XE, Y, YE, A> | ZipApart<XR, XE, YR, YE, A>
         : false
     : false
 /** A `fill` may lack its name, so only `req` holds it. */
@@ -818,24 +835,25 @@ type PairG<X, XE, Y, YE, A extends unknown[]> = EntryOf<X, XE> extends [
             : ApartG<XM, XME, YM, YME, [[I, J], ...A]>
         : ApartG<X, XE, Y, YE, A>
     : ApartG<X, XE, Y, YE, A>
-/** Bytes are not compared, so two binary literals are not apart. */
+/**
+ * The type reads no value of a wide literal type, so it cannot decide there. A binary literal carries
+ * its bytes as `string`, so two binary literals are undecided.
+ */
 type PrimsApartT<G, G2> = G extends ['base' | 'literal', infer K, ...unknown[]]
     ? G2 extends ['base' | 'literal', infer K2, ...unknown[]]
         ? Same<K, K2> extends true
             ? G extends ['literal', unknown, infer V]
                 ? G2 extends ['literal', unknown, infer V2]
-                    ? K extends 'binary'
-                        ? false
-                        : string extends V | V2
+                    ? string extends V | V2
+                        ? Undecided
+                        : FrameSame<V, V2> extends true
                           ? false
-                          : FrameSame<V, V2> extends true
-                            ? false
-                            : true
+                          : true
                     : false
                 : false
             : true
-        : false
-    : false
+        : Undecided
+    : Undecided
 /** An object without a declared rest opens to `opaq` at each undeclared name, as the run time opens a pattern. */
 export type OpenT<T> = T extends ['object', ['mk', infer F, infer W]]
     ? [
@@ -915,29 +933,41 @@ type CallerEnv<E> = {
 }
 
 /**
- * A clause separates an option where the apartness test shows that their caller views share no
- * value, as at run time. The clause is the opened term of the pattern, of any kind. The test is sound
- * and not complete, so narrowing contains `∃_π` on the values (`narrowV` of `Alg/Select.lean`).
+ * The answer of the apartness test for an option and a clause, on their caller views, as at run
+ * time. The clause is the opened term of the pattern, of any kind. The test is sound and not complete
+ * on each side, so narrowing contains `∃_π` on the values (`narrowV` of `Alg/Select.lean`), and
+ * dropping contains its complement.
  */
 type Separates<H, CT> = H extends [infer T0, infer E0 extends unknown[]]
     ? ApartG<CallerT<OpenT<CT>>, [], CallerT<T0>, CallerEnv<E0>, []>
-    : false
-type KeptOptions<Hs, CT> = Hs extends [infer H, ...infer R]
-    ? Separates<H, CT> extends true
-        ? KeptOptions<R, CT>
-        : [H, ...KeptOptions<R, CT>]
+    : Undecided
+/**
+ * `Out` is the answer that removes an option: `narrow` removes an option apart from the clause
+ * (`true`), and `drop` removes an option that shares a value with the clause (`false`). An undecided
+ * option stays on each side, so each type holds every value that the run time keeps.
+ */
+type KeptOptions<Hs, CT, Out extends boolean> = Hs extends [infer H, ...infer R]
+    ? [Separates<H, CT>] extends [Out]
+        ? KeptOptions<R, CT, Out>
+        : [H, ...KeptOptions<R, CT, Out>]
     : []
+/** Whether the test shows that the option shares a value with the clause. */
+export type SharesValue<H, CT> = [Separates<H, CT>] extends [false]
+    ? true
+    : false
 
-export type NarrowFrames<Fs, CT> = Fs extends unknown[]
-    ? NarrowEach<Fs, CT>
-    : 'refused'
-type NarrowEach<Fs, CT> = Fs extends [
+export type NarrowFrames<
+    Fs,
+    CT,
+    Out extends boolean = true,
+> = Fs extends unknown[] ? NarrowEach<Fs, CT, Out> : 'refused'
+type NarrowEach<Fs, CT, Out extends boolean> = Fs extends [
     [infer T, infer Env extends unknown[]],
     ...infer R,
 ]
     ? [
-          ...PlaceOf<KeptOptions<OptionsOf<Norm<T, Env>>, CT>>,
-          ...NarrowEach<R, CT>,
+          ...PlaceOf<KeptOptions<OptionsOf<Norm<T, Env>>, CT, Out>>,
+          ...NarrowEach<R, CT, Out>,
       ]
     : []
 /** **A narrow keeps one frame of the place**: the union of the kept options, as at run time. */

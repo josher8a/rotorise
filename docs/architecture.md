@@ -528,9 +528,14 @@ options that the clause describes.
 **The host takes the clause as a codec.** `extract(codec, pattern)` keeps the options of the codec
 that fit the pattern, and `exclude(codec, pattern)` keeps the rest. `drop(codec, pattern)` keeps
 each option that the host test of `narrow(located, pattern)` separates from the pattern, whole: the
-options that the narrowing drops. Every value that the drop keeps lies in the exclusion, so the type
-of `drop(codec, pattern)` is the type of `exclude(codec, pattern)`, and its guard is the tag of the
-kept options. A selection is a step of the
+options that the narrowing drops. The type test of apartness answers that two terms are apart, that
+they share a value, or that the type cannot decide: at a wide literal value, a binary literal among
+them, at a spread, and at a `ref` that the type does not bind. The type of `narrow(located, pattern)`
+removes an option apart from the pattern, and the type of `drop(codec, pattern)` removes an option
+that shares a value with the pattern. An undecided option stays on each side, so each type holds each
+value that the run time keeps. Where the place holds an unbound `ref`, the type of a located drop is
+the type of `exclude(codec, pattern)`. The guard of `drop(codec, pattern)` is the tag of the kept
+options. A selection is a step of the
 location of the codec, as a clause of `narrow(located, pattern)` is: `at` continues from the result,
 and a bare codec is located at itself. The guard of a selection is the set of the items of the kept
 options. Where each dropped option stores no value that the pattern stores, the pattern of an

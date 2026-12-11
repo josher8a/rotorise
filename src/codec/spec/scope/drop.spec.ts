@@ -4,19 +4,23 @@
  * `narrow` keeps each option that a pattern does not separate. `drop` keeps each option that the
  * pattern separates, whole. The four selections form a square of opposition: `extract` and `exclude`
  * are complements, `narrow` and `drop` are complements, `extract` keeps a part of what `narrow`
- * keeps, and `drop` keeps a part of what `exclude` keeps. The type of `drop` is the type of
- * `exclude`, which holds each value that `drop` keeps.
+ * keeps, and `drop` keeps a part of what `exclude` keeps. The type of `drop` removes an option where
+ * the type shows that the option shares a value with the pattern. Where the type cannot decide, the
+ * option stays in the type of `narrow` and in the type of `drop`, so each type holds each value that
+ * the run time keeps.
  */
 import { describe, expect, it } from 'vitest'
 import {
     array,
     at,
+    binary,
     CodecError,
     discriminatedUnion,
     drop,
     exclude,
     extract,
     item,
+    list,
     narrow,
     number,
     object,
@@ -24,6 +28,7 @@ import {
     preconditions,
     ref,
     scope,
+    spread,
     string,
     union,
 } from '../../codec'
@@ -77,7 +82,9 @@ describe('drop', () => {
         expect(exclude(AB, P).encode({ k: 'A', x: 'b' })).not.toBeInstanceOf(
             CodecError,
         )
-        // the type of `drop` is the type of `exclude`, so the call types, and the run time refuses it
+        // the type shows that the option tagged 'A' shares a value with the pattern, so it refuses the
+        // option as the run time does
+        // @ts-expect-error the type of `drop` keeps no option that the pattern meets
         expect(drop(AB, P).encode({ k: 'A', x: 'b' })).toBeInstanceOf(
             CodecError,
         )
@@ -91,6 +98,44 @@ describe('drop', () => {
         expect(rest.encode('b')).toEqual({ S: 'b' })
         // @ts-expect-error the pattern holds 'a'
         expect(rest.encode('a')).toBeInstanceOf(CodecError)
+    })
+
+    // The type reads no bytes, so it cannot tell two binary literals apart
+    it('the type of drop keeps an option that it cannot tell apart from the pattern, so it holds each value that drop keeps', () => {
+        const one = new Uint8Array([1, 2])
+        const two = new Uint8Array([3, 4])
+        const rest = drop(
+            union([object({ a: binary(one) }), object({ a: binary(two) })]),
+            object({ a: binary(one) }),
+        )
+        expect(rest.encode({ a: two })).not.toBeInstanceOf(CodecError)
+    })
+
+    it('the type of narrow keeps an option that it cannot tell apart from the pattern, so it holds each value that narrow keeps', () => {
+        const one = new Uint8Array([1, 2])
+        const two = new Uint8Array([3, 4])
+        const kept = narrow(
+            union([
+                object({ a: union([binary(two), binary(one)]) }),
+                object({ c: string }),
+            ]),
+            object({ a: binary(one) }),
+        )
+        expect(kept.encode({ a: one })).not.toBeInstanceOf(CodecError)
+    })
+
+    // A spread gives many lengths, and the type reads no length
+    it('the type of drop keeps a list with a spread, and removes a list of one length that shares a value', () => {
+        const rest = drop(
+            union([
+                object({ l: list(string, spread(string)) }),
+                object({ l: list(number) }),
+            ]),
+            object({ l: list(number) }),
+        )
+        expect(rest.encode({ l: ['a'] })).not.toBeInstanceOf(CodecError)
+        // @ts-expect-error the pattern shares each value of the list of one number
+        expect(rest.encode({ l: [1] })).toBeInstanceOf(CodecError)
     })
 
     it('drop keeps the place of its codec, so `at` continues from it', () => {

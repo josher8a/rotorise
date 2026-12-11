@@ -1,5 +1,5 @@
 /**
- * The static types of `extract`, `exclude` and `at`, checked against the run time.
+ * The static types of `extract`, `exclude`, `narrow`, `drop` and `at`, checked against the run time.
  *
  * Each root of the pool prints as library calls in a generated TypeScript file. Each check states one
  * decision of the run time. Where the run time refuses, the line sits under `@ts-expect-error`, or
@@ -904,7 +904,7 @@ const sliceRoot = (
         patterns.push({ argument, source: `object(${argument})`, codec })
     }
     for (const pattern of patterns)
-        for (const op of ['extract', 'exclude'] as const) {
+        for (const op of ['extract', 'exclude', 'narrow', 'drop'] as const) {
             const text = `${op}(${pattern.argument})`
             const kept = sliced(slice.codec[op], pattern.codec)
             const callRow = rowId(
@@ -1308,7 +1308,7 @@ const codecsHeader = [
 // `encodes` rejects a key that the attribute type does not write
 const checksHeader = [
     `import type { Decoded } from '${library}/codec'`,
-    `import { array, at, binary, boolean, decimal, exclude, extract, fill, legacy, list, meet, narrow, number, object, opaque, optional, set, spread, string, undefinable, union } from '${library}/codec'`,
+    `import { array, at, binary, boolean, decimal, drop, exclude, extract, fill, legacy, list, meet, narrow, number, object, opaque, optional, set, spread, string, undefinable, union } from '${library}/codec'`,
     `import { dynamoNumber } from '${library}/prisms'`,
     `import { DynamoNumber, type AttributeValue } from '${library}/attribute'`,
     `import { native } from '${library}/native'`,

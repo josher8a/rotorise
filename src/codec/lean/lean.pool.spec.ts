@@ -2404,7 +2404,7 @@ describe('the generated pool, against the model', () => {
                     ).length,
                 }).toEqual({
                     slots: { kept: 2952, repicked: 140, lost: 249, gained: 9 },
-                    removed: 20496,
+                    removed: 36169,
                     removedNamedRows: 210,
                     removedSlices: 33,
                 })
@@ -2684,9 +2684,9 @@ describe('the generated pool, against the model', () => {
                 withoutAfter: values.filter((row) => row.after === undefined)
                     .length,
             }).toEqual({
-                accept: 125,
-                refuse: 125,
-                members: 22,
+                accept: 326,
+                refuse: 2519,
+                members: 149,
                 recursiveEntryAccept: 4,
                 withoutAfter: 0,
             })
@@ -2727,11 +2727,11 @@ describe('the generated pool, against the model', () => {
                     '["r", "op"]), object({ x: string })), [])',
                 ),
             }).toEqual({
-                recursiveEntry: 14,
+                recursiveEntry: 20,
                 meetRefuse: 4,
                 rest: 1,
                 numberTag: 1,
-                readersOfTheNumberTag: 324,
+                readersOfTheNumberTag: 648,
                 callerClause: 4,
             })
         },

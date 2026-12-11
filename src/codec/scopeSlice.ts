@@ -4,8 +4,23 @@ import { codecOfTerm } from './capabilities'
 import { opened } from './clause'
 import { termOf } from './denote'
 import type { Declares, DerivedUnion } from './derivedItem'
-import type { Refused, Selection, UnionKeys, Wide } from './frontier'
-import type { DecodeTerm, NodeOf, Norm, OpenT, Same } from './pathModel'
+import type {
+    DecodeFrames,
+    Refused,
+    Selection,
+    UnionKeys,
+    Wide,
+} from './frontier'
+import type {
+    DecodeTerm,
+    HoldsFree,
+    NarrowFrames,
+    NodeOf,
+    Norm,
+    OpenT,
+    Same,
+    SharesValue,
+} from './pathModel'
 import { never } from './prisms'
 import type { FixedElements, LeadingElements, ListCodec } from './products'
 import { CodecError, orThrow, setOwn } from './result'
@@ -1333,14 +1348,45 @@ export const exclude = <const C extends AnyCodec, const P extends AnyCodec>(
  * the apartness test of `narrow`, so `drop` is the negation of `narrow`, as `exclude` is the negation
  * of `extract`. The test is sound, so every value that `drop` keeps lies outside the pattern.
  *
- * The type is the type of `exclude`. Every value that `drop` keeps lies in `exclude`, so the type
- * holds each value that the codec decodes, and `encode` refuses a value of a dropped option.
+ * The type removes an option where the type shows that the option shares a value with the pattern, so
+ * the type holds each value that `drop` keeps. The type is exact where it decides the test. Where the
+ * place holds an unbound `ref`, the type of `narrow` reads the decoded types, which show no shared
+ * value, so the type is the type of `exclude` there.
  */
 export const drop = <const C extends AnyCodec, const P extends AnyCodec>(
     codec: C & Closed,
     pattern: P & ValidatePattern<P>,
-): Selected<C, P, false> =>
-    selected(codec, pattern, 'drop') as Selected<C, P, false>
+): Dropped<C, P> => selected(codec, pattern, 'drop') as Dropped<C, P>
+
+export type Dropped<C, P> = HasPlace<C> extends true
+    ? FocusAt<DropAt<StartOf<C>, P>, RootOf<C>>
+    : C extends OptionsMark<infer Options extends readonly unknown[]> &
+            IndexMark<infer Ix extends UnionIx>
+      ? UnionSlice<TermOf<C>, Ix, DroppedOptions<Options, TermOf<P>>>
+      : UnionSlice<
+            OfParts,
+            'none',
+            DroppedOptions<LiteralOptions<C>, TermOf<P>>
+        >
+type DroppedOptions<Os, CT> = Os extends readonly [
+    infer O,
+    ...infer R extends readonly unknown[],
+]
+    ? [
+          ...(SharesValue<Norm<TermOf<O>, []>, CT> extends true ? [] : [O]),
+          ...DroppedOptions<R, CT>,
+      ]
+    : []
+type DropAt<H, P> = H extends ['term', infer Fs, unknown, unknown, infer Root]
+    ? HoldsFree<Fs> extends true
+        ? SelectAt<H, P, false>
+        : NarrowFrames<Fs, TermOf<P>, false> extends infer K
+          ? K extends []
+              ? // a drop that keeps no option leaves the bottom, as at run time
+                ['path', never, never]
+              : ['term', K, DecodeFrames<K>, unknown, Root]
+          : never
+    : SelectAt<H, P, false>
 
 /**
  * A selection is a step of the location of the codec, as `narrow` is, so `at` continues from the
