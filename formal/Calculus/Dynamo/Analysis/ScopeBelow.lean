@@ -10,9 +10,10 @@ the order of two primitives (`dynLeafLe`, through `Ground.le`). The law that the
 holds at each orientation (`dynSLaws`), so each datum that the left meaning accepts, the right
 meaning accepts too (`Closed.below_sound`).
 
-The kernel checks the verdict of `Closed.below` on concrete pairs at the end of this file. The row
-of an object is the top only: an object is below `opaq`, and below no other term. So an object is
-not below the same object.
+The kernel checks the verdict of `Closed.below` on concrete pairs at the end of this file. An
+object is below an object where, at each name, the left slot is below the right slot at presence
+and at absence, and the left block is below the right block. The open block of a pattern is `opaq`,
+as the host opens a pattern.
 -/
 
 namespace Calculus
@@ -77,6 +78,17 @@ theorem Closed.below_sound {x y : Closed} (h : x.below y = true) (α : Table) (o
     (v : Value) : ((x.meaning α).f o v).isSome = true → ((y.meaning α).f o v).isSome = true :=
   Alg.Scoped.below_sound (S := dynSyn) (dynSLaws o) h v
 
+/-- **Whether each datum of a closed codec is a datum of another at one orientation**: the
+    decision over the graphs. -/
+def Closed.belowAt (o : Alg.Orient) (x y : Closed) : Bool :=
+  Alg.Scoped.belowAt o x.scope x.root y.scope y.root
+
+/-- **The decision at one orientation is sound**: where it answers `true`, each datum that the left
+    meaning accepts at that orientation, the right meaning accepts too. -/
+theorem Closed.belowAt_sound {o : Alg.Orient} {x y : Closed} (h : x.belowAt o y = true) (α : Table)
+    (v : Value) : ((x.meaning α).f o v).isSome = true → ((y.meaning α).f o v).isSome = true :=
+  Alg.Scoped.belowAt_sound (S := dynSyn) (dynSLaws o) h v
+
 /-! ## Worked pairs -/
 
 /-- An object with one required name `"k"` that holds the literal `"a"`. -/
@@ -100,13 +112,73 @@ theorem Closed.below_unionLiterals_base :
       (Closed.one .string) = true := by
   decide
 
+/-- An object with one required name `"k"` that holds a text. -/
+def objKS : Closed :=
+  Closed.two (.object (Scoped.Body.mk {"k"} (fun _ => .req 1) none)) .string
+
+/-- An object with one optional name `"k"` that holds the literal `"a"`. -/
+def objKAopt : Closed :=
+  Closed.two (.object (Scoped.Body.mk {"k"} (fun _ => .optional 1) none)) (.literal .string "a")
+
+/-- An object with the required names `"k"`, which holds the literal `"a"`, and `"j"`, which holds a
+    text. The object has no open block. -/
+def objKAJS : Closed :=
+  ⟨3, (fun i => match i with
+    | ⟨0, _⟩ => (.object (Scoped.Body.mk {"k", "j"} (fun x => if x.1 = "k" then .req 1 else .req 2)
+        none) : Scoped.Term 3 0)
+    | ⟨1, _⟩ => (.literal .string "a" : Scoped.Term 3 1)
+    | ⟨2, _⟩ => (.string : Scoped.Term 3 2)), 0⟩
+
+/-- An object with one required name `"k"` that holds a text, and an open block of `opaq`: the
+    pattern `{k: string}` as the host opens it. -/
+def objKSopen : Closed :=
+  ⟨3, (fun i => match i with
+    | ⟨0, _⟩ => (.object (Scoped.Body.mk {"k"} (fun _ => .req 1) (some 2)) : Scoped.Term 3 0)
+    | ⟨1, _⟩ => (.string : Scoped.Term 3 1)
+    | ⟨2, _⟩ => (.opaq : Scoped.Term 3 2)), 0⟩
+
 /-- **An object is below `opaq`**, the top. -/
 theorem Closed.below_object_opaq : objKA.below (Closed.one .opaq) = true := by
   decide
 
-/-- **The decision does not place an object below the same object.** The row of an object reads
-    the top only. The answer is a gap of the decision, not a fact of the meanings. -/
-theorem Closed.not_below_object_self : objKA.below objKA = false := by
+/-- **An object is below the same object.** -/
+theorem Closed.below_object_self : objKA.below objKA = true := by
+  decide
+
+/-- **An object is below an object whose slot is above its slot**: the literal `"a"` is below the
+    text base. -/
+theorem Closed.below_object_literal_base : objKA.below objKS = true := by
+  decide
+
+/-- **An object is not below an object whose slot is below its slot**: the text base writes texts
+    that the literal does not write. -/
+theorem Closed.not_below_object_base_literal : objKS.below objKA = false := by
+  decide
+
+/-- **An optional name is not below a required name**: the left object accepts a map without the
+    name, and the right object refuses the map. -/
+theorem Closed.not_below_object_optional_required : objKAopt.below objKA = false := by
+  decide
+
+/-- An object with one name `"k"` that a `fill` reads as the text `"a"` where the name is absent,
+    and that holds the literal `"a"` where the name is present. -/
+def objKAfill : Closed :=
+  Closed.two (.object (Scoped.Body.mk {"k"} (fun _ => .fill 1 (.str "a")) none))
+    (.literal .string "a")
+
+/-- **A `fill` slot is below a required slot at the write**: the write of a `fill` requires the
+    name, as the write of a required slot does. -/
+theorem Closed.belowAt_host_fill_required : objKAfill.belowAt .host objKA = true := by
+  decide
+
+/-- **A `fill` slot is not below a required slot at both orientations**: the read of a `fill`
+    accepts an absent name, and the read of a required slot refuses the name. -/
+theorem Closed.not_below_fill_required : objKAfill.below objKA = false := by
+  decide
+
+/-- **A closed object is below an open pattern**: the name `"k"` is below its slot, and the name
+    `"j"` is below the open block `opaq`. -/
+theorem Closed.below_object_openPattern : objKAJS.below objKSopen = true := by
   decide
 
 end Calculus
