@@ -14,7 +14,8 @@ the right meaning accepts too (`Closed.below_sound`).
 The kernel checks the verdict of `Closed.below` on concrete pairs at the end of this file. An
 object is below an object where, at each name, the left slot is below the right slot at presence
 and at absence, and the left block is below the right block. The open block of a pattern is `opaq`,
-as the host opens a pattern.
+as the host opens a pattern. An object or a tuple whose positions hold the boolean base is also
+below a union where each choice of a literal at those positions is below one option.
 -/
 
 namespace Calculus
@@ -332,6 +333,51 @@ theorem Closed.not_belowAt_host_heldNS_heldLits : heldNS.belowAt .host heldLits 
     outer at the host on the value that the inner writes, and the row of containment reads one
     orientation, so only the same term is below. The refusal is a gap of completeness. -/
 theorem Closed.not_below_heldLits_heldNS : heldLits.below heldNS = false := by
+  decide
+
+/-- An object with two required names `"a"` and `"b"` that each hold the boolean base. -/
+def objBB : Closed :=
+  ⟨2, (fun i => match i with
+    | ⟨0, _⟩ => (.object (Scoped.Body.mk {"a", "b"} (fun _ => .req 1) none) : Scoped.Term 2 0)
+    | ⟨1, _⟩ => (.boolean : Scoped.Term 2 1)), 0⟩
+
+/-- An object with the names `"a"` and `"b"` that hold the literal booleans `x` and `y`. -/
+def objLitBB (x y : Bool) : Scoped.Term 3 0 :=
+  .object (Scoped.Body.mk {"a", "b"} (fun k => if k.1 = "a" then .req (if x then 1 else 2)
+    else .req (if y then 1 else 2)) none)
+
+/-- A union of objects of literal booleans, one option for each pair of the list. -/
+def unionLitBB (l : List (Bool × Bool)) : Closed :=
+  ⟨3, (fun i => match i with
+    | ⟨0, _⟩ => (.union (l.map fun p => objLitBB p.1 p.2) : Scoped.Term 3 0)
+    | ⟨1, _⟩ => (.literal .boolean true : Scoped.Term 3 1)
+    | ⟨2, _⟩ => (.literal .boolean false : Scoped.Term 3 2)), 0⟩
+
+/-- **An object of two booleans is below the union of its four parts**: each choice of a literal
+    at each name is one option of the union. -/
+theorem Closed.below_objBB_unionLiterals :
+    objBB.below (unionLitBB [(true, true), (true, false), (false, true), (false, false)]) =
+      true := by
+  decide
+
+/-- **An object of two booleans is not below the union of three of its parts**: the choice of
+    `false` at both names is below no option. -/
+theorem Closed.not_below_objBB_threeLiterals :
+    objBB.below (unionLitBB [(true, true), (true, false), (false, true)]) = false := by
+  decide
+
+/-- **A tuple `[boolean, string]` is below the union of `[true, string]` and `[false, string]`**:
+    the choice of a literal at the first position picks one option of the union. -/
+theorem Closed.below_tupleBS_unionLiterals :
+    (⟨3, (fun i => match i with
+      | ⟨0, _⟩ => (.tuple [1, 2] none : Scoped.Term 3 0)
+      | ⟨1, _⟩ => (.boolean : Scoped.Term 3 1)
+      | ⟨2, _⟩ => (.string : Scoped.Term 3 2)), 0⟩ : Closed).below
+    ⟨4, (fun i => match i with
+      | ⟨0, _⟩ => (.union [.tuple [1, 2] none, .tuple [3, 2] none] : Scoped.Term 4 0)
+      | ⟨1, _⟩ => (.literal .boolean true : Scoped.Term 4 1)
+      | ⟨2, _⟩ => (.string : Scoped.Term 4 2)
+      | ⟨3, _⟩ => (.literal .boolean false : Scoped.Term 4 3)), 0⟩ = true := by
   decide
 
 end Calculus
