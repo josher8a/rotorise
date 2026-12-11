@@ -32,6 +32,7 @@ import {
 } from '../codec'
 import { meetResult } from '../meet'
 import { CodecError, failed } from '../result'
+import { below } from '../separation'
 import type { Literal, Term, TermNode } from '../term'
 import {
     componentsOf,
@@ -928,7 +929,13 @@ const sliceRoot = (
                     dissection === undefined ? callRow : [callRow, dissection]
                 const run = slice.codec[op](pattern.codec)
                 keptOptions(options, kept).forEach((keeps, i) => {
-                    const expect = keeps ? 'accept' : 'refuse'
+                    // `Decoded` is a set of values, so the row reads whether the result holds each
+                    // value of the member: a dropped member below a kept member is held. The order
+                    // reads each object as written, and one kept member at a time, as the type does
+                    const holds =
+                        keeps ||
+                        kept.some((k) => below(options[i] as Term, k, 'value'))
+                    const expect = holds ? 'accept' : 'refuse'
                     assert(
                         b,
                         {

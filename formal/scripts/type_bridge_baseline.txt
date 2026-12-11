@@ -12,8 +12,11 @@
 # refuses and for the calls that it builds. A refusal of the type that disappears moves a count.
 #
 #   call         the clause of an `extract` or an `exclude` on a union of objects.
-#   extract      one member of the union under a clause that the run time accepts: the run
-#   exclude      time keeps the member (`accept`) or drops it (`refuse`).
+#   extract      one member of the union under a clause that the run time accepts, for each of
+#   exclude      the four selections. `accept` where the result holds each value of the member:
+#   narrow       the run time keeps the member, or a kept member is above it in the value order,
+#   drop         with each object as written. `refuse` elsewhere. `Decoded` is a set of values and
+#                names no option, so a dropped member below a kept member is held.
 #   path         one path under `at`: `accept` where the run time resolves one codec.
 #   decoded      one sample value of the codec at a path, assigned to `Decoded` of that codec.
 #                A `refuse` row is a foreign sample: a value of another kind, one for each family of
@@ -328,18 +331,6 @@ exclude|refuse|86a481146c|exclude({ y: binary(new Uint8Array([1, 2])) }) member 
 exclude|refuse|9d5d0ab80a|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|9ee85304d3|exclude({ y: binary(new Uint8Array([1, 2])) }) member 4
 exclude|refuse|a0fc99aa07|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
-exclude|refuse|ad121d8329|exclude(union([object({ a: boolean(true) })])) member 1
-exclude|refuse|ad121d8329|exclude(union([object({ a: boolean(true) })])) member 2
-exclude|refuse|ad121d8329|exclude(union([object({ b: boolean(true) })])) member 1
-exclude|refuse|ad121d8329|exclude(union([object({ b: boolean(true) })])) member 3
-exclude|refuse|ad121d8329|exclude({ a: boolean(false) }) member 3
-exclude|refuse|ad121d8329|exclude({ a: boolean(false) }) member 4
-exclude|refuse|ad121d8329|exclude({ a: boolean(true) }) member 1
-exclude|refuse|ad121d8329|exclude({ a: boolean(true) }) member 2
-exclude|refuse|ad121d8329|exclude({ b: boolean(false) }) member 2
-exclude|refuse|ad121d8329|exclude({ b: boolean(false) }) member 4
-exclude|refuse|ad121d8329|exclude({ b: boolean(true) }) member 1
-exclude|refuse|ad121d8329|exclude({ b: boolean(true) }) member 3
 exclude|refuse|bd18a379f8|exclude({ b: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|c6a73c69dd|exclude({ y: binary(new Uint8Array([1, 2])) }) member 2
 exclude|refuse|c6a73c69dd|exclude({ y: binary(new Uint8Array([1, 2])) }) member 5
@@ -361,35 +352,6 @@ meet|accept|05db46a23e|meet(m05db46a23e_l, m05db46a23e_r)
 meet|accept|06d77e7849|meet(m06d77e7849_l, m06d77e7849_r)
 meet|accept|088e0ac87a|meet(m088e0ac87a_l, m088e0ac87a_r)
 meet|refuse|26fd3c2238|meet(m26fd3c2238_l, m26fd3c2238_r)
-narrow|refuse|703ba07da6|narrow({ b: binary(new Uint8Array([1, 2])) }) member 1
-narrow|refuse|703ba07da6|narrow({ b: boolean(false) }) member 1
-narrow|refuse|703ba07da6|narrow({ b: boolean(true) }) member 1
-narrow|refuse|703ba07da6|narrow({ b: decimal("1") }) member 1
-narrow|refuse|703ba07da6|narrow({ b: decimal("2.5") }) member 1
-narrow|refuse|703ba07da6|narrow({ b: dynamoNumber(orThrow(DynamoNumber.from("1"))) }) member 1
-narrow|refuse|703ba07da6|narrow({ b: dynamoNumber(orThrow(DynamoNumber.from("2.5"))) }) member 1
-narrow|refuse|703ba07da6|narrow({ b: number(1) }) member 1
-narrow|refuse|703ba07da6|narrow({ b: number(2.5) }) member 1
-narrow|refuse|703ba07da6|narrow({ b: string("A") }) member 1
-narrow|refuse|703ba07da6|narrow({ b: string("a") }) member 1
-narrow|refuse|703ba07da6|narrow({ b: string("a", "b") }) member 1
-narrow|refuse|703ba07da6|narrow({ b: string("b") }) member 1
-narrow|refuse|703ba07da6|narrow({ b: string("p") }) member 1
-narrow|refuse|703ba07da6|narrow({ b: string("q") }) member 1
-narrow|refuse|703ba07da6|narrow({ b: string("x") }) member 1
-narrow|refuse|703ba07da6|narrow({ b: string("y") }) member 1
-narrow|refuse|ad121d8329|narrow(union([object({ a: boolean(true) })])) member 3
-narrow|refuse|ad121d8329|narrow(union([object({ a: boolean(true) })])) member 4
-narrow|refuse|ad121d8329|narrow(union([object({ b: boolean(true) })])) member 2
-narrow|refuse|ad121d8329|narrow(union([object({ b: boolean(true) })])) member 4
-narrow|refuse|ad121d8329|narrow({ a: boolean(false) }) member 1
-narrow|refuse|ad121d8329|narrow({ a: boolean(false) }) member 2
-narrow|refuse|ad121d8329|narrow({ a: boolean(true) }) member 3
-narrow|refuse|ad121d8329|narrow({ a: boolean(true) }) member 4
-narrow|refuse|ad121d8329|narrow({ b: boolean(false) }) member 1
-narrow|refuse|ad121d8329|narrow({ b: boolean(false) }) member 3
-narrow|refuse|ad121d8329|narrow({ b: boolean(true) }) member 2
-narrow|refuse|ad121d8329|narrow({ b: boolean(true) }) member 4
 path|accept|8726a2d013|at(C.p8726a2d013_w, ["r", "a", "b"])
 path|accept|8726a2d013|at(narrow(at(C.p8726a2d013_w, ["r", "a"]), object({ b: string("a") })), ["b"])
 path|accept|8726a2d013|at(narrow(at(C.p8726a2d013_w, ["r", "a"]), object({ b: string("a", "b") })), ["b"])
