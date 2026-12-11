@@ -1642,16 +1642,19 @@ attribute that the option writes from the value, and the flag. The flag is \`tru
 \`src/\`'s \`fits\` says that the option fits the pattern, and \`false\` where \`src/\` refuses the
 value through the opened pattern. The checker of a list states that the model's meaning of the
 option writes the attribute from the value, and that the model's meaning of the opened pattern
-writes from the value exactly where the flag is \`true\`. \`fits_of_rows\` lifts the checker to that
-statement at each row. A row reads a sampled value, so the row states a witness of the value order
-and not the order.`,
+writes from the value exactly where the flag is \`true\`. Where the flag is \`true\`, the checker
+also states that the containment walk of the model decides that the option is below the opened
+pattern at the host. \`fits_of_rows\` lifts the checker to that statement at each row: the sampled
+value is a witness, and the walk gives the containment of the meanings at each value.`,
         subject,
         file: fitRows(fits),
         lift: ({ name }) => [
             `theorem ${name}_fits ${rowBinders} :`,
             `    ∀ x n A P v s holds, (x, n, A, P, v, s, holds) ∈ ${name} ρ π →`,
             '      (A.meaning (libTable noCallers)).e v = some s ∧',
-            '        ((P.meaning (libTable noCallers)).e v).isSome = holds :=',
+            '        ((P.meaning (libTable noCallers)).e v).isSome = holds ∧',
+            '        (holds = true → ∀ w, ((A.meaning (libTable noCallers)).e w).isSome = true →',
+            '          ((P.meaning (libTable noCallers)).e w).isSome = true) :=',
             `  fits_of_rows (${name}_check ρ π)`,
         ],
     })
