@@ -1217,12 +1217,14 @@ const tagOf = (frontier: readonly AnyCodec[]): string | undefined => {
 }
 
 /**
- * The guard of a selection is the set of the items of the kept options. Where each option that the
- * selection drops stores no value that the pattern stores, the pattern of an extraction states that
- * set, as a clause does. Elsewhere the tag of the kept options states it: an option `{ k: 'B', x:
- * string }` meets `x IN ['a']`, and its tag tells it apart. An exclusion that splits an option keeps
- * the items outside the pattern, and no conjunction states them. `drop` keeps whole options, and a
- * clause states no item outside a pattern, so only the tag states its guard.
+ * The guard of a selection is the set of the items of the kept options. Where the selection keeps
+ * whole options of a union with a tag, the tag of the kept options states that set, as the guard of
+ * a narrow does. The pattern states a smaller set: `{ nick: optional(string) }` states `nick` of type
+ * `S`, which refuses an item of a kept option that holds no `nick`. A dissection keeps its members
+ * whole, so only a union with no tag splits an option. There the pattern of an extraction states the
+ * set, as a clause does, where each dropped option stores no value that the pattern stores. An
+ * exclusion that splits an option keeps the items outside the pattern, and no conjunction states
+ * them.
  */
 const selectionGuard = (
     frontier: readonly AnyCodec[],
@@ -1239,10 +1241,6 @@ const selectionGuard = (
             `the ${which} splits an option, and no precondition states the items of the part outside the pattern`,
         )
     const { pattern } = step
-    if (keep && pattern.kind !== 'object')
-        return new CodecError(
-            `the pattern of a located ${which} is no object, so no precondition reads it`,
-        )
     const key = tagOf(frontier)
     if (split && key === undefined)
         return new CodecError(
@@ -1261,14 +1259,20 @@ const selectionGuard = (
             ? !kept.some((k) => sameTerm(k, o))
             : !tags([o]).some((t) => keptTags.some((k) => sameTerm(k, t))),
     )
+    // A selection that keeps whole options keeps the items of those options, as a narrow does
+    if (!split && dropped.length === 0) return []
+    if (!split && key !== undefined && keptTags.length > 0)
+        return [byTag(key, keptTags)]
+    if (keep && pattern.kind !== 'object')
+        return new CodecError(
+            `the pattern of a located ${which} is no object, so no precondition reads it`,
+        )
     const clause = pattern.kind === 'object' && keep ? [pattern] : []
     if (dropped.length === 0) return clause
     if (keep && dropped.every((o) => storedApart(pattern, o))) return clause
-    if (key === undefined || keptTags.length === 0)
-        return new CodecError(
-            `the ${which} drops an option that no precondition tells apart from a kept one, and the union has no tag`,
-        )
-    return [...clause, byTag(key, keptTags)]
+    return new CodecError(
+        `the ${which} drops an option that no precondition tells apart from a kept one, and the union has no tag`,
+    )
 }
 
 /** The clause on the tag of the kept options: the tag holds one of their tags. */

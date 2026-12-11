@@ -80,16 +80,42 @@ describe('a selection at a place', () => {
         expect(kept.encode({ a: 1 })).toBeInstanceOf(CodecError)
     })
 
-    it('the guard of an extract adds the tag of the kept options, because a dropped option stores what the pattern stores', () => {
-        // an item of `{ k: 'B', x: 'a' }` meets `x IN ['a']`, and only the tag tells it apart
+    it('the guard of an extract that keeps whole options of a tagged union is the tag of the kept options, so an item with no optional name of the pattern meets the guard', () => {
+        const Nick = item(
+            object({
+                u: discriminatedUnion('k', [
+                    object({ k: string('A'), x: string('a') }),
+                    object({ k: string('B'), nick: optional(string) }),
+                ]),
+            }),
+        )
+        // the pattern states `nick` of type `S`, and an item `{ k: 'B' }` holds no `nick`
         expect(
             preconditions(
-                extract(at(Tagged, ['u']), object({ x: string('a') })),
+                extract(
+                    at(Nick, ['u']),
+                    object({ k: string('B'), nick: optional(string) }),
+                ),
             ),
-        ).toEqual([
-            { segments: ['u', 'x'], in: [{ S: 'a' }] },
-            { segments: ['u', 'k'], in: [{ S: 'A' }] },
-        ])
+        ).toEqual([{ segments: ['u', 'k'], in: [{ S: 'B' }] }])
+        // the extraction keeps each option, so the guard admits each item
+        expect(
+            preconditions(
+                extract(at(Nick, ['u']), object({ nick: optional(string) })),
+            ),
+        ).toEqual([])
+        // the tag states the guard, so a pattern of another kind than an object has a guard
+        expect(
+            preconditions(
+                extract(
+                    at(Tagged, ['u']),
+                    union([
+                        object({ x: string('a') }),
+                        object({ k: string('C') }),
+                    ]),
+                ),
+            ),
+        ).toEqual([{ segments: ['u', 'k'], in: [{ S: 'A' }] }])
     })
 
     it('the guard of an exclude is the tag of the kept options', () => {

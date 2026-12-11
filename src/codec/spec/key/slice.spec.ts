@@ -336,9 +336,9 @@ describe('a slice of a table item', () => {
         expect(
             Pets.slice(object({ kind: string('CAT', 'FISH') })).preconditions,
         ).toEqual([{ segments: ['kind'], in: [{ S: 'CAT' }, { S: 'FISH' }] }])
-        // a slice by a name holds the variants that hold the name, and the guard reads the name
+        // a slice by a name holds the variants that hold the name, and the guard reads their tags
         expect(Pets.slice(object({ lives: number })).preconditions).toEqual([
-            { segments: ['lives'], type: 'N' },
+            { segments: ['kind'], in: [{ S: 'CAT' }, { S: 'FISH' }] },
         ])
     })
 
@@ -435,10 +435,7 @@ describe('the guard of a slice', () => {
         )
         // @ts-expect-error the type refuses a pattern that narrows `x` of `B`, and the run time keeps the variants that fit
         expect(Overlap.slice(object({ x: string('a') })).preconditions).toEqual(
-            [
-                { segments: ['x'], in: [{ S: 'a' }] },
-                { segments: ['kind'], in: [{ S: 'A' }] },
-            ],
+            [{ segments: ['kind'], in: [{ S: 'A' }] }],
         )
     })
 })
