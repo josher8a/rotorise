@@ -1977,7 +1977,25 @@ export const leanSlice = (
     ].join('\n')
 }
 
-export type PathStep = string | number | { readonly narrow: AnyCodec }
+export type PathStep =
+    | string
+    | number
+    | { readonly narrow: AnyCodec }
+    | { readonly drop: AnyCodec }
+
+/** The reason that no Lean row states a path with a `drop` step. */
+const dropUnstated =
+    'a drop step: the model states drop as the complement of narrowC, and the pool law "at a place that a path reaches, drop keeps each option that narrow does not keep" checks the host drop against the host narrow at each place'
+
+/** `drop` as a value. The host gives a selection no form that returns its refusal, so the catch reads it here. */
+const dropResult = (codec: AnyCodec, pattern: AnyCodec): Result<AnyCodec> => {
+    try {
+        return drop(codec, pattern)
+    } catch (thrown) {
+        if (thrown instanceof CodecError) return thrown
+        throw thrown
+    }
+}
 
 /**
  * **What `at` decides at one path**, read from outside the host.
@@ -2031,7 +2049,10 @@ const reach = (
         const segments = run
         reached = andThen(
             andThen(reached, (codec) => atResult(codec, segments)),
-            (codec) => narrowResult(codec, step.narrow),
+            (codec) =>
+                'narrow' in step
+                    ? narrowResult(codec, step.narrow)
+                    : dropResult(codec, step.drop),
         )
         run = []
     }
@@ -2143,6 +2164,8 @@ export type PathVectors = {
     readonly name: string
     readonly codec: AnyCodec
     readonly paths: readonly (readonly PathStep[])[]
+    /** The paths with a `drop` step. The type vectors state them, and no Lean row states them. */
+    readonly drops?: readonly (readonly PathStep[])[]
 }
 
 const leanSeg = (step: string | number): string =>
@@ -2374,15 +2397,19 @@ export const leanPath = (
             node?.kind === 'union' && !reachable(def).has(node)
                 ? node.options
                 : undefined
+        // An option of the union may be a `ref`, as the one option that a narrow keeps may be, and the
+        // frame of the model is its target
         const sameAt = (t: Term, i: number): boolean => {
             const o = options?.[i]
             if (o === undefined) return same(t)
             const u = underRefs(t)
+            const v = underRefs(o)
             return (
-                u === o ||
+                u === v ||
                 (u !== undefined &&
+                    v !== undefined &&
                     closedPrint(u, at, bound).text ===
-                        closedPrint(o, at, bound).text)
+                        closedPrint(v, at, bound).text)
             )
         }
         if (
@@ -2402,6 +2429,8 @@ export const leanPath = (
     const preconditions = new Map<string, Set<string>>()
     paths.forEach((steps, i) => {
         const at = `${name}.path${i}`
+        if (steps.some((step) => typeof step === 'object' && 'drop' in step))
+            return refuse(at, dropUnstated)
         const clauses = steps.flatMap((step, k) =>
             typeof step === 'object' ? [k] : [],
         )
@@ -2429,8 +2458,9 @@ export const leanPath = (
                 'no union stands before the clause: a row narrows the options of one union',
             )
         }
-        // `k` is the only step with a clause. The checker relates the index to neither (TS2532, TS2345).
-        const clause = (steps[k] as Exclude<PathStep, string | number>).narrow
+        // `k` is the only step with a clause, and the refusal above leaves no `drop` step. The checker
+        // relates the index to neither (TS2532, TS2345).
+        const clause = (steps[k] as { readonly narrow: AnyCodec }).narrow
         const rest = steps.slice(k + 1) as readonly (string | number)[]
         const options = underRefs(before.codec.def)
         if (options?.kind !== 'union')

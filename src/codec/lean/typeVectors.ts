@@ -1072,12 +1072,14 @@ const pathRoot = (
                 })
                 return
             }
-            const head = run.length === 0 ? 'narrow(' : 'narrow(at('
+            const op = 'narrow' in s ? 'narrow' : 'drop'
+            const pattern = 'narrow' in s ? s.narrow : s.drop
+            const head = run.length === 0 ? `${op}(` : `${op}(at(`
             const tuple = run.map((r) => r.text).join(', ')
             const mid = run.length === 0 ? '' : `, [${tuple}])`
             const moved = offsets.map((o) => o + head.length)
             placed(head.length + call.length + ', ['.length, moved)
-            call = `${head}${call}${mid}, ${p.clause(s.narrow)})`
+            call = `${head}${call}${mid}, ${p.clause(pattern)})`
             offsets = moved
             run = []
         })
@@ -1091,7 +1093,7 @@ const pathRoot = (
         }
     }
     const b = block()
-    for (const path of vectors.paths) {
+    for (const path of [...vectors.paths, ...(vectors.drops ?? [])]) {
         const host = hostAt(vectors.codec, path)
         const none = noneAt(vectors.codec, path)
         // A vacant path with no hop that the path cannot take is the bottom of a clause. The type

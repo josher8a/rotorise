@@ -970,23 +970,24 @@ type NarrowEach<Fs, CT, Out extends boolean> = Fs extends [
           ...NarrowEach<R, CT, Out>,
       ]
     : []
-/** **A narrow keeps one frame of the place**: the union of the kept options, as at run time. */
-type PlaceOf<Ks> = Ks extends [unknown, unknown, ...unknown[]]
-    ? Ks extends [[unknown, infer Env], ...unknown[]]
-        ? [
+/**
+ * **A narrow keeps one frame of the place**: the union of the kept options, as at run time. One kept
+ * option keeps the union too, so an option that is a union stays one option of a second narrow.
+ */
+type PlaceOf<Ks> = Ks extends [[unknown, infer Env], ...unknown[]]
+    ? [
+          [
               [
-                  [
-                      'union',
-                      {
-                          [I in keyof Ks]: Ks[I] extends [infer T, unknown]
-                              ? T
-                              : never
-                      },
-                  ],
-                  Env,
+                  'union',
+                  {
+                      [I in keyof Ks]: Ks[I] extends [infer T, unknown]
+                          ? T
+                          : never
+                  },
               ],
-          ]
-        : Ks
+              Env,
+          ],
+      ]
     : Ks
 
 export type HoldsFree<Fs> = Fs extends unknown[]

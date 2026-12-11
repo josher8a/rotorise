@@ -54,7 +54,10 @@ describe('a clause at the root refuses the row of an option that it dropped', ()
         const dogs = narrow(at(item(Pets), []), object({ kind: string('dog') }))
         const read = dogs.decode(row({ kind: 'cat', lives: 9 }))
         expect(read).toBeInstanceOf(CodecError)
-        expect(String(read)).toMatch(/is not one of 'dog'/)
+        // the kept options stay one union with its tag, as two kept options do
+        expect(String(read)).toMatch(
+            /is not a variant of 'kind'; expected 'dog'/,
+        )
         expect(dogs.unsafeDecode(row({ kind: 'dog', bark: 'w' }))).toEqual({
             kind: 'dog',
             bark: 'w',

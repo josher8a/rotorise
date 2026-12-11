@@ -1297,6 +1297,10 @@ const refObjects: readonly Slice[] = (() => {
 const plainPath = (path: readonly PathStep[]): boolean =>
     path.every((step) => typeof step !== 'object')
 
+/** A path with a `drop` step, which the type vectors state and no Lean row states. */
+const dropsIn = (path: readonly PathStep[]): boolean =>
+    path.some((step) => typeof step === 'object' && 'drop' in step)
+
 /** The segments of a path below the codec, at most. */
 const PATH_DEPTH = 3
 
@@ -1313,7 +1317,8 @@ const NARROW_DEPTH = 1
  * the host lets a codec stand, to {@link PATH_DEPTH} segments. Past a resolved codec, a path tries
  * the steps that the codec declares at its top, one name and one position. A path under a `narrow` starts at each
  * path where the host resolves a union that {@link drawsNarrowing} accepts, with each clause of {@link clauseVocabulary} at each name
- * of an option, and grows under the clause to {@link NARROW_DEPTH} segments.
+ * of an option, and grows under the clause to {@link NARROW_DEPTH} segments. A path that ends at a
+ * `drop` step takes the same place and the same pattern.
  */
 const pathsOf = (codec: AnyCodec): (readonly PathStep[])[] => {
     const names = new Set<string>()
@@ -1370,21 +1375,22 @@ const pathsOf = (codec: AnyCodec): (readonly PathStep[])[] => {
                 ),
             )
             const depth = Math.min(left, NARROW_DEPTH)
+            // `drop` keeps the options that `narrow` drops, so each pattern of a narrow step is a pattern
+            // of a drop step at the same place. A drop step states its place alone: a segment below it
+            // walks the options as a segment below a narrow does, and the bridge pays for each row in time
+            const both = (pattern: AnyCodec) => {
+                grow([...path, { narrow: pattern }], depth)
+                grow([...path, { drop: pattern }], 0)
+            }
             for (const key of keys) {
                 for (const make of clauseVocabulary)
-                    grow(
-                        [...path, { narrow: object({ [key]: make() }) }],
-                        depth,
-                    )
+                    both(object({ [key]: make() }))
                 // narrow keeps joins, so a union pattern keeps each option that one of its options keeps
-                grow([...path, { narrow: joinOf(key, 'a', key, 'p') }], depth)
+                both(joinOf(key, 'a', key, 'p'))
             }
             const [first, second] = [...keys]
             if (first !== undefined && second !== undefined)
-                grow(
-                    [...path, { narrow: joinOf(first, 'p', second, 'x') }],
-                    depth,
-                )
+                both(joinOf(first, 'p', second, 'x'))
         }
         if (decided.kind === 'refused' || decided.kind === 'vacant') return
         if (left > 0)
@@ -1440,7 +1446,12 @@ const pathVectorsOf = (
 ): PathVectors[] => {
     const vectors: PathVectors[] = []
     for (const codec of new Set(codecs)) {
-        const one = { name: 'path', codec, paths: pathsOf(codec) }
+        const all = pathsOf(codec)
+        const one = {
+            name: 'path',
+            codec,
+            paths: all.filter((path) => !dropsIn(path)),
+        }
         let printed: string
         try {
             printed = leanPath(one)
@@ -1451,7 +1462,11 @@ const pathVectorsOf = (
         }
         if (seen.has(printed)) continue
         seen.add(printed)
-        vectors.push({ ...one, name: `path_${tag(printed)}` })
+        vectors.push({
+            ...one,
+            drops: all.filter(dropsIn),
+            name: `path_${tag(printed)}`,
+        })
     }
     return vectors
 }
@@ -1472,9 +1487,11 @@ const decisionsOf = (
     const print = (codec: AnyCodec): string =>
         leanGraphOf(codec, 'decision', bound())
     const stepKey = (step: PathStep): string =>
-        typeof step === 'object'
-            ? `narrow{${print(step.narrow)}}`
-            : String(step)
+        typeof step !== 'object'
+            ? String(step)
+            : 'narrow' in step
+              ? `narrow{${print(step.narrow)}}`
+              : `drop{${print(step.drop)}}`
     const decided = new Map<string, string>()
     for (const codec of new Set(
         seeds.flatMap((one) => one.pairs.flatMap((p) => [p.left, p.right])),
@@ -1486,7 +1503,7 @@ const decisionsOf = (
             if (!(error instanceof LeanUnemittable)) throw error
             continue
         }
-        for (const path of pathsOf(codec)) {
+        for (const path of pathsOf(codec).filter((path) => !dropsIn(path))) {
             let clause: string
             try {
                 clause = path.map(stepKey).join('.')
@@ -2206,6 +2223,10 @@ describe('the generated pool, against the model', () => {
                     (n, v) => n + v.paths.filter((p) => !plainPath(p)).length,
                     0,
                 ),
+                dropPaths: one.paths.reduce(
+                    (n, v) => n + (v.drops?.length ?? 0),
+                    0,
+                ),
             })),
             dropped: Object.fromEntries([...dropped].sort()),
         }).toMatchInlineSnapshot(`
@@ -2224,6 +2245,7 @@ describe('the generated pool, against the model', () => {
                 "clauses": 5068,
                 "codecsPathed": 234,
                 "disjoints": 1102,
+                "dropPaths": 5089,
                 "guards": 0,
                 "pairs": 1102,
                 "paths": 2021,
@@ -2237,6 +2259,7 @@ describe('the generated pool, against the model', () => {
                 "clauses": 5775,
                 "codecsPathed": 179,
                 "disjoints": 1133,
+                "dropPaths": 4356,
                 "guards": 0,
                 "pairs": 1133,
                 "paths": 1745,
@@ -2250,6 +2273,7 @@ describe('the generated pool, against the model', () => {
                 "clauses": 6075,
                 "codecsPathed": 178,
                 "disjoints": 1106,
+                "dropPaths": 6047,
                 "guards": 0,
                 "pairs": 1106,
                 "paths": 1723,
@@ -2423,7 +2447,7 @@ describe('the generated pool, against the model', () => {
                     ).length,
                 }).toEqual({
                     slots: { kept: 2952, repicked: 140, lost: 249, gained: 9 },
-                    removed: 36597,
+                    removed: 44398,
                     removedNamedRows: 210,
                     removedSlices: 33,
                 })
@@ -2790,10 +2814,10 @@ describe('the generated pool, against the model', () => {
             foreignRows: rowsOf('decoded', 'refuse') - pathForeign,
             pathForeignRows: pathForeign,
         }).toEqual({
-            acceptedPathRows: 20548,
-            decodedRows: 6984,
+            acceptedPathRows: 36040,
+            decodedRows: 21819,
             foreignRows: 7,
-            pathForeignRows: 6265,
+            pathForeignRows: 21100,
         })
         expect(files.map(([file]) => file)).toEqual([
             'codecs.ts',
@@ -3007,6 +3031,7 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         return {
             pairs: built.flatMap((one) => one.pairs),
             slices: built.flatMap((one) => one.slices),
+            paths: built.flatMap((one) => one.paths),
         }
     }
     const merge = meet as unknown as (a: AnyCodec, b: AnyCodec) => unknown
@@ -3513,6 +3538,110 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             // a value of an option that the clause meets in part lies in `exclude` and outside `drop`
             between: 1678,
             unsquared: 0,
+        })
+    })
+
+    /**
+     * **At a place, `drop` keeps the options that `narrow` does not keep.** The kernel checks the
+     * options that the located `narrow` keeps at each place of the path pool (`NarrowRowsC`), and
+     * the `drop` of the model is the complement of `narrowC`. This law closes the square at the
+     * same places: each value of the place lies in `narrow` or in `drop`, `drop` after `narrow`
+     * keeps no value, `narrow` after `narrow` keeps what `narrow` keeps, and each value that `drop`
+     * keeps lies outside `extract` and inside `exclude`.
+     */
+    it('at a place that a path reaches, drop keeps each option that narrow does not keep, and no value of the pattern', () => {
+        const { paths } = poolOf()
+        type Accepts = { encode: (v: unknown) => unknown }
+        const select = (op: unknown, c: unknown, p: AnyCodec): Accepts =>
+            (op as (c: unknown, p: AnyCodec) => Accepts)(c, p)
+        const accepts = (c: Accepts, v: unknown): boolean =>
+            !failed(c.encode(v))
+        const count = {
+            cases: 0,
+            values: 0,
+            narrowed: 0,
+            dropped: 0,
+            outside: 0,
+            unselected: 0,
+            undrawn: 0,
+        }
+        const broken: string[] = []
+        for (const v of paths) {
+            for (const path of v.paths) {
+                const step = path[path.length - 1]
+                // a path that ends at its clause states one place and one clause, once
+                if (typeof step !== 'object' || !('narrow' in step)) continue
+                const decided = hostAt(v.codec, path.slice(0, -1))
+                if (decided.kind !== 'resolved') continue
+                const place = decided.codec
+                const P = step.narrow
+                const some = select(narrow, place, P)
+                const apart = select(dropApart, place, P)
+                const none = select(dropApart, some, P)
+                const twice = select(narrow, some, P)
+                count.cases++
+                // `extract` and `exclude` refuse a pattern that splits a member of a dissection
+                let sides: { kept: Accepts; rest: Accepts } | undefined
+                try {
+                    sides = {
+                        kept: select(extract, place, P),
+                        rest: select(exclude, place, P),
+                    }
+                } catch {
+                    count.unselected++
+                }
+                const values: unknown[] = []
+                for (let seed = 1; seed <= 6; seed++) {
+                    const value = drawn(place, seed)
+                    if (
+                        value !== undefined &&
+                        !failed(place.encode(value as never))
+                    )
+                        values.push(value)
+                }
+                if (values.length === 0) count.undrawn++
+                const at = `${v.name} ${shown(path.slice(0, -1))} ${shown(termOf(P))}`
+                for (const value of values) {
+                    count.values++
+                    const kept = accepts(some, value)
+                    const out = accepts(apart, value)
+                    if (kept) count.narrowed++
+                    if (out) count.dropped++
+                    if (!kept && !out)
+                        broken.push(
+                            `${at} located neither narrow nor drop ${shown(value)}`,
+                        )
+                    if (accepts(none, value))
+                        broken.push(
+                            `${at} located drop after narrow keeps ${shown(value)}`,
+                        )
+                    if (accepts(twice, value) !== kept)
+                        broken.push(
+                            `${at} located narrow is not idempotent ${shown(value)}`,
+                        )
+                    if (sides === undefined || !out) continue
+                    count.outside++
+                    if (accepts(sides.kept, value))
+                        broken.push(
+                            `${at} located extract and drop share ${shown(value)}`,
+                        )
+                    if (!accepts(sides.rest, value))
+                        broken.push(
+                            `${at} located drop lies outside exclude ${shown(value)}`,
+                        )
+                }
+            }
+        }
+        expect(broken).toEqual([])
+        expect(count).toEqual({
+            cases: 15492,
+            values: 91010,
+            narrowed: 7258,
+            dropped: 84656,
+            outside: 84656,
+            unselected: 0,
+            // a place whose six draws give no value that the place accepts
+            undrawn: 257,
         })
     })
 })

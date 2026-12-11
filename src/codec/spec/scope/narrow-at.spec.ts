@@ -16,6 +16,7 @@ import {
     CodecError,
     decimal,
     discriminatedUnion,
+    drop,
     fill,
     held,
     item as itemOf,
@@ -25,6 +26,7 @@ import {
     optional,
     path,
     preconditions,
+    ref,
     refine,
     scope,
     string,
@@ -183,6 +185,23 @@ describe('a clause narrows the frontier of `at`', () => {
         ).not.toBeInstanceOf(CodecError)
         // @ts-expect-error the clause separates the option that declares `b`
         expect(place.encode({ tag: 'B', b: 'x' })).toBeInstanceOf(CodecError)
+    })
+
+    // A union on a cycle stays one option of the union that holds it. `narrow` keeps a set of the
+    // options of the place, and narrowing the kept set again by the same pattern keeps the same set
+    it('narrow keeps the frame of a union where it keeps one option, so a second narrow by the same pattern keeps the same option', () => {
+        const { Holder } = scope({
+            Node: union([number, object({ m: ref('Node') })]),
+            Holder: object({ u: union([string, ref('Node')]) }),
+        })
+        const P = object({ m: number })
+        const once = narrow(atOf(itemOf(Holder), ['u']), P)
+        const twice = narrow(once, P)
+        const one: Decoded<typeof twice> = 1
+        expect(once.encode(one)).toEqual({ N: '1' })
+        expect(twice.encode(one)).toEqual({ N: '1' })
+        // the type of `drop` is `never` here, as the run time keeps no option
+        expect(drop(once, P).encode(one as never)).toBeInstanceOf(CodecError)
     })
 
     // A narrow keeps whole options, so its guard is the set of the items of the kept options. At a
@@ -836,8 +855,11 @@ describe('a path keeps every item that the codec reads readable', () => {
             atOf(Pets, ['owner']),
             object({ kind: string('DOG') }),
         )
+        // the place keeps one option: the summand `DOG`, in the frame of the union
         const def = termOf(dogs)
-        expect(def.kind).toBe('object')
+        expect(
+            def.kind === 'union' && def.options.map((option) => option.kind),
+        ).toEqual(['object'])
         // @ts-expect-error the type keeps the summand that the clause keeps, as the run time does
         const cat: Decoded<typeof dogs> = { kind: 'CAT', tag: 1 }
         expect(dogs.encode(cat)).toBeInstanceOf(CodecError)
