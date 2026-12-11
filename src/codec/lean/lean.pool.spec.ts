@@ -1369,12 +1369,22 @@ const pathsOf = (codec: AnyCodec): (readonly PathStep[])[] => {
                     t.kind === 'object' ? Object.keys(t.body.fields) : [],
                 ),
             )
-            for (const key of keys)
+            const depth = Math.min(left, NARROW_DEPTH)
+            for (const key of keys) {
                 for (const make of clauseVocabulary)
                     grow(
                         [...path, { narrow: object({ [key]: make() }) }],
-                        Math.min(left, NARROW_DEPTH),
+                        depth,
                     )
+                // narrow keeps joins, so a union pattern keeps each option that one of its options keeps
+                grow([...path, { narrow: joinOf(key, 'a', key, 'p') }], depth)
+            }
+            const [first, second] = [...keys]
+            if (first !== undefined && second !== undefined)
+                grow(
+                    [...path, { narrow: joinOf(first, 'p', second, 'x') }],
+                    depth,
+                )
         }
         if (decided.kind === 'refused' || decided.kind === 'vacant') return
         if (left > 0)
@@ -1387,6 +1397,15 @@ const pathsOf = (codec: AnyCodec): (readonly PathStep[])[] => {
     // codec against itself
     return paths.filter((path) => path.length > 0)
 }
+
+/** A union pattern of two objects, each with one text literal at a name. */
+const joinOf = (k1: string, s1: string, k2: string, s2: string): AnyCodec =>
+    erase(
+        union([
+            object({ [k1]: erase(string(s1)) }),
+            object({ [k2]: erase(string(s2)) }),
+        ]),
+    )
 
 /** **A union that the draw narrows**: a union under its `ref`s, recursive or not. */
 const drawsNarrowing = (decided: HostAt): boolean => {
@@ -2211,7 +2230,7 @@ describe('the generated pool, against the model', () => {
                 "seed": 20261004,
                 "separations": 1102,
                 "slices": 109,
-                "whenPaths": 5912,
+                "whenPaths": 6439,
               },
               {
                 "assignments": 25,
@@ -2224,7 +2243,7 @@ describe('the generated pool, against the model', () => {
                 "seed": 1,
                 "separations": 1133,
                 "slices": 108,
-                "whenPaths": 5659,
+                "whenPaths": 6215,
               },
               {
                 "assignments": 35,
@@ -2237,7 +2256,7 @@ describe('the generated pool, against the model', () => {
                 "seed": 4,
                 "separations": 1106,
                 "slices": 117,
-                "whenPaths": 6984,
+                "whenPaths": 7687,
               },
             ],
           }
@@ -2404,7 +2423,7 @@ describe('the generated pool, against the model', () => {
                     ).length,
                 }).toEqual({
                     slots: { kept: 2952, repicked: 140, lost: 249, gained: 9 },
-                    removed: 36169,
+                    removed: 36597,
                     removedNamedRows: 210,
                     removedSlices: 33,
                 })
@@ -2771,10 +2790,10 @@ describe('the generated pool, against the model', () => {
             foreignRows: rowsOf('decoded', 'refuse') - pathForeign,
             pathForeignRows: pathForeign,
         }).toEqual({
-            acceptedPathRows: 19004,
-            decodedRows: 6191,
+            acceptedPathRows: 20548,
+            decodedRows: 6984,
             foreignRows: 7,
-            pathForeignRows: 5513,
+            pathForeignRows: 6265,
         })
         expect(files.map(([file]) => file)).toEqual([
             'codecs.ts',

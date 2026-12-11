@@ -219,6 +219,12 @@ decoded|refuse|14b76f2a1d|at(narrow(at(C.p14b76f2a1d_w, ["r", "b"]), object({ y:
 decoded|refuse|14b76f2a1d|at(narrow(at(C.p14b76f2a1d_w, ["r", "b"]), object({ y: string("q") })), []) foreign 1
 decoded|refuse|14b76f2a1d|at(narrow(at(C.p14b76f2a1d_w, ["r", "b"]), object({ y: string("x") })), []) foreign 1
 decoded|refuse|14b76f2a1d|at(narrow(at(C.p14b76f2a1d_w, ["r", "b"]), object({ y: string("y") })), []) foreign 1
+decoded|refuse|14b76f2a1d|at(narrow(at(C.p14b76f2a1d_w, ["r", "b"]), union([object({ a: string("a") }), object({ a: string("p") })])), []) foreign 1
+decoded|refuse|14b76f2a1d|at(narrow(at(C.p14b76f2a1d_w, ["r", "b"]), union([object({ b: string("a") }), object({ b: string("p") })])), []) foreign 1
+decoded|refuse|14b76f2a1d|at(narrow(at(C.p14b76f2a1d_w, ["r", "b"]), union([object({ v: string("a") }), object({ v: string("p") })])), []) foreign 1
+decoded|refuse|14b76f2a1d|at(narrow(at(C.p14b76f2a1d_w, ["r", "b"]), union([object({ x: string("a") }), object({ x: string("p") })])), []) foreign 1
+decoded|refuse|14b76f2a1d|at(narrow(at(C.p14b76f2a1d_w, ["r", "b"]), union([object({ x: string("p") }), object({ y: string("x") })])), []) foreign 1
+decoded|refuse|14b76f2a1d|at(narrow(at(C.p14b76f2a1d_w, ["r", "b"]), union([object({ y: string("a") }), object({ y: string("p") })])), []) foreign 1
 decoded|refuse|b3aa5bd4bf|Decoded of the codec = { a: "x", c: "y" }
 drop|refuse|0a9afa9e26|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|0a9afa9e26|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
@@ -388,6 +394,7 @@ path|accept|8726a2d013|at(C.p8726a2d013_w, ["r", "a", "b"])
 path|accept|8726a2d013|at(narrow(at(C.p8726a2d013_w, ["r", "a"]), object({ b: string("a") })), ["b"])
 path|accept|8726a2d013|at(narrow(at(C.p8726a2d013_w, ["r", "a"]), object({ b: string("a", "b") })), ["b"])
 path|accept|8726a2d013|at(narrow(at(C.p8726a2d013_w, ["r", "a"]), object({ b: string("b") })), ["b"])
+path|accept|8726a2d013|at(narrow(at(C.p8726a2d013_w, ["r", "a"]), union([object({ b: string("a") }), object({ b: string("p") })])), ["b"])
 path|accept|f604ff027e|at(C.pf604ff027e_w, ["r", "a", "b"])
 site|construct|refuse|0150fdd4|kind_mixed.otherpath_spec_neg
 site|construct|refuse|0dc91cde|kind_mixed.nopath_spec_neg
