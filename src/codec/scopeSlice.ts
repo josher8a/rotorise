@@ -476,13 +476,7 @@ type SliceKeys<
                           >
                         : SliceKeys<S, R, PS, Leaf | 'f', Nested>
                     : [FieldSpecList<S[K]>] extends [never]
-                      ? SliceKeys<
-                            S,
-                            R,
-                            PS,
-                            Leaf | FitsCodec<S[K], PS[K]>,
-                            Nested
-                        >
+                      ? SliceKeys<S, R, PS, Leaf | LeafFit<S[K], PS[K]>, Nested>
                       : [FieldSpecList<PS[K]>] extends [never]
                         ? SliceKeys<
                               S,
@@ -559,10 +553,28 @@ type SlicePositions<
 type SlotSlice<A, P> = FitsCodec<A, P> extends 't'
     ? { fit: 't' }
     : [FieldSpecList<A>] extends [never]
-      ? { fit: FitsCodec<A, P> }
+      ? { fit: LeafFit<A, P> }
       : [FieldSpecList<P>] extends [never]
         ? { fit: FitsCodec<A, P> }
         : SliceSummands<FieldSpecList<A>, FieldSpecList<P>>
+/**
+ * The fit of a slot that carries no spec. The run time splits a slot whose summands are all objects,
+ * through each `ref`, and an object summand of the pattern keeps a part. The type reads no summand
+ * where no spec lists it. Such a slot may hold a part that fits, so its fit is `'u'` where the type
+ * answers `'f'`, and both slices keep the option.
+ */
+type LeafFit<A, P> = FitsCodec<A, P> extends 'f'
+    ? [PatternNodes<[TermOf<Marks<A>>], []>] extends [['object', ...unknown[]]]
+        ? [
+              Extract<
+                  PatternNodes<[TermOf<Marks<P>>], []>,
+                  ['object', ...unknown[]]
+              >,
+          ] extends [never]
+            ? 'f'
+            : 'u'
+        : 'f'
+    : FitsCodec<A, P>
 
 type ReplacePosition<
     Slot,

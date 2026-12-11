@@ -375,5 +375,6 @@ text|construct|refuse|9013a116|kind_lacking.otherpath_spec_neg
 text|construct|refuse|a49622a4|kind_optional.armpath_spec_neg
 text|construct|refuse|dfb3f055|kind_lacking.nopath_spec_neg
 text|construct|refuse|fa506674|kind_optional.nopath_spec_neg
-value|accept|51086640d5|extract({ tree: object({ kind: string("branch"), kids: object({ kind: string("leaf") }) }) }) member 0 value 0
 value|refuse|51086640d5|exclude({ tree: object({ kind: string("branch"), kids: object({ kind: string("leaf") }) }) }) member 0 value 0
+value|refuse|51086640d5|extract({ tree: object({ kind: string("branch"), kids: object({ kind: string("leaf") }) }) }) member 0 value 2
+value|refuse|51086640d5|extract({ tree: object({ kind: string("branch"), kids: object({ kind: string("leaf") }) }) }) member 0 value 3

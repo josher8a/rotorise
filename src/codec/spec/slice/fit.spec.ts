@@ -1218,6 +1218,56 @@ describe('the type of extract keeps an option whose refinement lies inside a uni
     })
 })
 
+describe('the type of extract keeps each value that the run time keeps where a slot splits through a ref', () => {
+    it('keeps in the extraction a holder whose branch holds a leaf, though the kids of the branch reach the tree through a ref', () => {
+        const leaf = object({ kind: string('leaf') })
+        const { Tree } = scope({
+            Branch: object({
+                kind: string('branch'),
+                kids: union([leaf, ref('Tree')]),
+            }),
+            Tree: union([leaf, ref('Branch')]),
+        })
+        const forest = union([
+            object({ tag: string('holder'), tree: Tree }),
+            object({ tag: string('other'), tree: leaf }),
+        ])
+        const pattern = object({
+            tree: object({ kind: string('branch'), kids: leaf }),
+        })
+        const kept = extract(forest, pattern)
+        const rest = exclude(forest, pattern)
+        type Holder<T> = { readonly tag: 'holder'; readonly tree: T }
+        type Leaf = { readonly kind: 'leaf' }
+        expectTypeOf<
+            Holder<{
+                readonly kind: 'branch'
+                readonly kids: Leaf
+            }> extends Decoded<typeof kept>
+                ? true
+                : false
+        >().toEqualTypeOf<true>()
+        expectTypeOf<
+            Holder<Leaf> extends Decoded<typeof rest> ? true : false
+        >().toEqualTypeOf<true>()
+        const leafStored = { M: { kind: { S: 'leaf' } } }
+        expect(
+            kept.decode({
+                M: {
+                    tag: { S: 'holder' },
+                    tree: { M: { kind: { S: 'branch' }, kids: leafStored } },
+                },
+            }),
+        ).toEqual({
+            tag: 'holder',
+            tree: { kind: 'branch', kids: { kind: 'leaf' } },
+        })
+        expect(
+            rest.decode({ M: { tag: { S: 'holder' }, tree: leafStored } }),
+        ).toEqual({ tag: 'holder', tree: { kind: 'leaf' } })
+    })
+})
+
 describe('a fit walk decides a chain of recursive entries up to the depth bound, and answers unknown past it', () => {
     it('decides a fit that enters 13 recursive entries, and answers unknown for a fit that enters 14', () => {
         const option = scope({
