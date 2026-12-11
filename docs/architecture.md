@@ -534,7 +534,12 @@ they share a value, or that the type cannot decide: at a wide literal value, a b
 them, at a spread, and at a `ref` that the type does not bind. The type of `narrow(located, pattern)`
 removes an option apart from the pattern, and the type of `drop(codec, pattern)` removes an option
 that shares a value with the pattern. An undecided option stays on each side, so each type holds each
-value that the run time keeps. Where the place holds an unbound `ref`, the type of a located drop is
+value that the run time keeps. The type of `extract(codec, pattern)` and of `exclude(codec, pattern)`
+decides the fit by the rules of the run time, in the order of the run time, and answers that the
+option fits, that it does not fit, or that the type cannot decide: at two binary literals, because the
+type of a binary literal holds no bytes, at two nodes that the type cannot tell apart, at a `ref`
+that the type does not bind, and past the bound of depth or of parts. An undecided option stays on
+each side. Where the place holds an unbound `ref`, the type of a located drop is
 the type of `exclude(codec, pattern)`. The guard of `drop(codec, pattern)` is the tag of the kept
 options. A selection is a step of the
 location of the codec, as a clause of `narrow(located, pattern)` is: `at` continues from the result,
