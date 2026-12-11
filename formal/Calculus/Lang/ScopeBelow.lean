@@ -15,14 +15,21 @@ a name depends on the orientation, so the row reads the orientation, and `below`
 both orientations. The walk is the walk of `Scoped.disjoint`. A fuel bounds the walk, and an empty
 fuel answers `false`.
 
+A set is below a set where the left element is below the right element, and the right element
+reaches no adapter (`famSetS`). The lift of a set is not monotone in its element at DynamoDB:
+an element codec outside the top can send two elements of one set to two kinds of set. A set over
+a restriction of the top is monotone (`TopLaws.set_mono`), so the row reads `belowTop`. A list is
+below a list where the right shape writes each length that the left shape writes, and each pair of
+positions at a common length is below (`listLeG`).
+
 `Scoped.below_sound` states the soundness against `Closed.meaning`. The pairs that the walk visits
 form one relation (`Vis`), and the relation is post-fixed up to the unfolding of two entries
 (`vis_postW`). The proof is a rule induction on the derivation of the left answer (`Eval`). The
 right side has no derivation, because the proof must produce the right answer. So the proof reads
 the right operand by a strong induction on the index of the right entry: an unguarded edge of a
 closed codec lowers the entry (`SSys.order`), and `rightS` unfolds an entry at an unguarded
-position only. An object reads its positions one layer down, so the proof cuts each position at
-the depth (`trunc`), as the proof of `Scoped.compat` does.
+position only. A set, a list and an object read their positions one layer down, so the proof
+cuts each position at the depth (`trunc`), as the proof of `Scoped.compat` does.
 -/
 
 namespace Calculus.Alg.Scoped
@@ -72,6 +79,18 @@ def absentOkG (o : Orient) : SlotMode B → Bool
     right slot accepts it too. -/
 def absentLeG (o : Orient) (m m' : SlotMode B) : Bool := !absentOkG o m || absentOkG o m'
 
+/-- **A list shape below another**, at the pair test `T`: the right shape writes each length that
+    the left shape writes, and each pair of positions at a common length passes `T`. A left shape
+    with no spread writes one length. A left spread writes each length from its arity up, so the
+    right shape has a spread and an arity at most the left arity. -/
+def listLeG {X Y : Type} (T : X → Y → Bool) (pre : List X) (sp : Option X) (suf : List X)
+    (pre₂ : List Y) (sp₂ : Option Y) (suf₂ : List Y) : Bool :=
+  (match sp, sp₂ with
+    | none, _ => (rowOfG pre₂ sp₂ suf₂ (pre.length + suf.length)).isSome
+    | some _, some _ => decide (pre₂.length + suf₂.length ≤ pre.length + suf.length)
+    | some _, none => false) &&
+    alignedAll (allZipT T) pre sp suf pre₂ sp₂ suf₂
+
 /-- **The family of a left object**: a right object where, at each name, the left slot is below the
     right slot at presence and at absence, and the left block is below the right block; or an
     `opaq`. `kid` is the test of a position of the left object below a guard. -/
@@ -87,6 +106,27 @@ def famObjS (o : Orient) {fs : Finset String} {md : {x // x ∈ fs} → SlotMode
   | .node .opaq _ => true
   | _ => false
 
+/-- **The family of a left set**: a right set whose element reaches no adapter (`belowTop`), where
+    the left element is below the right element at the pair test `kid` below a guard; or an `opaq`.
+    A set over an element outside the top can refuse a set whose elements the element accepts, so
+    the family reads `belowTop`. -/
+def famSetS (kid : Graph B NR → Bool) : Graph B NR → Bool
+  | .node .set b => belowTop sR (b ()) && kid (b ())
+  | .node .opaq _ => true
+  | _ => false
+
+/-- **The family of a left list**: a right list that writes each length that the left list writes,
+    where each pair of positions at a common length passes the pair test `kid`; or an `opaq`. -/
+def famListS {n m : Nat} {s : Fin 2} (kid : (TOp.list n s m (B := B)).Pos → Graph B NR → Bool) :
+    Graph B NR → Bool
+  | .node (.list _ _ _) b =>
+      listLeG kid (listPartsX (B := B) (a := n) (s := s) (b := m) fun p => p).1
+        (listPartsX (B := B) (a := n) (s := s) (b := m) fun p => p).2.1
+        (listPartsX (B := B) (a := n) (s := s) (b := m) fun p => p).2.2
+        (listParts b).1 (listParts b).2.1 (listParts b).2.2
+  | .node .opaq _ => true
+  | _ => false
+
 /-- **The row of containment** at the orientation, one case for each operation of the left
     operand. -/
 def rowSpecS [LeafLe B] (o : Orient) : Row sL sR where
@@ -97,6 +137,8 @@ def rowSpecS [LeafLe B] (o : Orient) : Row sL sR where
     | .union m, _, self, _ => (List.finRange m).all fun p => self p y
     | .prim g, a, _, _ => rightS sR (rs (.node (.prim g) a)) (famPrimS g) y
     | .obj fs md s, a, _, kid => rightS sR (rs (.node (.obj fs md s) a)) (famObjS o a kid) y
+    | .set, a, _, kid => rightS sR (rs (.node .set a)) (famSetS sR (kid ())) y
+    | .list n s m, a, _, kid => rightS sR (rs (.node (.list n s m) a)) (famListS kid) y
     | op, a, _, _ => rightS sR (rs (.node op a)) famTop y
 
 /-- **The walk at a fuel**, the walk of the row of containment at the orientation. -/
@@ -175,6 +217,9 @@ structure SLaws (S : Syn) [Sem S] [LeafLe S.sig] (o : Orient) : Prop where
   prim : ∀ g g', LeafLe.primLe g g' = true → ∀ v,
     ((Mean.ground (B := S.sig) g).f o v).isSome = true →
       ((Mean.ground (B := S.sig) g').f o v).isSome = true
+  /-- The laws of the top. The row of a set reads the monotonicity of a set over a restriction of
+      the top (`TopLaws.set_mono`). -/
+  top : TopLaws S
 
 /-! ## Soundness -/
 
@@ -331,6 +376,95 @@ theorem obj_below {N N' : Nat} (φL : Graph S.sig N → Mean.C S.sig)
       exact absentLe_sound (hmode n) e
   · exact fun _ hv => nomatch hv
 
+/-- **A list shape below another gives a covering row**: at each length that the left shape
+    writes, the right shape writes a row, and each pair of positions stands in the relation that
+    the test implies. -/
+theorem listLeG_sound {X Y : Type} {Ag : X → Y → Prop} {T : X → Y → Bool}
+    (hT : ∀ x y, T x y = true → Ag x y) {pre suf : List X} {sp : Option X}
+    {pre₂ suf₂ : List Y}
+    {sp₂ : Option Y} (h : listLeG T pre sp suf pre₂ sp₂ suf₂ = true) {n : Nat} {r : List X}
+    (hr : rowOfG pre sp suf n = some r) :
+    ∃ r₂, rowOfG pre₂ sp₂ suf₂ n = some r₂ ∧ List.Forall₂ Ag r r₂ := by
+  simp only [listLeG, Bool.and_eq_true] at h
+  obtain ⟨r₂, h₂⟩ : ∃ r₂, rowOfG pre₂ sp₂ suf₂ n = some r₂ := by
+    cases sp with
+    | none =>
+      rw [rowOfG_none_eq] at hr
+      split at hr
+      · next hn => subst hn; exact Option.isSome_iff_exists.mp h.1
+      · exact nomatch hr
+    | some _ =>
+      cases sp₂ with
+      | none => exact nomatch h.1
+      | some _ =>
+        have hl := rowOfG_isSome_len' hr
+        have hc := of_decide_eq_true h.1
+        exact rowOfG_total (by omega)
+  exact ⟨r₂, h₂, alignedAll_forall₂ hT h.2 n r r₂ hr h₂⟩
+
+/-- **A set below another**: where the right element is a restriction of the top, and the right
+    element accepts each datum that the left element accepts, the right set accepts each set that
+    the left set accepts. -/
+theorem set_below [TopLaws S] {c c' : Mean.C S.sig} (hsub : Sub c' (Syn.top (S := S)))
+    (h : ∀ w, (c.f o w).isSome = true → (c'.f o w).isSome = true) :
+    ∀ v, ((TOp.run τ .set fun _ => c).f o v).isSome = true →
+      ((TOp.run τ .set fun _ => c').f o v).isSome = true := by
+  simp only [TOp.run]
+  split
+  · next L hL => exact TopLaws.set_mono L hL o c c' hsub h
+  · exact fun _ hv => nomatch hv
+
+/-- **A list codec below another**: where, at each length that the left shape writes, the right
+    shape writes a row whose positions accept what the left positions accept, the right list
+    accepts each list that the left list accepts. -/
+theorem listCodec_below (L : ListA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d)
+    {pre suf pre' suf' : List (Mean.C S.sig)} {sp sp' : Option (Mean.C S.sig)}
+    (h : ∀ k r₁, rowOfG pre sp suf k = some r₁ →
+      ∃ r₂, rowOfG pre' sp' suf' k = some r₂ ∧
+        List.Forall₂ (fun c c' => ∀ w, (c.f o w).isSome = true → (c'.f o w).isSome = true)
+          r₁ r₂) :
+    ∀ v, ((listCodec L.toSummand pre sp suf).f o v).isSome = true →
+      ((listCodec L.toSummand pre' sp' suf').f o v).isSome = true := by
+  intro v hv
+  rw [listCodec_f] at hv ⊢
+  cases hx : L.p.out v with
+  | none => rw [hx] at hv; exact nomatch hv
+  | some xs =>
+    rw [hx] at hv
+    simp only [Option.bind_some, Option.isSome_map] at hv ⊢
+    unfold alignL at hv ⊢
+    rw [slotsL_eq_rowOfG] at hv ⊢
+    cases h1 : rowOfG pre sp suf xs.length with
+    | none => rw [h1] at hv; exact nomatch hv
+    | some row =>
+      rw [h1] at hv
+      obtain ⟨row', h2, hF⟩ := h _ _ h1
+      rw [h2]
+      simp only [Option.map_some, Option.bind_some] at hv ⊢
+      have hvx := L.p.into_out hx
+      refine LeK.trav (k := Mean.d (B := S.sig) v) row row' xs (hF.imp fun _ _ H u _ => H u)
+        (fun u hu => ?_) hv
+      have := L.d_lt xs u hu
+      rw [← hvx] at this
+      omega
+
+/-- **A list below another**: where, at each length that the left list writes, the right list
+    writes a row whose positions accept what the left positions accept, the right list accepts
+    each list that the left list accepts. -/
+theorem list_below {n m n' m' : Nat} {s s' : Fin 2}
+    {a : (TOp.list n s m (B := S.sig)).Pos → Mean.C S.sig}
+    {b : (TOp.list n' s' m' (B := S.sig)).Pos → Mean.C S.sig}
+    (h : ∀ k r₁, rowOfG (listPartsX a).1 (listPartsX a).2.1 (listPartsX a).2.2 k = some r₁ →
+      ∃ r₂, rowOfG (listPartsX b).1 (listPartsX b).2.1 (listPartsX b).2.2 k = some r₂ ∧
+        List.Forall₂ (fun c c' => ∀ w, (c.f o w).isSome = true → (c'.f o w).isSome = true)
+          r₁ r₂) :
+    ∀ v, ((TOp.run τ (.list n s m) a).f o v).isSome = true →
+      ((TOp.run τ (.list n' s' m') b).f o v).isSome = true := by
+  simp only [TOp.run]
+  split
+  · next L _ => exact listCodec_below L h
+  · exact fun _ hv => nomatch hv
+
 variable [LeafLe S.sig]
 
 /-- The family of a primitive that accepts the datum accepts the datum: the law of the order, or
@@ -467,26 +601,68 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
     exact ⟨hrows, rformS hR hrows fun _ _ h => nomatch h⟩
   | @down op a o' v hk C hC ih =>
     intro ho w hw; subst o'
+    have hx := (mng_of_eval _ (Eval.down hk C hC)).trans hw
+    obtain ⟨j, hj⟩ : ∃ j, Mean.d (B := S.sig) v = j + 1 :=
+      ⟨_, (Nat.succ_pred_eq_of_pos (Mean.d_pos (B := S.sig) v)).symm⟩
+    have hchild : ∀ p t, R (a p) t → ∀ u,
+        ((trunc j (mng τ (Closed.toG τ cL) (a p))).f o u).isSome = true →
+        ((trunc j (mng τ (Closed.toG τ cR) t)).f o u).isSome = true := by
+      intro p t hpt u hu
+      simp only [Calculus.Alg.Scoped.trunc] at hu ⊢
+      split at hu
+      · next hd =>
+        rw [if_pos hd]
+        obtain ⟨w', hw'⟩ := Option.isSome_iff_exists.mp hu
+        rw [mng_of_eval _ (hC p o u (by omega))] at hw'
+        exact (ih p o u (by omega) rfl w' hw').2 t hpt
+      · exact nomatch hu
     cases op with
-    | set => exact node_at hR (fam := fun _ => famTop) (fun _ _ => famTop_acc _) fun _ _ _ => rfl
-    | list _ _ _ =>
-      exact node_at hR (fam := fun _ => famTop) (fun _ _ => famTop_acc _) fun _ _ _ => rfl
+    | set =>
+      refine node_at hR (fam := fun Rc => famSetS cR.graph (Rc (a ()))) (fun Rc hc y h => ?_)
+        fun _ _ _ => rfl
+      cases y with
+      | leaf _ => exact nomatch h
+      | node op' b =>
+        cases op' with
+        | opaq => rw [mng_of_eval _ Eval.opaq]; rfl
+        | set =>
+          simp only [famSetS, Bool.and_eq_true] at h
+          have top := laws.top
+          have hsub : Sub (trunc j (mng τ (Closed.toG τ cR) (b ()))) (Syn.top (S := S)) :=
+            sub_trunc fun o' x y _ hxy => sub_of_belowTop (Closed.toG τ cR) h.1 o' x y hxy
+          exact PW.down (Φ := fun x y => x.isSome = true → y.isSome = true)
+            (op := .set) (op' := .set) rfl rfl
+            (set_below (τ := τ) hsub (hchild () (b ()) (hc _ _ h.2)))
+            v (by omega) (Option.isSome_iff_exists.mpr ⟨w, hx⟩)
+        | prim _ | never | list _ _ _ | obj _ _ _ | refine _ _ | held _ _ _ | legacy _ | union _ =>
+          exact nomatch h
+    | list n s m =>
+      refine node_at hR (fam := fun Rc => famListS fun p => Rc (a p)) (fun Rc hc y h => ?_)
+        fun _ _ _ => rfl
+      cases y with
+      | leaf _ => exact nomatch h
+      | node op' b =>
+        cases op' with
+        | opaq => rw [mng_of_eval _ Eval.opaq]; rfl
+        | list n' s' m' =>
+          refine PW.down (Φ := fun x y => x.isSome = true → y.isSome = true)
+            (op := .list n s m) (op' := .list n' s' m')
+            (a := fun p => mng τ (Closed.toG τ cL) (a p))
+            (b := fun q => mng τ (Closed.toG τ cR) (b q)) (j := j) rfl rfl
+            (list_below (τ := τ) fun k r₁ h₁ => ?_) v (by omega)
+            (Option.isSome_iff_exists.mpr ⟨w, hx⟩)
+          rw [rowOfG_listPartsX] at h₁
+          obtain ⟨t₁, hT₁, rfl⟩ := Option.map_eq_some_iff.mp h₁
+          obtain ⟨t₂, hT₂, hF⟩ := listLeG_sound (Ag := fun p t => R (a p) t)
+            (fun p t ht => hc _ _ ht) h hT₁
+          refine ⟨t₂.map fun t => trunc j (mng τ (Closed.toG τ cR) t),
+            (rowOfG_listParts (fun t => trunc j (mng τ (Closed.toG τ cR) t)) b k).trans
+              (by rw [hT₂]; rfl), ?_⟩
+          exact List.forall₂_map_left_iff.mpr (List.forall₂_map_right_iff.mpr
+            (hF.imp fun p t hpt => hchild p t hpt))
+        | prim _ | never | set | obj _ _ _ | refine _ _ | held _ _ _ | legacy _ | union _ =>
+          exact nomatch h
     | obj fs md s =>
-      have hx := (mng_of_eval _ (Eval.down hk C hC)).trans hw
-      obtain ⟨j, hj⟩ : ∃ j, Mean.d (B := S.sig) v = j + 1 :=
-        ⟨_, (Nat.succ_pred_eq_of_pos (Mean.d_pos (B := S.sig) v)).symm⟩
-      have hchild : ∀ p t, R (a p) t → ∀ u,
-          ((trunc j (mng τ (Closed.toG τ cL) (a p))).f o u).isSome = true →
-          ((trunc j (mng τ (Closed.toG τ cR) t)).f o u).isSome = true := by
-        intro p t hpt u hu
-        simp only [Calculus.Alg.Scoped.trunc] at hu ⊢
-        split at hu
-        · next hd =>
-          rw [if_pos hd]
-          obtain ⟨w', hw'⟩ := Option.isSome_iff_exists.mp hu
-          rw [mng_of_eval _ (hC p o u (by omega))] at hw'
-          exact (ih p o u (by omega) rfl w' hw').2 t hpt
-        · exact nomatch hu
       refine node_at hR (fam := fun Rc => famObjS o a fun p => Rc (a p)) (fun Rc hc y h => ?_)
         fun _ _ _ => rfl
       cases y with

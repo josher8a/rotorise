@@ -68,6 +68,7 @@ theorem dynSLaws (o : Orient) : Alg.Scoped.SLaws dynSyn o where
     have h2 : (Mean.ground (B := dynSig) g').f .host v = (Mean.ground (B := dynSig) g').f .dual v :=
       congrFun (ground_selfdual g') v
     rw [← h1, ← h2]; exact h
+  top := Ω_topLaws .host
 
 /-- **Whether each datum of a closed codec is a datum of another**: the decision over the graphs. -/
 def Closed.below (x y : Closed) : Bool := Alg.Scoped.below x.scope x.root y.scope y.root
@@ -179,6 +180,52 @@ theorem Closed.not_below_fill_required : objKAfill.below objKA = false := by
 /-- **A closed object is below an open pattern**: the name `"k"` is below its slot, and the name
     `"j"` is below the open block `opaq`. -/
 theorem Closed.below_object_openPattern : objKAJS.below objKSopen = true := by
+  decide
+
+/-- **A set of the literal `"a"` is below a set of texts**: the literal is below the text base,
+    and the text base reaches no adapter. -/
+theorem Closed.below_set_literal_base :
+    (Closed.two (.set 1) (.literal .string "a")).below (Closed.two (.set 1) .string) = true := by
+  decide
+
+/-- **A set of texts is not below a set of the literal `"a"`**: the text base writes texts that the
+    literal does not write. -/
+theorem Closed.not_below_set_base_literal :
+    (Closed.two (.set 1) .string).below (Closed.two (.set 1) (.literal .string "a")) = false := by
+  decide
+
+/-- **A list `[literal "a"]` is below a list `[string]`**: one length, and the position is below. -/
+theorem Closed.below_list_literal_base :
+    (Closed.two (.list [1] none []) (.literal .string "a")).below
+      (Closed.two (.list [1] none []) .string) = true := by
+  decide
+
+/-- **A list `[string]` is not below a list `[literal "a"]`**: the text base writes texts that the
+    literal does not write. -/
+theorem Closed.not_below_list_base_literal :
+    (Closed.two (.list [1] none []) .string).below
+      (Closed.two (.list [1] none []) (.literal .string "a")) = false := by
+  decide
+
+/-- **A list `[string]` is not below a list `[string, string]`**: the right list writes no list of
+    length one. -/
+theorem Closed.not_below_list_shortLong :
+    (Closed.two (.list [1] none []) .string).below
+      (Closed.two (.list [1, 1] none []) .string) = false := by
+  decide
+
+/-- **A list `[string, ...string]` is below a list `[...string]`**: the left list writes each length
+    from one up, and the right list writes each length from zero up. -/
+theorem Closed.below_list_prefixSpread_spread :
+    (Closed.two (.list [1] (some 1) []) .string).below
+      (Closed.two (.list [] (some 1) []) .string) = true := by
+  decide
+
+/-- **A list `[...string]` is not below a list `[string, ...string]`**: the left list writes the
+    empty list, and the right list refuses the empty list. -/
+theorem Closed.not_below_list_spread_prefixSpread :
+    (Closed.two (.list [] (some 1) []) .string).below
+      (Closed.two (.list [1] (some 1) []) .string) = false := by
   decide
 
 end Calculus
