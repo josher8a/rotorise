@@ -1204,6 +1204,20 @@ describe('a refinement on the side of the pattern', () => {
     })
 })
 
+describe('the type of extract keeps an option whose refinement lies inside a union pattern, as the run time keeps it', () => {
+    it('reads the inner term of a refinement before the union of the pattern splits it', () => {
+        const option = object({
+            k: string('b'),
+            y: refine(string('a', 'b'), (v): v is 'a' | 'b' => v.length === 1),
+        })
+        const pattern = object({ y: string('a', 'b') })
+        expect(fits(termOf(option), termOf(pattern))).toBe(true)
+        expectTypeOf<
+            FitsCodec<typeof option, typeof pattern>
+        >().toEqualTypeOf<'t'>()
+    })
+})
+
 describe('a fit walk decides a chain of recursive entries up to the depth bound, and answers unknown past it', () => {
     it('decides a fit that enters 13 recursive entries, and answers unknown for a fit that enters 14', () => {
         const option = scope({

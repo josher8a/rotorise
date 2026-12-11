@@ -199,28 +199,37 @@ type BelowN<A, P, EA, EP, Seen extends readonly unknown[]> = HoldsNoValue<
                       [I in keyof Os]: BelowT<Os[I], P, EA, EP, Seen>
                   }[number]
               >
-            : P extends ['union', infer Ps extends unknown[]]
-              ? JoinParts<A, PatternNodes<Ps, EP>, EP> extends infer Parts
-                  ? Parts extends readonly unknown[]
-                      ? AllOf<
-                            {
-                                [I in keyof Parts]: SomeOf<
-                                    {
-                                        [J in keyof Ps]: BelowT<
-                                            Parts[I],
-                                            Ps[J],
-                                            EA,
-                                            EP,
-                                            Seen
-                                        >
-                                    }[number]
-                                >
+            : // as at run time, a refinement reads its inner term before a union splits it, because
+              // the split keeps a refinement as one part
+              A extends ['refine', infer I, ...unknown[]]
+              ? SomeOf<
+                    | (P extends ['union', infer Ps extends unknown[]]
+                          ? {
+                                [J in keyof Ps]: BelowT<A, Ps[J], EA, EP, Seen>
                             }[number]
-                        >
-                      : 'u'
-                  : 'u'
-              : A extends ['refine', infer I, ...unknown[]]
-                ? BelowT<I, P, EA, EP, Seen>
+                          : 'f')
+                    | BelowT<I, P, EA, EP, Seen>
+                >
+              : P extends ['union', infer Ps extends unknown[]]
+                ? JoinParts<A, PatternNodes<Ps, EP>, EP> extends infer Parts
+                    ? Parts extends readonly unknown[]
+                        ? AllOf<
+                              {
+                                  [I in keyof Parts]: SomeOf<
+                                      {
+                                          [J in keyof Ps]: BelowT<
+                                              Parts[I],
+                                              Ps[J],
+                                              EA,
+                                              EP,
+                                              Seen
+                                          >
+                                      }[number]
+                                  >
+                              }[number]
+                          >
+                        : 'u'
+                    : 'u'
                 : P extends ['legacy', infer I, unknown]
                   ? A extends ['legacy', infer AI, unknown]
                       ? SomeOf<

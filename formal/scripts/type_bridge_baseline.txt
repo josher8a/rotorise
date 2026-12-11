@@ -335,14 +335,10 @@ exclude|refuse|bd18a379f8|exclude({ b: binary(new Uint8Array([1, 2])) }) member 
 exclude|refuse|c6a73c69dd|exclude({ y: binary(new Uint8Array([1, 2])) }) member 2
 exclude|refuse|c6a73c69dd|exclude({ y: binary(new Uint8Array([1, 2])) }) member 5
 exclude|refuse|d66184750c|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
-exclude|refuse|d87aa68c00|exclude({ y: string("a", "b") }) member 1
 exclude|refuse|e02a4bbbc5|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|e02a4bbbc5|exclude({ y: binary(new Uint8Array([1, 2])) }) member 3
 exclude|refuse|f39471d765|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|f7d193df2d|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
-exclude|refuse|fc12205274|exclude({ y: string("a", "b") }) member 1
-extract|accept|d87aa68c00|extract({ y: string("a", "b") }) member 1
-extract|accept|fc12205274|extract({ y: string("a", "b") }) member 1
 keyUpdates|accept|79493f2f|T_dotted_dottedList.keyUpdates(chGhost).call
 keyUpdates|accept|79493f2f|T_dotted_dottedList.keyUpdates(chStr).call
 key|accept|b869b9a6|T_plain_list2_sep.key(SK,sLit,narrow).result
