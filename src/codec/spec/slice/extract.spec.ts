@@ -1491,6 +1491,7 @@ describe('the slice reads a fill slot as a required slot, at each place where it
                         optional(object({ t: fill(string, 'a') })),
                     ]),
                 ]),
+                // @ts-expect-error the extraction changes a member with an open key entry
                 object({ pet: inside }, [
                     string,
                     optional(object({ t: string })),
@@ -1501,6 +1502,32 @@ describe('the slice reads a fill slot as a required slot, at each place where it
         )
     })
 })
+describe('a pattern that splits a declared name of a member with an open key entry', () => {
+    // the part of a member that lacks a declared name has no codec where an open key entry may hold
+    // the name again, so each side that keeps a changed part is refused
+    const open = union([
+        object({ a: optional(object({ x: string })) }, [
+            string,
+            optional(string),
+        ]),
+    ])
+    const scalar = object({ a: boolean(false) })
+
+    it('refuses the exclusion, which keeps the member without the name', () => {
+        // @ts-expect-error the exclusion changes a member with an open key entry
+        const rest = () => exclude(open, scalar)
+        expect(rest).toThrow(
+            'a member has an open key entry, and a pattern splits declared names only',
+        )
+    })
+
+    it('accepts the extraction, which keeps no part of the member', () => {
+        const kept = extract(open, scalar)
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<never>()
+        expect(kept.def.kind).toBe('never')
+    })
+})
+
 // a scope that the types refuse to bind by name, so the test reads each bound `ref` through an erased call
 const bind = scope as unknown as <K extends string>(
     spec: Record<K, unknown>,

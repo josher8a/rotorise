@@ -3,7 +3,7 @@ import type { AnyCodec, Closed, Decoded, Marks, ObjectSlot } from './build'
 import { codecOfTerm } from './capabilities'
 import { opened } from './clause'
 import { termOf } from './denote'
-import type { Declares, DerivedUnion } from './derivedItem'
+import type { Declares, DerivedUnion, IsUnion } from './derivedItem'
 import type {
     DecodeFrames,
     Refused,
@@ -375,23 +375,43 @@ type SlicePresence<
               Leaf,
               [...Nested, NestedKey<K, [WholeField], [], [WholeField], S[K]>]
           >
-        : Out extends { fit: infer F extends Fit }
-          ? SliceKeys<S, R, PS, Leaf | F, Nested>
-          : Out extends {
-                  keep: infer Kp extends readonly unknown[]
-                  rest: infer Rs extends readonly unknown[]
-              }
-            ? SliceKeys<
-                  S,
-                  R,
-                  PS,
-                  Leaf,
-                  [
-                      ...Nested,
-                      NestedKey<K, Kp, Rs, FieldSpecList<Marks<S[K]>>, S[K]>,
-                  ]
-              >
-            : never
+        : Out extends { fit: 'f' }
+          ? // a slot of objects splits at run time, and no part of it fits: the present part is rejected whole
+            [FieldSpecList<Marks<S[K]>>] extends [never]
+              ? SliceKeys<S, R, PS, Leaf | 'f', Nested>
+              : SliceKeys<
+                    S,
+                    R,
+                    PS,
+                    Leaf,
+                    [
+                        ...Nested,
+                        NestedKey<
+                            K,
+                            [],
+                            FieldSpecList<Marks<S[K]>>,
+                            FieldSpecList<Marks<S[K]>>,
+                            S[K]
+                        >,
+                    ]
+                >
+          : Out extends { fit: infer F extends Fit }
+            ? SliceKeys<S, R, PS, Leaf | F, Nested>
+            : Out extends {
+                    keep: infer Kp extends readonly unknown[]
+                    rest: infer Rs extends readonly unknown[]
+                }
+              ? SliceKeys<
+                    S,
+                    R,
+                    PS,
+                    Leaf,
+                    [
+                        ...Nested,
+                        NestedKey<K, Kp, Rs, FieldSpecList<Marks<S[K]>>, S[K]>,
+                    ]
+                >
+              : never
     : never
 
 /** `'u'` is a partial fit: the summand goes to `keep` and to `rest`. */
@@ -914,6 +934,103 @@ type ValidatePattern<P> = [BadPatternKey<PatternSpecs<P>>] extends [never]
     ? unknown
     : ErrorMessage<`[extract] the pattern at '${BadPatternKey<PatternSpecs<P>> & string}' holds a refinement, and the host cannot decide whether a member lies inside a predicate`>
 
+/**
+ * Rejects a pattern that changes a member with an open key entry on the side that the call keeps, as
+ * the run time rejects it. A located codec slices at its place, and the check reads no place.
+ */
+type ValidateSplit<C, P, Keep extends boolean> = HasPlace<C> extends true
+    ? unknown
+    : true extends ChangesOpen<SliceOptions<C>, P, Keep>
+      ? ErrorMessage<`[${Keep extends true ? 'extract' : 'exclude'}] a member has an open key entry, and a pattern splits declared names only`>
+      : unknown
+type SliceOptions<C> = C extends OptionsMark<
+    infer Options extends readonly unknown[]
+> &
+    IndexMark<UnionIx>
+    ? Options
+    : LiteralOptions<C>
+/** A member opens the check where it has an open key entry and the pattern does not hold it whole. */
+type ChangesOpen<
+    Options extends readonly unknown[],
+    P,
+    Keep extends boolean,
+> = Options extends readonly [
+    infer Head,
+    ...infer Rest extends readonly unknown[],
+]
+    ? Head extends Declares<infer Sp> & { readonly rest: infer R }
+        ? [R] extends [undefined]
+            ? ChangesOpen<Rest, P, Keep>
+            : Sp extends readonly unknown[]
+              ? ChangesOpen<Rest, P, Keep>
+              : FitsCodec<Head, P> extends 'f'
+                ? ChangesMember<Sp, PatternSpecs<P>, Keep> extends true
+                    ? true
+                    : ChangesOpen<Rest, P, Keep>
+                : ChangesOpen<Rest, P, Keep>
+        : ChangesOpen<Rest, P, Keep>
+    : false
+/**
+ * Whether the run time rebuilds the member on the side `Keep` against one object of the pattern. A
+ * union pattern with more objects covers in turn, and the check answers `false` there. The run time
+ * rebuilds a part where a replaced field may be absent, or holds a list other than its own.
+ */
+type ChangesMember<S, PS, Keep extends boolean> = [PS] extends [never]
+    ? false
+    : IsUnion<PS> extends true
+      ? false
+      : SliceKeys<S, KeyTuple<keyof PS>, PS, 't', []> extends infer Info extends
+              SliceInfo
+        ? Info['leaf'] extends 't'
+            ? Keep extends true
+                ? NonEmptyAll<Lists<Info['nested'], 'keep'>> extends true
+                    ? SomeChanged<Info['nested'], 'keep'>
+                    : false
+                : RestChanged<Info['nested'], []>
+            : false
+        : false
+type SomeChanged<
+    Nested extends readonly unknown[],
+    Of extends 'keep' | 'rest',
+> = Nested extends readonly [
+    infer N extends { opt: unknown; orig: readonly unknown[] } & Record<
+        Of,
+        readonly unknown[]
+    >,
+    ...infer Tail extends readonly unknown[],
+]
+    ? [N['opt']] extends [never]
+        ? true extends Same<N[Of], N['orig']>
+            ? SomeChanged<Tail, Of>
+            : true
+        : true
+    : false
+/** Each split field gives one rejected part, with the fields before it kept. */
+type RestChanged<
+    Nested extends readonly unknown[],
+    Before extends readonly unknown[],
+> = Nested extends readonly [
+    infer N extends { opt: unknown; rest: readonly unknown[] },
+    ...infer Tail extends readonly unknown[],
+]
+    ? N['rest'] extends readonly []
+        ? [N['opt']] extends [never]
+            ? RestChanged<Tail, [...Before, N]>
+            : RestPart<Tail, Before, N>
+        : RestPart<Tail, Before, N>
+    : false
+type RestPart<
+    Tail extends readonly unknown[],
+    Before extends readonly unknown[],
+    N,
+> = NonEmptyAll<Lists<Before, 'keep'>> extends true
+    ? SomeChanged<[...Before], 'keep'> extends true
+        ? true
+        : SomeChanged<[N], 'rest'> extends true
+          ? true
+          : RestChanged<Tail, [...Before, N]>
+    : false
+
 /** A pattern that no member fits is an answer: the extraction keeps nothing, and the exclusion keeps all. */
 const patternRefusal = (
     pattern: Term,
@@ -1345,13 +1462,21 @@ type SelectedMembers<F, P, Keep extends boolean> = F extends {
  */
 export const extract = <const C extends AnyCodec, const P extends AnyCodec>(
     codec: C & Closed,
-    pattern: P & ValidatePattern<P>,
+    pattern: P & ValidatePattern<P> & ValidateSplit<C, P, true>,
 ): Selected<C, P, true> =>
     selected(codec, pattern, 'extract') as Selected<C, P, true>
 
+/**
+ * **The part of a codec that a pattern does not keep**: TypeScript's `Exclude`, on codecs.
+ *
+ * A member with an open key entry is refused where the result changes the member at a declared name.
+ * The part that lacks the name has no codec: the open key entry would admit the name again. The
+ * exclusion keeps that part where the pattern requires the name, so the exclusion refuses a call that
+ * the extraction accepts.
+ */
 export const exclude = <const C extends AnyCodec, const P extends AnyCodec>(
     codec: C & Closed,
-    pattern: P & ValidatePattern<P>,
+    pattern: P & ValidatePattern<P> & ValidateSplit<C, P, false>,
 ): Selected<C, P, false> =>
     selected(codec, pattern, 'exclude') as Selected<C, P, false>
 
