@@ -1045,7 +1045,7 @@ const pathRoot = (
     const spelled = (path: readonly PathStep[]) => {
         let call = `C.${p.full('w')}`
         // offsets[i] is the column where segment i starts. A clause adds no hop, and `clauseOf` refuses
-        // only a pattern that is no object, which the printer cannot print, so a clause has no column
+        // no pattern, so a clause has no column
         let offsets: number[] = []
         let run: { text: string; step: number }[] = [
             { text: quoted('r'), step: -1 },
@@ -1065,15 +1065,12 @@ const pathRoot = (
                 })
                 return
             }
-            const clause = Object.entries(s.narrow.spec)
-                .map(([k, c]) => `${keyText(k)}: ${p.clause(c)}`)
-                .join(', ')
             const head = run.length === 0 ? 'narrow(' : 'narrow(at('
             const tuple = run.map((r) => r.text).join(', ')
             const mid = run.length === 0 ? '' : `, [${tuple}])`
             const moved = offsets.map((o) => o + head.length)
             placed(head.length + call.length + ', ['.length, moved)
-            call = `${head}${call}${mid}, object({ ${clause} }))`
+            call = `${head}${call}${mid}, ${p.clause(s.narrow)})`
             offsets = moved
             run = []
         })

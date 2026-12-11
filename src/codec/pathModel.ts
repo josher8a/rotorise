@@ -869,11 +869,6 @@ export type OpenT<T> = T extends ['object', ['mk', infer F, infer W]]
               ? ['scope', { [N in keyof D]: OpenT<D[N]> }, K]
               : T
 
-type ClauseT<CT> = [
-    'object',
-    ['mk', { [K in keyof CT]: ['req', OpenT<CT[K]>] }, ['some', ['opaq']]],
-]
-
 /**
  * The caller view of a term, as `viewAt` reads it at run time: a `held` node is its outer term, the
  * value that the caller holds, and an older reader is its current form. A `fill` name is required,
@@ -921,11 +916,11 @@ type CallerEnv<E> = {
 
 /**
  * A clause separates an option where the apartness test shows that their caller views share no
- * value, as at run time. The test is sound and not complete, so narrowing contains `∃_π` on the
- * values (`narrowV` of `Alg/Select.lean`).
+ * value, as at run time. The clause is the opened term of the pattern, of any kind. The test is sound
+ * and not complete, so narrowing contains `∃_π` on the values (`narrowV` of `Alg/Select.lean`).
  */
 type Separates<H, CT> = H extends [infer T0, infer E0 extends unknown[]]
-    ? ApartG<CallerT<ClauseT<CT>>, [], CallerT<T0>, CallerEnv<E0>, []>
+    ? ApartG<CallerT<OpenT<CT>>, [], CallerT<T0>, CallerEnv<E0>, []>
     : false
 type KeptOptions<Hs, CT> = Hs extends [infer H, ...infer R]
     ? Separates<H, CT> extends true

@@ -29,6 +29,7 @@ import {
     pathBuilder,
     refine,
     string,
+    union,
 } from '../../codec'
 
 type Tender =
@@ -214,6 +215,18 @@ describe('members that disagree about kind', () => {
                 )
                 .data.nested.toString(),
         ).toBe('mixed.data.nested')
+    })
+
+    it('takes a pattern of any kind, and the decoded types separate the members', () => {
+        expect(
+            p.mixed
+                .narrow(union([object({ tag: string('DEEP') })]))
+                .data.nested.toString(),
+        ).toBe('mixed.data.nested')
+        const _text = () =>
+            // @ts-expect-error a string pattern separates each object member, so the path offers no name
+            p.mixed.narrow(string).data
+        void _text
     })
 
     it('adds nothing to the path', () => {

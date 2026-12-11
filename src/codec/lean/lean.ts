@@ -16,7 +16,6 @@ import {
     isStoredNumeral,
 } from '../attribute'
 import { codecOfTerm } from '../capabilities'
-import type { ClausePattern } from '../clause'
 import { clauseOf } from '../clause'
 import type { AnyCodec, ObjectSlot, Precondition, Refinement } from '../codec'
 import {
@@ -1970,7 +1969,7 @@ export const leanSlice = (
     ].join('\n')
 }
 
-export type PathStep = string | number | { readonly narrow: ClausePattern }
+export type PathStep = string | number | { readonly narrow: AnyCodec }
 
 /**
  * **What `at` decides at one path**, read from outside the host.
@@ -2437,7 +2436,7 @@ export const leanPath = (
         )
         const names = printed.map((one) => closedNamed(one.text))
         const os = `[${names.join(', ')}]`
-        const phiTerm = orThrow(clauseOf(clause))
+        const phiTerm = clauseOf(clause)
         const phi = closedNamed(
             closedPrint(phiTerm, `${at}.clause`, bound).text,
         )

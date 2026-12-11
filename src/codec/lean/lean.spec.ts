@@ -3255,11 +3255,14 @@ describe('a closed codec', () => {
 
 describe('the decision of a path under a clause', () => {
     // a refusal of the walk is a decision of the host and no throw, so the emitter writes a row for it
-    it('is refused, and throws nothing, where the pattern of the clause is no object codec', () => {
+    it('is refused, and throws nothing, where the walk refuses at the call', () => {
+        const codec = object({ l: array(string) }) as AnyCodec
+        expect(hostAt(codec, ['l', -1])).toEqual({ kind: 'refused' })
+    })
+    // A pattern of any kind is a clause, and a string meets no object, so the narrow keeps no option
+    it('a narrow by a pattern that is no object is a decision, and keeps the options that the pattern meets', () => {
         const codec = object({ a: string }) as AnyCodec
-        expect(hostAt(codec, [{ narrow: string as never }])).toEqual({
-            kind: 'refused',
-        })
+        expect(hostAt(codec, [{ narrow: string }])).toEqual({ kind: 'vacant' })
     })
     it('is vacant, and throws nothing, where no codec declares the name', () => {
         const codec = object({ a: string }) as AnyCodec

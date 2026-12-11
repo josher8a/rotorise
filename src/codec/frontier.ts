@@ -9,7 +9,7 @@ import type {
     KindOfFrames,
 } from './pathModel'
 import type { CodecError } from './result'
-import type { Term, TermOf } from './term'
+import type { Term } from './term'
 import { nodeOf, sameTerm } from './term'
 
 /**
@@ -137,7 +137,6 @@ export type ElementOf<T> = T extends readonly unknown[] ? T[number] : never
 export type DecodeFrames<Fs> = Fs extends unknown[]
     ? { [I in keyof Fs]: DecodeFrame<Fs[I]> }[number]
     : never
-export type ClauseTerms<C> = { [K in keyof C]: TermOf<C[K]> }
 
 /**
  * A string is an attribute name, even one in digits. A number is a list position.
@@ -181,8 +180,11 @@ export type Restriction = {
     readonly meet: (codec: AnyCodec) => AnyCodec | CodecError
 }
 
-/** A clause, a selection and a restriction add no segment, and narrow the frontier that the walk carries. */
-export type Step = string | number | Clause | Selection | Restriction
+/**
+ * A clause, a selection and a restriction add no segment, and narrow the frontier that the walk
+ * carries. A clause is the opened term of a pattern of `narrow`, of any kind.
+ */
+export type Step = string | number | Term | Selection | Restriction
 
 /** The value at the place lies in each factor: the guard of a restriction. */
 export type Within = {

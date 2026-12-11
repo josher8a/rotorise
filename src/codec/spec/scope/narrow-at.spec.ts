@@ -303,27 +303,89 @@ describe('a clause narrows the frontier of `at`', () => {
         expect(single.unsafeEncode('3')).toEqual({ S: '3' })
     })
 
-    it.each([
-        ['a string codec', string],
-        ['a list codec', array(string)],
-        [
-            'a union of object codecs',
+    it('narrow takes a pattern of any kind, as extract does', () => {
+        const Value = itemOf(object({ v: union([string, number]) }))
+        const text = narrow(atOf(Value, ['v']), string)
+        expect(text.encode('x')).toEqual({ S: 'x' })
+        // @ts-expect-error the pattern separates the number option, so the type keeps the string option alone
+        expect(text.encode(1)).toBeInstanceOf(CodecError)
+        const shipments = narrow(
+            atOf(Entity, ['op']),
             union([object({ type: string('SHIPMENT') })]),
-        ],
-    ])(
-        'refuses %s as a clause, because a clause is an object codec',
-        (_, pattern) => {
-            // the type of `narrow` refuses the pattern, so a cast is the way in that a caller of plain JavaScript has
-            const run = () => narrow(atOf(Entity, ['op']), pattern as never)
-            expect(run).toThrow(CodecError)
-            expect(run).toThrow('a pattern of `narrow` is an object codec')
-        },
-    )
+        )
+        expect(
+            shipments.encode({ type: 'SHIPMENT', amount: '1.5', note: 'n' }),
+        ).not.toBeInstanceOf(CodecError)
+        // a list pattern separates each object option, so the narrow keeps the bottom
+        expect(termOf(narrow(atOf(Entity, ['op']), array(string))).kind).toBe(
+            'never',
+        )
+    })
 
-    it('refuses a clause that is no object codec at the type', () => {
-        // @ts-expect-error a string codec is no clause: the pattern is an object codec
-        const run = () => narrow(atOf(Entity, ['op']), string)
-        expect(run).toThrow(CodecError)
+    it('a union pattern keeps each option that one of its options keeps, as narrowing keeps joins', () => {
+        const Three = itemOf(
+            object({
+                u: union([
+                    object({ a: string }),
+                    object({ b: number }),
+                    object({ c: string }),
+                ]),
+            }),
+        )
+        const ac = narrow(
+            atOf(Three, ['u']),
+            union([object({ a: string }), object({ c: string })]),
+        )
+        expect(ac.encode({ a: 'q' })).toEqual({ M: { a: { S: 'q' } } })
+        expect(ac.encode({ c: 'q' })).toEqual({ M: { c: { S: 'q' } } })
+        // @ts-expect-error the pattern separates the option `{ b }`, in the type as at run time
+        expect(ac.encode({ b: 1 })).toBeInstanceOf(CodecError)
+    })
+
+    it('the guard of a pattern that is no object states the value at the place', () => {
+        const Value = itemOf(object({ v: union([string, number]) }))
+        expect(preconditions(narrow(atOf(Value, ['v']), string))).toEqual([
+            { segments: ['v'], type: 'S' },
+        ])
+        const Tagged = itemOf(
+            object({
+                t: discriminatedUnion('k', [
+                    object({ k: string('A'), x: string }),
+                    object({ k: string('B'), y: number }),
+                    object({ k: string('C'), z: string }),
+                ]),
+            }),
+        )
+        // at a union with a tag, the tag of the kept options states the guard, whatever the pattern
+        expect(
+            preconditions(
+                narrow(
+                    atOf(Tagged, ['t']),
+                    union([
+                        object({ k: string('A') }),
+                        object({ k: string('C') }),
+                    ]),
+                ),
+            ),
+        ).toEqual([{ segments: ['t', 'k'], in: [{ S: 'A' }, { S: 'C' }] }])
+        // at a union with no tag, a union pattern that drops an option states a disjunction, and a
+        // precondition is a conjunction
+        const Three = itemOf(
+            object({
+                u: union([
+                    object({ a: string }),
+                    object({ b: number }),
+                    object({ c: string }),
+                ]),
+            }),
+        )
+        const either = preconditions(
+            narrow(
+                atOf(Three, ['u']),
+                union([object({ a: string }), object({ c: string })]),
+            ),
+        )
+        expect(either).toBeInstanceOf(CodecError)
     })
 
     it('refuses at the call a segment below a clause that keeps no option, because the bottom declares no attribute', () => {
@@ -772,18 +834,6 @@ describe('a path keeps every item that the codec reads readable', () => {
 })
 
 describe('narrow as a value', () => {
-    // a pattern that is no object codec is a refusal that a caller inside the boundary reads with no catch
-    it('gives the refusal of a pattern that is no object codec as the value that narrow throws', () => {
-        const value = narrowResult(atOf(Entity, ['op']), string as never)
-        expect(value).toBeInstanceOf(CodecError)
-        expect((value as CodecError).message).toMatch(
-            /a pattern of `narrow` is an object codec/,
-        )
-        expect(() => narrow(atOf(Entity, ['op']), string as never)).toThrow(
-            (value as CodecError).message,
-        )
-    })
-
     it('gives the narrowed codec where the pattern is an object codec', () => {
         const value = narrowResult(
             atOf(Entity, ['op']),

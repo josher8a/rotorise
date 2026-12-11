@@ -625,8 +625,9 @@ codec at the path agrees with each frame, which is the premise of `Closed.strong
 terms, or of one term beside `never`, gives a codec that returns a refusal value on use, and the
 message names `narrow(...)`. A frontier of `never` alone throws at the call: no codec declares the path.
 
-`narrow(located, pattern)` is `narrowC`. The pattern is a codec, and the clause is its term with
-every object open at every depth, as `extract(...)` reads a pattern. Each declared key stays required at
+`narrow(located, pattern)` is `narrowC`. The pattern is a codec of any kind, and the clause is its term with
+every object open at every depth, as `extract(...)` reads a pattern. `∃_π` is a left adjoint and keeps
+joins, so a union pattern keeps each option that one of its options keeps. Each declared key stays required at
 the term of its codec. The precondition of a nested object is `type M` at the object, then the
 precondition of each name. The host keeps each option whose stored view the
 host's disjointness test does not separate from the stored view of the clause. The call adds no
@@ -634,7 +635,8 @@ segment to the path. A write at the place replaces the value, so the options tha
 one codec at the place: the union of the kept options, with the keys of the union. A call that keeps no option
 gives `never`, the bottom of the place, as `extract(...)` of nothing gives. A clause adds no segment, so the
 path is not vacant, and a segment below the bottom is vacant. At a union with a tag, the guard of the bottom
-is a refusal value, because an `in` fact names at least one tag. The path type narrows too, and the path type is coarser where the path type
+is a refusal value, because an `in` fact names at least one tag. At a union with no tag, the guard of a
+pattern that is no object states the value at the place, as the guard of a meet does. The path type narrows too, and the path type is coarser where the path type
 knows only the decoded types. `preconditions(at(...))` is the conjunction of the preconditions of
 each `narrow(...)` on the path, by the rules that `Closed.preconditionOfC` states, or a refusal value that
 names the path where no exact precondition exists. A path with no `narrow(...)` has the empty

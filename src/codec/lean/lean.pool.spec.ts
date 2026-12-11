@@ -1454,9 +1454,7 @@ const decisionsOf = (
         leanGraphOf(codec, 'decision', bound())
     const stepKey = (step: PathStep): string =>
         typeof step === 'object'
-            ? `narrow{${Object.entries(step.narrow.spec)
-                  .map(([key, c]) => `${key}:${print(c)}`)
-                  .join(',')}}`
+            ? `narrow{${print(step.narrow)}}`
             : String(step)
     const decided = new Map<string, string>()
     for (const codec of new Set(
@@ -3267,7 +3265,7 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         })
     })
 
-    it('extract keeps meets, exclude is its complement, two narrow steps keep what both keep, and drop completes the square', () => {
+    it('extract keeps meets, exclude is its complement, two narrow steps keep what both keep, narrow by a union keeps what either keeps, and drop completes the square', () => {
         const { slices } = poolOf()
         type Accepts = { encode: (v: unknown) => unknown }
         const select = (op: unknown, c: unknown, p: AnyCodec): Accepts =>
@@ -3284,6 +3282,8 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             values: 0,
             pairs: 0,
             meets: 0,
+            joins: 0,
+            either: 0,
             kept: 0,
             separated: 0,
             skipped: 0,
@@ -3420,8 +3420,35 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
                             count.skipped++
                         }
                     }
+                    // narrowing is a left adjoint, so it keeps joins: a union pattern keeps each option that
+                    // one of its options keeps
+                    let joined: Accepts | undefined
+                    try {
+                        joined = select(
+                            narrow,
+                            locate(root),
+                            erase(union([P, Q] as never)),
+                        )
+                        count.joins++
+                    } catch {
+                        count.skipped++
+                    }
                     for (const v of values) {
                         const inBoth = accepts(kept, v) && accepts(both, v)
+                        if (
+                            joined !== undefined &&
+                            accepts(first, v) !== accepts(second, v)
+                        )
+                            count.either++
+                        if (
+                            joined !== undefined &&
+                            accepts(joined, v) !==
+                                (accepts(first, v) || accepts(second, v))
+                        ) {
+                            broken.push(
+                                `${s.name} ${i},${j} narrow by a union ${shown(v)}`,
+                            )
+                        }
                         if (inBoth) count.kept++
                         if (accepts(kept, v) !== accepts(both, v))
                             count.separated++
@@ -3456,6 +3483,9 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             values: 1898,
             pairs: 14988,
             meets: 11027,
+            joins: 14988,
+            // a value that one pattern of the pair keeps and the other drops, so the join law separates
+            either: 20644,
             kept: 46,
             separated: 11264,
             skipped: 8,

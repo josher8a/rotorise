@@ -9,12 +9,11 @@ import type {
     Marks,
 } from './build'
 import { codecOfTerm } from './capabilities'
-import type { Clause, ClausePattern } from './clause'
+import type { Clause } from './clause'
 import { clauseOf, opened } from './clause'
 import { codecAtLevel, termOf } from './denote'
 import type { IsUnion } from './derivedItem'
 import type {
-    ClauseTerms,
     Cycles,
     DecodeFrames,
     ElementOf,
@@ -234,7 +233,7 @@ export const headOf = (codec: { readonly def: Term }): Term => {
  */
 const narrowAcross = (
     frontier: readonly AnyCodec[],
-    clause: Clause,
+    clause: Term,
 ): readonly AnyCodec[] => {
     const apart = (t: Term) => callerApart(clause, t)
     let kept: readonly AnyCodec[] = []
@@ -274,16 +273,19 @@ const narrowAcross = (
  */
 const unguardedAt = (
     frontier: readonly AnyCodec[],
-    clause: Clause,
+    clause: Term,
 ): CodecError | undefined => {
     for (const one of frontier) {
         for (const option of optionsOf(one)) {
             if (callerApart(clause, option) && !storedApart(clause, option)) {
-                const keys = Object.keys(clause.body.fields)
-                    .map((key) => `'${key}'`)
-                    .join(', ')
+                const on =
+                    clause.kind === 'object'
+                        ? ` on ${Object.keys(clause.body.fields)
+                              .map((key) => `'${key}'`)
+                              .join(', ')}`
+                        : ''
                 return new CodecError(
-                    `the clause on ${keys} drops an option that stores a value the clause stores, so no precondition of the clause excludes an item of that option`,
+                    `the clause${on} drops an option that stores a value the clause stores, so no precondition of the clause excludes an item of that option`,
                 )
             }
         }
@@ -362,7 +364,7 @@ const withinClauses = (
         if (last === undefined) {
             if (def.kind !== 'object') {
                 return new CodecError(
-                    'a factor of a meet at the root is no object, so no clause states it',
+                    'the value at the root lies in a factor that is no object, so no clause states it',
                 )
             }
             read.push({ step: def, prefix })
@@ -370,7 +372,7 @@ const withinClauses = (
         }
         if (typeof last === 'number') {
             return new CodecError(
-                `the meet at '${asPath(prefix)}' restricts an element of a list, and a clause names keys only`,
+                `the place '${asPath(prefix)}' is an element of a list, and a clause names keys only`,
             )
         }
         read.push({
@@ -469,13 +471,34 @@ type PathNarrowing<T, F> = IsUnion<T> extends true
            * Narrows to the members that the clause does not separate. Below a list, an adapter, a `ref`,
            * or in a `tableEntry`, the type separates the decoded types only, so it is coarser.
            */
-          narrow<const P extends ClausePattern>(
+          narrow<const P extends AnyCodec>(
               pattern: P,
           ): unknown extends F
-              ? PathOf<Narrowed<T, P['spec']>>
-              : PathOf<Kept<F, P['spec']>['t'], Kept<F, P['spec']>>
+              ? PathOf<NarrowedBy<T, P>>
+              : PathOf<KeptBy<F, P>['t'], KeptBy<F, P>>
       }
     : unknown
+
+/**
+ * The decoded types state the clause of an object pattern key by key. A pattern of another kind
+ * separates a member where the member shares no value with an object of the pattern, so the type is
+ * coarser there. Each member at a place that narrows is an object, and TypeScript keeps an object
+ * type beside `string`, so the test reads the objects of the pattern alone.
+ */
+type NarrowedBy<T, P> = P extends { readonly spec: infer C }
+    ? Narrowed<T, C>
+    : T extends unknown
+      ? [T & Extract<Decoded<P>, object>] extends [never]
+          ? never
+          : T
+      : never
+type KeptBy<F, P> = P extends { readonly spec: infer C }
+    ? Kept<F, C>
+    : F extends Member
+      ? [F['t'] & Extract<Decoded<P>, object>] extends [never]
+          ? never
+          : F
+      : never
 
 export type Kept<F, C> = F extends Member
     ? ClauseApart<F, C> extends true
@@ -796,7 +819,7 @@ type NarrowAt<H, C> = H extends Wide
     : H extends ['term', infer Fs, infer T, infer F, infer Root]
       ? HoldsFree<Fs> extends true
           ? NarrowPath<NonNullable<T>, F, C>
-          : NarrowFrames<Fs, ClauseTerms<C>> extends infer K
+          : NarrowFrames<Fs, TermOf<C>> extends infer K
             ? K extends []
                 ? // a clause that keeps no option leaves the bottom, as at run time
                   ['path', never, never]
@@ -813,8 +836,8 @@ type NarrowPath<T, F, C> = [T] extends [never]
       : [T] extends [object]
         ? IsUnion<T> extends true
             ? unknown extends F
-                ? ['path', Narrowed<T, C>, unknown]
-                : ['path', Kept<F, C>['t'], Kept<F, C>]
+                ? ['path', NarrowedBy<T, C>, unknown]
+                : ['path', KeptBy<F, C>['t'], KeptBy<F, C>]
             : Refused
         : Refused
 
@@ -921,17 +944,18 @@ export const atResult = (
 }
 
 /**
- * Narrows a located codec to the options that a pattern does not separate. The test reads the values,
- * so `number(1)` keeps no option tagged `decimal('1')`: the two write `1` and `'1'`. A pattern that
- * separates every option gives `never`, as `extract` of nothing does.
+ * Narrows a located codec to the options that a pattern does not separate. The pattern is a codec of
+ * any kind, and a union pattern keeps each option that one of its options keeps. The test reads the
+ * values, so `number(1)` keeps no option tagged `decimal('1')`: the two write `1` and `'1'`. A
+ * pattern that separates every option gives `never`, as `extract` of nothing does.
  */
-export function narrow<L, const P extends ClausePattern>(
+export function narrow<L, const P extends AnyCodec>(
     located: Closed & L & { readonly def: Term },
-    pattern: P & CheckNarrow<StartOf<L>, P['spec']>,
-): FocusAt<NarrowAt<StartOf<L>, P['spec']>, RootOf<L>>
+    pattern: P & CheckNarrow<StartOf<L>, P>,
+): FocusAt<NarrowAt<StartOf<L>, P>, RootOf<L>>
 export function narrow(
     located: { readonly def: Term },
-    pattern: ClausePattern,
+    pattern: { readonly def: Term },
 ): unknown {
     return orThrow(narrowResult(located, pattern))
 }
@@ -966,12 +990,15 @@ export const isLocated = (carrier: object): boolean =>
 /** `narrow` as a value. A field mark is no codec, so the term walk throws it: a defect of the program text. */
 export const narrowResult = (
     located: { readonly def: Term },
-    pattern: ClausePattern,
+    pattern: { readonly def: Term },
 ): Result<WalkedCodec> => {
     const prior = locatedOf(located)
-    const clause = clauseOf(pattern)
-    if (failed(clause)) return clause
-    return locateResult(prior.root, [...prior.steps, clause], prior, true)
+    return locateResult(
+        prior.root,
+        [...prior.steps, clauseOf(pattern)],
+        prior,
+        true,
+    )
 }
 
 /** A name that a DynamoDB expression reads as one name: a letter, then letters, digits and `_`. */
@@ -1275,11 +1302,19 @@ const byTag = (key: string, keptTags: readonly Term[]): Clause => {
  */
 const narrowGuard = (
     frontier: readonly AnyCodec[],
-    clause: Clause,
+    clause: Term,
     kept: readonly AnyCodec[],
 ): readonly GuardStep[] | CodecError => {
     const key = tagOf(frontier)
-    if (key === undefined) return unguardedAt(frontier, clause) ?? [clause]
+    if (key === undefined) {
+        // A clause states the keys of an object pattern at the place. A pattern of another kind states
+        // the value at the place, as a factor of a meet does, so the guard is the `within` of the meet
+        const stated: GuardStep =
+            clause.kind === 'object'
+                ? clause
+                : { kind: 'within', factors: [clause] }
+        return unguardedAt(frontier, clause) ?? [stated]
+    }
     // `in` names at least one tag, so no tag states the empty set of items
     if (kept.every(admitsNothing))
         return new CodecError(
