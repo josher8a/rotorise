@@ -548,8 +548,11 @@ options. Where each dropped option stores no value that the pattern stores, the 
 extraction states that set, as a clause does. Elsewhere the guard of the kept options states it, and
 `preconditions(located)` adds the guard. `narrow(located, pattern)` keeps whole options too. The
 guard of a selection is a formula over the atoms: an `or` over each kept option of an `and` over each
-dropped option of one atom that holds on the kept option and fails on the dropped option. Where one
-key tells each pair apart, the guard is one `in` at that key. On an attribute that the union reads, a
+dropped option of one atom that holds on the kept option and fails on each item of the dropped
+option outside the kept options. Where one key tells each pair apart, the guard is one `in` at that
+key. A dropped option that a kept option holds whole needs no atom. A closed object whose names the
+kept option does not store shares with it at most the empty map, and the atom is the absence of each
+name of the closed object. On an attribute that the union reads, a
 guard that meets the certificate holds exactly where a kept option reads the attribute
 (`Closed.certC_exact`). Where no atom tells a kept option from a dropped option, the two options
 store a common item, and `preconditions(located)` refuses. An exclusion that splits an option keeps
@@ -687,8 +690,9 @@ and a row of two declarations has no certificate.
 A vector puts the host's guard at each narrow path of the pool to the certificate `Closed.certC`
 (`PreRowsC`), the rows of a nested object included. The certificate reads each member of the stored
 union of each option: the guard holds on each item of a kept member. On a dropped option, the
-guard holds on no item of a member, or a kept option stores each attribute that the dropped option
-stores (`Closed.belowAt`).
+guard holds on no item of a member; or the member is a closed object, the guard holds on no item
+that holds a declared name, and a kept option reads the empty map (`emptyC`); or a kept option
+stores each attribute that the dropped option stores (`Closed.belowAt`).
 
 ---
 

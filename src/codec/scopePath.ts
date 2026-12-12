@@ -1316,6 +1316,27 @@ const apartBy = (
                 key: `absent ${absent}`,
                 atom: { kind: 'not', of: named(absent) },
             }
+        // a closed `p` whose names `o` does not store shares with `o` at most the empty map, and `o`
+        // holds the empty map: a name that `o` requires and `p` does not store is the atom above. The
+        // absence of each name of `p` holds on each item of `o`, and fails on each other item of `p`
+        const names = Object.keys(y.body.fields)
+        if (
+            y.body.rest === undefined &&
+            names.length > 0 &&
+            names.every((name) => !stores(x, name))
+        ) {
+            const absences = names.map(
+                (name): Formula => ({ kind: 'not', of: named(name) }),
+            )
+            const [only, ...more] = absences
+            return {
+                key: `absent ${names.join(',')}`,
+                atom:
+                    only !== undefined && more.length === 0
+                        ? only
+                        : { kind: 'and', of: absences },
+            }
+        }
     }
     // a stored type that only one option writes. Where `o` writes several types, the type of `p` is
     // the atom, under a `not`

@@ -315,6 +315,42 @@ describe('drop', () => {
         ).toEqual([{ not: { segments: ['u', 'd'], type: 'M' } }])
     })
 
+    it('a closed option whose names the kept option does not store shares at most the empty map, so the absence of each of its names is the guard', () => {
+        const Sparse = item(
+            object({
+                u: union([
+                    object({ a: optional(string), b: optional(string) }),
+                    object({ m: optional(number) }),
+                ]),
+            }),
+        )
+        // the empty map is an item of each option, and the guard holds there
+        expect(
+            preconditions(drop(at(Sparse, ['u']), object({ m: number }))),
+        ).toEqual([{ not: { segments: ['u', 'm'], exists: true } }])
+        expect(
+            preconditions(narrow(at(Sparse, ['u']), object({ m: number }))),
+        ).toEqual([
+            { not: { segments: ['u', 'a'], exists: true } },
+            { not: { segments: ['u', 'b'], exists: true } },
+        ])
+    })
+
+    it('a kept option that stores a name of the dropped option is not told apart by the absence of that name', () => {
+        const Shared = item(
+            object({
+                u: union([
+                    object({ a: optional(string) }),
+                    object({ a: optional(string), m: optional(number) }),
+                ]),
+            }),
+        )
+        // `a` holds on items of each option, so no atom tells the two apart
+        expect(
+            preconditions(drop(at(Shared, ['u']), object({ m: number }))),
+        ).toBeInstanceOf(CodecError)
+    })
+
     it('two options that differ below a name that both require are told apart by an atom below the name', () => {
         const Deep = item(
             object({

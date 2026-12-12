@@ -11,15 +11,16 @@ reads. A selection keeps whole options, so its guard reads the options and not t
 The host states the guard as a precondition (`Pre`): the Boolean algebra over the conditions.
 `Closed.certC` checks the guard of the host on each member of the stored union of each option. The
 guard holds on each item of a kept member. On a dropped option, the guard holds on no item of a
-member, or a kept option reads each attribute that the dropped option reads (`Closed.belowAt`). On an
-attribute that the union reads, a guard that meets the certificate holds exactly where a kept option
+member; or the member is a closed object, the guard holds on no item that holds a declared name, and
+a kept option reads the empty map (`emptyC`); or a kept option reads each attribute that the dropped
+option reads (`Closed.belowAt`). On an attribute that the union reads, a guard that meets the certificate holds exactly where a kept option
 reads the attribute (`Closed.certC_exact`).
 -/
 
 namespace Calculus
 
 open Alg (Seg)
-open Alg.Scoped (TOp viewG SlotMode)
+open Alg.Scoped (TOp viewG SlotMode keyPos)
 
 /-! ## The guard of a narrowing -/
 
@@ -176,16 +177,37 @@ def Closed.condBits (x : Closed) (t : Alg.Scoped.Graph dynSig x.N) (pre : List S
   | some π => (bitsG x.scope.graph (x.N + 1) t).2 π c.test
   | none => (true, true)
 
+/-- The slot modes of an object with the name `n` required. -/
+def reqAt {fs : Finset String} (md : {x // x ∈ fs} → SlotMode dynSig) (n : String) :
+    {x // x ∈ fs} → SlotMode dynSig :=
+  fun x => if x.1 = n then .req else md x
+
+/-- The closed object with no name: the empty map. -/
+def emptyC : Closed :=
+  Closed.one (.object (.mk ∅ (fun x => absurd x.2 (Finset.notMem_empty x.1)) none))
+
+/-- Whether a dropped member is a closed object whose items, but the empty map, hold a declared name
+    at which the guard cannot hold. -/
+def Closed.splitC (x : Closed) (canHold : Alg.Scoped.Graph dynSig x.N → Bool) :
+    Alg.Scoped.Graph dynSig x.N → Bool
+  | .node (.obj fs md s) a => s.val == 0 &&
+      (keyPos fs).all fun n => !canHold (.node (.obj fs (reqAt md n.1) s) a)
+  | _ => false
+
 /-- **The certificate of a guard**: the conjunction `gs` holds on each item of each member of each
-    option that `keep` keeps. On another option, the conjunction holds on no item of a member, or a
-    kept option stores each attribute that the option stores (`Closed.belowAt`). An item of a covered
-    option is an item of a kept option, so the guard holds there by the exactness of the guard. -/
+    option that `keep` keeps. On another option, each member is one of three: the conjunction holds
+    on no item of the member; or the member is a closed object, the conjunction holds on no item that
+    holds a declared name, and a kept option reads the empty map (`emptyC`); or a kept option stores
+    each attribute that the option stores (`Closed.belowAt`). An item of a covered option is an item
+    of a kept option, so the guard holds there by the exactness of the guard. -/
 def Closed.certC (os : List Closed) (keep : Closed → Bool) (pre : List Seg) (gs : List Pre) : Bool :=
   os.all fun x =>
     let canHold := fun t => gs.all fun g => (g.bits (x.condBits t pre)).1
     let canFail := fun t => gs.any fun g => (g.bits (x.condBits t pre)).2
     bif keep x then x.membersC.all fun t => !canFail t
-    else x.membersC.all (fun t => !canHold t) || os.any fun k => keep k && x.belowAt .dual k
+    else x.membersC.all (fun t => !canHold t ||
+        (x.splitC canHold t && os.any fun k => keep k && emptyC.belowAt .dual k)) ||
+      os.any fun k => keep k && x.belowAt .dual k
 
 /-! ## The certificate is sound -/
 
@@ -423,6 +445,46 @@ theorem storedAt_obj_entry {fs : Finset String} {md : {x // x ∈ fs} → SlotMo
   | _ => exact nomatch hm
 
 end Entry
+
+section Variant
+variable (α : Table) {N : Nat} (sys : Fin N → Alg.Scoped.Graph dynSig N) (e : Fin N → Codec)
+
+/-- **The variant of an object with a present name required reads each attribute of the object that
+    holds the name.** -/
+theorem storedAt_reqAt {fs : Finset String} {md : {x // x ∈ fs} → SlotMode dynSig} {s : Fin 2}
+    {a : (TOp.obj fs md s).Pos → Alg.Scoped.Graph dynSig N} {keys : Finset String}
+    {g : {k // k ∈ keys} → Attr} {n : String} (hn : n ∈ keys)
+    (h : ((storedAt α sys e (.node (.obj fs md s) a)).p (.m keys g)).isSome = true) :
+    ((storedAt α sys e (.node (.obj fs (reqAt md n) s) a)).p (.m keys g)).isSome = true := by
+  obtain ⟨m, hm, hr⟩ := (Alg.object_readable (sM := mS)).mp h
+  refine (Alg.object_readable (sM := mS)).mpr ⟨m, hm, Alg.objAt_isSome_all.mpr fun k => ?_⟩
+  have hl := Alg.objAt_isSome_all.mp hr k
+  obtain rfl : (⟨keys, g⟩ : MapOf Attr) = m := Option.some.inj hm
+  cases hv : ({ keys := keys, get := g } : MapOf Attr).at k with
+  | some v =>
+    rw [hv] at hl
+    simp only [Alg.liftTable, Option.isSome_map] at hl ⊢
+    rcases Decidable.em (k ∈ fs) with hf | hf
+    · simp only [Alg.entryCodec, MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨k, hf⟩, Option.bind_some] at hl ⊢
+      rw [mkField_codec] at hl ⊢
+      exact hl
+    · simp only [Alg.entryCodec, MapOf.at_none (m := ⟨fs, _⟩) hf] at hl ⊢
+      exact hl
+  | none =>
+    have hkn : k ≠ n := fun h => by
+      subst h
+      rw [MapOf.at_eq_some.mpr ⟨hn, rfl⟩] at hv
+      exact nomatch hv
+    rw [hv] at hl
+    simp only [Alg.liftTable] at hl ⊢
+    rcases Decidable.em (k ∈ fs) with hf | hf
+    · rw [MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨k, hf⟩] at hl ⊢
+      simp only [reqAt, if_neg hkn]
+      exact hl
+    · rw [MapOf.at_none (m := ⟨fs, _⟩) hf] at hl ⊢
+      exact hl
+end Variant
+
 
 
 /-- The bits of `in` at a literal are exact: the attribute is the literal. -/
@@ -755,14 +817,34 @@ theorem Closed.stored_of_meaning (α : Table) (x : Closed) {A : Attr}
   rw [← Closed.view_root α x rfl A]
   exact Alg.Scoped.view_entries (S := dynSyn) (o := .dual) x.scope _ x.root A (Nat.le_refl _) h
 
-/-- **An option that reads an attribute has a member whose bits are sound on it.** -/
-theorem Closed.member_sound (α : Table) (x : Closed) {A : Attr}
+/-- **The empty closed object reads the empty map.** -/
+theorem emptyC_reads (α : Table) (g : {k // k ∈ (∅ : Finset String)} → Attr) :
+    ((emptyC.meaning α).p (.m ∅ g)).isSome = true := by
+  have hf := (Alg.Scoped.Closed.toG (Alg.tables dynSyn.o α dynTableA) emptyC.scope).fix emptyC.root
+  show (((Alg.Scoped.Closed.toG (Alg.tables dynSyn.o α dynTableA) emptyC.scope).e emptyC.root).f
+    .dual (.m ∅ g)).isSome = true
+  rw [hf]
+  refine (Alg.object_readable (sM := mS)).mpr ⟨⟨∅, g⟩, rfl, Alg.objAt_isSome_all.mpr fun k => ?_⟩
+  rw [MapOf.at_none (m := ⟨∅, g⟩) (Finset.notMem_empty k)]
+  simp only [Alg.liftTable]
+  rw [MapOf.at_none (Finset.notMem_empty k)]
+  rfl
+
+/-- **An option that reads an attribute has a member whose stored view reads it.** -/
+theorem Closed.member_stored (α : Table) (x : Closed) {A : Attr}
     (h : ((x.meaning α).p A).isSome = true) :
-    ∃ t ∈ x.membersC, BitsSound A (bitsG x.scope.graph (x.N + 1) t).2 := by
-  have hfix := (Alg.Scoped.Closed.viewToG (Alg.tables dynSyn.o α dynTableA) .dual x.scope).fix
-  obtain ⟨t, ht, htA⟩ := membersAt_cover α x.scope.graph _ hfix (x.N + 1) _ A
-    (Closed.stored_of_meaning α x h)
-  exact ⟨t, ht, fun π test => (bitsG_sound α x.scope.graph _ hfix (x.N + 1) t).2 A htA π test⟩
+    ∃ t ∈ x.membersC, ((storedAt α x.scope.graph (Alg.Scoped.Closed.viewToG
+      (Alg.tables dynSyn.o α dynTableA) .dual x.scope).e t).p A).isSome = true :=
+  membersAt_cover α x.scope.graph _ (Alg.Scoped.Closed.viewToG (Alg.tables dynSyn.o α dynTableA)
+    .dual x.scope).fix (x.N + 1) _ A (Closed.stored_of_meaning α x h)
+
+/-- The bits of a term are sound on each attribute that its stored view reads. -/
+theorem Closed.term_bits (α : Table) (x : Closed) {t : Alg.Scoped.Graph dynSig x.N} {A : Attr}
+    (h : ((storedAt α x.scope.graph (Alg.Scoped.Closed.viewToG
+      (Alg.tables dynSyn.o α dynTableA) .dual x.scope).e t).p A).isSome = true) :
+    BitsSound A (bitsG x.scope.graph (x.N + 1) t).2 := fun π test =>
+  (bitsG_sound α x.scope.graph _ (Alg.Scoped.Closed.viewToG (Alg.tables dynSyn.o α dynTableA)
+    .dual x.scope).fix (x.N + 1) t).2 A h π test
 
 /-- **The guard is exact**: on an attribute that the union reads, a guard that meets the certificate
     holds exactly where a kept option reads the attribute. This is `preS` of the kept options, on the
@@ -774,13 +856,24 @@ theorem Closed.certC_exact (α : Table) {os : List Closed} {keep : Closed → Bo
     gs.all (·.eval R) = true ↔
       Alg.preS (fun x : {x // x ∈ os} => x.1.meaning α) (fun x => keep x.1 = true) A := by
   have hall := List.all_eq_true.mp h
-  have hmem : ∀ x : Closed, ((x.meaning α).p A).isSome = true → ∃ t ∈ x.membersC, ∀ g : Pre,
+  have hsound : ∀ (x : Closed) (t : Alg.Scoped.Graph dynSig x.N),
+      ((storedAt α x.scope.graph (Alg.Scoped.Closed.viewToG
+        (Alg.tables dynSyn.o α dynTableA) .dual x.scope).e t).p A).isSome = true → ∀ g : Pre,
       ((g.bits (x.condBits t pre)).1 = false → g.eval R = false) ∧
-        ((g.bits (x.condBits t pre)).2 = false → g.eval R = true) := fun x hx => by
-    obtain ⟨t, ht, hb⟩ := Closed.member_sound α x hx
-    exact ⟨t, ht, Pre.bits_sound (Closed.condBits_sound hR hb)⟩
+        ((g.bits (x.condBits t pre)).2 = false → g.eval R = true) := fun x t ht =>
+    Pre.bits_sound (Closed.condBits_sound hR (Closed.term_bits α x ht))
   constructor
   · intro hg
+    have noHold : ∀ (x : Closed) (t : Alg.Scoped.Graph dynSig x.N),
+        ((storedAt α x.scope.graph (Alg.Scoped.Closed.viewToG
+          (Alg.tables dynSyn.o α dynTableA) .dual x.scope).e t).p A).isSome = true →
+        gs.all (fun g => (g.bits (x.condBits t pre)).1) = true := fun x t ht =>
+      List.all_eq_true.mpr fun g hg' => by
+        cases hb : (g.bits (x.condBits t pre)).1
+        · have he := (hsound x t ht g).1 hb
+          rw [List.all_eq_true.mp hg g hg'] at he
+          exact nomatch he
+        · rfl
     obtain ⟨⟨x, hx⟩, -, hxA⟩ := hA
     have hc := hall x hx
     cases hk : keep x with
@@ -788,26 +881,48 @@ theorem Closed.certC_exact (α : Table) {os : List Closed} {keep : Closed → Bo
     | false =>
       simp only [hk, cond_false, Bool.or_eq_true] at hc
       rcases hc with hc | hc
-      · obtain ⟨t, ht, hs⟩ := hmem x hxA
+      · obtain ⟨t, ht, htA⟩ := Closed.member_stored α x hxA
         have hn := List.all_eq_true.mp hc t ht
-        have hhold : gs.all (fun g => (g.bits (x.condBits t pre)).1) = true :=
-          List.all_eq_true.mpr fun g hg' => by
-            cases hb : (g.bits (x.condBits t pre)).1
-            · have he := (hs g).1 hb
-              rw [List.all_eq_true.mp hg g hg'] at he
-              exact nomatch he
-            · rfl
-        simp only [hhold, Bool.not_true] at hn
-        exact nomatch hn
+        rw [Bool.or_eq_true, Bool.and_eq_true] at hn
+        rcases hn with hn | ⟨hsplit, hcov⟩
+        · rw [noHold x t htA] at hn
+          exact nomatch hn
+        · obtain ⟨k, hk', hkk⟩ := List.any_eq_true.mp hcov
+          rw [Bool.and_eq_true] at hkk
+          cases t with
+          | leaf _ => exact nomatch hsplit
+          | node op a =>
+            cases op with
+            | obj fs md s =>
+              simp only [Closed.splitC, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at hsplit
+              obtain ⟨hs0, hvar⟩ := hsplit
+              obtain ⟨keys, g, rfl, hent⟩ := storedAt_obj_entry α _ _ htA
+              cases hany : (keyPos fs).any (fun n => decide (n.1 ∈ keys)) with
+              | true =>
+                obtain ⟨n, hnf, hnk⟩ := List.any_eq_true.mp hany
+                have hv := storedAt_reqAt α _ _ (of_decide_eq_true hnk) htA
+                have hno := hvar n hnf
+                rw [noHold x _ hv] at hno
+                exact nomatch hno
+              | false =>
+                have hkeys : keys = ∅ := Finset.ext fun n => ⟨fun hn => absurd hn fun hn => by
+                  rcases Decidable.em (n ∈ fs) with hf | hf
+                  · have h' := List.any_eq_false.mp hany ⟨n, hf⟩ (Alg.Scoped.keyPos_complete fs _)
+                    exact h' (decide_eq_true hn)
+                  · exact (hent n).2.2 hf hs0 hn,
+                  fun h => absurd h (Finset.notMem_empty n)⟩
+                subst hkeys
+                exact ⟨⟨k, hk'⟩, hkk.1, Closed.belowAt_sound hkk.2 α _ (emptyC_reads α g)⟩
+            | _ => exact nomatch hsplit
       · obtain ⟨k, hk', hkk⟩ := List.any_eq_true.mp hc
         rw [Bool.and_eq_true] at hkk
         exact ⟨⟨k, hk'⟩, hkk.1, Closed.belowAt_sound hkk.2 α A hxA⟩
   · rintro ⟨⟨x, hx⟩, hk, hxA⟩
     have hc := hall x hx
     simp only [hk, cond_true] at hc
-    obtain ⟨t, ht, hs⟩ := hmem x hxA
+    obtain ⟨t, ht, htA⟩ := Closed.member_stored α x hxA
     have hn := List.all_eq_true.mp hc t ht
     simp only [Bool.not_eq_true', List.any_eq_false] at hn
-    exact List.all_eq_true.mpr fun g hg => (hs g).2 (by simpa using hn g hg)
+    exact List.all_eq_true.mpr fun g hg => (hsound x t htA g).2 (by simpa using hn g hg)
 
 end Calculus
