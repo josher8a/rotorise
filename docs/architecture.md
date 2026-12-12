@@ -540,19 +540,20 @@ option fits, that it does not fit, or that the type cannot decide: at two binary
 type of a binary literal holds no bytes, at two nodes that the type cannot tell apart, at a `ref`
 that the type does not bind, and past the bound of depth or of parts. An undecided option stays on
 each side. Where the place holds an unbound `ref`, the type of a located drop is
-the type of `exclude(codec, pattern)`. The guard of `drop(codec, pattern)` is the tag of the kept
+the type of `exclude(codec, pattern)`. The guard of `drop(codec, pattern)` is the guard of the kept
 options. A selection is a step of the
 location of the codec, as a clause of `narrow(located, pattern)` is: `at` continues from the result,
 and a bare codec is located at itself. The guard of a selection is the set of the items of the kept
 options. Where each dropped option stores no value that the pattern stores, the pattern of an
-extraction states that set, as a clause does. Elsewhere the tag of the kept options states it, and
-`preconditions(located)` adds the tag. `narrow(located, pattern)` keeps whole options too, so its
-guard at a union with a tag is the tag of the kept options: on an attribute that the union reads,
-`in` at the tag holds exactly where a kept option reads the attribute (`Closed.tagGuardC_exact`). The
-tag is the first key of the union at which no two options store one literal (`Closed.dissects`): the
-keys of a compound dissection tell the options apart together, and one key can repeat a tag. A union with no tag gives no such guard, and an exclusion
-that splits an option keeps the items outside the pattern: no conjunction states either set, so
-`preconditions(located)` refuses there. A slice reads its guard from the same extraction as its
+extraction states that set, as a clause does. Elsewhere the guard of the kept options states it, and
+`preconditions(located)` adds the guard. `narrow(located, pattern)` keeps whole options too. The
+guard of a selection is a formula over the atoms: an `or` over each kept option of an `and` over each
+dropped option of one atom that holds on the kept option and fails on the dropped option. Where one
+key tells each pair apart, the guard is one `in` at that key. On an attribute that the union reads, a
+guard that meets the certificate holds exactly where a kept option reads the attribute
+(`Closed.certC_exact`). Where no atom tells a kept option from a dropped option, the two options
+store a common item, and `preconditions(located)` refuses. An exclusion that splits an option keeps
+the items outside the pattern: no formula states that set, so `preconditions(located)` refuses there. A slice reads its guard from the same extraction as its
 variants. A field that may be absent,
 against a pattern that requires its key, splits the option into a present part and an absent part:
 the extraction keeps the present part with the key required, and the exclusion keeps the absent
@@ -685,8 +686,9 @@ and a row of two declarations has no certificate.
 
 A vector puts the host's guard at each narrow path of the pool to the certificate `Closed.certC`
 (`PreRowsC`), the rows of a nested object included. The certificate reads each member of the stored
-union of each option: the guard holds on each item of a kept member, and on no item of a dropped
-member that no kept primitive covers.
+union of each option: the guard holds on each item of a kept member. On a dropped option, the
+guard holds on no item of a member, or a kept option stores each attribute that the dropped option
+stores (`Closed.belowAt`).
 
 ---
 

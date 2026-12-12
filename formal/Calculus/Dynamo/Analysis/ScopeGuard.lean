@@ -1,5 +1,6 @@
 import Calculus.Dynamo.Analysis.ScopeSlice
 import Calculus.Dynamo.Analysis.ScopePrecondition
+import Calculus.Dynamo.Analysis.ScopeBelow
 
 /-!
 # The guard of a selection over closed options
@@ -7,273 +8,18 @@ import Calculus.Dynamo.Analysis.ScopePrecondition
 The guard of a selection is `preS o K` of `Alg/Select.lean`: the attributes that a kept option
 reads. A selection keeps whole options, so its guard reads the options and not the pattern.
 
-At a union with a tag, each option is an object whose slot at the name of the tag is required, and
-the slot stores one literal. The tag is the first key of the union at which the options differ. Where no two options store one literal, the literals of the kept
-options state the guard exactly: on an attribute that the union reads, `in` at the tag holds where
-a kept option reads the attribute (`Closed.tagGuardC_exact`). `Closed.dissects` is the premise, and
-it is decidable on closed options.
-
-The host states a guard at each union, as a precondition (`Pre`): the Boolean algebra over the
-conditions. `Closed.certC` checks the guard of the host on each member of the stored union of each
-option. The guard holds on each item of a kept member. On a dropped member, the guard holds on no
-item, or a kept primitive covers the member. No theorem here derives the exactness of the guard from
-the certificate yet.
+The host states the guard as a precondition (`Pre`): the Boolean algebra over the conditions.
+`Closed.certC` checks the guard of the host on each member of the stored union of each option. The
+guard holds on each item of a kept member. On a dropped option, the guard holds on no item of a
+member, or a kept option reads each attribute that the dropped option reads (`Closed.belowAt`). On an
+attribute that the union reads, a guard that meets the certificate holds exactly where a kept option
+reads the attribute (`Closed.certC_exact`).
 -/
 
 namespace Calculus
 
 open Alg (Seg)
-open Alg.Scoped (TOp)
-
-/-! ## The tag of an option -/
-
-section Tag
-variable {N : Nat}
-
-/-- The literal that a graph term is, where it is one. -/
-def litG : Alg.Scoped.Graph dynSig N → Option ((g : GroundKind) × g.Carrier)
-  | .node (.prim (.literal g v)) _ => some ⟨g, v⟩
-  | _ => none
-
-/-- **The literal that a graph term stores**: a literal, or the literal below an adapter at the
-    caller side `false`, as the precondition of the term reads it. -/
-def tagLitG : Alg.Scoped.Graph dynSig N → Option ((g : GroundKind) × g.Carrier)
-  | .node (.held false _ _) a => litG (a true)
-  | t => litG t
-
-end Tag
-
-/-- **The tag of a closed option at a name**: the root entry is an object, its slot at the name is
-    required on the store, and the body of the entry of the slot stores one literal. A slot with a
-    fill is optional on the store, so the slot gives no tag. -/
-def Closed.tagC (x : Closed) (k : String) : Option ((g : GroundKind) × g.Carrier) :=
-  match x.scope.graph x.root with
-  | .node (.obj fs md _) a =>
-      if h : k ∈ fs then
-        bif decide (md ⟨k, h⟩ = .req) then
-          tagLitG (Alg.Scoped.bodyAt (S := dynSyn) x.scope.graph (a (.inl ⟨k, h⟩)))
-        else none
-      else none
-  | _ => none
-
-/-- **The dissection premise** at a name: each option has a tag, and no two options have one tag. -/
-def Closed.dissects (k : String) (os : List Closed) : Bool :=
-  os.all (fun x => (x.tagC k).isSome) && decide (os.Pairwise fun x y => x.tagC k ≠ y.tagC k)
-
-/-- The tags of a list of options, each at the base `g`, in the order of the options. -/
-def tagsC (k : String) (g : GroundKind) : List Closed → Option (List g.Carrier)
-  | [] => some []
-  | x :: xs =>
-      match x.tagC k with
-      | some ⟨g', v⟩ => if h : g' = g then (tagsC k g xs).map ((h ▸ v) :: ·) else none
-      | none => none
-
-/-- **The tag guard of the kept options** at the path of the union: `in` at the tag over the tag of
-    each kept option. A selection that keeps each option needs no guard. A selection that keeps no
-    option has no guard of this form, and the premise refuses a union that is no dissection. -/
-def Closed.tagGuardC (k : String) (os kept : List Closed) (pre : List Seg) : Option (List Cond) :=
-  (bif kept.length == os.length then some []
-    else
-      match kept with
-      | [] => none
-      | y :: ys =>
-          match y.tagC k with
-          | some ⟨g, v⟩ => (tagsC k g ys).map fun vs => [⟨pre ++ [.name k], .in g v vs⟩]
-          | none => none).filter fun _ => Closed.dissects k os
-
-/-! ## The guard is exact -/
-
-/-- Two literals that hold at one value are one literal. -/
-theorem inL_unique {g g' : GroundKind} {v : g.Carrier} {v' : g'.Carrier} {a : Value}
-    (h : inL g v a = true) (h' : inL g' v' a = true) :
-    (⟨g, v⟩ : (g : GroundKind) × g.Carrier) = ⟨g', v'⟩ := by
-  have hg : g = g' := Decidable.byContradiction fun hne => by
-    have := inBase_disj hne a
-    rw [inBase_of_inL h, inBase_of_inL h'] at this
-    exact Bool.noConfusion this
-  subst hg
-  rw [inL_iff.mp h] at h'
-  rw [inL_iff] at h'
-  have hv : v = v' := Option.some.inj ((g.prism.out_into v).symm.trans
-    ((congrArg g.prism.out h').trans (g.prism.out_into v')))
-  rw [hv]
-
-/-- A member of a pairwise list is equal to a second member, or the two are related in one order. -/
-theorem pairwise_mem_or {X : Type} {R : X → X → Prop} :
-    ∀ {l : List X}, l.Pairwise R → ∀ {a b : X}, a ∈ l → b ∈ l → a = b ∨ R a b ∨ R b a
-  | [], _, _, _, ha, _ => nomatch ha
-  | x :: xs, h, a, b, ha, hb => by
-      obtain ⟨hx, hxs⟩ := List.pairwise_cons.mp h
-      rcases List.mem_cons.mp ha with rfl | ha'
-      · rcases List.mem_cons.mp hb with rfl | hb'
-        · exact .inl rfl
-        · exact .inr (.inl (hx b hb'))
-      · rcases List.mem_cons.mp hb with rfl | hb'
-        · exact .inr (.inr (hx a ha'))
-        · exact pairwise_mem_or hxs ha' hb'
-
-/-- The tags of a list of options name the tag of each option, and only those. -/
-theorem tagsC_mem {k : String} {g : GroundKind} :
-    ∀ {ys : List Closed} {vs : List g.Carrier}, tagsC k g ys = some vs →
-      (∀ y ∈ ys, ∃ v ∈ vs, y.tagC k = some ⟨g, v⟩) ∧ (∀ v ∈ vs, ∃ y ∈ ys, y.tagC k = some ⟨g, v⟩)
-  | [], vs, h => by
-      simp only [tagsC, Option.some.injEq] at h; subst h
-      exact ⟨(fun _ hy => nomatch hy), (fun _ hv => nomatch hv)⟩
-  | y :: ys, vs, h => by
-      unfold tagsC at h
-      split at h
-      · next g' v hy =>
-        split at h
-        · next he =>
-          subst he
-          obtain ⟨ws, hws, rfl⟩ := Option.map_eq_some_iff.mp h
-          obtain ⟨h1, h2⟩ := tagsC_mem hws
-          refine ⟨fun z hz => ?_, fun w hw => ?_⟩
-          · rcases List.mem_cons.mp hz with rfl | hz'
-            · exact ⟨v, List.mem_cons_self .., hy⟩
-            · obtain ⟨w, hw, hzw⟩ := h1 z hz'
-              exact ⟨w, List.mem_cons_of_mem _ hw, hzw⟩
-          · rcases List.mem_cons.mp hw with rfl | hw'
-            · exact ⟨y, List.mem_cons_self .., hy⟩
-            · obtain ⟨z, hz, hzw⟩ := h2 w hw'
-              exact ⟨z, List.mem_cons_of_mem _ hz, hzw⟩
-        · exact nomatch h
-      · exact nomatch h
-
-section Exact
-variable (α : Table)
-
-/-- A literal that a graph term stores holds at each attribute that the term reads. -/
-theorem tagLitG_reads {N : Nat} {G : Alg.Scoped.GSys (Alg.tables dynSyn.o α dynTableA) N}
-    {t : Alg.Scoped.Graph dynSig N} {g : GroundKind} {v : g.Carrier} (h : tagLitG t = some ⟨g, v⟩)
-    {u : Value} (hu : ((Alg.Scoped.mng _ G t).f .dual u).isSome = true) : inL g v u = true := by
-  have hp : ∃ w, pinOfG t = some (w, ⟨g, NEFinset.of v ∅⟩) := by
-    unfold tagLitG at h
-    split at h
-    · next a =>
-      unfold litG at h
-      split at h
-      · next hl => cases h; exact ⟨_, by simp only [pinOfG, hl, altsOfG]; rfl⟩
-      · exact nomatch h
-    · next hn =>
-      unfold litG at h
-      split at h
-      · cases h; exact ⟨[], rfl⟩
-      · exact nomatch h
-  obtain ⟨w, hp⟩ := hp
-  obtain ⟨y, hy, hyu⟩ := inLs_eq_true.mp (inLs_of_pinOfG_dual (α := α) hp hu)
-  simp only [NEFinset.of_val, Finset.mem_insert, Finset.notMem_empty, or_false] at hy
-  exact hy ▸ hyu
-
-/-- **An option reads only its tag**: an attribute that a closed option reads is a map that holds
-    the name, and the entry at the name is the tag of the option. -/
-theorem Closed.tagC_reads {x : Closed} {k : String} {g : GroundKind} {v : g.Carrier}
-    (h : x.tagC k = some ⟨g, v⟩) {A : Attr} (ha : x.AdmA α A = true) :
-    ∃ keys f, A = .m keys f ∧ ∃ hk : k ∈ keys, inL g v (f ⟨k, hk⟩) = true := by
-  unfold Closed.tagC at h
-  split at h
-  · next fs md s a hg =>
-    split at h
-    · next hf =>
-      cases hr : decide (md ⟨k, hf⟩ = .req)
-      · rw [hr] at h; exact nomatch h
-      rw [hr] at h
-      have hreq : md ⟨k, hf⟩ = .req := of_decide_eq_true hr
-      have h1 : ((x.meaning α).f .dual A).isSome = true := ha
-      rw [Closed.meaning_f_root, hg] at h1
-      cases A with
-      | m keys f =>
-        have hobj := Alg.objAt_isSome.mp (objAt_of_root h1)
-        have hk : k ∈ keys := Decidable.byContradiction fun hk => by
-          have h3 := hobj.1 k hf hk
-          simp only [MapOf.at, dif_pos hf, hreq] at h3
-          exact Bool.noConfusion h3
-        refine ⟨keys, f, rfl, hk, tagLitG_reads α
-          (G := Alg.Scoped.Closed.toG (Alg.tables dynSyn.o α dynTableA) x.scope) h ?_⟩
-        erw [Alg.Scoped.mng_bodyAt (S := dynSyn)
-          (Alg.Scoped.Closed.toG (Alg.tables dynSyn.o α dynTableA) x.scope)]
-        have h2 := hobj.2 ⟨k, hk⟩
-        simp only [Alg.entryCodec, MapOf.at, dif_pos hf, Option.bind_some] at h2
-        rwa [Alg.Scoped.fieldCodec_mkField (S := dynSyn)] at h2
-      | _ => exact nomatch h1
-    · exact nomatch h
-  · exact nomatch h
-
-/-- **The tag guard is the guard of the kept options.** On an attribute that the union reads, the
-    tag guard holds exactly where a kept option reads the attribute: it is `preS o K` of
-    `Alg/Select.lean`, with the options for `o` and the kept options for `K`. -/
-theorem Closed.tagGuardC_exact {k : String} {os kept : List Closed} (hs : kept.Sublist os)
-    {pre : List Seg} {gs : List Cond} (h : Closed.tagGuardC k os kept pre = some gs)
-    {R A : Attr} (hR : readPath pre R = some A)
-    (hA : Alg.preS (fun x : {x // x ∈ os} => x.1.meaning α) (fun _ => True) A) :
-    gs.all (·.eval R) = true ↔
-      Alg.preS (fun x : {x // x ∈ os} => x.1.meaning α) (fun x => x.1 ∈ kept) A := by
-  unfold Closed.tagGuardC at h
-  have h' := Option.filter_eq_some_iff.mp h
-  clear h
-  obtain ⟨h, hd⟩ := h'
-  obtain ⟨hall, hpw⟩ := Bool.and_eq_true _ _ ▸ hd
-  have hpw := of_decide_eq_true hpw
-  have hall := List.all_eq_true.mp hall
-  -- an attribute at the tag: the path reads the entry at the name
-  have hread : ∀ keys f (hk : k ∈ keys), A = .m keys f →
-      readPath (pre ++ [.name k]) R = some (f ⟨k, hk⟩) := fun keys f hk hAm => by
-    rw [readPath_append, hR, Option.bind_some, hAm, getSeg_name]
-    exact MapOf.at_eq_some.mpr ⟨hk, rfl⟩
-  cases hl : (kept.length == os.length)
-  · rw [hl] at h
-    simp only [cond_false] at h
-    cases kept with
-    | nil => exact nomatch h
-    | cons y ys =>
-      cases hy : y.tagC k with
-      | none => simp only [hy] at h; exact nomatch h
-      | some p =>
-        obtain ⟨g, v⟩ := p
-        simp only [hy] at h
-        obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.mp h
-        obtain ⟨h1, h2⟩ := tagsC_mem hvs
-        simp only [List.all_cons, List.all_nil, Bool.and_true, Cond.eval]
-        constructor
-        · intro hc
-          obtain ⟨⟨x, hx⟩, -, hxA⟩ := hA
-          obtain ⟨⟨g1, v1⟩, hx1⟩ := Option.isSome_iff_exists.mp (hall x hx)
-          obtain ⟨keys, f, hAm, hk, hin1⟩ := Closed.tagC_reads α hx1 hxA
-          rw [hread keys f hk hAm] at hc
-          obtain ⟨w, hw, hin⟩ := List.any_eq_true.mp hc
-          obtain ⟨z, hz, hzw⟩ : ∃ z ∈ y :: ys, z.tagC k = some ⟨g, w⟩ := by
-            rcases List.mem_cons.mp hw with rfl | hw'
-            · exact ⟨y, List.mem_cons_self .., hy⟩
-            · obtain ⟨z, hz, hzw⟩ := h2 w hw'
-              exact ⟨z, List.mem_cons_of_mem _ hz, hzw⟩
-          have hsame : z.tagC k = x.tagC k := by
-            rw [hzw, hx1, inL_unique hin hin1]
-          rcases pairwise_mem_or hpw (hs.subset hz) hx with rfl | hne | hne
-          · exact ⟨⟨z, hx⟩, hz, hxA⟩
-          · exact absurd hsame hne
-          · exact absurd hsame.symm hne
-        · rintro ⟨⟨x, hx⟩, hxk, hxA⟩
-          obtain ⟨⟨g1, v1⟩, hx1⟩ := Option.isSome_iff_exists.mp (hall x hx)
-          obtain ⟨keys, f, hAm, hk, hin1⟩ := Closed.tagC_reads α hx1 hxA
-          rw [hread keys f hk hAm]
-          obtain ⟨w, hw, hxw⟩ : ∃ w ∈ v :: vs, x.tagC k = some ⟨g, w⟩ := by
-            rcases List.mem_cons.mp hxk with rfl | hxk'
-            · exact ⟨v, List.mem_cons_self .., hy⟩
-            · obtain ⟨w, hw, hxw⟩ := h1 x hxk'
-              exact ⟨w, List.mem_cons_of_mem _ hw, hxw⟩
-          rw [hxw] at hx1
-          cases hx1
-          exact List.any_eq_true.mpr ⟨w, hw, hin1⟩
-  · rw [hl] at h
-    simp only [cond_true, Option.some.injEq] at h
-    subst h
-    have heq : kept = os := hs.eq_of_length (beq_iff_eq.mp hl)
-    subst heq
-    simp only [List.all_nil, true_iff]
-    obtain ⟨x, -, hxA⟩ := hA
-    exact ⟨x, x.2, hxA⟩
-
-end Exact
+open Alg.Scoped (TOp viewG SlotMode)
 
 /-! ## The guard of a narrowing -/
 
@@ -300,8 +46,9 @@ theorem Closed.narrowKeptC_rooted (φ : Closed) (os : List Closed) :
 
 The guard of a selection is `preS o K` of `Alg/Select.lean`: the items of the kept options. The host
 states the guard as a precondition. The certificate reads the precondition on each option: it holds
-on each item of each kept option, and on no item of a dropped option. On an attribute that the union
-reads, the precondition then holds exactly where a kept option reads the attribute.
+on each item of each kept option, and on no item of a dropped option that no kept option covers. On
+an attribute that the union reads, the precondition then holds exactly where a kept option reads the
+attribute.
 
 The certificate reads a precondition on the items of an option as two bits: whether it can hold, and
 whether it can fail. The bits of a condition read the stored view of the option, as `termPreAt` does.
@@ -415,20 +162,7 @@ def membersAt : Nat → Alg.Scoped.Graph dynSig N → List (Alg.Scoped.Graph dyn
   | _ + 1, .node .never _ => []
   | _ + 1, t => [t]
 
-/-- The primitive of a member, where the member is a primitive. -/
-def primOf : Alg.Scoped.Graph dynSig N → Option Ground
-  | .node (.prim g) _ => some g
-  | _ => none
-
 end Members
-
-/-- **A kept primitive covers a dropped primitive**: each value of the dropped primitive is a value
-    of the kept primitive. -/
-def groundCovers : Ground → Ground → Bool
-  | .base k, .base k' => decide (k = k')
-  | .base k, .literal k' y => inBase k (k'.prism.into y)
-  | .literal k x, .literal k' y => inL k x (k'.prism.into y)
-  | .literal _ _, .base _ => false
 
 /-- The members of the stored union of a closed option. -/
 def Closed.membersC (x : Closed) : List (Alg.Scoped.Graph dynSig x.N) :=
@@ -443,15 +177,637 @@ def Closed.condBits (x : Closed) (t : Alg.Scoped.Graph dynSig x.N) (pre : List S
   | none => (true, true)
 
 /-- **The certificate of a guard**: the conjunction `gs` holds on each item of each member of each
-    option that `keep` keeps. On a member of another option, the conjunction holds on no item, or a
-    primitive member of a kept option covers the member. An item of a covered member is an item of a
-    kept option, so the guard holds there by the exactness of the guard. -/
+    option that `keep` keeps. On another option, the conjunction holds on no item of a member, or a
+    kept option stores each attribute that the option stores (`Closed.belowAt`). An item of a covered
+    option is an item of a kept option, so the guard holds there by the exactness of the guard. -/
 def Closed.certC (os : List Closed) (keep : Closed → Bool) (pre : List Seg) (gs : List Pre) : Bool :=
-  let kept := (os.filter keep).flatMap fun x => x.membersC.filterMap primOf
-  os.all fun x => x.membersC.all fun t =>
-    let canHold := gs.all fun g => (g.bits (x.condBits t pre)).1
-    let canFail := gs.any fun g => (g.bits (x.condBits t pre)).2
-    bif keep x then !canFail
-    else !canHold || (primOf t).any fun d => kept.any fun k => groundCovers k d
+  os.all fun x =>
+    let canHold := fun t => gs.all fun g => (g.bits (x.condBits t pre)).1
+    let canFail := fun t => gs.any fun g => (g.bits (x.condBits t pre)).2
+    bif keep x then x.membersC.all fun t => !canFail t
+    else x.membersC.all (fun t => !canHold t) || os.any fun k => keep k && x.belowAt .dual k
+
+/-! ## The certificate is sound -/
+
+section Stored
+variable (α : Table) {N : Nat} (sys : Fin N → Alg.Scoped.Graph dynSig N) (e : Fin N → Codec)
+
+/-- The stored view of a refinement reads only what the stored view of its body reads. -/
+theorem storedAt_refine {p pA} {a : (TOp.refine p pA).Pos → Alg.Scoped.Graph dynSig N} {A : Attr}
+    (h : ((storedAt α sys e (.node (.refine p pA) a)).p A).isSome = true) :
+    ((storedAt α sys e (a ())).p A).isSome = true := by
+  unfold storedAt at h ⊢
+  simp only [viewG] at h
+  split at h
+  all_goals
+    change ((Alg.refine2 _ _ _).p A).isSome = true at h
+    rw [Alg.refine2_p_isSome, Bool.and_eq_true] at h
+    have hg := h.2
+    unfold Alg.gate at hg
+    split at hg
+    · next y hy => rw [hy]; rfl
+    · exact nomatch hg
+
+/-- The stored view of `never` reads no attribute. -/
+theorem storedAt_never {a : (TOp.never (B := dynSig)).Pos → Alg.Scoped.Graph dynSig N} {A : Attr}
+    (h : ((storedAt α sys e (.node .never a)).p A).isSome = true) : False := by
+  change ((Alg.Codec.empty).p A).isSome = true at h
+  exact nomatch h
+
+/-- The stored view of an object reads only a map. -/
+theorem storedAt_obj_member {fs md s} {a : (TOp.obj fs md s).Pos → Alg.Scoped.Graph dynSig N} {A : Attr}
+    (h : ((storedAt α sys e (.node (.obj fs md s) a)).p A).isSome = true) : A.member = .M := by
+  obtain ⟨m, hm, -⟩ := (Alg.object_readable (sM := mS)).mp h
+  exact Alg.Summand.member_of_out (s := mS) (by rw [hm]; rfl)
+
+/-- The stored view of a list reads only a list. -/
+theorem storedAt_list_member {n sp m'} {a : (TOp.list (B := dynSig) n sp m').Pos → Alg.Scoped.Graph dynSig N} {A : Attr}
+    (h : ((storedAt α sys e (.node (.list n sp m') a)).p A).isSome = true) : A.member = .L := by
+  obtain ⟨xs, -, hxs, -⟩ := (Alg.listCodec_p_isSome (sL := lS)).mp h
+  exact Alg.Summand.member_of_out (s := lS) (by rw [hxs]; rfl)
+
+/-- The stored view of a set reads only the set member of the member that its element reads. -/
+theorem storedAt_set_member {a : (TOp.set (B := dynSig)).Pos → Alg.Scoped.Graph dynSig N} {m : Member}
+    (hm : ∀ A, ((storedAt α sys e (a ())).p A).isSome = true → A.member = m) {A : Attr}
+    (h : ((storedAt α sys e (.node .set a)).p A).isSome = true) : some A.member = setMember m := by
+  change ((setCodec (storedAt α sys e (a ()))).p A).isSome = true at h
+  cases A with
+  | ss S =>
+    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h
+    obtain ⟨x, hx⟩ := S.2
+    rw [← hm _ (setAt_elem hv x hx)]; rfl
+  | ns S =>
+    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h
+    obtain ⟨x, hx⟩ := S.2
+    rw [← hm _ (setAt_elem hv x hx)]; rfl
+  | bs S =>
+    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h
+    obtain ⟨x, hx⟩ := S.2
+    rw [← hm _ (setAt_elem hv x hx)]; rfl
+  | _ => exact nomatch h
+
+/-- `oneMember` names a member that each listed member is. -/
+theorem oneMember_mem : ∀ {ms : List (Option Member)} {m : Member}, oneMember ms = some m →
+    ∀ x ∈ ms, x = some m
+  | [], _, h => nomatch h
+  | x :: ms, m, h => by
+      simp only [oneMember] at h
+      cases hall : ms.all (· == x) with
+      | false => rw [hall] at h; exact nomatch h
+      | true =>
+        rw [hall] at h
+        simp only [cond_true] at h
+        intro y hy
+        rcases List.mem_cons.mp hy with rfl | hy
+        · exact h
+        · have := List.all_eq_true.mp hall y hy
+          rw [beq_iff_eq] at this; rw [this, h]
+
+/-- **`memAt` is sound**: the member that it names is the member of each attribute that the stored view reads, where each entry is sound. -/
+theorem memAt_sound {km : Fin N → Option Member}
+    (hk : ∀ j m, km j = some m → ∀ A, ((storedAt α sys e (.leaf j)).p A).isSome = true →
+      A.member = m) :
+    ∀ (t : Alg.Scoped.Graph dynSig N) {m : Member}, memAt km t = some m →
+      ∀ A, ((storedAt α sys e t).p A).isSome = true → A.member = m
+  | .leaf j, _, h, A, hA => hk j _ h A hA
+  | .node (.prim (.base k)) _, m, h, A, hA => by
+      cases h
+      exact of_decide_eq_true ((ground_reads (.base k) A).symm.trans hA)
+  | .node (.prim (.literal k x)) _, m, h, A, hA => by
+      cases h
+      have h' : inL k x A = true := (ground_reads (.literal k x) A).symm.trans hA
+      rw [inL_iff.mp h']; exact k.summand.hμ x
+  | .node (.held false _ _) a, _, h, A, hA => memAt_sound hk (a true) h A hA
+  | .node (.held true _ _) a, _, h, A, hA => memAt_sound hk (a false) h A hA
+  | .node (.refine p pA) a, m, h, A, hA =>
+      memAt_sound hk (a ()) h A (storedAt_refine α sys e hA)
+  | .node (.legacy r) a, m, h, A, hA => by
+      have hu := storedAt_union α sys e 2 (fun (p : Fin 2) => a (decide (p = 0))) A
+      have hA' : ((storedAt α sys e (.node (.union 2) fun (p : Fin 2) => a (decide (p = 0)))).p A).isSome = true := hA
+      rw [hu, List.any_eq_true] at hA'
+      obtain ⟨t, ht, htA⟩ := hA'
+      obtain ⟨p, rfl⟩ := List.mem_ofFn.mp ht
+      have hm := oneMember_mem h
+      cases hd : decide (p = 0)
+      · rw [hd] at htA; exact memAt_sound hk (a false) (hm _ (by simp)) A htA
+      · rw [hd] at htA; exact memAt_sound hk (a true) (hm _ (by simp)) A htA
+  | .node (.union n) a, m, h, A, hA => by
+      have hu := storedAt_union α sys e n a A
+      have hA' : ((storedAt α sys e (.node (.union n) a)).p A).isSome = true := hA
+      rw [hu, List.any_eq_true] at hA'
+      clear hA; have hA := hA'
+      obtain ⟨t, ht, htA⟩ := hA
+      obtain ⟨p, rfl⟩ := List.mem_ofFn.mp ht
+      exact memAt_sound hk (a p) (oneMember_mem h _ (List.mem_ofFn.mpr ⟨p, rfl⟩)) A htA
+  | .node (.obj _ _ _) _, m, h, A, hA => by cases h; exact storedAt_obj_member α sys e hA
+  | .node (.list _ _ _) _, m, h, A, hA => by cases h; exact storedAt_list_member α sys e hA
+  | .node .set a, m, h, A, hA => by
+      simp only [memAt] at h
+      obtain ⟨m0, h0, hs⟩ := Option.bind_eq_some_iff.mp h
+      exact Option.some.inj ((storedAt_set_member α sys e (memAt_sound hk (a ()) h0) hA).trans hs)
+  | .node .opaq _, _, h, _, _ | .node .never _, _, h, _, _ => nomatch h
+
+end Stored
+
+/-- The two bits of a test at a path are sound on an attribute. -/
+def BitsOK (A : Attr) (π : List Seg) (t : Test) (b : Bool × Bool) : Prop :=
+  (b.1 = false → Cond.eval ⟨π, t⟩ A = false) ∧ (b.2 = false → Cond.eval ⟨π, t⟩ A = true)
+
+/-- The bits `(true, true)` claim nothing. -/
+theorem bitsOK_top {A π t} : BitsOK A π t (true, true) := ⟨fun h => (nomatch h), fun h => (nomatch h)⟩
+
+/-- An attribute exists at the empty path. -/
+theorem bitsOK_exists {A} : BitsOK A [] .exists (true, false) := ⟨fun h => (nomatch h), fun _ => rfl⟩
+
+/-- The bits of a stored type are sound where the member is the member of the attribute. -/
+theorem bitsOK_type {A : Attr} {mem : Option Member} (hm : ∀ m, mem = some m → A.member = m) (m : Member) :
+    BitsOK A [] (.type m) (match (generalizing := false) mem with
+      | some m' => (m' == m, m' != m)
+      | none => (true, true)) := by
+  cases mem with
+  | none => exact bitsOK_top
+  | some m' =>
+    have h := hm m' rfl
+    refine ⟨fun h1 => ?_, fun h2 => ?_⟩
+    · show decide (A.member = m) = false
+      rw [h]; simpa using h1
+    · show decide (A.member = m) = true
+      rw [h]; simpa using h2
+
+/-- The bits of `in` are sound where the member is the member of the attribute: a literal of another member is no value of the attribute. -/
+theorem bitsOK_in {A : Attr} {mem : Option Member} (hm : ∀ m, mem = some m → A.member = m)
+    (k : GroundKind) (x : k.Carrier) (xs : List k.Carrier) :
+    BitsOK A [] (.in k x xs) (match (generalizing := false) mem with
+      | some m => bif m == k.member then (true, true) else (false, true)
+      | none => (true, true)) := by
+  cases mem with
+  | none => exact bitsOK_top
+  | some m =>
+    cases hb : (m == k.member)
+    · refine ⟨fun _ => ?_, fun h => by
+        change (bif m == k.member then (true, true) else (false, true)).2 = false at h
+        rw [hb] at h; exact nomatch h⟩
+      show (x :: xs).any (fun y => inL k y A) = false
+      refine List.any_eq_false.mpr fun y _ hy => ?_
+      have hA := inL_iff.mp hy
+      have := hm m rfl
+      have h2 : (k.prism.into y).member = k.member := k.summand.hμ y
+      rw [hA, h2] at this
+      rw [this] at hb; simp at hb
+    · simp only [hb, cond_true]; exact bitsOK_top
+
+/-- The bits of a path below a name are sound where the member is the member of the attribute: a member other than a map holds no name. -/
+theorem bitsOK_name {A : Attr} {mem : Option Member} (hm : ∀ m, mem = some m → A.member = m)
+    (n : String) (π : List Seg) (t : Test) :
+    BitsOK A (.name n :: π) t (match (generalizing := false) mem with
+      | some m => bif m == .M then (true, true) else (false, true)
+      | none => (true, true)) := by
+  cases mem with
+  | none => exact bitsOK_top
+  | some m =>
+    cases hb : (m == .M)
+    · refine ⟨fun _ => ?_, fun h => by simp [hb] at h⟩
+      have := hm m rfl
+      unfold Cond.eval
+      simp only [readPath]
+      cases A with
+      | m keys g => rw [← this] at hb; simp at hb
+      | _ => rfl
+    · simp only [hb, cond_true]; exact bitsOK_top
+
+
+section Entry
+variable (α : Table) {N : Nat} (sys : Fin N → Alg.Scoped.Graph dynSig N) (e : Fin N → Codec)
+
+/-- The codec of a field is the codec of its slot, at each mode. -/
+theorem mkField_codec (m : SlotMode dynSig) (c : Codec) :
+    (Alg.Scoped.mkField (B := dynSig) m c).codec = c := by
+  cases m <;> rfl
+
+/-- **The stored view of an object reads a map** whose present declared names hold entries that the slots read, whose required names are present, and that holds no undeclared name where the object is closed. -/
+theorem storedAt_obj_entry {fs : Finset String} {md : {x // x ∈ fs} → SlotMode dynSig} {s : Fin 2}
+    {a : (TOp.obj fs md s).Pos → Alg.Scoped.Graph dynSig N} {A : Attr}
+    (h : ((storedAt α sys e (.node (.obj fs md s) a)).p A).isSome = true) :
+    ∃ keys g, A = .m keys g ∧ ∀ n : String,
+      (∀ (hf : n ∈ fs) (hk : n ∈ keys),
+        ((storedAt α sys e (a (.inl ⟨n, hf⟩))).p (g ⟨n, hk⟩)).isSome = true) ∧
+      (∀ hf : n ∈ fs, md ⟨n, hf⟩ = .req → n ∈ keys) ∧
+      (n ∉ fs → s.val = 0 → n ∉ keys) := by
+  obtain ⟨m, hm, hr⟩ := (Alg.object_readable (sM := mS)).mp h
+  cases A with
+  | m keys g =>
+    obtain rfl : (⟨keys, g⟩ : MapOf Attr) = m := Option.some.inj hm
+    refine ⟨keys, g, rfl, fun n => ⟨fun hf hk => ?_, fun hf hreq => ?_, fun hf hs hk => ?_⟩⟩
+    · have hl := Alg.objAt_isSome_all.mp hr n
+      rw [MapOf.at_eq_some.mpr ⟨hk, rfl⟩] at hl
+      simp only [Alg.liftTable, Option.isSome_map, Alg.entryCodec,
+        MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨n, hf⟩, Option.bind_some] at hl
+      rw [mkField_codec] at hl
+      exact hl
+    · refine Decidable.byContradiction fun hk => ?_
+      have hl := Alg.objAt_isSome_all.mp hr n
+      rw [MapOf.at_none hk] at hl
+      simp only [Alg.liftTable, MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨n, hf⟩] at hl
+      simp only [hreq] at hl
+      exact nomatch hl
+    · have hl := Alg.objAt_isSome_all.mp hr n
+      rw [MapOf.at_eq_some.mpr ⟨hk, rfl⟩] at hl
+      revert hl
+      match s, hs with
+      | ⟨0, _⟩, _ =>
+        intro hl
+        simp only [Alg.liftTable, Option.isSome_map, Alg.entryCodec,
+          MapOf.at_none (m := ⟨fs, _⟩) hf] at hl
+        exact nomatch hl
+      | ⟨1, _⟩, hs => exact nomatch hs
+  | _ => exact nomatch hm
+
+end Entry
+
+
+/-- The bits of `in` at a literal are exact: the attribute is the literal. -/
+theorem bitsOK_lit {A : Attr} {g : GroundKind} {v : g.Carrier} (hA : A = g.prism.into v)
+    (k : GroundKind) (x : k.Carrier) (xs : List k.Carrier) :
+    BitsOK A [] (.in k x xs) ((x :: xs).any (fun y => inL k y (g.prism.into v)),
+      !(x :: xs).any (fun y => inL k y (g.prism.into v))) := by
+  subst hA
+  refine ⟨fun h => h, fun h => ?_⟩
+  show (x :: xs).any (fun y => inL k y (g.prism.into v)) = true
+  revert h
+  generalize (x :: xs).any (fun y => inL k y (g.prism.into v)) = b
+  cases b <;> intro h
+  · exact nomatch h
+  · rfl
+
+/-- The join of two pairs of bits is sound where one pair is sound. -/
+theorem bitsOK_join {A : Attr} {π : List Seg} {t : Test} {b1 b2 : Bool × Bool}
+    (h : BitsOK A π t b1 ∨ BitsOK A π t b2) : BitsOK A π t (bitsJoin b1 b2) := by
+  simp only [BitsOK, bitsJoin, Bool.or_eq_false_iff] at h ⊢
+  rcases h with h | h
+  · exact ⟨fun h1 => h.1 h1.1, fun h2 => h.2 h2.1⟩
+  · exact ⟨fun h1 => h.1 h1.2, fun h2 => h.2 h2.2⟩
+
+/-- The join of a list of bits is the disjunction of each bit. -/
+theorem foldr_bitsJoin : ∀ l : List (Bool × Bool),
+    l.foldr bitsJoin (false, false) = (l.any (·.1), l.any (·.2))
+  | [] => rfl
+  | b :: l => by simp only [List.foldr, foldr_bitsJoin l, List.any_cons]; rfl
+
+/-- A condition below a present name of a map is the condition on the entry. -/
+theorem eval_name_mem {keys : Finset String} {g : {k // k ∈ keys} → Attr} {n : String}
+    {π : List Seg} {t : Test} (hk : n ∈ keys) :
+    Cond.eval ⟨.name n :: π, t⟩ (.m keys g) = Cond.eval ⟨π, t⟩ (g ⟨n, hk⟩) := by
+  have h := (MapOf.at_eq_some (m := ⟨keys, g⟩)).mpr ⟨hk, rfl⟩
+  show (match ((⟨keys, g⟩ : MapOf Attr).at n).bind (readPath π) with
+    | some a => t.eval a
+    | none => false) = _
+  rw [h]; rfl
+
+/-- A condition below an absent name of a map is false. -/
+theorem eval_name_none {keys : Finset String} {g : {k // k ∈ keys} → Attr} {n : String}
+    {π : List Seg} {t : Test} (hk : n ∉ keys) : Cond.eval ⟨.name n :: π, t⟩ (.m keys g) = false := by
+  unfold Cond.eval
+  simp only [readPath]
+  rw [getSeg_name]
+  simp only [MapOf.at_none (m := ⟨keys, g⟩) hk, Option.bind_none]
+
+section Bits
+variable (α : Table) {N : Nat} (sys : Fin N → Alg.Scoped.Graph dynSig N) (e : Fin N → Codec)
+
+/-- **`bitsAt` is sound**: on each attribute that the stored view reads, a bit `false` fixes the value of the condition, where each entry is sound. -/
+theorem bitsAt_sound {km : Fin N → Option Member} {kv : Fin N → List Seg → Test → Bool × Bool}
+    (hkm : ∀ j m, km j = some m → ∀ A, ((storedAt α sys e (.leaf j)).p A).isSome = true →
+      A.member = m)
+    (hkv : ∀ j A, ((storedAt α sys e (.leaf j)).p A).isSome = true → ∀ π t, BitsOK A π t (kv j π t)) :
+    ∀ (t : Alg.Scoped.Graph dynSig N) (π : List Seg) (test : Test) (A : Attr),
+      ((storedAt α sys e t).p A).isSome = true → BitsOK A π test (bitsAt km kv t π test)
+  | .leaf j, π, t, A, hA => hkv j A hA π t
+  | .node .never _, _, _, _, hA => (storedAt_never α sys e hA).elim
+  | .node (.held false _ _) a, π, t, A, hA => bitsAt_sound hkm hkv (a true) π t A hA
+  | .node (.held true _ _) a, π, t, A, hA => bitsAt_sound hkm hkv (a false) π t A hA
+  | .node (.refine _ _) a, π, t, A, hA =>
+      bitsAt_sound hkm hkv (a ()) π t A (storedAt_refine α sys e hA)
+  | .node (.legacy r) a, π, t, A, hA => by
+      have hu := storedAt_union α sys e 2 (fun (p : Fin 2) => a (decide (p = 0))) A
+      have hA' : ((storedAt α sys e (.node (.union 2) fun (p : Fin 2) => a (decide (p = 0)))).p A).isSome = true := hA
+      rw [hu, List.any_eq_true] at hA'
+      obtain ⟨u, hu', htA⟩ := hA'
+      obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hu'
+      show BitsOK A π t (bitsJoin (bitsAt km kv (a true) π t) (bitsAt km kv (a false) π t))
+      cases hd : decide (p = 0)
+      · rw [hd] at htA; exact bitsOK_join (.inr (bitsAt_sound hkm hkv (a false) π t A htA))
+      · rw [hd] at htA; exact bitsOK_join (.inl (bitsAt_sound hkm hkv (a true) π t A htA))
+  | .node (.union n) a, π, t, A, hA => by
+      have hu := storedAt_union α sys e n a A
+      have hA' : ((storedAt α sys e (.node (.union n) a)).p A).isSome = true := hA
+      rw [hu, List.any_eq_true] at hA'
+      obtain ⟨u, hu', htA⟩ := hA'
+      obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hu'
+      have ih := bitsAt_sound hkm hkv (a p) π t A htA
+      show BitsOK A π t ((List.ofFn fun p => bitsAt km kv (a p) π t).foldr bitsJoin (false, false))
+      rw [foldr_bitsJoin]
+      have hp : bitsAt km kv (a p) π t ∈ List.ofFn fun p => bitsAt km kv (a p) π t :=
+        List.mem_ofFn.mpr ⟨p, rfl⟩
+      refine ⟨fun h => ih.1 ?_, fun h => ih.2 ?_⟩
+      · exact Bool.eq_false_iff.mpr (List.any_eq_false.mp h _ hp)
+      · exact Bool.eq_false_iff.mpr (List.any_eq_false.mp h _ hp)
+  | .node (.obj fs md s) a, .name n :: π, t, A, hA => by
+      obtain ⟨keys, g, rfl, hent⟩ := storedAt_obj_entry α sys e hA
+      obtain ⟨hch, hreq, hcl⟩ := hent n
+      show BitsOK _ _ _ (if h : n ∈ fs then
+        match md ⟨n, h⟩ with
+        | .req => bitsAt km kv (a (.inl ⟨n, h⟩)) π t
+        | _ => ((bitsAt km kv (a (.inl ⟨n, h⟩)) π t).1, true)
+      else (s.val == 1, true))
+      cases hf : decide (n ∈ fs) with
+      | true =>
+        have hf' := of_decide_eq_true hf
+        rw [dif_pos hf']
+        cases hm : md ⟨n, hf'⟩ with
+        | req =>
+          have hk := hreq hf' hm
+          have ih := bitsAt_sound hkm hkv (a (.inl ⟨n, hf'⟩)) π t (g ⟨n, hk⟩) (hch hf' hk)
+          rw [BitsOK, eval_name_mem hk]; exact ih
+        | opt | fill _ =>
+          refine ⟨fun h1 => ?_, fun h2 => (nomatch h2)⟩
+          cases hk : decide (n ∈ keys) with
+          | false => exact eval_name_none (of_decide_eq_false hk)
+          | true =>
+            have hk' := of_decide_eq_true hk
+            rw [eval_name_mem hk']
+            exact (bitsAt_sound hkm hkv (a (.inl ⟨n, hf'⟩)) π t (g ⟨n, hk'⟩) (hch hf' hk')).1 h1
+      | false =>
+        have hf' := of_decide_eq_false hf
+        rw [dif_neg hf']
+        refine ⟨fun h1 => ?_, fun h2 => (nomatch h2)⟩
+        have hs : s.val = 0 := by
+          obtain ⟨_ | _ | _, hlt⟩ := s
+          · rfl
+          · exact nomatch h1
+          · omega
+        exact eval_name_none (hcl hf' hs)
+  | .node (.prim (.literal g v)) a, π, test, A, hA => by
+      have hm := fun m (h : memAt km (.node (.prim (.literal g v)) a) = some m) =>
+        memAt_sound α sys e hkm _ h A hA
+      have hl : A = g.prism.into v := inL_iff.mp ((ground_reads (.literal g v) A).symm.trans hA)
+      cases π with
+      | nil => cases test with
+        | «in» k x xs => exact bitsOK_lit hl k x xs
+        | _ => (first | exact bitsOK_exists | exact bitsOK_type (by assumption) _ | exact bitsOK_in (by assumption) _ _ _ | exact bitsOK_name (by assumption) _ _ _ | exact bitsOK_top)
+      | cons s π => cases s <;>
+          (first | exact bitsOK_exists | exact bitsOK_type (by assumption) _ | exact bitsOK_in (by assumption) _ _ _ | exact bitsOK_name (by assumption) _ _ _ | exact bitsOK_top)
+  | .node (.prim (.base g)) a, π, test, A, hA => by
+      have hm := fun m (h : memAt km (.node (.prim (.base g)) a) = some m) =>
+        memAt_sound α sys e hkm _ h A hA
+      cases π with
+      | nil => cases test <;>
+          (first | exact bitsOK_exists | exact bitsOK_type (by assumption) _ | exact bitsOK_in (by assumption) _ _ _ | exact bitsOK_name (by assumption) _ _ _ | exact bitsOK_top)
+      | cons s π => cases s <;>
+          (first | exact bitsOK_exists | exact bitsOK_type (by assumption) _ | exact bitsOK_in (by assumption) _ _ _ | exact bitsOK_name (by assumption) _ _ _ | exact bitsOK_top)
+  | .node (.obj fs md s) a, [], test, A, hA => by
+      have hm := fun m (h : memAt km (.node (.obj fs md s) a) = some m) =>
+        memAt_sound α sys e hkm _ h A hA
+      cases test <;>
+          (first | exact bitsOK_exists | exact bitsOK_type (by assumption) _ | exact bitsOK_in (by assumption) _ _ _ | exact bitsOK_name (by assumption) _ _ _ | exact bitsOK_top)
+  | .node (.obj _ _ _) _, .pos _ :: _, _, _, _ => bitsOK_top
+  | .node (.list n sp m') a, π, test, A, hA => by
+      have hm := fun m (h : memAt km (.node (.list n sp m') a) = some m) =>
+        memAt_sound α sys e hkm _ h A hA
+      cases π with
+      | nil => cases test <;>
+          (first | exact bitsOK_exists | exact bitsOK_type (by assumption) _ | exact bitsOK_in (by assumption) _ _ _ | exact bitsOK_name (by assumption) _ _ _ | exact bitsOK_top)
+      | cons s π => cases s <;>
+          (first | exact bitsOK_exists | exact bitsOK_type (by assumption) _ | exact bitsOK_in (by assumption) _ _ _ | exact bitsOK_name (by assumption) _ _ _ | exact bitsOK_top)
+  | .node .set a, [], .in k x xs, A, hA =>
+      bitsOK_in (fun m h => memAt_sound α sys e hkm (.node .set a) h A hA) k x xs
+  | .node .set a, [], .type m, A, hA =>
+      bitsOK_type (fun m h => memAt_sound α sys e hkm (.node .set a) h A hA) m
+  | .node .set _, [], .exists, _, _ => bitsOK_exists
+  | .node .set a, .name n :: π, t, A, hA =>
+      bitsOK_name (fun m h => memAt_sound α sys e hkm (.node .set a) h A hA) n π t
+  | .node .set _, .pos _ :: _, _, _, _ => bitsOK_top
+  | .node .opaq a, π, test, A, hA => by
+      have hm := fun m (h : memAt km (.node .opaq a) = some m) => memAt_sound α sys e hkm _ h A hA
+      cases π with
+      | nil => cases test <;>
+          (first | exact bitsOK_exists | exact bitsOK_type (by assumption) _ | exact bitsOK_in (by assumption) _ _ _ | exact bitsOK_name (by assumption) _ _ _ | exact bitsOK_top)
+      | cons s π => cases s <;>
+          (first | exact bitsOK_exists | exact bitsOK_type (by assumption) _ | exact bitsOK_in (by assumption) _ _ _ | exact bitsOK_name (by assumption) _ _ _ | exact bitsOK_top)
+
+end Bits
+
+
+section Fuel
+variable (α : Table) {N : Nat} (sys : Fin N → Alg.Scoped.Graph dynSig N) (e : Fin N → Codec)
+  (hfix : ∀ j, (e j).f = ((viewG sys .dual (sys j)).interp
+    (Alg.Scoped.TStep (Alg.tables dynSyn.o α dynTableA)) e).f)
+include hfix
+
+/-- An entry reads what the body of the entry reads, at a fixed point of the stored view. -/
+theorem storedAt_leaf (j : Fin N) (A : Attr) :
+    ((storedAt α sys e (.leaf j)).p A).isSome = ((storedAt α sys e (sys j)).p A).isSome := by
+  show ((e j).f .dual A).isSome = _
+  rw [hfix j]
+
+/-- **The bits are sound at each bound** of the unfoldings, at a fixed point of the stored view. -/
+theorem bitsG_sound : ∀ (n : Nat) (t : Alg.Scoped.Graph dynSig N),
+    (∀ m, (bitsG sys n t).1 = some m → ∀ A, ((storedAt α sys e t).p A).isSome = true → A.member = m) ∧
+      ∀ A, ((storedAt α sys e t).p A).isSome = true → ∀ π test, BitsOK A π test ((bitsG sys n t).2 π test)
+  | 0, _ => ⟨fun _ h => (nomatch h), fun _ _ _ _ => bitsOK_top⟩
+  | n + 1, t => by
+      have ih := fun j => bitsG_sound n (sys j)
+      have hkm : ∀ j m, (bitsG sys n (sys j)).1 = some m → ∀ A,
+          ((storedAt α sys e (.leaf j)).p A).isSome = true → A.member = m := fun j m h A hA =>
+        (ih j).1 m h A ((storedAt_leaf α sys e hfix j A).symm.trans hA)
+      have hkv : ∀ j A, ((storedAt α sys e (.leaf j)).p A).isSome = true → ∀ π test,
+          BitsOK A π test ((bitsG sys n (sys j)).2 π test) := fun j A hA =>
+        (ih j).2 A ((storedAt_leaf α sys e hfix j A).symm.trans hA)
+      exact ⟨fun m h A hA => memAt_sound α sys e hkm t h A hA,
+        fun A hA π test => bitsAt_sound α sys e hkm hkv t π test A hA⟩
+
+/-- **The members cover the term**: each attribute that the stored view reads, the stored view of one member reads. -/
+theorem membersAt_cover : ∀ (n : Nat) (t : Alg.Scoped.Graph dynSig N) (A : Attr),
+    ((storedAt α sys e t).p A).isSome = true → ∃ u ∈ membersAt sys n t, ((storedAt α sys e u).p A).isSome = true
+  | 0, t, _, hA => ⟨t, List.mem_singleton_self _, hA⟩
+  | n + 1, .leaf j, A, hA =>
+      membersAt_cover n (sys j) A ((storedAt_leaf α sys e hfix j A).symm.trans hA)
+  | n + 1, .node (.held false _ _) a, A, hA => membersAt_cover n (a true) A hA
+  | n + 1, .node (.held true _ _) a, A, hA => membersAt_cover n (a false) A hA
+  | n + 1, .node (.legacy r) a, A, hA => by
+      have hu := storedAt_union α sys e 2 (fun (p : Fin 2) => a (decide (p = 0))) A
+      have hA' : ((storedAt α sys e (.node (.union 2) fun (p : Fin 2) => a (decide (p = 0)))).p A).isSome = true := hA
+      rw [hu, List.any_eq_true] at hA'
+      obtain ⟨u, hu', htA⟩ := hA'
+      obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hu'
+      show ∃ u ∈ membersAt sys n (a true) ++ membersAt sys n (a false), _
+      cases hd : decide (p = 0)
+      · rw [hd] at htA
+        obtain ⟨w, hw, hwA⟩ := membersAt_cover n (a false) A htA
+        exact ⟨w, List.mem_append_right _ hw, hwA⟩
+      · rw [hd] at htA
+        obtain ⟨w, hw, hwA⟩ := membersAt_cover n (a true) A htA
+        exact ⟨w, List.mem_append_left _ hw, hwA⟩
+  | n + 1, .node (.union m) a, A, hA => by
+      have hu := storedAt_union α sys e m a A
+      have hA' : ((storedAt α sys e (.node (.union m) a)).p A).isSome = true := hA
+      rw [hu, List.any_eq_true] at hA'
+      obtain ⟨u, hu', htA⟩ := hA'
+      obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hu'
+      obtain ⟨w, hw, hwA⟩ := membersAt_cover n (a p) A htA
+      exact ⟨w, List.mem_flatten.mpr ⟨_, List.mem_ofFn.mpr ⟨p, rfl⟩, hw⟩, hwA⟩
+  | _ + 1, .node .never _, _, hA => (storedAt_never α sys e hA).elim
+  | _ + 1, .node (.prim _) _, _, hA => ⟨_, List.mem_singleton_self _, hA⟩
+  | _ + 1, .node (.refine _ _) _, _, hA => ⟨_, List.mem_singleton_self _, hA⟩
+  | _ + 1, .node (.obj _ _ _) _, _, hA => ⟨_, List.mem_singleton_self _, hA⟩
+  | _ + 1, .node (.list _ _ _) _, _, hA => ⟨_, List.mem_singleton_self _, hA⟩
+  | _ + 1, .node .set _, _, hA => ⟨_, List.mem_singleton_self _, hA⟩
+  | _ + 1, .node .opaq _, _, hA => ⟨_, List.mem_singleton_self _, hA⟩
+
+end Fuel
+
+
+/-- The bits of a test at a path are sound on an attribute. -/
+def BitsSound (A : Attr) (b : List Seg → Test → Bool × Bool) : Prop :=
+  ∀ π t, BitsOK A π t (b π t)
+
+/-- Two segments that `segEq` relates are one segment. -/
+theorem segEq_eq : ∀ {s s' : Seg}, segEq s s' = true → s = s'
+  | .name a, .name b, h => by simp only [segEq, beq_iff_eq] at h; rw [h]
+  | .pos i, .pos j, h => by simp only [segEq, beq_iff_eq] at h; rw [h]
+  | .name _, .pos _, h | .pos _, .name _, h => nomatch h
+
+/-- A path is its prefix and the rest that `segsAfter` gives. -/
+theorem segsAfter_eq : ∀ {pre p π : List Seg}, segsAfter pre p = some π → p = pre ++ π
+  | [], p, π, h => by simp only [segsAfter, Option.some.injEq] at h; subst h; rfl
+  | s :: pre, s' :: p, π, h => by
+      simp only [segsAfter] at h
+      cases hs : segEq s s' with
+      | false => rw [hs] at h; exact nomatch h
+      | true =>
+        rw [hs] at h
+        rw [segEq_eq hs, segsAfter_eq h]; rfl
+  | _ :: _, [], _, h => nomatch h
+
+/-- A path read with a suffix reads the suffix after the path. -/
+theorem readPath_append_all : ∀ (pre π : List Seg) (R : Attr),
+    readPath (pre ++ π) R = (readPath pre R).bind (readPath π)
+  | [], π, R => rfl
+  | s :: pre, π, R => by
+      simp only [List.cons_append, readPath]
+      cases Alg.getSeg (S := dynSyn) s R <;> simp [readPath_append_all]
+
+/-- The bits of a precondition are sound where the bits of each condition are sound. -/
+theorem Pre.bits_sound {v : Cond → Bool × Bool} {R : Attr}
+    (hv : ∀ c, ((v c).1 = false → c.eval R = false) ∧ ((v c).2 = false → c.eval R = true)) :
+    ∀ p : Pre, ((p.bits v).1 = false → p.eval R = false) ∧ ((p.bits v).2 = false → p.eval R = true)
+  | .cond c => hv c
+  | .not p => by
+      obtain ⟨h1, h2⟩ := Pre.bits_sound hv p
+      exact ⟨fun h => by simp only [Pre.eval, h2 h, Bool.not_true],
+        fun h => by simp only [Pre.eval, h1 h, Bool.not_false]⟩
+  | .or p q => by
+      obtain ⟨p1, p2⟩ := Pre.bits_sound hv p
+      obtain ⟨q1, q2⟩ := Pre.bits_sound hv q
+      refine ⟨fun h => ?_, fun h => ?_⟩
+      · simp only [Pre.bits, Bool.or_eq_false_iff] at h
+        show (p.eval R || q.eval R) = false
+        rw [p1 h.1, q1 h.2]; rfl
+      · simp only [Pre.bits, Bool.and_eq_false_iff] at h
+        show (p.eval R || q.eval R) = true
+        rcases h with h | h
+        · rw [p2 h]; rfl
+        · rw [q2 h, Bool.or_true]
+  | .and p q => by
+      obtain ⟨p1, p2⟩ := Pre.bits_sound hv p
+      obtain ⟨q1, q2⟩ := Pre.bits_sound hv q
+      refine ⟨fun h => ?_, fun h => ?_⟩
+      · simp only [Pre.bits, Bool.and_eq_false_iff] at h
+        show (p.eval R && q.eval R) = false
+        rcases h with h | h
+        · rw [p1 h]; rfl
+        · rw [q1 h, Bool.and_false]
+      · simp only [Pre.bits, Bool.or_eq_false_iff] at h
+        show (p.eval R && q.eval R) = true
+        rw [p2 h.1, q2 h.2]; rfl
+  | .bot => ⟨fun _ => rfl, fun h => (nomatch h)⟩
+
+/-- The bits of a condition on a member are sound on the item, where the bits of the member are
+    sound on the attribute at the path of the option. -/
+theorem Closed.condBits_sound {x : Closed} {t : Alg.Scoped.Graph dynSig x.N} {pre : List Seg}
+    {R A : Attr} (hR : readPath pre R = some A)
+    (hb : BitsSound A (bitsG x.scope.graph (x.N + 1) t).2) (c : Cond) :
+    ((x.condBits t pre c).1 = false → c.eval R = false) ∧
+      ((x.condBits t pre c).2 = false → c.eval R = true) := by
+  unfold Closed.condBits
+  cases hs : segsAfter pre c.path with
+  | none => exact ⟨fun h => (nomatch h), fun h => (nomatch h)⟩
+  | some π =>
+    have hc : c.eval R = Cond.eval ⟨π, c.test⟩ A := by
+      unfold Cond.eval
+      rw [segsAfter_eq hs, readPath_append_all, hR, Option.bind_some]
+    rw [hc]; exact hb π c.test
+
+/-- **The stored view reads each attribute that the meaning reads**, at the root of a closed option. -/
+theorem Closed.stored_of_meaning (α : Table) (x : Closed) {A : Attr}
+    (h : ((x.meaning α).p A).isSome = true) :
+    ((storedAt α x.scope.graph (Alg.Scoped.Closed.viewToG (Alg.tables dynSyn.o α dynTableA) .dual
+      x.scope).e (x.scope.graph x.root)).p A).isSome = true := by
+  rw [← Closed.view_root α x rfl A]
+  exact Alg.Scoped.view_entries (S := dynSyn) (o := .dual) x.scope _ x.root A (Nat.le_refl _) h
+
+/-- **An option that reads an attribute has a member whose bits are sound on it.** -/
+theorem Closed.member_sound (α : Table) (x : Closed) {A : Attr}
+    (h : ((x.meaning α).p A).isSome = true) :
+    ∃ t ∈ x.membersC, BitsSound A (bitsG x.scope.graph (x.N + 1) t).2 := by
+  have hfix := (Alg.Scoped.Closed.viewToG (Alg.tables dynSyn.o α dynTableA) .dual x.scope).fix
+  obtain ⟨t, ht, htA⟩ := membersAt_cover α x.scope.graph _ hfix (x.N + 1) _ A
+    (Closed.stored_of_meaning α x h)
+  exact ⟨t, ht, fun π test => (bitsG_sound α x.scope.graph _ hfix (x.N + 1) t).2 A htA π test⟩
+
+/-- **The guard is exact**: on an attribute that the union reads, a guard that meets the certificate
+    holds exactly where a kept option reads the attribute. This is `preS` of the kept options, on the
+    items of the union. -/
+theorem Closed.certC_exact (α : Table) {os : List Closed} {keep : Closed → Bool} {pre : List Seg}
+    {gs : List Pre} (h : Closed.certC os keep pre gs = true) {R A : Attr}
+    (hR : readPath pre R = some A)
+    (hA : Alg.preS (fun x : {x // x ∈ os} => x.1.meaning α) (fun _ => True) A) :
+    gs.all (·.eval R) = true ↔
+      Alg.preS (fun x : {x // x ∈ os} => x.1.meaning α) (fun x => keep x.1 = true) A := by
+  have hall := List.all_eq_true.mp h
+  have hmem : ∀ x : Closed, ((x.meaning α).p A).isSome = true → ∃ t ∈ x.membersC, ∀ g : Pre,
+      ((g.bits (x.condBits t pre)).1 = false → g.eval R = false) ∧
+        ((g.bits (x.condBits t pre)).2 = false → g.eval R = true) := fun x hx => by
+    obtain ⟨t, ht, hb⟩ := Closed.member_sound α x hx
+    exact ⟨t, ht, Pre.bits_sound (Closed.condBits_sound hR hb)⟩
+  constructor
+  · intro hg
+    obtain ⟨⟨x, hx⟩, -, hxA⟩ := hA
+    have hc := hall x hx
+    cases hk : keep x with
+    | true => exact ⟨⟨x, hx⟩, hk, hxA⟩
+    | false =>
+      simp only [hk, cond_false, Bool.or_eq_true] at hc
+      rcases hc with hc | hc
+      · obtain ⟨t, ht, hs⟩ := hmem x hxA
+        have hn := List.all_eq_true.mp hc t ht
+        have hhold : gs.all (fun g => (g.bits (x.condBits t pre)).1) = true :=
+          List.all_eq_true.mpr fun g hg' => by
+            cases hb : (g.bits (x.condBits t pre)).1
+            · have he := (hs g).1 hb
+              rw [List.all_eq_true.mp hg g hg'] at he
+              exact nomatch he
+            · rfl
+        simp only [hhold, Bool.not_true] at hn
+        exact nomatch hn
+      · obtain ⟨k, hk', hkk⟩ := List.any_eq_true.mp hc
+        rw [Bool.and_eq_true] at hkk
+        exact ⟨⟨k, hk'⟩, hkk.1, Closed.belowAt_sound hkk.2 α A hxA⟩
+  · rintro ⟨⟨x, hx⟩, hk, hxA⟩
+    have hc := hall x hx
+    simp only [hk, cond_true] at hc
+    obtain ⟨t, ht, hs⟩ := hmem x hxA
+    have hn := List.all_eq_true.mp hc t ht
+    simp only [Bool.not_eq_true', List.any_eq_false] at hn
+    exact List.all_eq_true.mpr fun g hg => (hs g).2 (by simpa using hn g hg)
 
 end Calculus
