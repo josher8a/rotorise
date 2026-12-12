@@ -963,4 +963,95 @@ theorem Closed.certC_exact (α : Table) {os : List Closed} {keep : Closed → Bo
     simp only [Bool.not_eq_true', List.any_eq_false] at hn
     exact List.all_eq_true.mpr fun g hg => (hsound x t htA g).2 (by simpa using hn g hg)
 
+/-! ## The guard of a selection that splits an option -/
+
+/-- The equality of two tests is decidable: the literals compare at one base. -/
+def Test.decEq : (a b : Test) → Decidable (a = b)
+  | .in k x xs, .in k' x' xs' =>
+      if h : k = k' then by
+        subst h
+        exact if hx : x = x' ∧ xs = xs' then isTrue (by rw [hx.1, hx.2])
+          else isFalse fun e => hx (by cases e; exact ⟨rfl, rfl⟩)
+      else isFalse fun e => h (by cases e; rfl)
+  | .type m, .type m' => if h : m = m' then isTrue (h ▸ rfl) else isFalse fun e => h (by cases e; rfl)
+  | .exists, .exists => isTrue rfl
+  | .in .., .type _ | .in .., .exists | .type _, .in .. | .type _, .exists
+  | .exists, .in .. | .exists, .type _ => isFalse fun e => by cases e
+
+instance : DecidableEq Test := Test.decEq
+deriving instance DecidableEq for Seg
+deriving instance DecidableEq for Cond
+deriving instance DecidableEq for Pre
+
+/-- The conjunction of a list of preconditions, as the host prints a conjunction: right nested,
+    one precondition alone, and the empty conjunction as `not bot`. -/
+def Pre.allOf : List Pre → Pre
+  | [] => .not .bot
+  | [p] => p
+  | p :: q :: ps => .and p (Pre.allOf (q :: ps))
+
+/-- The conjunction evaluates as the conjunction of its list. -/
+theorem Pre.allOf_eval (R : Attr) : ∀ ps : List Pre, (Pre.allOf ps).eval R = ps.all (·.eval R)
+  | [] => rfl
+  | [p] => by simp [Pre.allOf]
+  | p :: q :: ps => by
+      show (p.eval R && (Pre.allOf (q :: ps)).eval R) = _
+      rw [Pre.allOf_eval R (q :: ps)]; rfl
+
+/-- A conjunction that holds each conjunct of `cl` is the conjunction of `cl` and of the rest. -/
+theorem all_split {β : Type} [DecidableEq β] (f : β → Bool) {cl gs : List β}
+    (h : cl.all (fun g => decide (g ∈ gs)) = true) :
+    gs.all f = ((gs.filter fun g => decide (g ∉ cl)).all f && cl.all f) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [Bool.and_eq_true, List.all_eq_true, List.mem_filter, decide_eq_true_eq] at h ⊢
+  constructor
+  · intro hg; exact ⟨fun x hx => hg x hx.1, fun x hx => hg x (h x hx)⟩
+  · rintro ⟨h1, h2⟩ x hx
+    cases hm : decide (x ∈ cl) with
+    | true => exact h2 x (of_decide_eq_true hm)
+    | false => exact h1 x ⟨hx, of_decide_eq_false hm⟩
+
+/-- The conjuncts of the pattern in the guard of a selection that splits an option: the
+    precondition of the pattern, or its negation. -/
+def splitClause (neg : Bool) (cs : List Cond) : List Pre :=
+  bif neg then [.not (Pre.allOf (cs.map .cond))] else cs.map .cond
+
+/-- **The certificate of the guard of a selection that splits an option**: the guard holds the
+    conjuncts of the pattern (`splitClause`), and the other conjuncts meet the certificate of the
+    options that `keep` keeps. -/
+def Closed.certSplitC (os : List Closed) (keep : Closed → Bool) (φ : Closed) (neg : Bool)
+    (pre : List Seg) (gs : List Pre) : Bool :=
+  match φ.preconditionOfC pre with
+  | some cs => (splitClause neg cs).all (fun g => decide (g ∈ gs)) &&
+      Closed.certC os keep pre (gs.filter fun g => decide (g ∉ splitClause neg cs))
+  | none => false
+
+/-- **The guard of a split is exact**: on an item whose attribute at the path the union reads, a
+    guard that meets the certificate holds exactly where a kept option reads the attribute, and the
+    pattern admits the item (`neg` false) or does not admit the item (`neg` true). -/
+theorem Closed.certSplitC_exact (α : Table) {os : List Closed} {keep : Closed → Bool} {φ : Closed}
+    {neg : Bool} {pre : List Seg} {gs : List Pre} (h : Closed.certSplitC os keep φ neg pre gs = true)
+    {R A : Attr} (hR : readPath pre R = some A)
+    (hA : Alg.preS (fun x : {x // x ∈ os} => x.1.meaning α) (fun _ => True) A)
+    (hitem : ∃ keys g, R = .m keys g) :
+    gs.all (·.eval R) = true ↔
+      Alg.preS (fun x : {x // x ∈ os} => x.1.meaning α) (fun x => keep x.1 = true) A ∧
+        φ.admAt α pre R = !neg := by
+  unfold Closed.certSplitC at h
+  split at h
+  · next cs hcs =>
+    rw [Bool.and_eq_true] at h
+    rw [all_split _ h.1, Bool.and_eq_true, Closed.certC_exact α h.2 hR hA,
+      ← Closed.preconditionOfC_exact α hcs R hitem]
+    refine and_congr Iff.rfl ?_
+    have hc : ((cs.map Pre.cond).all fun g => g.eval R) = cs.all (·.eval R) := by
+      rw [List.all_map]; rfl
+    cases neg with
+    | false => exact Iff.of_eq (congrArg (· = true) hc)
+    | true =>
+      simp only [splitClause, cond_true, List.all_cons, List.all_nil, Bool.and_true, Pre.eval,
+        Pre.allOf_eval, hc]
+      exact Bool.not_eq_eq_eq_not
+  · exact nomatch h
+
 end Calculus

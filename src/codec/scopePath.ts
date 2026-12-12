@@ -1459,8 +1459,10 @@ const guardOf = (
 
 /**
  * The guard of a selection is the set of the items of the kept options (`guardOf`). A dissection
- * keeps its members whole, so only a union with no tag splits an option, and no atom states the part
- * of an option inside or outside the pattern.
+ * keeps its members whole, so only a union with no tag splits an option. An extract that splits an
+ * option keeps the items of the options that the pattern meets, on which the pattern holds. An
+ * exclude that splits an option keeps the items of the options that the pattern does not hold whole,
+ * on which the pattern does not hold. A drop keeps no part of an option, so a drop splits nothing.
  */
 const selectionGuard = (
     frontier: readonly AnyCodec[],
@@ -1471,15 +1473,26 @@ const selectionGuard = (
     const options = frontier.flatMap(optionsOf)
     const kept = parts.filter((part) => !admitsNothing(part)).flatMap(optionsOf)
     const split = kept.some((k) => !options.some((o) => sameTerm(k, o)))
-    if (split && which !== 'extract')
+    if (!split) return guardOf(frontier, kept)
+    const pattern = step.pattern
+    if (which === 'drop' || pattern.kind !== 'object')
         return new CodecError(
             `the ${which} splits an option, and no precondition states the items of the part outside the pattern`,
         )
-    if (split)
-        return new CodecError(
-            `the ${which} splits an option of a union with no tag, so no precondition tells the kept part from the rest`,
+    if (which === 'extract') {
+        const met = guardOf(
+            frontier,
+            options.filter((o) => !callerApart(pattern, o)),
         )
-    return guardOf(frontier, kept)
+        return met instanceof CodecError ? met : [...met, pattern]
+    }
+    const unheld = guardOf(
+        frontier,
+        options.filter((o) => !admitsNothing(step.slice(codecOfTerm(o)))),
+    )
+    return unheld instanceof CodecError
+        ? unheld
+        : [...unheld, { kind: 'not', of: pattern }]
 }
 
 /** The clause on the tag of the kept options: the tag holds one of their tags. */

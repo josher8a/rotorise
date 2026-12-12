@@ -2451,6 +2451,7 @@ export const leanPath = (
     const plain: string[] = []
     const unions = new Map<string, Map<string, string[]>>()
     const preconditions = new Map<string, Set<string>>()
+    const splitRows = new Map<string, Set<string>>()
     paths.forEach((steps, i) => {
         const at = `${name}.path${i}`
         if (steps.some((step) => typeof step === 'object' && 'drop' in step))
@@ -2561,9 +2562,35 @@ export const leanPath = (
             }
             return `([${prefix.map(leanSeg).join(', ')}], ${leanPreconditionClaim(preconditionsOf(chosen))})`
         }
+        // An option splits where the pattern holds a part of the option and leaves another part. The
+        // guard of a split holds the pattern, or its negation, so the row reads its own certificate.
+        const splits = options.options.some((o) => {
+            const one = codecOfTerm(o)
+            try {
+                return (
+                    !admitsNothing(extract(one, clause)) &&
+                    !admitsNothing(exclude(one, clause))
+                )
+            } catch {
+                return false
+            }
+        })
+        const splitKeeps = {
+            extract: `${keeps.narrow} ${phi} false`,
+            exclude: `${keeps.exclude} ${phi} true`,
+        }
         for (const pick of ['extract', 'exclude', 'drop'] as const) {
             const row = selectionRow(pick)
-            if (row !== undefined) add(pick, row)
+            if (row === undefined) continue
+            if (!splits || pick === 'drop') {
+                add(pick, row)
+                continue
+            }
+            const key = `${os} ${splitKeeps[pick]}`
+            splitRows.set(
+                key,
+                (splitRows.get(key) ?? new Set<string>()).add(row),
+            )
         }
         const byClause = unions.get(os) ?? new Map<string, string[]>()
         const rows = byClause.get(phi) ?? []
@@ -2587,6 +2614,10 @@ export const leanPath = (
         ...[...preconditions].map(
             ([key, rows]) =>
                 `PreRowsC ${key}\n      [${[...rows].join(',\n       ')}]`,
+        ),
+        ...[...splitRows].map(
+            ([key, rows]) =>
+                `SplitRowsC ${key}\n      [${[...rows].join(',\n       ')}]`,
         ),
     ]
     const proof =

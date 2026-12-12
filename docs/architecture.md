@@ -555,8 +555,11 @@ kept option does not store shares with it at most the empty map, and the atom is
 name of the closed object. On an attribute that the union reads, a
 guard that meets the certificate holds exactly where a kept option reads the attribute
 (`Closed.certC_exact`). Where no atom tells a kept option from a dropped option, the two options
-store a common item, and `preconditions(located)` refuses. An exclusion that splits an option keeps
-the items outside the pattern: no formula states that set, so `preconditions(located)` refuses there. A slice reads its guard from the same extraction as its
+store a common item, and `preconditions(located)` refuses. A selection that splits an option keeps
+a part of the option. There the guard of an extraction is the guard of the options that the pattern
+meets, and the pattern. The guard of an exclusion is the guard of the options that the pattern does
+not hold whole, and the negation of the pattern. A pattern that is no object states no precondition,
+so `preconditions(located)` refuses a split there. A slice reads its guard from the same extraction as its
 variants. A field that may be absent,
 against a pattern that requires its key, splits the option into a present part and an absent part:
 the extraction keeps the present part with the key required, and the exclusion keeps the absent
@@ -695,6 +698,10 @@ union of each option: the guard holds on each item of a kept member. On a droppe
 guard holds on no item of a member; or the member is a closed object, the guard holds on no item
 that holds a declared name, and a kept option reads the empty map (`emptyC`); or a kept option
 stores each attribute that the dropped option stores (`Closed.belowAt`).
+Where a selection splits an option, the vector puts the guard to `Closed.certSplitC` (`SplitRowsC`):
+the guard holds the precondition of the pattern, or its negation, and the other conjuncts meet
+`Closed.certC`. Such a guard holds exactly where a kept option reads the attribute and the pattern
+admits the item, or does not admit the item (`Closed.certSplitC_exact`).
 
 ---
 

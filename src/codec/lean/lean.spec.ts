@@ -3342,4 +3342,39 @@ describe('the decision of a path under a clause', () => {
             /PreRowsC \[\w+, \w+\] \(fun x => !\w+\.narrowKeepsC x\)\s*\[\(\[[^\]]*\], \(some \[\(\.cond ⟨[^⟩]*GroundKind\.string "B"/,
         )
     })
+
+    it('checks the guard of a selection that splits an option against the pattern, and the guard of a whole selection against the options alone', () => {
+        const codec = erase(
+            object({
+                u: union([
+                    object({ k: string('A'), a: optional(string('x')) }),
+                    object({ k: string('B') }),
+                ]),
+            }),
+        )
+        const printed = leanPath({
+            name: 'p',
+            codec,
+            paths: [['u', { narrow: object({ a: string('x') }) }]],
+        })
+        // `extract` keeps the options that the pattern meets, where the pattern holds
+        expect(printed).toMatch(
+            /SplitRowsC \[\w+, \w+\] (\w+)\.narrowKeepsC \1 false\s*\[\(\[[^\]]*\], \(some \[\(\.cond ⟨[^⟩]*\.name "a"\], \.in GroundKind\.string "x" \[\]⟩\), \(\.cond ⟨[^⟩]*GroundKind\.string "A"/,
+        )
+        // `exclude` keeps the options that the pattern does not hold whole, where the pattern does not hold
+        expect(printed).toMatch(
+            /SplitRowsC \[\w+, \w+\] \(fun x => !x\.belowAt \.host (\w+)\) \1 true\s*\[\(\[[^\]]*\], \(some \[\(\.not \(\.cond ⟨[^⟩]*\.name "a"\], \.in GroundKind\.string "x" \[\]⟩\)\)\]\)\)\]/,
+        )
+        // a drop splits no option
+        expect(printed).toMatch(/PreRowsC \[\w+, \w+\] \(fun x => !\w+\.narrowKeepsC x\)/)
+        expect(printed).not.toMatch(/PreRowsC [^\n]*belowAt/)
+        // the pattern holds the option `A` whole, so no option splits
+        const whole = leanPath({
+            name: 'q',
+            codec,
+            paths: [['u', { narrow: object({ k: string('A') }) }]],
+        })
+        expect(whole).toMatch(/PreRowsC \[\w+, \w+\] \(fun x => x\.belowAt \.host \w+\)/)
+        expect(whole).not.toMatch(/SplitRowsC/)
+    })
 })

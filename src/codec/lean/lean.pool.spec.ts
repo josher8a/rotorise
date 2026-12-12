@@ -3767,11 +3767,12 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         expect(broken.slice(0, 20)).toEqual([])
         expect(count).toEqual({
             cases: 15492,
-            guarded: 61639,
-            // a pair of a kept and a dropped option that no atom tells apart, and a split option
-            refused: 329,
-            items: 238262,
-            met: 119566,
+            guarded: 61643,
+            // a pair of a kept and a dropped option that no atom tells apart, or a pattern with no
+            // exact precondition
+            refused: 325,
+            items: 238286,
+            met: 119578,
             // the guard is exact: an item of a kept option meets it
             keptUnmet: { narrow: 0, extract: 0, exclude: 0, drop: 0 },
         })

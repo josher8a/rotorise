@@ -141,19 +141,30 @@ describe('a selection at a place', () => {
         ])
     })
 
-    it('an exclude that splits an option refuses its guard, because no conjunction states the part outside the pattern', () => {
-        // a dissection splits no member, so the split needs a union
-        const Maybe = item(
-            object({
-                u: union([
-                    object({ k: string('A'), a: optional(string('x')) }),
-                    object({ k: string('B') }),
-                ]),
-            }),
-        )
+    // a dissection splits no member, so the split needs a union
+    const Maybe = item(
+        object({
+            u: union([
+                object({ k: string('A'), a: optional(string('x')) }),
+                object({ k: string('B') }),
+            ]),
+        }),
+    )
+
+    it('the guard of an extract that splits an option admits only the items that the pattern holds', () => {
+        // the option `B` has no `a`, so the pattern does not meet it
+        const kept = extract(at(Maybe, ['u']), object({ a: string('x') }))
+        expect(preconditions(kept)).toEqual([
+            { segments: ['u', 'k'], in: [{ S: 'A' }] },
+            { segments: ['u', 'a'], in: [{ S: 'x' }] },
+        ])
+    })
+
+    it('the guard of an exclude that splits an option refuses the items that the pattern holds', () => {
+        // the pattern holds no option whole, so each option keeps a part
         const rest = exclude(at(Maybe, ['u']), object({ a: string('x') }))
-        expect(String(preconditions(rest))).toMatch(
-            /splits an option, and no precondition states the items of the part outside the pattern/,
-        )
+        expect(preconditions(rest)).toEqual([
+            { not: { segments: ['u', 'a'], in: [{ S: 'x' }] } },
+        ])
     })
 })

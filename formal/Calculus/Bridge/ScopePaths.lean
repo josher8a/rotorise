@@ -10,7 +10,7 @@ import Calculus.Dynamo.Analysis.ScopeGuard
 A path row over a closed codec states the decision of `at` on the host, and the frontier of the
 graph at the path. `pathReadC` compares the two: the host gives a `HostAtC`, and the graph gives
 the frontier by `Rooted.at`, or after a clause by `narrowC` and the frontier of the rest of the
-path. `PathRowsC` and `NarrowRowsC` state the rows. `PreRowsC` states the certificate of the guard of a selection at a union.
+path. `PathRowsC` and `NarrowRowsC` state the rows. `PreRowsC` states the certificate of the guard of a selection at a union, and `SplitRowsC` states the certificate where the selection splits an option.
 
 **A narrowed place is one codec.** A clause keeps options of one union, and a write at the place
 replaces the value, so the kept options are one codec: their union. `pathKindC` reads the frames
@@ -216,6 +216,17 @@ abbrev PreRowsC (os : List Closed) (keep : Closed → Bool) (rows : List (List S
     Prop :=
   (rows.all fun r => match r.2 with
     | some gs => Closed.certC os keep r.1 gs
+    | none => true) = true
+
+/-- **The rows of the guard of a selection that splits an option**: the guard that the host states
+    at the path of the union meets the certificate `Closed.certSplitC`. An extraction keeps the
+    options by `Closed.narrowKeepsC` (`∃_π`), and the guard holds the precondition of the pattern
+    (`neg` false). An exclusion keeps the complement of `Closed.belowAt` at the host (`¬∀_π`), and the
+    guard holds the negation of that precondition (`neg` true). -/
+abbrev SplitRowsC (os : List Closed) (keep : Closed → Bool) (φ : Closed) (neg : Bool)
+    (rows : List (List Seg × Option (List Pre))) : Prop :=
+  (rows.all fun r => match r.2 with
+    | some gs => Closed.certSplitC os keep φ neg r.1 gs
     | none => true) = true
 
 /-- **One codec is its frontier**: the frames of the graph are one frame, and they are the
