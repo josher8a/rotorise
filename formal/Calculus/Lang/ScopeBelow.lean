@@ -215,13 +215,16 @@ section Rows
 variable {NL NR : Nat} (sL : Fin NL → Graph B NL) (sR : Fin NR → Graph B NR)
 
 /-- **The rows of the right operand that accept a datum**, the dual of `rightC`. `fam` answers
-    each term first. The bottom accepts nothing. A union accepts what one option accepts. An entry
+    each term first. The bottom accepts nothing. A union accepts what one option accepts. An older
+    reader accepts what its current term accepts: it writes as the current term, and it reads where
+    the current term reads. The current term is behind a wall, so its entries do not unfold. An entry
     unfolds through `restart`. -/
 def rightS (restart fam : Graph B NR → Bool) : Graph B NR → Bool
   | .leaf j => fam (.leaf j) || restart (sR j)
   | .node .never _ => false
   | .node (.union m) a => fam (.node (.union m) a) ||
       (List.finRange m).any fun p => rightS restart fam (a p)
+  | .node (.legacy r) a => fam (.node (.legacy r) a) || rightS (fun _ => false) fam (a false)
   | y => fam y
 
 /-- The family of the top: an `opaq` on the right accepts each datum. -/
@@ -484,6 +487,19 @@ theorem union_of_acc {N : Nat} (d : GSys τ N) :
         (fun h => absurd (h0.symm.trans h) Bool.false_ne_true) (fun q h => ?_) p
       exact union_of_acc d (fun q : Fin m => a q.succ) q h
 
+/-- **An older reader accepts what its current term accepts**: it writes as the current term, and
+    it reads where the current term reads. -/
+theorem extendRead_acc {V M : Type} (c : Codec V M) (r : V → Option V) :
+    ∀ o : Orient, ∀ v, (c.f o v).isSome = true → ((c.extendRead r).f o v).isSome = true :=
+  Orient.both (P := fun o => ∀ v, (c.f o v).isSome = true → ((c.extendRead r).f o v).isSome = true)
+    (fun _ h => h) (fun v h => by
+      show (match c.p v with
+        | some w => some w
+        | none => (r v).filter fun w => (c.e w).isSome).isSome = true
+      revert h
+      show (c.p v).isSome = true → _
+      cases c.p v <;> simp)
+
 /-- **The rows of the right operand accept the datum**, by structural induction on the right term:
     a term of the family accepts it, and each entry that the rows unfold below the bound `n`
     accepts it. -/
@@ -494,7 +510,7 @@ theorem rightS_acc {NR : Nat} (dR : GSys τ NR) {restart fam : Graph S.sig NR �
     ∀ y : Graph S.sig NR, (∀ k : Fin NR, y.ulv (TSig S.sig) k = true → k.val < n) →
       rightS dR.sys restart fam y = true → ((mng τ dR y).f o v).isSome = true := by
   intro y
-  induction y with
+  induction y generalizing n restart with
   | leaf j =>
     intro hn h
     simp only [rightS, Bool.or_eq_true] at h
@@ -510,8 +526,14 @@ theorem rightS_acc {NR : Nat} (dR : GSys τ NR) {restart fam : Graph S.sig NR �
       rcases h with h | ⟨p, hp⟩
       · exact hfam _ h
       · exact union_of_acc dR a p
-          (ih p (fun k hk => hn k (Flat.ulv_node_iff.mpr ⟨rfl, p, hk⟩)) hp)
-    | prim _ | opaq | set | list _ _ _ | refine _ _ | held _ _ _ | legacy _ | obj _ _ _ =>
+          (ih p n hres (fun k hk => hn k (Flat.ulv_node_iff.mpr ⟨rfl, p, hk⟩)) hp)
+    | legacy r =>
+      simp only [rightS, Bool.or_eq_true] at h
+      rcases h with h | h
+      · exact hfam _ h
+      · exact extendRead_acc _ _ o v
+          (ih false NR (fun _ _ h => by simp at h) (fun k _ => k.isLt) h)
+    | prim _ | opaq | set | list _ _ _ | refine _ _ | held _ _ _ | obj _ _ _ =>
       exact hfam _ h
 
 /-- An `opaq` accepts each datum, so the family of the top accepts the datum. -/

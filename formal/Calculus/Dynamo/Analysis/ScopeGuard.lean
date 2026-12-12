@@ -186,6 +186,16 @@ def reqAt {fs : Finset String} (md : {x // x ∈ fs} → SlotMode dynSig) (n : S
 def emptyC : Closed :=
   Closed.one (.object (.mk ∅ (fun x => absurd x.2 (Finset.notMem_empty x.1)) none))
 
+/-- **The closed codec of one literal.** -/
+def litC (k : GroundKind) (x : k.Carrier) : Closed :=
+  Closed.one (.literal k x)
+
+/-- Whether a kept option reads each item of a member whose stored view is one literal. -/
+def litCoverC {N : Nat} (os : List Closed) (keep : Closed → Bool) (t : Alg.Scoped.Graph dynSig N) : Bool :=
+  match storedLitG t with
+  | some ⟨k, x⟩ => os.any fun o => keep o && (litC k x).belowAt .dual o
+  | none => false
+
 /-- Whether a dropped member is a closed object whose items, but the empty map, hold a declared name
     at which the guard cannot hold. -/
 def Closed.splitC (x : Closed) (canHold : Alg.Scoped.Graph dynSig x.N → Bool) :
@@ -197,7 +207,8 @@ def Closed.splitC (x : Closed) (canHold : Alg.Scoped.Graph dynSig x.N → Bool) 
 /-- **The certificate of a guard**: the conjunction `gs` holds on each item of each member of each
     option that `keep` keeps. On another option, each member is one of three: the conjunction holds
     on no item of the member; or the member is a closed object, the conjunction holds on no item that
-    holds a declared name, and a kept option reads the empty map (`emptyC`); or a kept option stores
+    holds a declared name, and a kept option reads the empty map (`emptyC`); or the stored view of the
+    member is one literal, and a kept option reads the literal (`litC`); or a kept option stores
     each attribute that the option stores (`Closed.belowAt`). An item of a covered option is an item
     of a kept option, so the guard holds there by the exactness of the guard. -/
 def Closed.certC (os : List Closed) (keep : Closed → Bool) (pre : List Seg) (gs : List Pre) : Bool :=
@@ -206,7 +217,8 @@ def Closed.certC (os : List Closed) (keep : Closed → Bool) (pre : List Seg) (g
     let canFail := fun t => gs.any fun g => (g.bits (x.condBits t pre)).2
     bif keep x then x.membersC.all fun t => !canFail t
     else x.membersC.all (fun t => !canHold t ||
-        (x.splitC canHold t && os.any fun k => keep k && emptyC.belowAt .dual k)) ||
+        (x.splitC canHold t && os.any fun k => keep k && emptyC.belowAt .dual k) ||
+        litCoverC os keep t) ||
       os.any fun k => keep k && x.belowAt .dual k
 
 /-! ## The certificate is sound -/
@@ -830,6 +842,13 @@ theorem emptyC_reads (α : Table) (g : {k // k ∈ (∅ : Finset String)} → At
   rw [MapOf.at_none (Finset.notMem_empty k)]
   rfl
 
+/-- **The closed codec of a literal reads where the literal holds.** -/
+theorem litC_reads (α : Table) (k : GroundKind) (x : k.Carrier) (A : Attr) :
+    (((litC k x).meaning α).p A).isSome = inL k x A := by
+  show (((litC k x).meaning α).f .dual A).isSome = _
+  rw [litC, Closed.one_fix]
+  exact ground_reads (.literal k x) A
+
 /-- **An option that reads an attribute has a member whose stored view reads it.** -/
 theorem Closed.member_stored (α : Table) (x : Closed) {A : Attr}
     (h : ((x.meaning α).p A).isSome = true) :
@@ -845,6 +864,23 @@ theorem Closed.term_bits (α : Table) (x : Closed) {t : Alg.Scoped.Graph dynSig 
     BitsSound A (bitsG x.scope.graph (x.N + 1) t).2 := fun π test =>
   (bitsG_sound α x.scope.graph _ (Alg.Scoped.Closed.viewToG (Alg.tables dynSyn.o α dynTableA)
     .dual x.scope).fix (x.N + 1) t).2 A h π test
+
+/-- **A literal member that a kept option reads is read by that option**: where the stored view of
+    a member reads an attribute, and `litCoverC` holds, a kept option reads the attribute. -/
+theorem litCover_reads (α : Table) {os : List Closed} {keep : Closed → Bool} {x : Closed}
+    {t : Alg.Scoped.Graph dynSig x.N} {A : Attr} (h : litCoverC os keep t = true)
+    (ht : ((storedAt α x.scope.graph (Alg.Scoped.Closed.viewToG
+      (Alg.tables dynSyn.o α dynTableA) .dual x.scope).e t).p A).isSome = true) :
+    ∃ o : {o // o ∈ os}, keep o.1 = true ∧ ((o.1.meaning α).p A).isSome = true := by
+  cases hs : storedLitG t with
+  | none => simp only [litCoverC, hs] at h; exact nomatch h
+  | some p =>
+    obtain ⟨k, v⟩ := p
+    simp only [litCoverC, hs] at h
+    obtain ⟨o, ho, hk⟩ := List.any_eq_true.mp h
+    rw [Bool.and_eq_true] at hk
+    have hin : inL k v A = true := (storedLitG_reads α _ _ hs A) ▸ ht
+    exact ⟨⟨o, ho⟩, hk.1, Closed.belowAt_sound hk.2 α A ((litC_reads α k v A).trans hin)⟩
 
 /-- **The guard is exact**: on an attribute that the union reads, a guard that meets the certificate
     holds exactly where a kept option reads the attribute. This is `preS` of the kept options, on the
@@ -883,8 +919,8 @@ theorem Closed.certC_exact (α : Table) {os : List Closed} {keep : Closed → Bo
       rcases hc with hc | hc
       · obtain ⟨t, ht, htA⟩ := Closed.member_stored α x hxA
         have hn := List.all_eq_true.mp hc t ht
-        rw [Bool.or_eq_true, Bool.and_eq_true] at hn
-        rcases hn with hn | ⟨hsplit, hcov⟩
+        rw [Bool.or_eq_true, Bool.or_eq_true, Bool.and_eq_true] at hn
+        rcases hn with (hn | ⟨hsplit, hcov⟩) | hlit
         · rw [noHold x t htA] at hn
           exact nomatch hn
         · obtain ⟨k, hk', hkk⟩ := List.any_eq_true.mp hcov
@@ -914,6 +950,8 @@ theorem Closed.certC_exact (α : Table) {os : List Closed} {keep : Closed → Bo
                 subst hkeys
                 exact ⟨⟨k, hk'⟩, hkk.1, Closed.belowAt_sound hkk.2 α _ (emptyC_reads α g)⟩
             | _ => exact nomatch hsplit
+        · obtain ⟨o, hko, hoA⟩ := litCover_reads α hlit htA
+          exact ⟨o, hko, hoA⟩
       · obtain ⟨k, hk', hkk⟩ := List.any_eq_true.mp hc
         rw [Bool.and_eq_true] at hkk
         exact ⟨⟨k, hk'⟩, hkk.1, Closed.belowAt_sound hkk.2 α A hxA⟩

@@ -10,7 +10,7 @@ import Calculus.Dynamo.Analysis.ScopeGuard
 A path row over a closed codec states the decision of `at` on the host, and the frontier of the
 graph at the path. `pathReadC` compares the two: the host gives a `HostAtC`, and the graph gives
 the frontier by `Rooted.at`, or after a clause by `narrowC` and the frontier of the rest of the
-path. `PathRowsC` and `NarrowRowsC` state the rows. `PreRowsC` states the certificate of the guard of a narrowing at a union.
+path. `PathRowsC` and `NarrowRowsC` state the rows. `PreRowsC` states the certificate of the guard of a selection at a union.
 
 **A narrowed place is one codec.** A clause keeps options of one union, and a write at the place
 replaces the value, so the kept options are one codec: their union. `pathKindC` reads the frames
@@ -207,12 +207,15 @@ abbrev NarrowRowsC (os : List Closed) (rows : List (Closed × List (List Seg × 
         ((narrowC (S := dynSyn) .host c.1.rooted (os.map Closed.rooted)).map Rooted.frame)) r.2) =
     rows.map (·.2.map (·.2.claim))
 
-/-- **The rows of the guard of a narrowing at a union of closed options**: the guard that the host
-    states at the path of the union meets the certificate `Closed.certC` over the options that the
-    narrowing keeps. A refusal of the host (`none`) claims no guard, and the row checks nothing. -/
-abbrev PreRowsC (os : List Closed) (φ : Closed) (rows : List (List Seg × Option (List Pre))) : Prop :=
+/-- **The rows of the guard of a selection at a union of closed options**: the guard that the host
+    states at the path of the union meets the certificate `Closed.certC` over the options that
+    `keep` keeps. A narrowing keeps by `Closed.narrowKeepsC` (`∃_π`), and a drop keeps the
+    complement. An extraction keeps by `Closed.belowAt` at the host (`∀_π`), and an exclusion keeps
+    the complement. A refusal of the host (`none`) claims no guard, and the row checks nothing. -/
+abbrev PreRowsC (os : List Closed) (keep : Closed → Bool) (rows : List (List Seg × Option (List Pre))) :
+    Prop :=
   (rows.all fun r => match r.2 with
-    | some gs => Closed.certC os φ.narrowKeepsC r.1 gs
+    | some gs => Closed.certC os keep r.1 gs
     | none => true) = true
 
 /-- **One codec is its frontier**: the frames of the graph are one frame, and they are the

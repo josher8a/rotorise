@@ -2527,13 +2527,43 @@ export const leanPath = (
             wrapped,
             ...(steps.slice(0, k) as readonly (string | number)[]),
         ]
-        if (claim) {
-            const row = `([${prefix.map(leanSeg).join(', ')}], ${leanPreconditionClaim(claim)})`
-            // The certificate reads the options of the union and the options that the clause keeps, so
-            // the rows group by the union and the clause.
-            const key = `${os} ${phi}`
-            const known = preconditions.get(key) ?? new Set<string>()
-            preconditions.set(key, known.add(row))
+        // The certificate reads the options of the union and the options that the selection keeps, so
+        // the rows group by the union and the decision that keeps. `narrow` keeps by `∃_π`, and `drop`
+        // keeps the rest. `extract` keeps by `∀_π`, and `exclude` keeps the rest.
+        const keeps = {
+            narrow: `${phi}.narrowKeepsC`,
+            drop: `(fun x => !${phi}.narrowKeepsC x)`,
+            extract: `(fun x => x.belowAt .host ${phi})`,
+            exclude: `(fun x => !x.belowAt .host ${phi})`,
+        }
+        const add = (pick: keyof typeof keeps, row: string): void => {
+            const key = `${os} ${keeps[pick]}`
+            preconditions.set(
+                key,
+                (preconditions.get(key) ?? new Set<string>()).add(row),
+            )
+        }
+        if (claim)
+            add(
+                'narrow',
+                `([${prefix.map(leanSeg).join(', ')}], ${leanPreconditionClaim(claim)})`,
+            )
+        // A selection that refuses at construction states no guard.
+        const place = sliceableOf(before.codec)
+        const selectionRow = (
+            pick: 'extract' | 'exclude' | 'drop',
+        ): string | undefined => {
+            let chosen: AnyCodec
+            try {
+                chosen = place[pick](clause)
+            } catch {
+                return undefined
+            }
+            return `([${prefix.map(leanSeg).join(', ')}], ${leanPreconditionClaim(preconditionsOf(chosen))})`
+        }
+        for (const pick of ['extract', 'exclude', 'drop'] as const) {
+            const row = selectionRow(pick)
+            if (row !== undefined) add(pick, row)
         }
         const byClause = unions.get(os) ?? new Map<string, string[]>()
         const rows = byClause.get(phi) ?? []

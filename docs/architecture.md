@@ -687,8 +687,10 @@ no two declarations (`pathKindC_place_ne_ambiguous`).
 to `pathKindC` (`pathKindC_reads_no_closure`). There the host decides by the identity of the closure,
 and a row of two declarations has no certificate.
 
-A vector puts the host's guard at each narrow path of the pool to the certificate `Closed.certC`
-(`PreRowsC`), the rows of a nested object included. The certificate reads each member of the stored
+A vector puts the host's guard of each selection at each narrow path of the pool to the certificate
+`Closed.certC` (`PreRowsC`), the rows of a nested object included. The certificate reads the options
+that the Lean decision keeps: `narrowKeepsC` (`∃_π`) for a narrowing and its complement for a drop,
+and `belowAt` at the host (`∀_π`) for an extraction and its complement for an exclusion. The certificate reads each member of the stored
 union of each option: the guard holds on each item of a kept member. On a dropped option, the
 guard holds on no item of a member; or the member is a closed object, the guard holds on no item
 that holds a declared name, and a kept option reads the empty map (`emptyC`); or a kept option

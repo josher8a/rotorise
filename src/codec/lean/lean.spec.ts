@@ -3312,4 +3312,34 @@ describe('the decision of a path under a clause', () => {
             new RegExp(String.raw`\(\[\], \.resolved ${frame} \[${frame}\]\)`),
         )
     })
+    // `narrow` keeps an option that meets the pattern, and `extract` keeps an option that the pattern
+    // holds whole, so the certificate of each guard reads the decision of its own selection
+    it('checks the guard of an extract against the options that the pattern holds, not the options that it meets', () => {
+        const codec = erase(
+            object({
+                u: union([
+                    object({ k: string('A'), b: string }),
+                    object({ k: string('B') }),
+                ]),
+            }),
+        )
+        const printed = leanPath({
+            name: 'p',
+            codec,
+            paths: [['u', { narrow: object({ b: string('a') }) }]],
+        })
+        // the pattern meets the option `A` and holds no option whole
+        expect(printed).toMatch(
+            /PreRowsC \[\w+, \w+\] \(fun x => x\.belowAt \.host \w+\)\s*\[\(\[[^\]]*\], \(some \[\.bot\]\)\)\]/,
+        )
+        expect(printed).toMatch(/PreRowsC \[\w+, \w+\] \w+\.narrowKeepsC\s*\[/)
+        // `exclude` keeps each option that the pattern does not hold whole, and `drop` keeps each
+        // option that the pattern does not meet
+        expect(printed).toMatch(
+            /PreRowsC \[\w+, \w+\] \(fun x => !x\.belowAt \.host \w+\)\s*\[\(\[[^\]]*\], \(some \[\]\)\)\]/,
+        )
+        expect(printed).toMatch(
+            /PreRowsC \[\w+, \w+\] \(fun x => !\w+\.narrowKeepsC x\)\s*\[\(\[[^\]]*\], \(some \[\(\.cond ⟨[^⟩]*GroundKind\.string "B"/,
+        )
+    })
 })
