@@ -3761,10 +3761,10 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         expect(broken.slice(0, 20)).toEqual([])
         expect(count).toEqual({
             cases: 15492,
-            guarded: 52833,
-            refused: 9135,
-            items: 199632,
-            met: 114351,
+            guarded: 53317,
+            refused: 8651,
+            items: 201175,
+            met: 114993,
             // the clause of a narrow at a union with no tag refuses an item of a kept option
             keptUnmet: { narrow: 2642, extract: 0, exclude: 0, drop: 0 },
         })

@@ -1226,17 +1226,18 @@ const tagOf = (frontier: readonly AnyCodec[]): string | undefined => {
  * The guard of a selection is the set of the items of the kept options. Where the selection keeps
  * whole options of a union with a tag, the tag of the kept options states that set, as the guard of
  * a narrow does. The pattern states a smaller set: `{ nick: optional(string) }` states `nick` of type
- * `S`, which refuses an item of a kept option that holds no `nick`. A dissection keeps its members
- * whole, so only a union with no tag splits an option. There the pattern of an extraction states the
- * set, as a clause does, where each dropped option stores no value that the pattern stores. An
- * exclusion that splits an option keeps the items outside the pattern, and no conjunction states
- * them.
+ * `S`, which refuses an item of a kept option that holds no `nick`. At a union with no tag, an atom
+ * that tells the kept options apart states the set, as the tag does. A dissection keeps its members
+ * whole, so only a union with no tag splits an option. Where no atom tells the options apart, or an
+ * option splits, the pattern of an extraction states the set, as a clause does, where each dropped
+ * option stores no value that the pattern stores. An exclusion that splits an option keeps the items
+ * outside the pattern, and no conjunction states them.
  */
 const selectionGuard = (
     frontier: readonly AnyCodec[],
     parts: readonly AnyCodec[],
     step: Selection,
-): readonly Clause[] | CodecError => {
+): readonly GuardStep[] | CodecError => {
     const which = step.name
     const keep = which === 'extract'
     const options = frontier.flatMap(optionsOf)
@@ -1269,6 +1270,8 @@ const selectionGuard = (
     if (!split && dropped.length === 0) return []
     if (!split && key !== undefined && keptTags.length > 0)
         return [byTag(key, keptTags)]
+    const apart = split ? undefined : separator(kept, dropped)
+    if (apart !== undefined) return [apart]
     if (keep && pattern.kind !== 'object')
         return new CodecError(
             `the pattern of a located ${which} is no object, so no precondition reads it`,
@@ -1279,6 +1282,104 @@ const selectionGuard = (
     return new CodecError(
         `the ${which} drops an option that no precondition tells apart from a kept one, and the union has no tag`,
     )
+}
+
+/** The stored type of an option, where a precondition `type` states it: an object or a base. */
+const storedTypeOf = (
+    option: Term,
+): 'M' | 'S' | 'N' | 'B' | 'BOOL' | 'NULL' | undefined => {
+    let t = option
+    // the stored view of `held` is its inner term, as `guardAt` reads it, and a refinement stores its term
+    while (t.kind === 'ref' || t.kind === 'held' || t.kind === 'refine')
+        t = t.kind === 'ref' ? usedTargetOf(t) : t.inner
+    if (t.kind === 'object') return 'M'
+    if (t.kind !== 'prim') return undefined
+    const types = {
+        string: 'S',
+        number: 'N',
+        binary: 'B',
+        boolean: 'BOOL',
+        null: 'NULL',
+    } as const
+    return types[t.base]
+}
+
+/**
+ * **An atom that tells the kept options apart, at a union with no tag.** Each item of a kept option
+ * meets the atom, and no item of a dropped option meets it, so the atom states the items of the kept
+ * options exactly, as a tag does. The atom is a name that each kept option requires and that no
+ * dropped option stores: a closed object stores only the names that it declares. Else the atom is a
+ * stored type that each kept option has and no dropped option has. A list and a set have no term
+ * whose precondition is their type, so the type of a kept option is an object or a base.
+ */
+const separator = (
+    kept: readonly Term[],
+    dropped: readonly Term[],
+): GuardStep | undefined => {
+    const objectOf = (option: Term) => {
+        let t = option
+        while (t.kind === 'ref') t = usedTargetOf(t)
+        return t.kind === 'object' ? t : undefined
+    }
+    const keptObjects = kept.map(objectOf)
+    const droppedObjects = dropped.map(objectOf)
+    const [first] = keptObjects
+    if (
+        first !== undefined &&
+        keptObjects.every((o) => o !== undefined) &&
+        droppedObjects.every((o) => o !== undefined)
+    ) {
+        const name = Object.keys(first.body.fields).find(
+            (n) =>
+                keptObjects.every((o) => o?.body.fields[n]?.mark === 'req') &&
+                droppedObjects.every(
+                    (o) =>
+                        o?.body.rest === undefined &&
+                        o?.body.fields[n] === undefined,
+                ),
+        )
+        if (name !== undefined)
+            return {
+                kind: 'object',
+                body: {
+                    fields: {
+                        [name]: {
+                            kind: 'field',
+                            mark: 'req',
+                            def: { kind: 'opaq' },
+                        },
+                    },
+                    rest: { kind: 'opaq' },
+                },
+            }
+    }
+    const types = kept.map(storedTypeOf)
+    const [type] = types
+    if (
+        type === undefined ||
+        types.some((t) => t !== type) ||
+        dropped.some((o) => {
+            const t = storedTypeOf(o)
+            return t === undefined || t === type
+        })
+    )
+        return undefined
+    const factor: Term =
+        type === 'M'
+            ? { kind: 'object', body: { fields: {}, rest: { kind: 'opaq' } } }
+            : {
+                  kind: 'prim',
+                  base: (
+                      {
+                          S: 'string',
+                          N: 'number',
+                          B: 'binary',
+                          BOOL: 'boolean',
+                          NULL: 'null',
+                      } as const
+                  )[type],
+              }
+    return { kind: 'within', factors: [factor] }
 }
 
 /** The clause on the tag of the kept options: the tag holds one of their tags. */

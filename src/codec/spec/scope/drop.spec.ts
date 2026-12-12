@@ -24,6 +24,7 @@ import {
     narrow,
     number,
     object,
+    optional,
     path,
     preconditions,
     ref,
@@ -199,9 +200,41 @@ describe('drop', () => {
         ).toEqual([{ segments: ['r', 's'], in: [{ S: 'y' }] }])
     })
 
-    it('a drop that removes an option refuses its guard on a union with no tag', () => {
+    it('a drop at a union with no tag guards by a name that each kept option requires and no dropped option stores', () => {
+        // `B` requires `b`, and `A` is a closed object that declares no `b`
         const rest = drop(at(Doc, ['u']), object({ k: string('A') }))
-        expect(String(preconditions(rest))).toMatch(/the union has no tag/)
+        expect(preconditions(rest)).toEqual([
+            { segments: ['u', 'b'], exists: true },
+        ])
+        // each option requires `k` and `x`, and each is an object, so no atom tells them apart
+        const Same = item(
+            object({
+                u: union([
+                    object({ k: string('A'), x: string }),
+                    object({ k: string('B'), x: string }),
+                ]),
+            }),
+        )
+        const other = drop(at(Same, ['u']), object({ k: string('A') }))
+        expect(String(preconditions(other))).toMatch(/the union has no tag/)
+        // `A` has an open key entry, so an item of `A` can hold `b`
+        const Open = item(
+            object({
+                u: union([
+                    object({ k: string('A') }, [string, optional(string)]),
+                    object({ k: string('B'), b: string }),
+                ]),
+            }),
+        )
+        const open = drop(at(Open, ['u']), object({ k: string('A') }))
+        expect(String(preconditions(open))).toMatch(/the union has no tag/)
+    })
+
+    it('a drop at a union with no tag guards by a stored type that each kept option has and no dropped option has', () => {
+        const Mixed = item(object({ u: union([string, number]) }))
+        expect(preconditions(drop(at(Mixed, ['u']), number))).toEqual([
+            { segments: ['u'], type: 'S' },
+        ])
     })
 
     it('a recursive place splits into the options of its union, for narrow and for each selection', () => {
