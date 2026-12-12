@@ -168,3 +168,47 @@ describe('a selection at a place', () => {
         ])
     })
 })
+
+describe('the guard of a selection fits a condition expression of DynamoDB', () => {
+    const tags = (n: number) => Array.from({ length: n }, (_, i) => `T${i}`)
+    const Tags = (n: number) =>
+        item(
+            object({
+                u: discriminatedUnion(
+                    'k',
+                    tags(n).map((t) => object({ k: string(t), x: string })),
+                ),
+            }),
+        )
+    const inList = (ts: readonly string[]) => ({
+        segments: ['u', 'k'],
+        in: ts.map((S) => ({ S })),
+    })
+
+    it('the guard of a selection at a tagged union states the dropped tags where the kept tags pass the 100 operands of one IN and the dropped tags are fewer', () => {
+        const one = object({ k: string('T0') })
+        expect(preconditions(exclude(at(Tags(150), ['u']), one))).toEqual([
+            { not: inList(['T0']) },
+        ])
+        expect(preconditions(extract(at(Tags(150), ['u']), one))).toEqual([
+            inList(['T0']),
+        ])
+        // the kept tags fit one IN, so the guard states them
+        expect(preconditions(exclude(at(Tags(3), ['u']), one))).toEqual([
+            inList(['T1', 'T2']),
+        ])
+    })
+
+    it('a guard of more than 100 literals is an or of lists of at most 100, which DynamoDB takes with the same meaning', () => {
+        const first = object({
+            k: union(tags(120).map((t) => string(t))),
+        })
+        const lists = { or: [inList(tags(100)), inList(tags(120).slice(100))] }
+        expect(preconditions(extract(at(Tags(250), ['u']), first))).toEqual([
+            lists,
+        ])
+        expect(preconditions(exclude(at(Tags(250), ['u']), first))).toEqual([
+            { not: lists },
+        ])
+    })
+})

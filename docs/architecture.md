@@ -550,7 +550,10 @@ extraction states that set, as a clause does. Elsewhere the guard of the kept op
 guard of a selection is a formula over the atoms: an `or` over each kept option of an `and` over each
 dropped option of one atom that holds on the kept option and fails on each item of the dropped
 option outside the kept options. Where one key tells each pair apart, the guard is one `in` at that
-key. A dropped option that a kept option holds whole needs no atom. A closed object whose names the
+key over the kept tags. A condition expression of DynamoDB takes at most 100 operands in an `IN`, so
+a longer list is an `or` of lists of at most 100 literals, with the same meaning. Where the kept tags
+pass 100 and the dropped tags are fewer, the guard is the negation of one `in` over the dropped tags.
+The negation is exact, because the dissection refuses an option whose tag may be absent. A dropped option that a kept option holds whole needs no atom. A closed object whose names the
 kept option does not store shares with it at most the empty map, and the atom is the absence of each
 name of the closed object. On an attribute that the union reads, a
 guard that meets the certificate holds exactly where a kept option reads the attribute

@@ -288,7 +288,25 @@ export const preconditionsOf = (
         if (read instanceof CodecError) return read
         preconditions.push(...read)
     }
-    return preconditions
+    return preconditions.map(chunked)
+}
+
+/** DynamoDB refuses an `IN` of more than 100 operands in a condition expression. */
+const inOperands = 100
+
+/** A longer list of literals is an `or` of lists that DynamoDB accepts, with the same meaning. */
+const chunked = (one: Precondition): Precondition => {
+    if ('not' in one) return { not: chunked(one.not) }
+    if ('or' in one) return { or: one.or.map(chunked) }
+    if ('and' in one) return { and: one.and.map(chunked) }
+    if (!('in' in one) || one.in.length <= inOperands) return one
+    const lists: Precondition[] = []
+    for (let i = 0; i < one.in.length; i += inOperands) {
+        const [first, ...rest] = one.in.slice(i, i + inOperands)
+        if (first !== undefined)
+            lists.push({ segments: one.segments, in: [first, ...rest] })
+    }
+    return { or: lists }
 }
 
 /** One precondition for a conjunction: the conjunct itself where the conjunction has one. */
@@ -1418,16 +1436,25 @@ const guardOf = (
             }),
         ),
     )
-    if (tag !== undefined)
+    if (tag !== undefined) {
+        const tagsOf = (members: readonly Term[]): readonly Term[] =>
+            members.flatMap((o) => {
+                const at = tagAt(o, tag)
+                return at === undefined ? [] : [at]
+            })
+        const [keptTags, droppedTags] = [tagsOf(keptMembers), tagsOf(dropped)]
+        // A kept list past the operands of one `IN` becomes several lists, so the guard states the
+        // dropped tags where they are fewer. The negation is exact, because the dissection refuses an
+        // option whose tag may be absent: each item of the union holds the tag.
+        const negated =
+            distinctCount(keptTags) > inOperands &&
+            distinctCount(droppedTags) < distinctCount(keptTags)
         return [
-            byTag(
-                tag,
-                keptMembers.flatMap((o) => {
-                    const at = tagAt(o, tag)
-                    return at === undefined ? [] : [at]
-                }),
-            ),
+            negated
+                ? { kind: 'not', of: byTag(tag, droppedTags) }
+                : byTag(tag, keptTags),
         ]
+    }
     const conjunctions: Formula[] = []
     const seen = new Set<string>()
     for (const o of keptMembers) {
@@ -1494,6 +1521,10 @@ const selectionGuard = (
         ? unheld
         : [...unheld, { kind: 'not', of: pattern }]
 }
+
+/** The number of distinct terms in a list. */
+const distinctCount = (ts: readonly Term[]): number =>
+    ts.filter((t, i) => ts.findIndex((u) => sameTerm(t, u)) === i).length
 
 /** The clause on the tag of the kept options: the tag holds one of their tags. */
 const byTag = (key: string, keptTags: readonly Term[]): Clause => {
