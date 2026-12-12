@@ -82,6 +82,7 @@ import {
     sideOf,
     storedApart,
 } from './scoped'
+import { below } from './separation'
 import { item } from './sums'
 import type {
     itemOfMarker,
@@ -1370,8 +1371,9 @@ const membersOf = (option: Term): readonly Term[] => {
  * conjunction, and an item of a dropped option meets no conjunction. A selection that keeps each
  * option needs no guard, and a selection that keeps no option has the empty disjunction. Where one
  * key of the union tells each kept option from each dropped option, the guard is `in` at that key
- * over the tags of the kept options. A kept option and a dropped option that no atom tells apart
- * refuse the guard.
+ * over the tags of the kept options. A dropped option that a kept option holds whole needs no atom,
+ * as `Closed.belowAt` gives in the certificate. A kept option and a dropped option that no atom tells
+ * apart refuse the guard.
  */
 const guardOf = (
     frontier: readonly AnyCodec[],
@@ -1379,8 +1381,10 @@ const guardOf = (
 ): readonly GuardStep[] | CodecError => {
     const options = frontier.flatMap(optionsOf).flatMap(membersOf)
     const keptMembers = kept.flatMap(membersOf)
+    // a dropped option whose items a kept option holds needs no atom: its items are in the guard
     const dropped = options.filter(
-        (o) => !keptMembers.some((k) => sameTerm(k, o)),
+        (o) =>
+            !keptMembers.some((k) => sameTerm(k, o) || below(o, k, 'relation')),
     )
     if (dropped.length === 0) return []
     if (keptMembers.length === 0) return [{ kind: 'or', of: [] }]

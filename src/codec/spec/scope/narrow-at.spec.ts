@@ -23,6 +23,7 @@ import {
     narrow,
     number,
     object,
+    opaque,
     optional,
     path,
     preconditions,
@@ -222,6 +223,26 @@ describe('a clause narrows the frontier of `at`', () => {
         expect(preconditions(kept)).toEqual([
             { segments: ['u', 'k'], in: [{ S: 'A' }] },
         ])
+    })
+
+    it('a narrow that keeps an option that holds each item of a dropped option needs no guard', () => {
+        const Any = itemOf(
+            object({
+                u: discriminatedUnion('k', [
+                    object({ k: string('A'), v: opaque }),
+                    object({ k: string('B'), v: object({ x: number }) }),
+                ]),
+            }),
+        )
+        // the place `u.v` holds `opaque` and the object. `string` separates the object and meets
+        // `opaque`, and `opaque` holds each item of the object
+        const kept = narrow(
+            // @ts-expect-error the variants declare `v` differently, so the path refuses at the type, and the narrow settles it at run time
+            atOf(Any, ['u', 'v']),
+            string,
+        )
+        expect(kept.encode({ x: 'a' } as never)).not.toBeInstanceOf(CodecError)
+        expect(preconditions(kept)).toEqual([])
     })
 
     it('a narrow that keeps each option of a dissection needs no guard', () => {
