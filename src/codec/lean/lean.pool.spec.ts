@@ -48,6 +48,8 @@ import {
     object,
     opaque,
     optional,
+    type Precondition,
+    preconditions,
     ref,
     refine,
     scope,
@@ -3642,6 +3644,129 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             unselected: 0,
             // a place whose six draws give no value that the place accepts
             undrawn: 257,
+        })
+    })
+
+    it('at a place that a path reaches, an item that meets the guard of a selection holds a value that the selection keeps', () => {
+        const { paths } = poolOf()
+        type Accepts = { encode: (v: unknown) => unknown }
+        const select = (op: unknown, c: unknown, p: AnyCodec): Accepts =>
+            (op as (c: unknown, p: AnyCodec) => Accepts)(c, p)
+        const accepts = (c: Accepts, v: unknown): boolean =>
+            !failed(c.encode(v))
+        /** What a condition expression answers on a stored item: each precondition holds at its path. */
+        const holds = (
+            item: Readonly<Record<string, AttributeValue>>,
+            preconditions: readonly Precondition[],
+        ): boolean =>
+            preconditions.every((precondition) => {
+                let at: AttributeValue | undefined
+                for (const segment of precondition.segments) {
+                    at =
+                        at === undefined
+                            ? item[segment]
+                            : 'M' in at && at.M !== undefined
+                              ? at.M[segment]
+                              : 'L' in at &&
+                                  at.L !== undefined &&
+                                  typeof segment === 'number'
+                                ? at.L[segment]
+                                : undefined
+                    if (at === undefined) return false
+                }
+                if ('in' in precondition) {
+                    return precondition.in.some(
+                        (one) => JSON.stringify(one) === JSON.stringify(at),
+                    )
+                }
+                if ('type' in precondition)
+                    return at !== undefined && precondition.type in at
+                return at !== undefined
+            })
+        const ops = { narrow, extract, exclude, drop: dropApart }
+        const count = {
+            cases: 0,
+            guarded: 0,
+            refused: 0,
+            items: 0,
+            met: 0,
+            // an item that the selection keeps and the guard refuses: the guard is sound, not exact
+            keptUnmet: { narrow: 0, extract: 0, exclude: 0, drop: 0 },
+        }
+        const broken: string[] = []
+        for (const v of paths) {
+            const wrapper = item(object({ r: optional(v.codec) }))
+            for (const path of v.paths) {
+                const step = path[path.length - 1]
+                if (typeof step !== 'object' || !('narrow' in step)) continue
+                const prefix = path.slice(0, -1)
+                // the place value is read from the drawn value along plain segments
+                if (prefix.some((one) => typeof one === 'object')) continue
+                const decided = hostAt(v.codec, prefix)
+                if (decided.kind !== 'resolved') continue
+                const place = decided.codec
+                const P = step.narrow
+                count.cases++
+                const values: unknown[] = []
+                for (let seed = 1; seed <= 6; seed++) {
+                    const value = drawn(v.codec, seed)
+                    if (value !== undefined) values.push(value)
+                }
+                for (const [name, op] of Object.entries(ops)) {
+                    let chosen: Accepts
+                    try {
+                        chosen = select(op, place, P)
+                    } catch {
+                        continue
+                    }
+                    const guard = preconditions(chosen as never)
+                    if (guard instanceof CodecError) {
+                        count.refused++
+                        continue
+                    }
+                    count.guarded++
+                    for (const value of values) {
+                        let at: unknown = value
+                        for (const segment of prefix)
+                            at =
+                                at !== null && typeof at === 'object'
+                                    ? (at as Record<string | number, unknown>)[
+                                          segment as string | number
+                                      ]
+                                    : undefined
+                        if (
+                            at === undefined ||
+                            failed(place.encode(at as never))
+                        )
+                            continue
+                        const stored = wrapper.encode({ r: value } as never)
+                        if (failed(stored)) continue
+                        count.items++
+                        const met = holds(
+                            stored as Record<string, AttributeValue>,
+                            guard,
+                        )
+                        const kept = accepts(chosen, at)
+                        if (met) count.met++
+                        if (kept && !met)
+                            count.keptUnmet[name as keyof typeof ops]++
+                        if (met && !kept)
+                            broken.push(
+                                `${v.name} ${shown(prefix)} ${shown(termOf(P))} ${name} guard ${shown(guard)} admits ${shown(at)}`,
+                            )
+                    }
+                }
+            }
+        }
+        expect(broken.slice(0, 20)).toEqual([])
+        expect(count).toEqual({
+            cases: 15492,
+            guarded: 52833,
+            refused: 9135,
+            items: 199632,
+            met: 114351,
+            // the clause of a narrow at a union with no tag refuses an item of a kept option
+            keptUnmet: { narrow: 2642, extract: 0, exclude: 0, drop: 0 },
         })
     })
 })

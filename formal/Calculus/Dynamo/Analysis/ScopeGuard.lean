@@ -290,12 +290,14 @@ theorem Closed.narrowKeptC_rooted (φ : Closed) (os : List Closed) :
   rw [List.filter_map]
   rfl
 
-/-- **The guard of a narrowing at a union.** The tag is the first key of the union that dissects the
-    options, and the union takes the tag guard of the kept options there. The keys of a compound
-    dissection tell the options apart together, so one key can repeat a tag. A union with no such
-    key takes the precondition of the clause, where the clause excludes each dropped option. -/
+/-- **The guard of a narrowing at a union.** A narrowing that keeps each option needs no guard. The
+    tag is the first key of the union that dissects the options, and the union takes the tag guard
+    of the kept options there. The keys of a compound dissection tell the options apart together, so
+    one key can repeat a tag. A union with no such key takes the precondition of the clause, where
+    the clause excludes each dropped option. -/
 def Closed.narrowGuardC (os : List Closed) (φ : Closed) (keys : List String) (pre : List Seg) :
     Option (List Cond) :=
+  bif (φ.narrowKeptC os).length == os.length then some [] else
   (keys.find? fun k => Closed.dissects k os).elim
     ((φ.preconditionOfC pre).filter fun _ =>
       Alg.Scoped.guardedC (S := dynSyn) φ.rooted (os.map Closed.rooted))

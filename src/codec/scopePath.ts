@@ -326,6 +326,12 @@ export const preconditionsOf = (
             }
             for (const [key, field] of fields) {
                 if (side === undefined) break
+                // `in`, `type` and `exists` each hold only where the attribute exists
+                if (field.mark !== 'req') {
+                    return new CodecError(
+                        `'${asPath([...prefix, key])}' gives no exact precondition: the clause does not require the key, and a condition on the path would refuse an item that holds no attribute there`,
+                    )
+                }
                 const at = guardAt(
                     side,
                     childAt(side, field.def, false),
@@ -1296,7 +1302,7 @@ const byTag = (key: string, keptTags: readonly Term[]): Clause => {
 
 /**
  * The guard of a narrow is the set of the items of the kept options, because a narrow keeps whole
- * options (`narrowGuardC`). At a union with a tag, the tag of the kept options states that set
+ * options (`narrowGuardC`). A narrow that keeps each option needs no guard. At a union with a tag, the tag of the kept options states that set
  * exactly (`tagGuardC_exact`): an option `{ k: 'A', x: string }` that `x IN ['a']` meets keeps its
  * item `{ k: 'A', x: 'zz' }`, which the clause refuses. At a union with no tag, the clause is the
  * guard where the clause excludes each dropped option. That guard refuses no item of a dropped
@@ -1307,6 +1313,10 @@ const narrowGuard = (
     clause: Term,
     kept: readonly AnyCodec[],
 ): readonly GuardStep[] | CodecError => {
+    const options = frontier.flatMap(optionsOf)
+    const keptOptions = kept.flatMap(optionsOf)
+    // A narrow that keeps each option keeps each item. A narrow that keeps no option gives `never`
+    if (options.every((o) => keptOptions.some((k) => sameTerm(k, o)))) return []
     const key = tagOf(frontier)
     if (key === undefined) {
         // A clause states the keys of an object pattern at the place. A pattern of another kind states
@@ -1322,9 +1332,6 @@ const narrowGuard = (
         return new CodecError(
             'the narrow keeps no option, and no precondition states the empty set of items',
         )
-    const options = frontier.flatMap(optionsOf)
-    const keptOptions = kept.flatMap(optionsOf)
-    if (keptOptions.length === options.length) return []
     // `tagOf` gives a key at which each option holds a tag
     const keptTags = keptOptions.flatMap((option) => {
         const at = tagAt(option, key)

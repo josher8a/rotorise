@@ -453,3 +453,39 @@ describe('the guard of a position names what the clause cannot pin exactly', () 
         })
     })
 })
+
+describe('the guard of a narrow at a union with no tag', () => {
+    const U = itemOf(
+        object({
+            u: union([
+                object({ a: string('A'), nick: optional(string) }),
+                object({ b: number }),
+            ]),
+        }),
+    )
+
+    it('a narrow that keeps each option has no precondition, because it keeps each item', () => {
+        // the clause would state `nick` of type `S`, and an item `{ b: 1 }` holds no `nick`
+        expect(
+            preconditionsOf(
+                narrow(atOf(U, ['u']), object({ nick: optional(string) })),
+            ),
+        ).toEqual([])
+    })
+
+    it('a clause that does not require a key refuses its precondition, because each condition holds only where the attribute exists', () => {
+        // `{ a: 'A' }` is an item of the kept option, and `u.nick` of type `S` refuses it
+        expect(
+            String(
+                preconditionsOf(
+                    narrow(
+                        atOf(U, ['u']),
+                        object({ a: string('A'), nick: optional(string) }),
+                    ),
+                ),
+            ),
+        ).toMatch(
+            /'u\.nick' gives no exact precondition: the clause does not require the key/,
+        )
+    })
+})
