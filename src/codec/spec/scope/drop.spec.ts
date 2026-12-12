@@ -284,6 +284,37 @@ describe('drop', () => {
         ])
     })
 
+    it('a set of literals stores the set type of the literals, so the stored type tells it from an object', () => {
+        const Tags = item(
+            object({
+                u: union([
+                    set(union([string('a'), string('b')])),
+                    object({ m: string }),
+                ]),
+            }),
+        )
+        expect(
+            preconditions(drop(at(Tags, ['u']), object({ m: string }))),
+        ).toEqual([{ segments: ['u'], type: 'SS' }])
+    })
+
+    it('an option that writes several types is told apart from an option of one other type by the negation of that type', () => {
+        const Deep = item(
+            object({
+                u: union([
+                    object({ d: union([string, number]) }),
+                    object({ d: object({ n: number }) }),
+                ]),
+            }),
+        )
+        // `d` of the kept option is `S` or `N`, and no `type` atom holds on each of its items
+        expect(
+            preconditions(
+                drop(at(Deep, ['u']), object({ d: object({ n: number }) })),
+            ),
+        ).toEqual([{ not: { segments: ['u', 'd'], type: 'M' } }])
+    })
+
     it('two options that differ below a name that both require are told apart by an atom below the name', () => {
         const Deep = item(
             object({

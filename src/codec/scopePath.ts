@@ -96,6 +96,7 @@ import type {
 import {
     locatedSlot,
     member as memberOf,
+    nodeOf,
     openRefusal,
     sameTerm,
     targetOf,
@@ -1217,30 +1218,27 @@ const keysOf = (frontier: readonly AnyCodec[]): readonly string[] => {
     )
 }
 
-/** The stored type of an option, where a precondition `type` states it: an object or a base. */
-const storedTypeOf = (option: Term): AttributeName | undefined => {
-    let t = option
-    // the stored view of `held` is its inner term, as `guardAt` reads it, and a refinement stores its term
-    while (t.kind === 'ref' || t.kind === 'held' || t.kind === 'refine')
-        t = t.kind === 'ref' ? usedTargetOf(t) : t.inner
-    if (t.kind === 'object') return 'M'
-    if (t.kind === 'list') return 'L'
-    if (t.kind === 'set') {
-        const element = storedTypeOf(t.elem)
-        const sets = { S: 'SS', N: 'NS', B: 'BS' } as const
-        return element === 'S' || element === 'N' || element === 'B'
-            ? sets[element]
-            : undefined
+/**
+ * The members that the stored view of a term can write, or `undefined` where the term does not
+ * determine them: `opaq` and a free `ref` write any member. A `legacy` stores both terms, and a union
+ * stores each option. `member` reads each other term.
+ */
+const storedMembersOf = (term: Term): readonly AttributeName[] | undefined => {
+    const t = nodeOf(term)
+    const all = (terms: readonly Term[]) => {
+        const out: AttributeName[] = []
+        for (const one of terms) {
+            const members = storedMembersOf(one)
+            if (members === undefined) return undefined
+            out.push(...members)
+        }
+        return [...new Set(out)]
     }
-    if (t.kind !== 'prim') return undefined
-    const types = {
-        string: 'S',
-        number: 'N',
-        binary: 'B',
-        boolean: 'BOOL',
-        null: 'NULL',
-    } as const
-    return types[t.base]
+    if (t.kind === 'never') return []
+    if (t.kind === 'union') return all(t.options)
+    if (t.kind === 'legacy') return all([t.inner, t.from])
+    const one = memberOf(t)
+    return one === undefined ? undefined : [one]
 }
 
 /** The clause that a name exists. */
@@ -1259,8 +1257,8 @@ const named = (name: string): Clause => ({
  * that names the atom, or `undefined`. The atom is a tag of `o` at a key of the union where `p` holds
  * another tag. Else the atom is a name that `o` requires and that `p` does not store: a closed object
  * stores only the names that it declares. Else the atom is the absence of a name that `p` requires
- * and that `o` does not store. Else the atom is the stored type of `o`, where `p` has another stored
- * type. A list and a set have no term whose precondition is their type.
+ * and that `o` does not store. Else the atom is the stored type of `o`, where `p` writes no member
+ * that `o` writes, or the negation of the stored type of `p`.
  */
 const apartBy = (
     o: Term,
@@ -1318,9 +1316,24 @@ const apartBy = (
                 atom: { kind: 'not', of: named(absent) },
             }
     }
-    const [s, t] = [storedTypeOf(o), storedTypeOf(p)]
-    if (s !== undefined && t !== undefined && s !== t)
-        return { key: `type ${s}`, atom: { kind: 'type', type: s } }
+    // a stored type that only one option writes. Where `o` writes several types, the type of `p` is
+    // the atom, under a `not`
+    const [s, t] = [storedMembersOf(o), storedMembersOf(p)]
+    if (
+        s !== undefined &&
+        t !== undefined &&
+        !s.some((one) => t.includes(one))
+    ) {
+        const [first, ...more] = s
+        if (first !== undefined && more.length === 0)
+            return { key: `type ${first}`, atom: { kind: 'type', type: first } }
+        const [only, ...others] = t
+        if (only !== undefined && others.length === 0)
+            return {
+                key: `not type ${only}`,
+                atom: { kind: 'not', of: { kind: 'type', type: only } },
+            }
+    }
     // a name that both options require holds an item of each below it, so an atom below the name
     // that tells the two terms apart tells the options apart. A pair of terms that the descent meets
     // again names a cycle, and gives no atom.
