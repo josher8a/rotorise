@@ -977,6 +977,17 @@ describe('a component is a name or a record', () => {
         expect(refused.message).toContain("{ at: 'name'")
     })
 
+    it('refuses undefined as a component, also where the entity holds an optional name', () => {
+        const refused = refusal(() =>
+            tableEntry<Pet>()({
+                PK: ['petId'],
+                // @ts-expect-error a component is a name or a record, and the optional name 'note' adds no undefined
+                SK: ['name', undefined],
+            }),
+        )
+        expect(refused.message).toContain('a component is a name or a record')
+    })
+
     it('refuses an array in an arm of a match', () => {
         const refused = refusal(() =>
             tableEntry<Pet>()({

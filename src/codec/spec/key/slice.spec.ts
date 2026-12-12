@@ -286,6 +286,48 @@ describe('a slice of a table item', () => {
         expect((removed as CodecError).kind).toBe('slice')
     })
 
+    it('keeps a variant that lacks an optional name of the pattern, as extract keeps it', () => {
+        type Named =
+            | { petId: string; kind: 'DOG'; nick?: string }
+            | { petId: string; kind: 'CAT'; nick?: string }
+        const Sparse = tableItem<Named>()(
+            {
+                PK: ['petId'],
+                GSI2PK: {
+                    discriminator: 'kind',
+                    spec: { DOG: 'nick', CAT: null },
+                },
+            },
+            {
+                codec: item(
+                    discriminatedUnion('kind', [
+                        object({
+                            petId: string,
+                            kind: string('DOG'),
+                            nick: optional(string),
+                        }),
+                        object({
+                            petId: string,
+                            kind: string('CAT'),
+                            nick: optional(string),
+                        }),
+                    ]),
+                ),
+            },
+        )
+        // the pattern holds a DOG with no nick, so the slice keeps DOG, and a removal of nick removes the key
+        const dogs = Sparse.slice(
+            object({ kind: string('DOG'), nick: optional(string) }),
+        )
+        expect(dogs.keyUpdates({ nick: undefined } as never)).toEqual({
+            set: {},
+            remove: ['GSI2PK'],
+        })
+        expect(dogs.preconditions).toEqual([
+            { segments: ['kind'], in: [{ S: 'DOG' }] },
+        ])
+    })
+
     it('gives the refusal of its variants where every variant refuses alike', () => {
         const change = { lives: 'three' } as never
         const alone = Pets.slice(object({ kind: string('CAT') })).keyUpdates(

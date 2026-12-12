@@ -884,7 +884,7 @@ type DefaultOf<T> = T extends Record<string, unknown> ? Partial<T> : T
 
 type InputSpec<E> =
     | {
-          [key in keyof E]: KeyRecord<key, E[key]>
+          [key in keyof E]-?: KeyRecord<key, E[key]>
       }[keyof E]
     | PathComponent
 
@@ -3479,7 +3479,7 @@ type Meets<Variant, Shape> = [Exclude<keyof Shape, keyof Variant>] extends [
 ]
     ? [
           {
-              [K in keyof Shape]: [
+              [K in keyof Shape]-?: [
                   Variant[K & keyof Variant] & Shape[K],
               ] extends [never]
                   ? K
