@@ -162,6 +162,50 @@ describe('keyUpdates of an entry with a tagged codec refuses a name that every v
         })
     })
 
+    it('refuses a change whose names no one variant holds, where the change holds no discriminator', () => {
+        const refusal = refusalOf(
+            Animals.keyUpdates(through({ bark: 'x', lives: 1 })),
+        )
+        expect(refusal.kind).toBe('vacant')
+        expect(refusal.message).toContain('no variant of the codec admits')
+    })
+
+    it('refuses a change whose values no one variant admits, where each value passes in some variant', () => {
+        // 'zero' passes only at `x` of `b`, and 'three' passes only at `y` of `a`
+        const Split = tableItem<
+            | { kind: 'a'; id: string; x: 'one'; y: string }
+            | { kind: 'b'; id: string; x: string; y: 'two' }
+        >()(
+            { PK: ['id'] },
+            {
+                codec: item(
+                    discriminatedUnion('kind', [
+                        object({
+                            kind: string('a'),
+                            id: string,
+                            x: string('one'),
+                            y: string,
+                        }),
+                        object({
+                            kind: string('b'),
+                            id: string,
+                            x: string,
+                            y: string('two'),
+                        }),
+                    ]),
+                ),
+            },
+        )
+        expect(Split.keyUpdates(through({ x: 'one', y: 'two' }))).toEqual({
+            set: {},
+            remove: [],
+        })
+        const refusal = refusalOf(
+            Split.keyUpdates(through({ x: 'zero', y: 'three' })),
+        )
+        expect(refusal.message).toContain('no variant of the codec admits')
+    })
+
     it('refuses a name of another variant where the discriminator chooses the variant', () => {
         const refusal = refusalOf(
             Animals.keyUpdates(through({ kind: 'dog', lives: 1 })),

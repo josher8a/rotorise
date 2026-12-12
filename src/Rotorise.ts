@@ -4767,6 +4767,16 @@ const buildTable = (
                 ? codec.variantOf({ ...dec, ...changed })
                 : codec
         if (root instanceof CodecError) return root
+        return landedAt(reads, root, changed)
+    }
+
+    const landedAt = (
+        reads: PathReads,
+        root: ItemCodecRuntime | TaggedRuntime,
+        changed: Record<string, unknown>,
+    ):
+        | readonly (readonly [string, readonly Segment[], Reached])[]
+        | CodecError => {
         const landed: (readonly [string, readonly Segment[], Reached])[] = []
         for (const name of Object.keys(changed)) {
             const read: readonly [Segment, ...Segment[]] = [name]
@@ -4776,6 +4786,36 @@ const buildTable = (
             landed.push([name, read, reached])
         }
         return landed
+    }
+
+    /**
+     * With no tag, each name reaches the variants together, so the names of two variants each pass.
+     * The item holds one variant, so one variant must admit the whole change.
+     */
+    const heldByNoVariant = (
+        dec: Decided,
+        changed: Record<string, unknown>,
+    ): CodecError | undefined => {
+        if (accepted === undefined) return undefined
+        const { codec, reads } = accepted
+        if (
+            !isTagged(codec) ||
+            Object.hasOwn(changed, codec.discriminator) ||
+            Object.hasOwn(dec, codec.discriminator)
+        )
+            return undefined
+        const holds = codec.variants().some((variant) => {
+            const landed = landedAt(reads, variant, changed)
+            return (
+                !(landed instanceof CodecError) &&
+                valueRefusal(changed, landed) === undefined
+            )
+        })
+        if (holds) return undefined
+        return keyRefusal(
+            `no variant of the codec admits every name and value of this change, so the change writes an item that no variant decodes. Write the names of one variant, or write '${codec.discriminator}'.`,
+            'vacant',
+        )
     }
 
     /**
@@ -4813,6 +4853,8 @@ const buildTable = (
     ): Result<KeyUpdate<string>> => {
         const landed = landedBy(dec, changed)
         if (landed instanceof CodecError) return landed
+        const unheld = heldByNoVariant(dec, changed)
+        if (unheld !== undefined) return unheld
         // `setOwn`, so a key named `__proto__` is an own attribute of the result
         const set: Record<string, AttributeValue> = {}
         const remove: string[] = []
