@@ -3465,8 +3465,9 @@ type SliceRefusal<Schema, Roles, CodecSpec, Literal, Changed> = (
 
 /**
  * The variants that a pattern keeps, as `extract` keeps them at run time: a variant holds each name
- * of the pattern, and its value at each name meets the value of the pattern. The intersection of
- * two disjoint unit types is `never`, so a tag in the pattern selects by the literal.
+ * that the pattern requires, and its value at each name meets the value of the pattern. A variant
+ * with no name that the pattern holds as optional meets the pattern, at the absence. The
+ * intersection of two disjoint unit types is `never`, so a tag in the pattern selects by the literal.
  */
 type KeptBy<CodecSpec, Shape> = {
     [V in keyof CodecSpec]: Meets<ObjectOf<CodecSpec[V]>, Shape> extends true
@@ -3474,17 +3475,22 @@ type KeptBy<CodecSpec, Shape> = {
         : never
 }[keyof CodecSpec]
 
-type Meets<Variant, Shape> = [Exclude<keyof Shape, keyof Variant>] extends [
-    never,
-]
+type Meets<Variant, Shape> = [
+    Exclude<
+        {
+            [K in keyof Shape]-?: object extends Pick<Shape, K> ? never : K
+        }[keyof Shape],
+        keyof Variant
+    >,
+] extends [never]
     ? [
           {
-              [K in keyof Shape]-?: [
-                  Variant[K & keyof Variant] & Shape[K],
+              [K in keyof Shape & keyof Variant]: [
+                  Variant[K] & Shape[K],
               ] extends [never]
                   ? K
                   : never
-          }[keyof Shape],
+          }[keyof Shape & keyof Variant],
       ] extends [never]
         ? true
         : false

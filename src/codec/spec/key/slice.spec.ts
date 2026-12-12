@@ -328,6 +328,44 @@ describe('a slice of a table item', () => {
         ])
     })
 
+    it('keeps a variant that has no name that the pattern holds as optional, as extract keeps it', () => {
+        type Barking =
+            | { petId: string; kind: 'DOG'; nick?: string; bark: string }
+            | { petId: string; kind: 'CAT'; lives: string }
+        const Loud = tableItem<Barking>()(
+            {
+                PK: ['petId'],
+                SK: {
+                    discriminator: 'kind',
+                    spec: { DOG: ['bark'], CAT: ['lives'] },
+                },
+            },
+            {
+                codec: item(
+                    discriminatedUnion('kind', [
+                        object({
+                            petId: string,
+                            kind: string('DOG'),
+                            nick: optional(string),
+                            bark: string,
+                        }),
+                        object({
+                            petId: string,
+                            kind: string('CAT'),
+                            lives: string,
+                        }),
+                    ]),
+                ),
+            },
+        )
+        // a CAT holds no nick, so each CAT lies inside the pattern, and the slice keeps both variants
+        const both = Loud.slice(object({ nick: optional(string) }))
+        expect(both.preconditions).toEqual([])
+        // @ts-expect-error a CAT holds no bark, so the slice of both variants refuses the name
+        const refused = both.keyUpdates({ bark: 'b' })
+        expect(refused).toBeInstanceOf(CodecError)
+    })
+
     it('gives the refusal of its variants where every variant refuses alike', () => {
         const change = { lives: 'three' } as never
         const alone = Pets.slice(object({ kind: string('CAT') })).keyUpdates(
