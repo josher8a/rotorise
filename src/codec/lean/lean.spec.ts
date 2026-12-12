@@ -3366,7 +3366,9 @@ describe('the decision of a path under a clause', () => {
             /SplitRowsC \[\w+, \w+\] \(fun x => !x\.belowAt \.host (\w+)\) \1 true\s*\[\(\[[^\]]*\], \(some \[\(\.not \(\.cond ⟨[^⟩]*\.name "a"\], \.in GroundKind\.string "x" \[\]⟩\)\)\]\)\)\]/,
         )
         // a drop splits no option
-        expect(printed).toMatch(/PreRowsC \[\w+, \w+\] \(fun x => !\w+\.narrowKeepsC x\)/)
+        expect(printed).toMatch(
+            /PreRowsC \[\w+, \w+\] \(fun x => !\w+\.narrowKeepsC x\)/,
+        )
         expect(printed).not.toMatch(/PreRowsC [^\n]*belowAt/)
         // the pattern holds the option `A` whole, so no option splits
         const whole = leanPath({
@@ -3374,7 +3376,9 @@ describe('the decision of a path under a clause', () => {
             codec,
             paths: [['u', { narrow: object({ k: string('A') }) }]],
         })
-        expect(whole).toMatch(/PreRowsC \[\w+, \w+\] \(fun x => x\.belowAt \.host \w+\)/)
+        expect(whole).toMatch(
+            /PreRowsC \[\w+, \w+\] \(fun x => x\.belowAt \.host \w+\)/,
+        )
         expect(whole).not.toMatch(/SplitRowsC/)
     })
 })
