@@ -29,6 +29,7 @@ import {
     preconditions,
     ref,
     scope,
+    set,
     spread,
     string,
     union,
@@ -200,13 +201,13 @@ describe('drop', () => {
         ).toEqual([{ segments: ['r', 's'], in: [{ S: 'y' }] }])
     })
 
-    it('a drop at a union with no tag guards by a name that each kept option requires and no dropped option stores', () => {
-        // `B` requires `b`, and `A` is a closed object that declares no `b`
+    it('a drop at a union with no tag guards by an atom that tells each kept option from each dropped option', () => {
+        // each option requires `k`, and the two literals at `k` store two values
         const rest = drop(at(Doc, ['u']), object({ k: string('A') }))
         expect(preconditions(rest)).toEqual([
-            { segments: ['u', 'b'], exists: true },
+            { segments: ['u', 'k'], in: [{ S: 'B' }] },
         ])
-        // each option requires `k` and `x`, and each is an object, so no atom tells them apart
+        // each option requires `k`, and the literals at `k` store two values, as a tag does
         const Same = item(
             object({
                 u: union([
@@ -216,8 +217,23 @@ describe('drop', () => {
             }),
         )
         const other = drop(at(Same, ['u']), object({ k: string('A') }))
-        expect(String(preconditions(other))).toMatch(/the union has no tag/)
-        // `A` has an open key entry, so an item of `A` can hold `b`
+        expect(preconditions(other)).toEqual([
+            { segments: ['u', 'k'], in: [{ S: 'B' }] },
+        ])
+        // the item `{ x: 's' }` is an item of each option, so no atom tells the kept option apart
+        const Overlap = item(
+            object({
+                u: union([
+                    object({ x: string }),
+                    object({ x: string, y: optional(string) }),
+                ]),
+            }),
+        )
+        const kept = drop(at(Overlap, ['u']), object({ y: string }))
+        expect(String(preconditions(kept))).toMatch(
+            /keeps an option that no precondition tells apart from a dropped option/,
+        )
+        // `A` has an open key entry, and `k` stores another literal in each option
         const Open = item(
             object({
                 u: union([
@@ -227,7 +243,9 @@ describe('drop', () => {
             }),
         )
         const open = drop(at(Open, ['u']), object({ k: string('A') }))
-        expect(String(preconditions(open))).toMatch(/the union has no tag/)
+        expect(preconditions(open)).toEqual([
+            { segments: ['u', 'k'], in: [{ S: 'B' }] },
+        ])
     })
 
     it('a drop at a union with no tag guards by a stored type that each kept option has and no dropped option has', () => {
@@ -235,6 +253,49 @@ describe('drop', () => {
         expect(preconditions(drop(at(Mixed, ['u']), number))).toEqual([
             { segments: ['u'], type: 'S' },
         ])
+    })
+
+    it('an option with an open key entry stores each name, so the guard tells it apart by the absence of a name that it requires', () => {
+        const Open = item(
+            object({
+                u: union([
+                    object({ a: string }, [string, optional(string)]),
+                    object({ b: string }),
+                ]),
+            }),
+        )
+        // an item of the dropped option can hold `b`, and no item of the kept option holds `a`
+        expect(
+            preconditions(drop(at(Open, ['u']), object({ a: string }))),
+        ).toEqual([{ not: { segments: ['u', 'a'], exists: true } }])
+    })
+
+    it('a list and a set store their own types, so the guard of each kept option is its stored type', () => {
+        const Stored = item(
+            object({ u: union([list(string), set(number), string]) }),
+        )
+        expect(preconditions(drop(at(Stored, ['u']), string))).toEqual([
+            {
+                or: [
+                    { segments: ['u'], type: 'L' },
+                    { segments: ['u'], type: 'NS' },
+                ],
+            },
+        ])
+    })
+
+    it('two options that differ below a name that both require are told apart by an atom below the name', () => {
+        const Deep = item(
+            object({
+                u: union([
+                    object({ d: object({ n: number }) }),
+                    object({ d: string }),
+                ]),
+            }),
+        )
+        expect(
+            preconditions(drop(at(Deep, ['u']), object({ d: string }))),
+        ).toEqual([{ segments: ['u', 'd'], type: 'M' }])
     })
 
     it('a recursive place splits into the options of its union, for narrow and for each selection', () => {

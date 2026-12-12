@@ -133,6 +133,26 @@ def Cond.eval (c : Cond) (R : Attr) : Bool :=
   | some a => c.test.eval a
   | none => false
 
+/-- **A precondition**: a condition, or the Boolean algebra over the conditions that a condition
+    expression of DynamoDB evaluates: NOT, OR and AND. A condition at a path that the item does not
+    hold is false, so `not` of `exists` is the function attribute_not_exists of DynamoDB. `bot` holds
+    on no item. -/
+inductive Pre where
+  | cond (c : Cond)
+  | not (p : Pre)
+  | or (p q : Pre)
+  | and (p q : Pre)
+  | bot
+
+/-- **A precondition on an item**: the evaluation is a homomorphism of Boolean algebras into
+    `Bool`, by definition. -/
+def Pre.eval : Pre → Attr → Bool
+  | .cond c, R => c.eval R
+  | .not p, R => !p.eval R
+  | .or p q, R => p.eval R || q.eval R
+  | .and p q, R => p.eval R && q.eval R
+  | .bot, _ => false
+
 /-- The segment read of a name at DynamoDB: the entry of a map, and nothing on any other attribute. -/
 theorem getSeg_name (k : String) (a : Attr) :
     Alg.getSeg (S := dynSyn) (.name k) a =

@@ -285,9 +285,9 @@ describe('a clause narrows the frontier of `at`', () => {
         expect(termOf(none).kind).toBe('never')
     })
 
-    // The guard of a narrow is the set of the items of the kept options. `in` names at least one tag,
-    // so no tag states the empty set, and the guard refuses while the codec is the bottom
-    it('a narrow that keeps no option of a dissection has no guard', () => {
+    // The guard of a narrow is the set of the items of the kept options. A narrow that keeps no option
+    // keeps no item, so its guard is the empty disjunction, as the codec is the bottom
+    it('a narrow that keeps no option of a dissection has the guard that holds on no item', () => {
         const Tagged = itemOf(
             object({
                 u: discriminatedUnion('k', [
@@ -297,7 +297,7 @@ describe('a clause narrows the frontier of `at`', () => {
             }),
         )
         const none = narrow(atOf(Tagged, ['u']), object({ k: string('Z') }))
-        expect(preconditions(none)).toBeInstanceOf(CodecError)
+        expect(preconditions(none)).toEqual([{ or: [] }])
     })
 
     it('narrows a union with no tag by the presence of a key', () => {
@@ -361,7 +361,7 @@ describe('a clause narrows the frontier of `at`', () => {
         expect(ac.encode({ b: 1 })).toBeInstanceOf(CodecError)
     })
 
-    it('the guard of a pattern that is no object states the value at the place', () => {
+    it('the guard of a union pattern is the guard of the options that the pattern keeps', () => {
         const Value = itemOf(object({ v: union([string, number]) }))
         expect(preconditions(narrow(atOf(Value, ['v']), string))).toEqual([
             { segments: ['v'], type: 'S' },
@@ -387,8 +387,8 @@ describe('a clause narrows the frontier of `at`', () => {
                 ),
             ),
         ).toEqual([{ segments: ['t', 'k'], in: [{ S: 'A' }, { S: 'C' }] }])
-        // at a union with no tag, a union pattern that drops an option states a disjunction, and a
-        // precondition is a conjunction
+        // at a union with no tag, a union pattern that drops an option states a disjunction: a name
+        // that each kept option requires and the dropped option does not store
         const Three = itemOf(
             object({
                 u: union([
@@ -404,7 +404,14 @@ describe('a clause narrows the frontier of `at`', () => {
                 union([object({ a: string }), object({ c: string })]),
             ),
         )
-        expect(either).toBeInstanceOf(CodecError)
+        expect(either).toEqual([
+            {
+                or: [
+                    { segments: ['u', 'a'], exists: true },
+                    { segments: ['u', 'c'], exists: true },
+                ],
+            },
+        ])
     })
 
     it('refuses at the call a segment below a clause that keeps no option, because the bottom declares no attribute', () => {

@@ -318,14 +318,10 @@ describe('the preconditions of an empty clause', () => {
         tag: union([object({ chip: string }), string]),
     })
 
-    it('refuses an empty clause below the root, because no key states that the attribute is a map', () => {
+    it('an empty clause below the root keeps the map, so its guard is the stored type of a map', () => {
         // the clause drops the option `string`, and a write at `tag` is safe only on a map
         const below = narrow(at(Pet, ['tag']), object({}))
-        const refused = preconditions(below)
-        expect(refused).toBeInstanceOf(CodecError)
-        expect(String(refused)).toMatch(
-            /the clause at 'tag' names no key, so no precondition states that the attribute is a map/,
-        )
+        expect(preconditions(below)).toEqual([{ segments: ['tag'], type: 'M' }])
     })
 
     it('accepts an empty clause at the root, because the item of a row is always a map', () => {

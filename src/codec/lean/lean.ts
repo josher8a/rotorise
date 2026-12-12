@@ -39,6 +39,7 @@ import {
     disjoint,
     type FlatScope,
     flatOf,
+    type PreconditionAtom,
     sharedFlatOf,
     viewsDisjoint,
 } from '../scoped'
@@ -2117,7 +2118,7 @@ const nameOrder = (a: string, b: string): number => {
 
 /** One stored literal, as the base and the inhabitant that `Test.in` takes. */
 const leanStoredLiteral = (
-    stored: Extract<Precondition, { readonly in: unknown }>['in'][number],
+    stored: Extract<PreconditionAtom, { readonly in: unknown }>['in'][number],
 ): readonly [string, string] => {
     if (stored.S !== undefined) return ['string', leanString(stored.S)]
     if (stored.N !== undefined)
@@ -2127,7 +2128,7 @@ const leanStoredLiteral = (
     throw new Error('a stored literal holds no member')
 }
 
-const leanCond = (p: Precondition): string => {
+const leanCond = (p: PreconditionAtom): string => {
     const path = `[${p.segments.map(leanSeg).join(', ')}]`
     if ('exists' in p) return `⟨${path}, .exists⟩`
     if ('type' in p) return `⟨${path}, .type .${p.type}⟩`
@@ -2139,6 +2140,32 @@ const leanCond = (p: Precondition): string => {
         .join(', ')}]⟩`
 }
 
+/**
+ * A precondition as the model's `Pre`. A list folds to the right: `or` of nothing is `.bot`, `and` of
+ * nothing is `.not .bot`, and a list of one is its member.
+ */
+const leanPre = (p: Precondition): string => {
+    const fold = (ps: readonly Precondition[], op: 'or' | 'and'): string => {
+        const [first, ...rest] = ps
+        if (first === undefined) return op === 'or' ? '.bot' : '(.not .bot)'
+        return rest.length === 0
+            ? leanPre(first)
+            : `(.${op} ${leanPre(first)} ${fold(rest, op)})`
+    }
+    if ('not' in p) return `(.not ${leanPre(p.not)})`
+    if ('or' in p) return fold(p.or, 'or')
+    if ('and' in p) return fold(p.and, 'and')
+    return `(.cond ${leanCond(p)})`
+}
+
+/** The path of the first atom of a precondition, which orders the conjuncts. */
+const leadingSegments = (p: Precondition): readonly (string | number)[] => {
+    if ('not' in p) return leadingSegments(p.not)
+    const [first] = 'or' in p ? p.or : 'and' in p ? p.and : [p]
+    if (first === undefined) return []
+    return first === p && 'segments' in p ? p.segments : leadingSegments(first)
+}
+
 /** Sorts the conditions in the model's pre-order, where a prefix comes before its extensions. */
 const leanPreconditionClaim = (
     claim: Result<readonly Precondition[]>,
@@ -2146,17 +2173,14 @@ const leanPreconditionClaim = (
     // A refused claim is the model's `none`.
     if (failed(claim)) return 'none'
     const preOrder = (a: Precondition, b: Precondition): number => {
-        for (
-            let i = 0;
-            i < Math.min(a.segments.length, b.segments.length);
-            i++
-        ) {
-            const d = nameOrder(String(a.segments[i]), String(b.segments[i]))
+        const [x, y] = [leadingSegments(a), leadingSegments(b)]
+        for (let i = 0; i < Math.min(x.length, y.length); i++) {
+            const d = nameOrder(String(x[i]), String(y[i]))
             if (d !== 0) return d
         }
-        return a.segments.length - b.segments.length
+        return x.length - y.length
     }
-    return `(some [${[...claim].sort(preOrder).map(leanCond).join(', ')}])`
+    return `(some [${[...claim].sort(preOrder).map(leanPre).join(', ')}])`
 }
 
 export type PathVectors = {
@@ -2505,10 +2529,9 @@ export const leanPath = (
         ]
         if (claim) {
             const row = `([${prefix.map(leanSeg).join(', ')}], ${leanPreconditionClaim(claim)})`
-            // The guard reads the options of the union and its keys, so the rows group by the union, the
-            // clause and the keys.
-            const keys = (options.keys ?? []).map(leanString).join(', ')
-            const key = `${os} ${phi} [${keys}]`
+            // The certificate reads the options of the union and the options that the clause keeps, so
+            // the rows group by the union and the clause.
+            const key = `${os} ${phi}`
             const known = preconditions.get(key) ?? new Set<string>()
             preconditions.set(key, known.add(row))
         }

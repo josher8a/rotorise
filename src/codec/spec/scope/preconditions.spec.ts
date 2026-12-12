@@ -18,6 +18,7 @@ import {
     discriminatedUnion,
     item as itemOf,
     legacy,
+    meet,
     narrow,
     nullable,
     number,
@@ -81,22 +82,23 @@ describe('the preconditions of a path are the stored admission of each clause', 
 
     /**
      * A slice reads its guard here. The clause keeps no option, and each option stores `N "1"`, so the
-     * stored view of the clause admits an item of a dropped option. The codec is the bottom, and no
-     * precondition states the empty set of items, so the guard refuses.
+     * stored view of the clause admits an item of a dropped option. The codec is the bottom, and its
+     * guard is the empty disjunction, which holds on no item.
      */
-    it('a decimal tag separates each number tag, so the place is the bottom and its guard refuses', () => {
+    it('a decimal tag separates each number tag, so the place is the bottom and its guard holds on no item', () => {
         const none = narrow(atOf(Numeric, ['u']), object({ k: decimal('1') }))
         // @ts-expect-error the bottom admits no value
         expect(none.encode('x')).toBeInstanceOf(CodecError)
-        expect(preconditionsOf(none)).toBeInstanceOf(CodecError)
+        expect(preconditionsOf(none)).toEqual([{ or: [] }])
     })
 
     /**
      * The clause `decimal('1')` drops the option tagged `number(1)`, because the two write `'1'` and
-     * `1`. Both store `N "1"`, so the guard `u.k IN [N "1"]` admits an item of the dropped option, and
-     * a write at `b` leaves that item unreadable. The guard refuses.
+     * `1`. Both store `N "1"`, so `u.k IN [N "1"]` admits an item of the dropped option. The guard reads
+     * the options and not the clause: the kept option requires `b`, and the closed dropped option
+     * declares no `b`.
      */
-    it('a guard refuses where a dropped option stores what the clause stores', () => {
+    it('a guard tells the options apart by a name where both options store one tag value', () => {
         const Shared = itemOf(
             object({
                 u: union([
@@ -110,13 +112,9 @@ describe('the preconditions of a path are the stored admission of each clause', 
             ['b'],
         )
         expect(b.unsafeEncode(5)).toEqual({ N: '5' })
-        expect(preconditionsOf(b)).toEqual(
-            expect.objectContaining({
-                message: expect.stringMatching(
-                    /drops an option that stores a value the clause stores/,
-                ),
-            }),
-        )
+        expect(preconditionsOf(b)).toEqual([
+            { segments: ['u', 'b'], exists: true },
+        ])
     })
 
     it('a presence clause states that the attribute exists', () => {
@@ -134,43 +132,6 @@ describe('the preconditions of a path are the stored admission of each clause', 
         ).toEqual([{ segments: ['u', 'a'], exists: true }])
     })
 
-    /**
-     * **A clause key over an older reader states that the attribute exists**, as the model's
-     * `termPreAt` does at `legacy`: the older reader reads every attribute, so the stored view of
-     * the key is `opaque`. A refusal here states a rule that the model does not state.
-     */
-    it('a clause key over legacy refuses a precondition where the stored term reads some attributes only', () => {
-        const Untagged = itemOf(
-            object({
-                u: union([object({ a: string }), object({ b: number })]),
-            }),
-        )
-        const older = legacy({ current: string, older: string })
-        const preconditions = preconditionsOf(
-            atOf(narrow(atOf(Untagged, ['u']), object({ a: older })), ['a']),
-        )
-        expect(preconditions).toBeInstanceOf(CodecError)
-        expect((preconditions as CodecError).message).toMatch(
-            /an older reading whose terms read some attributes/,
-        )
-    })
-
-    it('a clause key over legacy states that the attribute exists, as an opaque key does', () => {
-        const Untagged = itemOf(
-            object({
-                u: union([object({ a: string }), object({ b: number })]),
-            }),
-        )
-        const older = legacy({ current: opaque, older: opaque })
-        expect(
-            preconditionsOf(
-                atOf(narrow(atOf(Untagged, ['u']), object({ a: older })), [
-                    'a',
-                ]),
-            ),
-        ).toEqual([{ segments: ['u', 'a'], exists: true }])
-    })
-
     it('a base clause states the stored member', () => {
         const ByMember = itemOf(
             object({
@@ -182,11 +143,12 @@ describe('the preconditions of a path are the stored admission of each clause', 
         )
         expect(
             preconditionsOf(
-                atOf(narrow(atOf(ByMember, ['u']), object({ v: decimal })), [
-                    'tag',
-                ]),
+                meet(atOf(ByMember, ['u']), object({ v: decimal })),
             ),
-        ).toEqual([{ segments: ['u', 'v'], type: 'N' }])
+        ).toEqual([
+            { segments: ['u'], type: 'M' },
+            { segments: ['u', 'v'], type: 'N' },
+        ])
     })
 
     it('a clause on a nested union states its precondition at the path of that union', () => {
@@ -282,15 +244,13 @@ describe('the preconditions of a path are the stored admission of each clause', 
         )
         expect(
             preconditionsOf(
-                atOf(
-                    narrow(
-                        atOf(Nested, ['u']),
-                        object({ data: object({ n: number }) }),
-                    ),
-                    ['tag'],
+                meet(
+                    atOf(Nested, ['u']),
+                    object({ data: object({ n: number }) }),
                 ),
             ),
         ).toEqual([
+            { segments: ['u'], type: 'M' },
             { segments: ['u', 'data'], type: 'M' },
             { segments: ['u', 'data', 'n'], type: 'N' },
         ])
@@ -314,9 +274,7 @@ describe('the preconditions of a path are the stored admission of each clause', 
             }),
         )
         const preconditions = preconditionsOf(
-            atOf(narrow(atOf(Drawing, ['u']), object({ shape: Filled })), [
-                'tag',
-            ]),
+            meet(atOf(Drawing, ['u']), object({ shape: Filled })),
         )
         expect(preconditions).toBeInstanceOf(CodecError)
         expect(String(preconditions)).toMatch(
@@ -333,7 +291,12 @@ const holds = (
     item: Readonly<Record<string, AttributeValue>>,
     preconditions: readonly Precondition[],
 ): boolean =>
-    preconditions.every((precondition) => {
+    preconditions.every((precondition): boolean => {
+        // a condition expression is two valued: an atom at an absent path is false, and `NOT` negates it
+        if ('not' in precondition) return !holds(item, [precondition.not])
+        if ('or' in precondition)
+            return precondition.or.some((one) => holds(item, [one]))
+        if ('and' in precondition) return holds(item, precondition.and)
         let at: AttributeValue | undefined
         for (const segment of precondition.segments) {
             at =
@@ -411,6 +374,28 @@ describe('the guard of a position names what the clause cannot pin exactly', () 
     const why = (codec: { readonly def: Term }) => guard(codec).inexact?.what
     const notLiterals = 'a union of terms that are not literals at one base'
 
+    /**
+     * **A key over an older reader states that the attribute exists**, as the model's `termPreAt`
+     * does at `legacy`: the older reader reads every attribute, so the stored view of the key is
+     * `opaque`. A refusal here states a rule that the model does not state.
+     */
+    it('a key over an older reader whose terms are opaque states that the attribute exists', () => {
+        const older = legacy({ current: opaque, older: opaque })
+        const open = object({ a: older }, [string, optional(opaque)])
+        expect(why(open)).toBeUndefined()
+        expect(guard(open).conjuncts).toEqual([
+            { segments: [], type: 'M' },
+            { segments: ['a'], exists: true },
+        ])
+    })
+
+    it('names a key over an older reader whose terms read some attributes only', () => {
+        const older = legacy({ current: string, older: string })
+        expect(why(object({ a: older }, [string, optional(opaque)]))).toMatch(
+            /an older reading whose terms read some attributes/,
+        )
+    })
+
     it('names a list and a set, which the guard does not pin', () => {
         expect(why(array(string))).toBe('a list')
         expect(why(set(string))).toBe('a set')
@@ -478,14 +463,14 @@ describe('the guard of a narrow at a union with no tag', () => {
         expect(
             String(
                 preconditionsOf(
-                    narrow(
+                    meet(
                         atOf(U, ['u']),
                         object({ a: string('A'), nick: optional(string) }),
                     ),
                 ),
             ),
         ).toMatch(
-            /'u\.nick' gives no exact precondition: the clause does not require the key/,
+            /'u' gives no exact precondition: the clause stores an object whose key 'nick' is not required/,
         )
     })
 })

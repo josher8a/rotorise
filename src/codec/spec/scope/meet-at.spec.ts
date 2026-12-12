@@ -19,6 +19,7 @@ import {
     narrow,
     number,
     object,
+    optional,
     path,
     preconditions,
     string,
@@ -92,6 +93,18 @@ describe('a meet at a place', () => {
         const Numeric = item(object({ v: union([number(1), number(2)]) }))
         const restricted = meet(at(Numeric, ['v']), decimal('1') as never)
         expect(preconditions(restricted)).toBeInstanceOf(CodecError)
+    })
+
+    it('a restriction at the root that does not require a key refuses its guard, because each condition holds only where the attribute exists', () => {
+        // the root of an object codec that is no item: the clause stands at the place itself
+        const Plain = object({ x: string, nick: optional(string) })
+        const restricted = meet(
+            at(Plain, []),
+            object({ x: string('a'), nick: optional(string) }),
+        )
+        expect(String(preconditions(restricted))).toMatch(
+            /'nick' gives no exact precondition: the clause does not require the key/,
+        )
     })
 
     it('a restriction at an element of a list refuses its guard, because a clause names keys only', () => {

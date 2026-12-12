@@ -1,4 +1,4 @@
-import type { AttributeValue } from './attribute'
+import type { AttributeName, AttributeValue } from './attribute'
 import type { AnyCodec, Decoded } from './build'
 import { codec } from './build'
 import type { Clause } from './clause'
@@ -193,10 +193,24 @@ export type Within = {
 }
 
 /**
- * A step of the guard: a selection becomes the clauses that state the items of its kept options, and a
- * restriction states its factors at the place.
+ * A formula of the guard over the clauses and the restrictions at the place: the Boolean algebra
+ * that a condition expression evaluates. `and` of nothing holds on each item, and `or` of nothing
+ * holds on no item.
  */
-export type GuardStep = string | number | Clause | Within
+export type Formula =
+    | Clause
+    | Within
+    | { readonly kind: 'and'; readonly of: readonly Formula[] }
+    | { readonly kind: 'or'; readonly of: readonly Formula[] }
+    | { readonly kind: 'not'; readonly of: Formula }
+    | { readonly kind: 'at'; readonly name: string; readonly of: Formula }
+    | { readonly kind: 'type'; readonly type: AttributeName }
+
+/**
+ * A step of the guard: a selection becomes the formula that states the items of its kept options, and
+ * a restriction states its factors at the place.
+ */
+export type GuardStep = string | number | Formula
 
 export const segmentsIn = (
     steps: readonly Step[],

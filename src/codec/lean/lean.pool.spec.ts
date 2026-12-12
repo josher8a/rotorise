@@ -3659,7 +3659,13 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             item: Readonly<Record<string, AttributeValue>>,
             preconditions: readonly Precondition[],
         ): boolean =>
-            preconditions.every((precondition) => {
+            preconditions.every((precondition): boolean => {
+                // a condition expression is two valued: an atom at an absent path is false, and `NOT` negates it
+                if ('not' in precondition)
+                    return !holds(item, [precondition.not])
+                if ('or' in precondition)
+                    return precondition.or.some((one) => holds(item, [one]))
+                if ('and' in precondition) return holds(item, precondition.and)
                 let at: AttributeValue | undefined
                 for (const segment of precondition.segments) {
                     at =
@@ -3690,7 +3696,7 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             refused: 0,
             items: 0,
             met: 0,
-            // an item that the selection keeps and the guard refuses: the guard is sound, not exact
+            // an item that the selection keeps and the guard refuses
             keptUnmet: { narrow: 0, extract: 0, exclude: 0, drop: 0 },
         }
         const broken: string[] = []
@@ -3761,12 +3767,13 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         expect(broken.slice(0, 20)).toEqual([])
         expect(count).toEqual({
             cases: 15492,
-            guarded: 53317,
-            refused: 8651,
-            items: 201175,
-            met: 114993,
-            // the clause of a narrow at a union with no tag refuses an item of a kept option
-            keptUnmet: { narrow: 2642, extract: 0, exclude: 0, drop: 0 },
+            guarded: 61308,
+            // a pair of a kept and a dropped option that no atom tells apart, and a split option
+            refused: 660,
+            items: 236638,
+            met: 118327,
+            // the guard is exact: an item of a kept option meets it
+            keptUnmet: { narrow: 0, extract: 0, exclude: 0, drop: 0 },
         })
     })
 })

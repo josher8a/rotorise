@@ -126,7 +126,7 @@ describe('a selection at a place', () => {
         ).toEqual([{ segments: ['u', 'k'], in: [{ S: 'B' }] }])
     })
 
-    it('a guard that needs a tag refuses on a union with no tag', () => {
+    it('the guard of an extract at a union with no tag is a literal that each option requires, as a tag is', () => {
         const Untagged = item(
             object({
                 u: union([
@@ -136,7 +136,9 @@ describe('a selection at a place', () => {
             }),
         )
         const kept = extract(at(Untagged, ['u']), object({ x: string('a') }))
-        expect(String(preconditions(kept))).toMatch(/the union has no tag/)
+        expect(preconditions(kept)).toEqual([
+            { segments: ['u', 'k'], in: [{ S: 'A' }] },
+        ])
     })
 
     it('an exclude that splits an option refuses its guard, because no conjunction states the part outside the pattern', () => {

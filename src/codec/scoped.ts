@@ -26,7 +26,7 @@ type StoredLiteral =
  * Rotorise states the fact at a path. The caller's expression library renders it as a condition. The
  * three forms are DynamoDB's `IN`, `attribute_type` and `attribute_exists`.
  */
-export type Precondition =
+export type PreconditionAtom =
     | {
           readonly segments: readonly (string | number)[]
           readonly in: NonEmpty<StoredLiteral>
@@ -36,6 +36,18 @@ export type Precondition =
           readonly type: AttributeName
       }
     | { readonly segments: readonly (string | number)[]; readonly exists: true }
+
+/**
+ * A precondition is an atom, or the Boolean algebra over the atoms that a condition expression
+ * evaluates: `NOT`, `OR` and `AND`. An atom at a path that the item does not hold is false, so `not`
+ * of `exists` is DynamoDB's `attribute_not_exists`. `or` of nothing holds on no item, and `and` of
+ * nothing holds on each item.
+ */
+export type Precondition =
+    | PreconditionAtom
+    | { readonly not: Precondition }
+    | { readonly or: readonly Precondition[] }
+    | { readonly and: readonly Precondition[] }
 
 import {
     absentBelow,
@@ -1007,7 +1019,7 @@ export const guardAt = (
     segments: readonly (string | number)[],
     fuel: number,
 ): Guard => {
-    const conjuncts: Precondition[] = []
+    const conjuncts: PreconditionAtom[] = []
     let inexact: Guard['inexact']
     const walk = (
         at: At,
@@ -1130,16 +1142,19 @@ export const guardAt = (
 }
 
 const pinnedByEach = (
-    each: readonly (readonly Precondition[])[],
-): Precondition[] => {
+    each: readonly (readonly PreconditionAtom[])[],
+): PreconditionAtom[] => {
     const [head, ...others] = each.map((conjuncts) => {
-        const pins = new Map<string, Extract<Precondition, { in: unknown }>>()
+        const pins = new Map<
+            string,
+            Extract<PreconditionAtom, { in: unknown }>
+        >()
         for (const one of conjuncts) {
             if ('in' in one) pins.set(JSON.stringify(one.segments), one)
         }
         return pins
     })
-    const met: Precondition[] = []
+    const met: PreconditionAtom[] = []
     for (const [id, pin] of head ?? []) {
         const theirs = others.map((pins) => pins.get(id))
         if (theirs.some((one) => one === undefined)) continue
@@ -1156,7 +1171,7 @@ const pinnedByEach = (
 }
 
 export type Guard = {
-    readonly conjuncts: readonly Precondition[]
+    readonly conjuncts: readonly PreconditionAtom[]
     readonly inexact?:
         | {
               readonly segments: readonly (string | number)[]

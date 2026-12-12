@@ -1,5 +1,10 @@
 import type { ErrorMessage } from '../utils'
-import type { AttributeMap, AttributeValue, StoredItem } from './attribute'
+import type {
+    AttributeMap,
+    AttributeName,
+    AttributeValue,
+    StoredItem,
+} from './attribute'
 import type {
     AnyCodec,
     AttributeCodec,
@@ -17,6 +22,7 @@ import type {
     Cycles,
     DecodeFrames,
     ElementOf,
+    Formula,
     GuardStep,
     ItemFrontier,
     Member,
@@ -263,37 +269,8 @@ const narrowAcross = (
 }
 
 /**
- * The guard of a clause is the stored view of the clause, and the guard excludes an item of a dropped
- * option only where that option stores no value that the clause stores. `number(1)` and `decimal('1')`
- * write `1` and `'1'`, and each stores `N "1"`: a narrowing by one drops the other, and no guard of
- * the clause tells their items apart. A write under that guard can leave an item of the dropped
- * option that no option reads, so the guard refuses (`guardedC`, `narrowC_law`).
- */
-const unguardedAt = (
-    frontier: readonly AnyCodec[],
-    clause: Term,
-): CodecError | undefined => {
-    for (const one of frontier) {
-        for (const option of optionsOf(one)) {
-            if (callerApart(clause, option) && !storedApart(clause, option)) {
-                const on =
-                    clause.kind === 'object'
-                        ? ` on ${Object.keys(clause.body.fields)
-                              .map((key) => `'${key}'`)
-                              .join(', ')}`
-                        : ''
-                return new CodecError(
-                    `the clause${on} drops an option that stores a value the clause stores, so no precondition of the clause excludes an item of that option`,
-                )
-            }
-        }
-    }
-    return undefined
-}
-
-/**
- * The conjunction of the clause preconditions makes a write at the path safe. An item that meets it
- * is no item of a dropped option.
+ * The conjunction of the guard steps makes a write at the path safe. An item that meets it holds a
+ * value that the located codec keeps.
  */
 export const preconditionsOf = (
     steps: readonly GuardStep[],
@@ -305,46 +282,79 @@ export const preconditionsOf = (
             prefix.push(one)
             continue
         }
-        const read =
-            one.kind === 'within'
-                ? withinClauses(one, prefix)
-                : [{ step: one, prefix }]
+        const read = formulaAt(one, [...prefix])
         if (read instanceof CodecError) return read
-        for (const { step, prefix } of read) {
-            const fields = Object.entries(step.body.fields)
-            if (fields.length === 0 && prefix.length > 0) {
+        preconditions.push(...read)
+    }
+    return preconditions
+}
+
+/** One precondition for a conjunction: the conjunct itself where the conjunction has one. */
+const allOf = (conjuncts: readonly Precondition[]): Precondition => {
+    const [only, ...more] = conjuncts
+    return only !== undefined && more.length === 0 ? only : { and: conjuncts }
+}
+
+/** The conjuncts of a formula of the guard at a place. */
+const formulaAt = (
+    one: Formula,
+    prefix: readonly (string | number)[],
+): Result<readonly Precondition[]> => {
+    if (one.kind === 'and' || one.kind === 'or') {
+        const parts: (readonly Precondition[])[] = []
+        for (const part of one.of) {
+            const read = formulaAt(part, prefix)
+            if (read instanceof CodecError) return read
+            parts.push(read)
+        }
+        return one.kind === 'and' ? parts.flat() : [{ or: parts.map(allOf) }]
+    }
+    if (one.kind === 'not') {
+        const read = formulaAt(one.of, prefix)
+        return read instanceof CodecError ? read : [{ not: allOf(read) }]
+    }
+    if (one.kind === 'at') return formulaAt(one.of, [...prefix, one.name])
+    if (one.kind === 'type')
+        return prefix.length === 0
+            ? new CodecError(
+                  'the item is a map, so no precondition states another type at the root',
+              )
+            : [{ segments: prefix, type: one.type }]
+    const read =
+        one.kind === 'within'
+            ? withinClauses(one, prefix)
+            : [{ step: one, prefix }]
+    if (read instanceof CodecError) return read
+    const preconditions: Precondition[] = []
+    for (const { step, prefix } of read) {
+        const fields = Object.entries(step.body.fields)
+        const side = sideOf(step, 'raw')
+        // A flat scope is refused for an unguarded cycle of refs or a wall. Then no path records the clause.
+        if (side === undefined && fields.length > 0) {
+            return new CodecError(
+                `the clause at '${asPath(prefix)}' has no scoped form, so no precondition reads it`,
+            )
+        }
+        for (const [key, field] of fields) {
+            if (side === undefined) break
+            // `in`, `type` and `exists` each hold only where the attribute exists
+            if (field.mark !== 'req') {
                 return new CodecError(
-                    `the clause at '${asPath(prefix)}' names no key, so no precondition states that the attribute is a map`,
+                    `'${asPath([...prefix, key])}' gives no exact precondition: the clause does not require the key, and a condition on the path would refuse an item that holds no attribute there`,
                 )
             }
-            const side = sideOf(step, 'raw')
-            // A flat scope is refused for an unguarded cycle of refs or a wall. Then no path records the clause.
-            if (side === undefined && fields.length > 0) {
+            const at = guardAt(
+                side,
+                childAt(side, field.def, false),
+                [...prefix, key],
+                side.bodies.length + 1,
+            )
+            if (at.inexact) {
                 return new CodecError(
-                    `the clause at '${asPath(prefix)}' has no scoped form, so no precondition reads it`,
+                    `'${asPath(at.inexact.segments)}' gives no exact precondition: the clause stores ${at.inexact.what} there, and a condition on the path would admit more than the clause`,
                 )
             }
-            for (const [key, field] of fields) {
-                if (side === undefined) break
-                // `in`, `type` and `exists` each hold only where the attribute exists
-                if (field.mark !== 'req') {
-                    return new CodecError(
-                        `'${asPath([...prefix, key])}' gives no exact precondition: the clause does not require the key, and a condition on the path would refuse an item that holds no attribute there`,
-                    )
-                }
-                const at = guardAt(
-                    side,
-                    childAt(side, field.def, false),
-                    [...prefix, key],
-                    side.bodies.length + 1,
-                )
-                if (at.inexact) {
-                    return new CodecError(
-                        `'${asPath(at.inexact.segments)}' gives no exact precondition: the clause stores ${at.inexact.what} there, and a condition on the path would admit more than the clause`,
-                    )
-                }
-                preconditions.push(...at.conjuncts)
-            }
+            preconditions.push(...at.conjuncts)
         }
     }
     return preconditions
@@ -1102,7 +1112,7 @@ const walkSteps = (
         // bottom, and no path is vacant by a clause
         if (typeof step === 'object') {
             const next = narrowAcross(frontier, step)
-            const guard = narrowGuard(frontier, step, next)
+            const guard = narrowGuard(frontier, next)
             if (guard instanceof CodecError) unguarded ??= guard
             else guards.push(...guard)
             frontier = next
@@ -1195,104 +1205,33 @@ const tagAt = (option: Term, key: string): Term | undefined => {
     return t.kind === 'object' ? t.body.fields[key]?.def : undefined
 }
 
-/**
- * The tag of the frontier: the first key of every codec of the frontier at which each option holds a
- * tag, and no two options hold one tag (`Closed.dissects`), or `undefined`. The keys of a compound
- * dissection tell the options apart together, so its first key can repeat a tag, and an `in` at that
- * key holds on an item of an option that the selection drops.
- */
-const tagOf = (frontier: readonly AnyCodec[]): string | undefined => {
-    const keysOf = (codec: AnyCodec) => {
+/** The keys of the union that every codec of the frontier names, in the order of the first codec. */
+const keysOf = (frontier: readonly AnyCodec[]): readonly string[] => {
+    const named = (codec: AnyCodec) => {
         const t = headOf(codec)
         return t.kind === 'union' ? (t.keys ?? []) : []
     }
-    const options = frontier.flatMap(optionsOf)
-    const dissects = (key: string) => {
-        const tags = options.map((option) => tagAt(option, key))
-        return tags.every(
-            (t, i) =>
-                t !== undefined &&
-                tags.findIndex((u) => u !== undefined && sameTerm(t, u)) === i,
-        )
-    }
     const [first] = frontier
-    return (first === undefined ? [] : keysOf(first)).find(
-        (key) =>
-            frontier.every((one) => keysOf(one).includes(key)) && dissects(key),
-    )
-}
-
-/**
- * The guard of a selection is the set of the items of the kept options. Where the selection keeps
- * whole options of a union with a tag, the tag of the kept options states that set, as the guard of
- * a narrow does. The pattern states a smaller set: `{ nick: optional(string) }` states `nick` of type
- * `S`, which refuses an item of a kept option that holds no `nick`. At a union with no tag, an atom
- * that tells the kept options apart states the set, as the tag does. A dissection keeps its members
- * whole, so only a union with no tag splits an option. Where no atom tells the options apart, or an
- * option splits, the pattern of an extraction states the set, as a clause does, where each dropped
- * option stores no value that the pattern stores. An exclusion that splits an option keeps the items
- * outside the pattern, and no conjunction states them.
- */
-const selectionGuard = (
-    frontier: readonly AnyCodec[],
-    parts: readonly AnyCodec[],
-    step: Selection,
-): readonly GuardStep[] | CodecError => {
-    const which = step.name
-    const keep = which === 'extract'
-    const options = frontier.flatMap(optionsOf)
-    const kept = parts.filter((part) => !admitsNothing(part)).flatMap(optionsOf)
-    const split = kept.some((k) => !options.some((o) => sameTerm(k, o)))
-    if (split && !keep)
-        return new CodecError(
-            `the ${which} splits an option, and no precondition states the items of the part outside the pattern`,
-        )
-    const { pattern } = step
-    const key = tagOf(frontier)
-    if (split && key === undefined)
-        return new CodecError(
-            `the ${which} splits an option of a union with no tag, so no precondition tells the kept part from the rest`,
-        )
-    const tags = (terms: readonly Term[]) =>
-        key === undefined
-            ? []
-            : terms.flatMap((t) => {
-                  const at = tagAt(t, key)
-                  return at === undefined ? [] : [at]
-              })
-    const keptTags = tags(kept)
-    const dropped = options.filter((o) =>
-        key === undefined
-            ? !kept.some((k) => sameTerm(k, o))
-            : !tags([o]).some((t) => keptTags.some((k) => sameTerm(k, t))),
-    )
-    // A selection that keeps whole options keeps the items of those options, as a narrow does
-    if (!split && dropped.length === 0) return []
-    if (!split && key !== undefined && keptTags.length > 0)
-        return [byTag(key, keptTags)]
-    const apart = split ? undefined : separator(kept, dropped)
-    if (apart !== undefined) return [apart]
-    if (keep && pattern.kind !== 'object')
-        return new CodecError(
-            `the pattern of a located ${which} is no object, so no precondition reads it`,
-        )
-    const clause = pattern.kind === 'object' && keep ? [pattern] : []
-    if (dropped.length === 0) return clause
-    if (keep && dropped.every((o) => storedApart(pattern, o))) return clause
-    return new CodecError(
-        `the ${which} drops an option that no precondition tells apart from a kept one, and the union has no tag`,
+    return (first === undefined ? [] : named(first)).filter((key) =>
+        frontier.every((one) => named(one).includes(key)),
     )
 }
 
 /** The stored type of an option, where a precondition `type` states it: an object or a base. */
-const storedTypeOf = (
-    option: Term,
-): 'M' | 'S' | 'N' | 'B' | 'BOOL' | 'NULL' | undefined => {
+const storedTypeOf = (option: Term): AttributeName | undefined => {
     let t = option
     // the stored view of `held` is its inner term, as `guardAt` reads it, and a refinement stores its term
     while (t.kind === 'ref' || t.kind === 'held' || t.kind === 'refine')
         t = t.kind === 'ref' ? usedTargetOf(t) : t.inner
     if (t.kind === 'object') return 'M'
+    if (t.kind === 'list') return 'L'
+    if (t.kind === 'set') {
+        const element = storedTypeOf(t.elem)
+        const sets = { S: 'SS', N: 'NS', B: 'BS' } as const
+        return element === 'S' || element === 'N' || element === 'B'
+            ? sets[element]
+            : undefined
+    }
     if (t.kind !== 'prim') return undefined
     const types = {
         string: 'S',
@@ -1304,82 +1243,205 @@ const storedTypeOf = (
     return types[t.base]
 }
 
+/** The clause that a name exists. */
+const named = (name: string): Clause => ({
+    kind: 'object',
+    body: {
+        fields: {
+            [name]: { kind: 'field', mark: 'req', def: { kind: 'opaq' } },
+        },
+        rest: { kind: 'opaq' },
+    },
+})
+
 /**
- * **An atom that tells the kept options apart, at a union with no tag.** Each item of a kept option
- * meets the atom, and no item of a dropped option meets it, so the atom states the items of the kept
- * options exactly, as a tag does. The atom is a name that each kept option requires and that no
- * dropped option stores: a closed object stores only the names that it declares. Else the atom is a
- * stored type that each kept option has and no dropped option has. A list and a set have no term
- * whose precondition is their type, so the type of a kept option is an object or a base.
+ * **An atom that holds on each item of the option `o` and on no item of the option `p`**, with a key
+ * that names the atom, or `undefined`. The atom is a tag of `o` at a key of the union where `p` holds
+ * another tag. Else the atom is a name that `o` requires and that `p` does not store: a closed object
+ * stores only the names that it declares. Else the atom is the absence of a name that `p` requires
+ * and that `o` does not store. Else the atom is the stored type of `o`, where `p` has another stored
+ * type. A list and a set have no term whose precondition is their type.
  */
-const separator = (
-    kept: readonly Term[],
-    dropped: readonly Term[],
-): GuardStep | undefined => {
+const apartBy = (
+    o: Term,
+    p: Term,
+    keys: readonly string[],
+    seen: readonly (readonly [Term, Term])[] = [],
+): { readonly key: string; readonly atom: Formula } | undefined => {
+    for (const key of keys) {
+        const [a, b] = [tagAt(o, key), tagAt(p, key)]
+        if (a !== undefined && b !== undefined && !sameTerm(a, b))
+            return { key: `tag ${key}`, atom: byTag(key, [a]) }
+    }
+    if (literalOf(o) && literalOf(p) && storedApart(o, p))
+        return { key: 'in', atom: { kind: 'within', factors: [o] } }
     const objectOf = (option: Term) => {
         let t = option
         while (t.kind === 'ref') t = usedTargetOf(t)
         return t.kind === 'object' ? t : undefined
     }
-    const keptObjects = kept.map(objectOf)
-    const droppedObjects = dropped.map(objectOf)
-    const [first] = keptObjects
-    if (
-        first !== undefined &&
-        keptObjects.every((o) => o !== undefined) &&
-        droppedObjects.every((o) => o !== undefined)
-    ) {
-        const name = Object.keys(first.body.fields).find(
-            (n) =>
-                keptObjects.every((o) => o?.body.fields[n]?.mark === 'req') &&
-                droppedObjects.every(
-                    (o) =>
-                        o?.body.rest === undefined &&
-                        o?.body.fields[n] === undefined,
-                ),
+    const [x, y] = [objectOf(o), objectOf(p)]
+    // a literal below a name that both options require reads as the tag does
+    const below = (name: string, literals: boolean) => {
+        const [a, b] = [x?.body.fields[name], y?.body.fields[name]]
+        if (a?.mark !== 'req' || b?.mark !== 'req' || sameTerm(a.def, b.def))
+            return undefined
+        if (literals && !(literalOf(a.def) && literalOf(b.def)))
+            return undefined
+        if (seen.some(([u, v]) => u === a.def && v === b.def)) return undefined
+        const atom = apartBy(a.def, b.def, [], [...seen, [a.def, b.def]])
+        return atom === undefined
+            ? undefined
+            : {
+                  key: `at ${name}\n${atom.key}`,
+                  atom: { kind: 'at', name, of: atom.atom } as const,
+              }
+    }
+    for (const name of Object.keys(x?.body.fields ?? {})) {
+        const atom = below(name, true)
+        if (atom !== undefined) return atom
+    }
+    if (x !== undefined && y !== undefined) {
+        const stores = (one: typeof x, name: string) =>
+            one.body.rest !== undefined || one.body.fields[name] !== undefined
+        const present = Object.keys(x.body.fields).find(
+            (name) => x.body.fields[name]?.mark === 'req' && !stores(y, name),
         )
-        if (name !== undefined)
+        if (present !== undefined)
+            return { key: `name ${present}`, atom: named(present) }
+        const absent = Object.keys(y.body.fields).find(
+            (name) => y.body.fields[name]?.mark === 'req' && !stores(x, name),
+        )
+        if (absent !== undefined)
             return {
-                kind: 'object',
-                body: {
-                    fields: {
-                        [name]: {
-                            kind: 'field',
-                            mark: 'req',
-                            def: { kind: 'opaq' },
-                        },
-                    },
-                    rest: { kind: 'opaq' },
-                },
+                key: `absent ${absent}`,
+                atom: { kind: 'not', of: named(absent) },
             }
     }
-    const types = kept.map(storedTypeOf)
-    const [type] = types
-    if (
-        type === undefined ||
-        types.some((t) => t !== type) ||
-        dropped.some((o) => {
-            const t = storedTypeOf(o)
-            return t === undefined || t === type
-        })
+    const [s, t] = [storedTypeOf(o), storedTypeOf(p)]
+    if (s !== undefined && t !== undefined && s !== t)
+        return { key: `type ${s}`, atom: { kind: 'type', type: s } }
+    // a name that both options require holds an item of each below it, so an atom below the name
+    // that tells the two terms apart tells the options apart. A pair of terms that the descent meets
+    // again names a cycle, and gives no atom.
+    for (const name of Object.keys(x?.body.fields ?? {})) {
+        const atom = below(name, false)
+        if (atom !== undefined) return atom
+    }
+    return undefined
+}
+
+/** Whether the stored view of a term is one literal: a literal, or a literal below an adapter. */
+const literalOf = (term: Term): boolean => {
+    let t = term
+    while (t.kind === 'ref' || t.kind === 'held')
+        t = t.kind === 'ref' ? usedTargetOf(t) : t.inner
+    return t.kind === 'prim' && 'v' in t
+}
+
+/**
+ * The members of an option whose items the guard tells apart: a union holds the items of its
+ * members, and an option that admits nothing holds no item.
+ */
+const membersOf = (option: Term): readonly Term[] => {
+    let t = option
+    while (t.kind === 'ref') t = usedTargetOf(t)
+    if (t.kind === 'never') return []
+    return t.kind === 'union' ? t.options.flatMap(membersOf) : [option]
+}
+
+/**
+ * **The guard of a selection that keeps whole options**: the items of the kept options, among the
+ * items of the union. Each kept option meets the conjunction of one atom against each dropped option,
+ * and the guard is the disjunction of those conjunctions. An item of a kept option meets its
+ * conjunction, and an item of a dropped option meets no conjunction. A selection that keeps each
+ * option needs no guard, and a selection that keeps no option has the empty disjunction. Where one
+ * key of the union tells each kept option from each dropped option, the guard is `in` at that key
+ * over the tags of the kept options. A kept option and a dropped option that no atom tells apart
+ * refuse the guard.
+ */
+const guardOf = (
+    frontier: readonly AnyCodec[],
+    kept: readonly Term[],
+): readonly GuardStep[] | CodecError => {
+    const options = frontier.flatMap(optionsOf).flatMap(membersOf)
+    const keptMembers = kept.flatMap(membersOf)
+    const dropped = options.filter(
+        (o) => !keptMembers.some((k) => sameTerm(k, o)),
     )
-        return undefined
-    const factor: Term =
-        type === 'M'
-            ? { kind: 'object', body: { fields: {}, rest: { kind: 'opaq' } } }
-            : {
-                  kind: 'prim',
-                  base: (
-                      {
-                          S: 'string',
-                          N: 'number',
-                          B: 'binary',
-                          BOOL: 'boolean',
-                          NULL: 'null',
-                      } as const
-                  )[type],
-              }
-    return { kind: 'within', factors: [factor] }
+    if (dropped.length === 0) return []
+    if (keptMembers.length === 0) return [{ kind: 'or', of: [] }]
+    const keys = keysOf(frontier)
+    const tag = keys.find((key) =>
+        keptMembers.every((o) =>
+            dropped.every((p) => {
+                const [a, b] = [tagAt(o, key), tagAt(p, key)]
+                return a !== undefined && b !== undefined && !sameTerm(a, b)
+            }),
+        ),
+    )
+    if (tag !== undefined)
+        return [
+            byTag(
+                tag,
+                keptMembers.flatMap((o) => {
+                    const at = tagAt(o, tag)
+                    return at === undefined ? [] : [at]
+                }),
+            ),
+        ]
+    const conjunctions: Formula[] = []
+    const seen = new Set<string>()
+    for (const o of keptMembers) {
+        const atoms = new Map<string, Formula>()
+        for (const p of dropped) {
+            const apart = apartBy(o, p, keys)
+            if (apart === undefined)
+                return new CodecError(
+                    'the selection keeps an option that no precondition tells apart from a dropped option',
+                )
+            atoms.set(apart.key, apart.atom)
+        }
+        const key = [...atoms.keys()].join('\n')
+        if (seen.has(key)) continue
+        seen.add(key)
+        const [only, ...more] = [...atoms.values()]
+        if (only !== undefined)
+            conjunctions.push(
+                more.length === 0 ? only : { kind: 'and', of: [only, ...more] },
+            )
+    }
+    const [only, ...more] = conjunctions
+    return [
+        more.length === 0 && only !== undefined
+            ? only
+            : { kind: 'or', of: conjunctions },
+    ]
+}
+
+/**
+ * The guard of a selection is the set of the items of the kept options (`guardOf`). A dissection
+ * keeps its members whole, so only a union with no tag splits an option, and no atom states the part
+ * of an option inside or outside the pattern.
+ */
+const selectionGuard = (
+    frontier: readonly AnyCodec[],
+    parts: readonly AnyCodec[],
+    step: Selection,
+): readonly GuardStep[] | CodecError => {
+    const which = step.name
+    const options = frontier.flatMap(optionsOf)
+    const kept = parts.filter((part) => !admitsNothing(part)).flatMap(optionsOf)
+    const split = kept.some((k) => !options.some((o) => sameTerm(k, o)))
+    if (split && which !== 'extract')
+        return new CodecError(
+            `the ${which} splits an option, and no precondition states the items of the part outside the pattern`,
+        )
+    if (split)
+        return new CodecError(
+            `the ${which} splits an option of a union with no tag, so no precondition tells the kept part from the rest`,
+        )
+    return guardOf(frontier, kept)
 }
 
 /** The clause on the tag of the kept options: the tag holds one of their tags. */
@@ -1403,43 +1465,18 @@ const byTag = (key: string, keptTags: readonly Term[]): Clause => {
 
 /**
  * The guard of a narrow is the set of the items of the kept options, because a narrow keeps whole
- * options (`narrowGuardC`). A narrow that keeps each option needs no guard. At a union with a tag, the tag of the kept options states that set
- * exactly (`tagGuardC_exact`): an option `{ k: 'A', x: string }` that `x IN ['a']` meets keeps its
- * item `{ k: 'A', x: 'zz' }`, which the clause refuses. At a union with no tag, the clause is the
- * guard where the clause excludes each dropped option. That guard refuses no item of a dropped
- * option, and it can refuse an item of a kept option.
+ * options (`narrowGuardC`). The guard reads the options and not the clause: an option
+ * `{ k: 'A', x: string }` that `x IN ['a']` meets keeps its item `{ k: 'A', x: 'zz' }`, which the
+ * clause refuses.
  */
 const narrowGuard = (
     frontier: readonly AnyCodec[],
-    clause: Term,
     kept: readonly AnyCodec[],
-): readonly GuardStep[] | CodecError => {
-    const options = frontier.flatMap(optionsOf)
-    const keptOptions = kept.flatMap(optionsOf)
-    // A narrow that keeps each option keeps each item. A narrow that keeps no option gives `never`
-    if (options.every((o) => keptOptions.some((k) => sameTerm(k, o)))) return []
-    const key = tagOf(frontier)
-    if (key === undefined) {
-        // A clause states the keys of an object pattern at the place. A pattern of another kind states
-        // the value at the place, as a factor of a meet does, so the guard is the `within` of the meet
-        const stated: GuardStep =
-            clause.kind === 'object'
-                ? clause
-                : { kind: 'within', factors: [clause] }
-        return unguardedAt(frontier, clause) ?? [stated]
-    }
-    // `in` names at least one tag, so no tag states the empty set of items
-    if (kept.every(admitsNothing))
-        return new CodecError(
-            'the narrow keeps no option, and no precondition states the empty set of items',
-        )
-    // `tagOf` gives a key at which each option holds a tag
-    const keptTags = keptOptions.flatMap((option) => {
-        const at = tagAt(option, key)
-        return at === undefined ? [] : [at]
-    })
-    return [byTag(key, keptTags)]
-}
+): readonly GuardStep[] | CodecError =>
+    guardOf(
+        frontier,
+        kept.filter((one) => !admitsNothing(one)).flatMap(optionsOf),
+    )
 
 /**
  * The frontier at the end of a path, as a value, so a caller inside the boundary reads the refusal

@@ -683,9 +683,10 @@ no two declarations (`pathKindC_place_ne_ambiguous`).
 to `pathKindC` (`pathKindC_reads_no_closure`). There the host decides by the identity of the closure,
 and a row of two declarations has no certificate.
 
-A vector puts the host's preconditions to `Closed.narrowGuardC` at each narrow path of the pool
-(`PreRowsC`), the rows of a nested object included: the tag guard of the kept options at a union
-with a tag (`Closed.tagGuardC`), and `Closed.preconditionOfC` at a union with no tag.
+A vector puts the host's guard at each narrow path of the pool to the certificate `Closed.certC`
+(`PreRowsC`), the rows of a nested object included. The certificate reads each member of the stored
+union of each option: the guard holds on each item of a kept member, and on no item of a dropped
+member that no kept primitive covers.
 
 ---
 

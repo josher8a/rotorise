@@ -13,9 +13,11 @@ options state the guard exactly: on an attribute that the union reads, `in` at t
 a kept option reads the attribute (`Closed.tagGuardC_exact`). `Closed.dissects` is the premise, and
 it is decidable on closed options.
 
-A union with no tag has no such statement. The guard of a narrowing there is the precondition of
-the clause, where the clause excludes each dropped option (`guardedC`). That guard holds on no item
-of a dropped option, and it can refuse an item of a kept option: it is sound, and it is not exact.
+The host states a guard at each union, as a precondition (`Pre`): the Boolean algebra over the
+conditions. `Closed.certC` checks the guard of the host on each member of the stored union of each
+option. The guard holds on each item of a kept member. On a dropped member, the guard holds on no
+item, or a kept primitive covers the member. No theorem here derives the exactness of the guard from
+the certificate yet.
 -/
 
 namespace Calculus
@@ -275,32 +277,181 @@ end Exact
 
 /-! ## The guard of a narrowing -/
 
-/-- **The options that a narrowing keeps**, as closed options: `narrowC` at the host orientation,
-    before the options are rooted. -/
-def Closed.narrowKeptC (φ : Closed) (os : List Closed) : List Closed :=
-  os.filter fun x => !Alg.Scoped.decG (Alg.Scoped.viewSys φ.scope.graph .host)
+/-- **Whether a narrowing keeps an option**: `narrowC` at the host orientation, before the option is
+    rooted. -/
+def Closed.narrowKeepsC (φ x : Closed) : Bool :=
+  !Alg.Scoped.decG (Alg.Scoped.viewSys φ.scope.graph .host)
     (Alg.Scoped.viewSys x.scope.graph .host) (Alg.Scoped.fuel φ.N x.N) [] (.leaf φ.root)
     (.leaf x.root)
+
+/-- **The options that a narrowing keeps**, as closed options. -/
+def Closed.narrowKeptC (φ : Closed) (os : List Closed) : List Closed :=
+  os.filter φ.narrowKeepsC
 
 /-- The kept options, rooted, are the options that `narrowC` keeps. -/
 theorem Closed.narrowKeptC_rooted (φ : Closed) (os : List Closed) :
     (φ.narrowKeptC os).map Closed.rooted =
       Alg.Scoped.narrowC (S := dynSyn) .host φ.rooted (os.map Closed.rooted) := by
-  unfold Closed.narrowKeptC Alg.Scoped.narrowC
+  unfold Closed.narrowKeptC Closed.narrowKeepsC Alg.Scoped.narrowC
   rw [List.filter_map]
   rfl
 
-/-- **The guard of a narrowing at a union.** A narrowing that keeps each option needs no guard. The
-    tag is the first key of the union that dissects the options, and the union takes the tag guard
-    of the kept options there. The keys of a compound dissection tell the options apart together, so
-    one key can repeat a tag. A union with no such key takes the precondition of the clause, where
-    the clause excludes each dropped option. -/
-def Closed.narrowGuardC (os : List Closed) (φ : Closed) (keys : List String) (pre : List Seg) :
-    Option (List Cond) :=
-  bif (φ.narrowKeptC os).length == os.length then some [] else
-  (keys.find? fun k => Closed.dissects k os).elim
-    ((φ.preconditionOfC pre).filter fun _ =>
-      Alg.Scoped.guardedC (S := dynSyn) φ.rooted (os.map Closed.rooted))
-    fun k => Closed.tagGuardC k os (φ.narrowKeptC os) pre
+/-! ## The certificate of a guard
+
+The guard of a selection is `preS o K` of `Alg/Select.lean`: the items of the kept options. The host
+states the guard as a precondition. The certificate reads the precondition on each option: it holds
+on each item of each kept option, and on no item of a dropped option. On an attribute that the union
+reads, the precondition then holds exactly where a kept option reads the attribute.
+
+The certificate reads a precondition on the items of an option as two bits: whether it can hold, and
+whether it can fail. The bits of a condition read the stored view of the option, as `termPreAt` does.
+A bit that the stored view does not decide is `true`. An option that stores no item gives
+`(false, false)`, so it meets each certificate. -/
+
+/-- Two segments are one segment. -/
+def segEq : Seg → Seg → Bool
+  | .name a, .name b => a == b
+  | .pos i, .pos j => i == j
+  | _, _ => false
+
+/-- The rest of a path after a prefix, where the prefix is a prefix of the path. -/
+def segsAfter : List Seg → List Seg → Option (List Seg)
+  | [], π => some π
+  | s :: pre, s' :: π => bif segEq s s' then segsAfter pre π else none
+  | _ :: _, [] => none
+
+/-- The bits of a union: a precondition can hold, or fail, on an item of one of the parts. -/
+def bitsJoin (x y : Bool × Bool) : Bool × Bool := (x.1 || y.1, x.2 || y.2)
+
+/-- One member that each of a list of members is, where the list is not empty. -/
+def oneMember : List (Option Member) → Option Member
+  | [] => none
+  | m :: ms => bif ms.all (· == m) then m else none
+
+section Bits
+variable {N : Nat}
+
+/-- **The member that the stored view of a graph term stores**, where one member holds. `k` answers
+    an entry. -/
+def memAt (k : Fin N → Option Member) : Alg.Scoped.Graph dynSig N → Option Member
+  | .leaf j => k j
+  | .node (.prim (.base g)) _ => some g.member
+  | .node (.prim (.literal g _)) _ => some g.member
+  | .node (.held s _ _) a => bif s then memAt k (a false) else memAt k (a true)
+  | .node (.refine _ _) a => memAt k (a ())
+  | .node (.legacy _) a => oneMember [memAt k (a true), memAt k (a false)]
+  | .node (.union _) a => oneMember (List.ofFn fun p => memAt k (a p))
+  | .node (.obj _ _ _) _ => some .M
+  | .node (.list _ _ _) _ => some .L
+  | .node .set a => (memAt k (a ())).bind setMember
+  | _ => none
+
+/-- **The bits of a test at a path below a graph term**, on each attribute that the stored view of
+    the term reads. `km` and `kv` answer an entry. -/
+def bitsAt (km : Fin N → Option Member) (kv : Fin N → List Seg → Test → Bool × Bool) :
+    Alg.Scoped.Graph dynSig N → List Seg → Test → Bool × Bool
+  | .leaf j, π, t => kv j π t
+  | .node .never _, _, _ => (false, false)
+  | .node (.held s _ _) a, π, t => bif s then bitsAt km kv (a false) π t else bitsAt km kv (a true) π t
+  | .node (.refine _ _) a, π, t => bitsAt km kv (a ()) π t
+  | .node (.legacy _) a, π, t => bitsJoin (bitsAt km kv (a true) π t) (bitsAt km kv (a false) π t)
+  | .node (.union _) a, π, t =>
+      (List.ofFn fun p => bitsAt km kv (a p) π t).foldr bitsJoin (false, false)
+  | .node (.obj fs md s) a, .name n :: π, t =>
+      if h : n ∈ fs then
+        match md ⟨n, h⟩ with
+        | .req => bitsAt km kv (a (.inl ⟨n, h⟩)) π t
+        | _ => ((bitsAt km kv (a (.inl ⟨n, h⟩)) π t).1, true)
+      else (s.val == 1, true)
+  | _, [], .exists => (true, false)
+  | .node (.prim (.literal g v)) _, [], .in k x xs =>
+      let b := (x :: xs).any fun y => inL k y (g.prism.into v)
+      (b, !b)
+  | t, [], .in k _ _ =>
+      match memAt km t with
+      | some m => bif m == k.member then (true, true) else (false, true)
+      | none => (true, true)
+  | t, [], .type m =>
+      match memAt km t with
+      | some m' => (m' == m, m' != m)
+      | none => (true, true)
+  | t, .name _ :: _, _ =>
+      match memAt km t with
+      | some m => bif m == .M then (true, true) else (false, true)
+      | none => (true, true)
+  | _, _, _ => (true, true)
+
+/-- The bits of a test at a path below a graph term, with a bound on the unfoldings of an entry. -/
+def bitsG (sys : Fin N → Alg.Scoped.Graph dynSig N) (n : Nat) (t : Alg.Scoped.Graph dynSig N) :
+    Option Member × (List Seg → Test → Bool × Bool) :=
+  Alg.Scoped.unfolding sys (fun _ => (none, fun _ _ => (true, true)))
+    (fun k t => (memAt (fun j => (k j).1) t, bitsAt (fun j => (k j).1) (fun j => (k j).2) t)) n t
+
+end Bits
+
+/-- **The bits of a precondition**, from the bits of each condition: whether it can hold, and
+    whether it can fail. -/
+def Pre.bits (v : Cond → Bool × Bool) : Pre → Bool × Bool
+  | .cond c => v c
+  | .not p => let r := p.bits v; (r.2, r.1)
+  | .or p q => let a := p.bits v; let b := q.bits v; (a.1 || b.1, a.2 && b.2)
+  | .and p q => let a := p.bits v; let b := q.bits v; (a.1 && b.1, a.2 || b.2)
+  | .bot => (false, true)
+
+section Members
+variable {N : Nat} (sys : Fin N → Alg.Scoped.Graph dynSig N)
+
+/-- **The members of the stored union at a graph term**: the options of each union, through an
+    entry, a `held` and a `legacy`. A precondition evaluates on one item, so the certificate reads the
+    bits of the whole precondition on each member, and joins the bits over the members after the
+    evaluation. A join of the bits of each condition before the evaluation loses the correlation of
+    two conditions on one item. -/
+def membersAt : Nat → Alg.Scoped.Graph dynSig N → List (Alg.Scoped.Graph dynSig N)
+  | 0, t => [t]
+  | n + 1, .leaf j => membersAt n (sys j)
+  | n + 1, .node (.held s _ _) a => bif s then membersAt n (a false) else membersAt n (a true)
+  | n + 1, .node (.legacy _) a => membersAt n (a true) ++ membersAt n (a false)
+  | n + 1, .node (.union _) a => (List.ofFn fun p => membersAt n (a p)).flatten
+  | _ + 1, .node .never _ => []
+  | _ + 1, t => [t]
+
+/-- The primitive of a member, where the member is a primitive. -/
+def primOf : Alg.Scoped.Graph dynSig N → Option Ground
+  | .node (.prim g) _ => some g
+  | _ => none
+
+end Members
+
+/-- **A kept primitive covers a dropped primitive**: each value of the dropped primitive is a value
+    of the kept primitive. -/
+def groundCovers : Ground → Ground → Bool
+  | .base k, .base k' => decide (k = k')
+  | .base k, .literal k' y => inBase k (k'.prism.into y)
+  | .literal k x, .literal k' y => inL k x (k'.prism.into y)
+  | .literal _ _, .base _ => false
+
+/-- The members of the stored union of a closed option. -/
+def Closed.membersC (x : Closed) : List (Alg.Scoped.Graph dynSig x.N) :=
+  membersAt x.scope.graph (x.N + 1) (x.scope.graph x.root)
+
+/-- **The bits of a condition on the items of a member** of an option, whose attribute at the path
+    `pre` is the root of the option. -/
+def Closed.condBits (x : Closed) (t : Alg.Scoped.Graph dynSig x.N) (pre : List Seg) (c : Cond) :
+    Bool × Bool :=
+  match segsAfter pre c.path with
+  | some π => (bitsG x.scope.graph (x.N + 1) t).2 π c.test
+  | none => (true, true)
+
+/-- **The certificate of a guard**: the conjunction `gs` holds on each item of each member of each
+    option that `keep` keeps. On a member of another option, the conjunction holds on no item, or a
+    primitive member of a kept option covers the member. An item of a covered member is an item of a
+    kept option, so the guard holds there by the exactness of the guard. -/
+def Closed.certC (os : List Closed) (keep : Closed → Bool) (pre : List Seg) (gs : List Pre) : Bool :=
+  let kept := (os.filter keep).flatMap fun x => x.membersC.filterMap primOf
+  os.all fun x => x.membersC.all fun t =>
+    let canHold := gs.all fun g => (g.bits (x.condBits t pre)).1
+    let canFail := gs.any fun g => (g.bits (x.condBits t pre)).2
+    bif keep x then !canFail
+    else !canHold || (primOf t).any fun d => kept.any fun k => groundCovers k d
 
 end Calculus
