@@ -256,7 +256,7 @@ describe('a null discriminator on the sort key', () => {
 describe('a query that gives no component of the sort key is the position of no component, closed', () => {
     type Row = {
         pk: string
-        kind: 'dog' | 'cat' | 'fish' | 'bird'
+        kind: 'dog' | 'cat' | 'fish'
         a?: string
         b?: string
     }
@@ -277,7 +277,6 @@ describe('a query that gives no component of the sort key is the position of no 
                     dog: [{ at: 'a', tag: 'DOG' }, 'b'],
                     cat: [{ at: 'a', tag: 'CAT' }],
                     fish: [{ at: 'a', tag: false, value: (x: string) => x }],
-                    bird: null,
                 },
             },
         },

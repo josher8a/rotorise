@@ -2180,6 +2180,11 @@ const readPaths = (key: string, spec: unknown): unknown => {
     return spec
 }
 
+/** A `null` arm, at any depth of a match, gives an item no key. */
+const hasNullArm = (spec: unknown): boolean =>
+    spec === null ||
+    (isMatch(spec) && Object.values(spec.spec).some(hasNullArm))
+
 const isMatch = (
     value: unknown,
 ): value is { discriminator: Path; spec: Record<string, unknown> } =>
@@ -3183,6 +3188,27 @@ type DistinctRoles<Roles> = Roles extends {
           }
         : unknown
     : unknown
+
+/**
+ * A key of the table exists on every item, because DynamoDB stores no item without its partition key
+ * and, where the table has one, its sort key. A `null` arm gives an item no key, so a table role
+ * refuses a key with a `null` arm at any depth. An index takes such a key: the item is then not in it.
+ */
+type TotalRoles<Roles, Schema> = {
+    readonly [R in keyof Roles as Roles[R] extends keyof Schema
+        ? HasNullArm<Schema[Roles[R]]> extends true
+            ? R
+            : never
+        : never]: ErrorMessage<`[key] '${Roles[R] & string}' has a null arm, and a key of the table exists on every item`>
+}
+
+type HasNullArm<Spec> = [Spec] extends [null]
+    ? true
+    : Spec extends { readonly spec: infer Arms }
+      ? true extends { [L in keyof Arms]-?: HasNullArm<Arms[L]> }[keyof Arms]
+          ? true
+          : false
+      : false
 
 type DistinctIndexes<Indexes> = Indexes extends undefined
     ? unknown
@@ -4255,6 +4281,11 @@ const buildTable = (
     }
     const tableKeyNames =
         roles === undefined ? [] : namesOf('the key option', roles)
+    for (const name of tableKeyNames)
+        if (hasNullArm(expanded[name]))
+            throw new RotoriseError(
+                `the key option names '${name}', and an arm of '${name}' is null. A key of the table exists on every item, because DynamoDB stores no item without it. Give each arm a key, or name '${name}' in an index`,
+            )
     for (const [index, given] of Object.entries(indexes ?? {}))
         namesOf(`the index '${index}'`, given)
 
@@ -5294,7 +5325,9 @@ export const tableEntry =
                         /**
                          * The partition key and the sort key. `keyUpdates` refuses a change to either, because DynamoDB cannot update a key attribute.
                          */
-                        readonly key?: Roles & DistinctRoles<Roles>
+                        readonly key?: Roles &
+                            DistinctRoles<Roles> &
+                            TotalRoles<Roles, ExpandCases<Schema>>
                         readonly indexes?: Indexes & DistinctIndexes<Indexes>
                     } & WritesRow<
                         Pinned,
@@ -5459,7 +5492,9 @@ export const tableItem =
                         /**
                          * The partition key and the sort key. `keyUpdates` refuses a change to either, because DynamoDB cannot update a key attribute.
                          */
-                        readonly key?: Roles & DistinctRoles<Roles>
+                        readonly key?: Roles &
+                            DistinctRoles<Roles> &
+                            TotalRoles<Roles, ExpandCases<Schema>>
                         readonly indexes?: Indexes & DistinctIndexes<Indexes>
                     } & WritesRow<
                         Pinned,

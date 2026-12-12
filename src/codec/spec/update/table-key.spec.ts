@@ -218,6 +218,41 @@ describe('the key option names the keys of the table', () => {
         )
     })
 
+    it('refuses a key of the table with a null arm, because DynamoDB stores no item without its key', () => {
+        expect(() =>
+            tableEntry<Pet>()(
+                {
+                    PK: ['petId'],
+                    SK: {
+                        discriminator: 'species',
+                        spec: { CAT: ['shelterId'], DOG: null },
+                    },
+                },
+                // @ts-expect-error a DOG has no SK, and a key of the table exists on every item
+                { key: { partition: 'PK', sort: 'SK' } },
+            ),
+        ).toThrow("the key option names 'SK', and an arm of 'SK' is null")
+    })
+
+    it('accepts a key with a null arm in an index, where an item with no key is not in the index', () => {
+        const Pets = tableEntry<Pet>()(
+            {
+                PK: ['petId'],
+                GSI1PK: {
+                    discriminator: 'species',
+                    spec: { CAT: ['shelterId'], DOG: null },
+                },
+            },
+            {
+                key: { partition: 'PK' },
+                indexes: { GSI1: { partition: 'GSI1PK' } },
+            },
+        )
+        expect(
+            Pets.unsafeKeys(['GSI1PK'], { species: 'CAT', shelterId: 's' }),
+        ).toEqual({ GSI1PK: { S: 'SHELTERID#s' } })
+    })
+
     it('offers keys with no names only where the entry declares the key option', () => {
         const Plain = tableEntry<Pet>()({ PK: ['petId'] })
         // @ts-expect-error no key option, so the schema does not say which keys address the table
