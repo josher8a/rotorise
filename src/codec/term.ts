@@ -718,10 +718,7 @@ export const holdsNoValue = (t: Term): boolean => {
                 return [...node.pre, ...node.suf].every(has)
             case 'object':
                 return Object.values(node.body.fields).every(
-                    (field) =>
-                        field.mark === 'optional' ||
-                        field.mark === 'undefinable' ||
-                        has(field.def),
+                    (field) => !alwaysWritten(field) || has(field.def),
                 )
             // `nodeOf` ends each bound chain at its node, so a node of kind `ref` is a free name
             case 'ref':
