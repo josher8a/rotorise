@@ -721,19 +721,12 @@ const meetObjects = (
             : block
     const named = conjoin(
         aligned(A.body, B.body, walk.readings).map(
-            ([name, mine, theirs]) =>
+            ([name, mine, theirs, declared]) =>
                 () =>
                     andThen(meetSlots([mine, theirs], walk), (slot) =>
                         slot === undefined
                             ? undefined
-                            : {
-                                  name,
-                                  slot,
-                                  declared: [
-                                      Object.hasOwn(A.body.fields, name),
-                                      Object.hasOwn(B.body.fields, name),
-                                  ] as const,
-                              },
+                            : { name, slot, declared },
                     ),
         ),
     )

@@ -75,21 +75,32 @@ const opaqueTerm: Term = { kind: 'opaq' }
 export const blockOf = (body: Body, reading: MeetReading): Term =>
     body.rest ?? (reading === 'open' ? opaqueTerm : never.def)
 
+/**
+ * Each name that a side declares, with the slot of each side: the declared field, or `optional` of
+ * the open block. `declared` says which side declares the name.
+ */
 export const aligned = (
     a: Body,
     b: Body,
     [left, right]: MeetReadings,
-): readonly (readonly [string, Field, Field])[] => {
-    const at = (body: Body, name: string, reading: MeetReading): Field =>
-        own(body.fields, name) ?? markField('optional', blockOf(body, reading))
-    return [
-        ...new Set([...Object.keys(a.fields), ...Object.keys(b.fields)]),
-    ].map((name): readonly [string, Field, Field] => [
-        name,
-        at(a, name, left),
-        at(b, name, right),
-    ])
-}
+): readonly (readonly [
+    string,
+    Field,
+    Field,
+    declared: readonly [boolean, boolean],
+])[] =>
+    [...new Set([...Object.keys(a.fields), ...Object.keys(b.fields)])].map(
+        (name) => {
+            const mine = own(a.fields, name)
+            const theirs = own(b.fields, name)
+            return [
+                name,
+                mine ?? markField('optional', blockOf(a, left)),
+                theirs ?? markField('optional', blockOf(b, right)),
+                [mine !== undefined, theirs !== undefined],
+            ] as const
+        },
+    )
 
 /** The keys of a union as a tuple, in the checker's order. No reader relies on that order. */
 export type KeyTuple<U, Last = LastOf<U>> = [U] extends [never]

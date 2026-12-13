@@ -1176,18 +1176,13 @@ const sliceSpec = (
         )
     )
         leafFits = false
-    for (const [name, mine, wanted] of aligned(
+    for (const [name, mine, wanted, [ours, theirs]] of aligned(
         piece,
         wantedObject.body,
         asWritten,
     )) {
         // a name that one side holds at its open block splits nowhere: it fits whole or not
-        if (
-            !(
-                Object.hasOwn(piece.fields, name) &&
-                Object.hasOwn(wantedObject.body.fields, name)
-            )
-        ) {
+        if (!(ours && theirs)) {
             if (
                 !absentBelow(mine, wanted, 'value') ||
                 !below(mine.def, wanted.def, 'value')
