@@ -173,6 +173,23 @@ describe('drop', () => {
         ])
     })
 
+    it('a drop of a dissection keeps its tag, so a later extraction keeps each member whole', () => {
+        const byKind = discriminatedUnion('k', [
+            object({
+                k: string('A'),
+                y: union([
+                    object({ u: string('p') }),
+                    object({ u: string('q') }),
+                ]),
+            }),
+            object({ k: string('B'), x: number }),
+        ])
+        const onlyA = drop(byKind, object({ k: string('B') }))
+        expect(() =>
+            extract(onlyA, object({ y: object({ u: string('p') }) })),
+        ).toThrow(/keeps its members whole/)
+    })
+
     it('a drop after a narrow reads the tag, because the narrow keeps one union with its keys', () => {
         // the clause keeps the options of 'A' and 'C', which write a string at `x`
         const kept = narrow(at(Tagged, ['u']), object({ x: string }))
