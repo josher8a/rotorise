@@ -85,6 +85,7 @@ import {
 import { below } from './separation'
 import { item } from './sums'
 import type {
+    IndexMark,
     itemOfMarker,
     itemTermMarker,
     locatedFrom,
@@ -471,13 +472,25 @@ type Unlisted<T> = Exclude<T, readonly unknown[]>
 type MembersOf<C> = C extends OptionsMark<
     infer Options extends readonly unknown[]
 >
-    ? MembersOf<Options[number]>
+    ? C extends IndexMark<infer Ix>
+        ? Ix extends readonly ['keys', readonly string[]]
+            ? WholeMembers<MembersOf<Options[number]>>
+            : MembersOf<Options[number]>
+        : MembersOf<Options[number]>
     : C extends {
             readonly spec: infer Spec
             readonly rest: infer Rest
         }
       ? { readonly spec: Spec; readonly rest: Rest; readonly t: Decoded<C> }
       : unknown
+
+/**
+ * The members of a dissection: the tag table maps each literal to one member whole, so a selection
+ * keeps or drops each member whole, as the run time slices each codec of the frontier alone.
+ */
+type WholeMembers<M> = M extends { readonly spec: unknown }
+    ? M & { readonly whole: true }
+    : M
 
 export type CodecAt<M, K> = M extends Spoken
     ? K extends keyof M['spec']

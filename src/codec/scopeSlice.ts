@@ -1467,14 +1467,25 @@ type SelectWith<T, F, P, Keep extends boolean> = unknown extends F
 type SelectedValues<T, P, Keep extends boolean> = Keep extends true
     ? Extract<T, Decoded<P>>
     : Exclude<T, Decoded<P>>
-/** Each member slices alone, as each codec of the frontier slices alone at run time. */
+/**
+ * Each member slices alone, as each codec of the frontier slices alone at run time. A member of a
+ * dissection stays whole, and so does its mark, because the slice of a dissection is a dissection.
+ */
 type SelectedMembers<F, P, Keep extends boolean> = F extends {
     readonly spec: infer S extends Record<string, ObjectSlot>
     readonly rest: infer R extends AnyCodec | undefined
 }
-    ? KeptOptions<[ObjectCodec<S, R>], P, Keep>[number] extends infer K
+    ? (F extends { readonly whole: true }
+          ? KeptMembers<[ObjectCodec<S, R>], P, Keep>
+          : KeptOptions<[ObjectCodec<S, R>], P, Keep>)[number] extends infer K
         ? K extends { readonly spec: infer KS; readonly rest: infer KR }
-            ? { readonly spec: KS; readonly rest: KR; readonly t: Decoded<K> }
+            ? {
+                  readonly spec: KS
+                  readonly rest: KR
+                  readonly t: Decoded<K>
+              } & (F extends { readonly whole: true }
+                  ? { readonly whole: true }
+                  : unknown)
             : never
         : never
     : never

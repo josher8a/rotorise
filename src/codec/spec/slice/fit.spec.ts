@@ -47,6 +47,7 @@ import type { AttributeValue } from '../../attribute'
 import type { AnyCodec, Decoded, UnionCodec } from '../../codec'
 import {
     array,
+    at,
     binary,
     boolean,
     CodecError,
@@ -1071,6 +1072,31 @@ describe('a dissection keeps its members whole', () => {
         expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<{
             readonly kind: 'B'
             readonly y?: 'p'
+        }>()
+    })
+    it('keeps the members whole at a place too, and through a second selection', () => {
+        const byKind = discriminatedUnion('kind', [
+            object({ kind: string('A'), y: string('p', 'q') }),
+            object({ kind: string('B'), y: optional(string('p')) }),
+            object({ kind: string('C'), y: optional(string('q')) }),
+        ])
+        const kept = extract(at(byKind, []), object({ y: string }))
+        // @ts-expect-error the extraction holds no B: a B with no `y` lies outside the pattern
+        expect(kept.encode({ kind: 'B', y: 'p' })).toBeInstanceOf(CodecError)
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<{
+            readonly kind: 'A'
+            readonly y: 'p' | 'q'
+        }>()
+        // the slice of a dissection is a dissection, so a second selection keeps its members whole
+        const two = extract(
+            extract(at(byKind, []), object({ kind: string('A', 'B') })),
+            object({ y: string }),
+        )
+        // @ts-expect-error the second extraction holds no B
+        expect(two.encode({ kind: 'B', y: 'p' })).toBeInstanceOf(CodecError)
+        expectTypeOf<Decoded<typeof two>>().toEqualTypeOf<{
+            readonly kind: 'A'
+            readonly y: 'p' | 'q'
         }>()
     })
 })
