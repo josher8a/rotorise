@@ -57,6 +57,7 @@ import {
     childrenOf,
     clauseForm,
     componentsOf,
+    cycleReason,
     mapChildren,
     namesOnePair,
     nodeOf,
@@ -694,12 +695,12 @@ const leanPlaced = (
         if (placed.wall)
             return refuse(
                 at,
-                'a wall reaches a cycle: a wall reads its term at any depth, so the term has no scoped form',
+                `${cycleReason.wall}, so the term has no scoped form`,
             )
         if (!placed.guarded && entry >= placed.index)
             return refuse(
                 at,
-                'an unguarded cycle: an entry reads its own input above every guard, so the term has no scoped form',
+                `${cycleReason.unguarded}, so the term has no scoped form`,
             )
         return `Scoped.Term.ref ${entry}`
     }

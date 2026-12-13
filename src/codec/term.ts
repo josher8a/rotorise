@@ -1377,6 +1377,13 @@ export const cycleEntryOf = (roots: readonly Term[]): string | undefined =>
  */
 export type RecursionRefusal = 'unguarded' | 'wall'
 
+/** The reason of each cause, as a reader of a flat scope states it. */
+export const cycleReason: Readonly<Record<RecursionRefusal, string>> = {
+    unguarded:
+        'an unguarded cycle: an entry reads its own input above every guard',
+    wall: 'a cycle through a wall: a wall reads its term at any depth',
+}
+
 /**
  * The order of the entries of one component. An entry names an earlier entry above every guard. A
  * container is a guard. A wall reads its terms at any depth, so an entry below a wall names no entry
@@ -1384,11 +1391,7 @@ export type RecursionRefusal = 'unguarded' | 'wall'
  */
 type EntryOrder =
     | { readonly kind: 'order'; readonly entries: readonly Term[] }
-    | {
-          readonly kind: 'refused'
-          readonly cause: RecursionRefusal
-          readonly reason: string
-      }
+    | { readonly kind: 'refused'; readonly cause: RecursionRefusal }
 
 /**
  * The order of the entries of a component, or the reason it has none. The guard of `scope` runs this
@@ -1401,10 +1404,9 @@ export const entryOrder = (component: Component): EntryOrder => {
         return {
             kind: 'refused',
             cause: 'unguarded',
-            reason: 'an unguarded cycle: an entry reads its own input above every guard',
         }
     const above = new Map<Term, Term[]>()
-    let reason: string | undefined
+    let throughWall = false
     for (const entry of keys.keys()) {
         const names: Term[] = []
         const walk = (
@@ -1420,9 +1422,7 @@ export const entryOrder = (component: Component): EntryOrder => {
             }
             if (!members.has(t)) return
             if (!top && keys.has(t)) {
-                if (wall)
-                    reason ??=
-                        'a cycle through a wall: a wall reads its term at any depth'
+                if (wall) throughWall = true
                 else if (!guarded) names.push(t)
                 return
             }
@@ -1435,7 +1435,7 @@ export const entryOrder = (component: Component): EntryOrder => {
         walk(entry, false, false, true)
         above.set(entry, names)
     }
-    if (reason !== undefined) return { kind: 'refused', cause: 'wall', reason }
+    if (throughWall) return { kind: 'refused', cause: 'wall' }
     const entries: Term[] = []
     const state = new Map<Term, 'progress' | 'done'>()
     const place = (t: Term): boolean => {
@@ -1453,7 +1453,6 @@ export const entryOrder = (component: Component): EntryOrder => {
             return {
                 kind: 'refused',
                 cause: 'unguarded',
-                reason: 'an unguarded cycle: an entry reads its own input above every guard',
             }
     return { kind: 'order', entries }
 }

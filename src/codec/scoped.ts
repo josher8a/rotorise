@@ -53,6 +53,7 @@ import {
     absentBelow,
     childrenOf,
     componentsOf,
+    cycleReason,
     entryOrder,
     formerOf,
     ground,
@@ -93,7 +94,7 @@ const buildFlat = (root: Term, other: Term = root): FlatResult => {
     for (const component of componentsOf([root, other])) {
         const order = entryOrder(component)
         if (order.kind === 'refused')
-            return { kind: 'refused', reason: order.reason }
+            return { kind: 'refused', reason: cycleReason[order.cause] }
         bodies.push(...order.entries)
     }
     for (const one of [root, other]) if (!bodies.includes(one)) bodies.push(one)
