@@ -214,6 +214,31 @@ describe('a hand-typed codec selects by the decoded types', () => {
         const lacking: Decoded<typeof rest> = { kind: 'A', x: 'p' }
         expect(rest.encode(lacking)).not.toBeInstanceOf(CodecError)
     })
+
+    it('an exclusion keeps a member that fits no single object of a union in a field of the pattern, as at run time', () => {
+        const Nested = union([
+            object({
+                kind: string('A'),
+                o: object({ x: string('p'), y: optional(string) }),
+            }),
+            object({ kind: string('B'), o: number }),
+        ])
+        const HandNested = Nested as unknown as AttributeCodec<
+            Decoded<typeof Nested>,
+            AttributeOf<typeof Nested>
+        >
+        const rest = exclude(
+            at(HandNested, []),
+            object({
+                o: union([
+                    object({ x: undefinable(string), y: string('p') }),
+                    object({ x: optional(string), y: string }),
+                ]),
+            }),
+        )
+        const lacking: Decoded<typeof rest> = { kind: 'A', o: { x: 'p' } }
+        expect(rest.encode(lacking)).not.toBeInstanceOf(CodecError)
+    })
 })
 
 describe('the guard of a selection fits a condition expression of DynamoDB', () => {

@@ -1467,10 +1467,34 @@ type SelectedValues<T, P, Keep extends boolean> = Keep extends true
           : T
       : never
 type InsideMember<T, D> = D extends unknown
-    ? [T] extends [D]
-        ? true
-        : false
+    ? true extends ObjectUnionBelow<D>
+        ? false
+        : [T] extends [D]
+          ? true
+          : false
     : never
+/**
+ * Whether a field below the object holds a union of objects. TypeScript relates a value to such a
+ * union by its discriminant keys, one level down as at the top. A walk that reaches the depth bound
+ * answers `true`, so a recursive pattern keeps the member.
+ */
+type ObjectUnionBelow<
+    D,
+    Depth extends unknown[] = [],
+> = Depth['length'] extends 8
+    ? true
+    : D extends readonly unknown[]
+      ? ObjectUnionAt<D[number], Depth>
+      : D extends Uint8Array
+        ? false
+        : D extends object
+          ? { [K in keyof D]-?: ObjectUnionAt<D[K], Depth> }[keyof D]
+          : false
+type ObjectUnionAt<V, Depth extends unknown[]> = IsUnion<
+    Extract<V, object>
+> extends true
+    ? true
+    : ObjectUnionBelow<Extract<V, object>, [...Depth, unknown]>
 /**
  * Each member slices alone, as each codec of the frontier slices alone at run time. A member of a
  * dissection stays whole, and so does its mark, because the slice of a dissection is a dissection.
