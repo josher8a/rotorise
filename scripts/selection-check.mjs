@@ -102,9 +102,11 @@ const OPS = {
     extractAt: { run: 'extract(l, p)', fn: 'typeof extract<typeof l{i}, typeof p{i}>', args: '[typeof l{i}, typeof p{i}]' },
     drop: { run: 'drop(l, p)', fn: 'typeof drop<typeof l{i}, typeof p{i}>', args: '[typeof l{i}, typeof p{i}]' },
     // a codec type with no term (hand-typed) takes the path route, and the decoded types decide. The docstrings
-    // of `NarrowedBy` and `drop` state that this route is coarser, so a value that the type keeps and the run
+    // of `NarrowedBy`, `Selected` and `drop` state that this route is coarser, so a value that the type keeps and the run
     // time drops is no fault there (`coarse`)
     dropHand: { run: 'drop(m, p)', fn: 'typeof drop<typeof m{i}, typeof p{i}>', args: '[typeof m{i}, typeof p{i}]', coarse: true },
+    extractHand: { run: 'extract(m, p)', fn: 'typeof extract<typeof m{i}, typeof p{i}>', args: '[typeof m{i}, typeof p{i}]', coarse: true },
+    excludeHand: { run: 'exclude(m, p)', fn: 'typeof exclude<typeof m{i}, typeof p{i}>', args: '[typeof m{i}, typeof p{i}]', coarse: true },
     narrowHand: { run: 'narrow(m, p)', fn: 'typeof narrow<typeof m{i}, typeof p{i}>', args: '[typeof m{i}, typeof p{i}]', coarse: true },
 }
 const codecs = join(ROOT, 'src/codec/codec')

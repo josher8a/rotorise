@@ -533,7 +533,7 @@ type PathNarrowing<T, F> = IsUnion<T> extends true
  * coarser there. Each member at a place that narrows is an object, and TypeScript keeps an object
  * type beside `string`, so the test reads the objects of the pattern alone.
  */
-type NarrowedBy<T, P> = P extends { readonly spec: infer C }
+export type NarrowedBy<T, P> = P extends { readonly spec: infer C }
     ? Narrowed<T, C>
     : T extends unknown
       ? [T & Extract<Decoded<P>, object>] extends [never]

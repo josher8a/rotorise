@@ -6,6 +6,7 @@
  * `extract(codec, pattern)` keeps the codec that it gave before.
  */
 import { describe, expect, it } from 'vitest'
+import type { AttributeCodec, AttributeOf, Decoded } from '../../codec'
 import {
     at,
     CodecError,
@@ -19,6 +20,7 @@ import {
     path,
     preconditions,
     string,
+    undefinable,
     union,
 } from '../../codec'
 
@@ -166,6 +168,51 @@ describe('a selection at a place', () => {
         expect(preconditions(rest)).toEqual([
             { not: { segments: ['u', 'a'], in: [{ S: 'x' }] } },
         ])
+    })
+})
+
+describe('a hand-typed codec selects by the decoded types', () => {
+    const Both = union([
+        object({ kind: string('A'), x: string('p'), y: optional(string) }),
+        object({
+            kind: string('B'),
+            x: optional(string),
+            y: undefinable(string('p')),
+        }),
+    ])
+    // the type names no term, so the selections read the decoded types
+    const Hand = Both as unknown as AttributeCodec<
+        Decoded<typeof Both>,
+        AttributeOf<typeof Both>
+    >
+
+    it('an extraction keeps the part of a member where the pattern requires a key that the member may lack, as at run time', () => {
+        const Split = union([
+            object({ kind: string('A'), x: optional(string('p')), y: number }),
+            object({ kind: string('B'), x: string('p'), y: string }),
+        ])
+        const HandSplit = Split as unknown as AttributeCodec<
+            Decoded<typeof Split>,
+            AttributeOf<typeof Split>
+        >
+        const kept = extract(
+            at(HandSplit, []),
+            object({ kind: string('A'), x: string('p') }),
+        )
+        const inside: Decoded<typeof kept> = { kind: 'A', x: 'p', y: 1 }
+        expect(kept.encode(inside)).not.toBeInstanceOf(CodecError)
+    })
+
+    it('an exclusion keeps a member that fits no single object of the pattern, as at run time', () => {
+        const rest = exclude(
+            at(Hand, []),
+            union([
+                object({ x: undefinable(string), y: string('p') }),
+                object({ x: optional(string), y: string }),
+            ]),
+        )
+        const lacking: Decoded<typeof rest> = { kind: 'A', x: 'p' }
+        expect(rest.encode(lacking)).not.toBeInstanceOf(CodecError)
     })
 })
 

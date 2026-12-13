@@ -27,7 +27,13 @@ import { CodecError, orThrow, setOwn } from './result'
 import type { MarkLike, ObjectCodec, UnionCodec, UnionIx } from './scope'
 import { dissectionOf } from './scope'
 import { callerApart } from './scoped'
-import type { FocusAt, RootKind, RootOf, StartOf } from './scopePath'
+import type {
+    FocusAt,
+    NarrowedBy,
+    RootKind,
+    RootOf,
+    StartOf,
+} from './scopePath'
 import { headOf, selectResult } from './scopePath'
 import type {
     AbsentBelow,
@@ -1445,9 +1451,26 @@ type SelectAt<H, P, Keep extends boolean> = H extends Wide
 type SelectWith<T, F, P, Keep extends boolean> = unknown extends F
     ? ['path', SelectedValues<T, P, Keep>, unknown]
     : ['path', SelectedMembers<F, P, Keep>['t'], SelectedMembers<F, P, Keep>]
+/**
+ * The decoded types decide, and TypeScript assignability is not the value order at absence: an object
+ * with `y?: string` is assignable to `{ y: 'p' } | { y: string }` and to neither member. So `extract`
+ * keeps each member that the pattern does not separate, as `narrow` does, and `exclude` removes a
+ * member only where the member fits one member of the pattern alone.
+ */
 type SelectedValues<T, P, Keep extends boolean> = Keep extends true
-    ? Extract<T, Decoded<P>>
-    : Exclude<T, Decoded<P>>
+    ? T extends object
+        ? NarrowedBy<T, P>
+        : Extract<T, Decoded<P>>
+    : T extends unknown
+      ? true extends InsideMember<T, Decoded<P>>
+          ? never
+          : T
+      : never
+type InsideMember<T, D> = D extends unknown
+    ? [T] extends [D]
+        ? true
+        : false
+    : never
 /**
  * Each member slices alone, as each codec of the frontier slices alone at run time. A member of a
  * dissection stays whole, and so does its mark, because the slice of a dissection is a dissection.
