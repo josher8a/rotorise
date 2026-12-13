@@ -330,6 +330,31 @@ export function scope(defs: Readonly<Record<string, AnyCodec>>): unknown {
 export const itemMark = Symbol('item reading')
 
 /**
+ * The guards that each item reading runs first, in both directions: a term that reads a name that no
+ * scope binds refuses each use, and a value that is no plain object is no item. A union reading then
+ * attempts no option on a value that is no item.
+ */
+export const guardedItem = <T, W>(
+    def: Term,
+    encode: (item: T) => Result<W>,
+    decode: (item: StoredItem) => Result<T>,
+) => {
+    const guarded = {
+        encode: (item: T): Result<W> =>
+            openRefusal(def) ?? itemRefusal(item) ?? encode(item),
+        decode: (item: StoredItem): Result<T> =>
+            openRefusal(def) ?? itemRefusal(item) ?? decode(item),
+    }
+    return {
+        [itemMark]: true as const,
+        ...guarded,
+        unsafeEncode: (item: T) => orThrow(guarded.encode(item)),
+        unsafeDecode: (item: StoredItem) => orThrow(guarded.decode(item)),
+        def,
+    }
+}
+
+/**
  * A plain codec at an optional attribute is a type error here, and `tableEntry` accepts that record.
  */
 export type ItemSpec<T> = T extends unknown
@@ -523,21 +548,13 @@ export const objectItem = (itemDef: TermNode<'object'>): ObjectItem => {
     // The pair is erased, and answers a map of attribute values.
     // A term that reads a name that no scope binds refuses each use.
     const self: ObjectItem = {
-        [itemMark]: true,
-        encode: (item) =>
-            openRefusal(itemDef) ?? itemRefusal(item) ?? (write(item) as never),
-
-        decode: (item) =>
-            openRefusal(itemDef) ??
-            itemRefusal(item) ??
-            read(item as Readonly<Record<string, AttributeValue>>),
-
-        unsafeEncode: (item) => orThrow(self.encode(item)),
-        unsafeDecode: (item) => orThrow(self.decode(item)),
-
+        ...guardedItem(
+            itemDef,
+            (item: Record<string, unknown>) => write(item) as never,
+            (item) => read(item as Readonly<Record<string, AttributeValue>>),
+        ),
         spec,
         rest,
-        def: itemDef,
     }
     // the codec carries the readers of a path
     Object.assign(self, { [readSlot]: pathReads })
@@ -664,26 +681,22 @@ export const dissectionOf = (
 
     // a term that reads a name that no scope binds refuses each use
     const self = {
-        [itemMark]: true as const,
-        encode: (item: T) =>
-            openRefusal(unionDef) ??
-            itemRefusal(item) ??
-            andThen(andThen(tagOf(item), pick), (variant) =>
-                variant.encode(item),
-            ),
-        decode: (item: StoredItem) =>
-            openRefusal(unionDef) ??
-            itemRefusal(item) ??
-            andThen(andThen(readTags(item, ks), pick), (variant) =>
-                variant.decode(item),
-            ),
+        ...guardedItem(
+            unionDef,
+            (item: T) =>
+                andThen(andThen(tagOf(item), pick), (variant) =>
+                    variant.encode(item),
+                ),
+            (item: StoredItem) =>
+                andThen(andThen(readTags(item, ks), pick), (variant) =>
+                    variant.decode(item),
+                ),
+        ),
         // The key layer reads each variant through this reader, so a caller's adapter selects by the
         // stored literal.
         variantOf: (item: Partial<T>) =>
             openRefusal(unionDef) ?? andThen(tagOf(item), pick),
         variants: () => resolved().members.map(([, variant]) => variant),
-        unsafeEncode: (item: T) => orThrow(self.encode(item)),
-        unsafeDecode: (item: StoredItem) => orThrow(self.decode(item)),
         keys: ks,
         ...(oneKey === undefined ? {} : { discriminator: oneKey }),
         // At several keys no single string keys the spec, so it is a list in declared order.
@@ -698,7 +711,6 @@ export const dissectionOf = (
                       ]),
                   )
         },
-        def: unionDef,
         // the readers of a path
         [readSlot]: pathReads,
     }

@@ -44,7 +44,7 @@ import type {
     Reading,
     UnionCodec,
 } from './scope'
-import { dissectionOf, itemMark, objectItem } from './scope'
+import { dissectionOf, guardedItem, objectItem } from './scope'
 import type {
     BaseT,
     FreeTerm,
@@ -61,12 +61,11 @@ import {
     holdsNoValue,
     nodeAs,
     nodeOf,
-    openRefusal,
     ownsNullOf,
     unboundRefs,
     unionNodeOf,
 } from './term'
-import { itemRefusal, namesOf } from './value'
+import { namesOf } from './value'
 
 /**
  * The type refuses a term whose null point no term decides. A free name leaves the question open
@@ -611,10 +610,6 @@ export const unionOf = (declared: TermNode<'union'>): Reading => {
 
     // The names present select nothing, so each option is attempted.
     const readItem = (item: StoredItem): Result<T> => {
-        const open = openRefusal(declared)
-        if (open) return open
-        const refused = itemRefusal(item)
-        if (refused) return refused
         // Before the dispatch. A member that nests too deep is a fact about the item, not one option.
         const deep = membersTooDeeply(item, 0)
         if (deep) return deep
@@ -641,8 +636,6 @@ export const unionOf = (declared: TermNode<'union'>): Reading => {
     }
 
     const writeItem = (item: T): Result<AttributeMap> => {
-        const open = openRefusal(declared)
-        if (open) return open
         const names = namesOf(item)
         const { onlyAdmitting, naming } = resolution()
         // the filter keeps every option, and the admission check picks the writer
@@ -662,14 +655,9 @@ export const unionOf = (declared: TermNode<'union'>): Reading => {
      * The reading is built for any union, because `optionOf` reads a nested union.
      */
     const self = {
-        [itemMark]: true as const,
-        encode: writeItem,
-        decode: readItem,
-        unsafeEncode: (item: T) => orThrow(self.encode(item)),
-        unsafeDecode: (item: StoredItem) => orThrow(self.decode(item)),
+        ...guardedItem(declared, writeItem, readItem),
         // read by the `spec` getter of `capabilities.ts`; an option with no reading gives `undefined`
         spec: declared.options.map((option) => readingOf(option)?.spec),
-        def: declared,
     }
 
     unions.set(declared, self)

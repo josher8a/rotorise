@@ -802,9 +802,13 @@ describe('a whole-item write', () => {
 
     it('refuses a value that is no plain object, as the attribute write refuses it', () => {
         expect(Pet.encode(new PetRow())).toBeInstanceOf(CodecError)
-        for (const Whole of [item(Pet), item(Tagged)]) {
-            for (const bad of [new PetRow(), ['x'], null, undefined]) {
-                expect(Whole.encode(bad as never)).toBeInstanceOf(CodecError)
+        const Either = item(union([Pet, A]))
+        for (const Whole of [item(Pet), item(Tagged), Either]) {
+            for (const bad of [new PetRow(), ['x'], 's', null, undefined]) {
+                // the reason names the item, so a union reads no option of a value that is no item
+                expect(
+                    refusal(() => Whole.encode(bad as never)).message,
+                ).toMatch(/^an item is a plain object of attributes/)
             }
         }
     })
