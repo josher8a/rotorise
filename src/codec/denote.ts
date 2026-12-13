@@ -296,8 +296,11 @@ export type Option<Item = unknown> = {
     readonly member: AttributeName | undefined
     readonly carries: readonly Shape[]
     readonly item: Item | undefined
-    /** A literal of base `string` or `boolean` decides by `===`, so no refusal is built. */
-    readonly admits: (value: unknown) => boolean
+    /**
+     * A literal of base `string` or `boolean` decides by `===`, so no refusal is built. Every other
+     * option has `undefined` here, and admits a value by one attempt of its write.
+     */
+    readonly admits: ((value: unknown) => boolean) | undefined
     readonly describe: string
 }
 
@@ -772,15 +775,12 @@ export const altSem = (
     }
 
     /**
-     * Every option is admitted by accepts, an object option included. The names present select
-     * nothing, because a name set that fits two options can hold a value that only one of them encodes.
-     */
-    const admitOption = (option: Option, value: unknown) => option.admits(value)
-
-    /**
-     * The write side decides instead of attempting. The first option that admits the value writes it,
-     * and compatibility makes every admitting option write one attribute. A `held` option whose adapter
-     * throws on a value it does not own is filtered out here, and does not propagate.
+     * The first option that admits the value writes it, and compatibility makes every admitting option
+     * write one attribute. An option admits by one attempt of its write, and that attempt is the write:
+     * an admission that encodes and a second encode that writes double the work at each nested union.
+     * The names present select nothing, because a name set that fits two options can hold a value that
+     * only one of them encodes. A `held` option whose adapter throws on a value it does not own is
+     * refused by its write, and the throw does not propagate.
      */
     const onlyAdmitting = <A>(
         survives: (option: Option) => boolean,
@@ -789,8 +789,14 @@ export const altSem = (
         through: (option: Option) => Result<A>,
     ): Result<A> => {
         const fits = all.filter(survives)
-        const first = fits.find((option) => admitOption(option, value))
-        if (first !== undefined) return through(first)
+        for (const option of fits) {
+            if (option.admits !== undefined) {
+                if (option.admits(value)) return through(option)
+                continue
+            }
+            const attempt = quiet(() => through(option))
+            if (!failed(attempt)) return attempt
+        }
         // where the kind leaves one option, the cause is that option's: its own write says why,
         // and the union's message carries the reason rather than only the list of options
         const sole = fits.length === 1 ? fits[0] : undefined
@@ -2413,7 +2419,7 @@ export const optionFrom = (
             def.v !== undefined &&
             (def.base === 'string' || def.base === 'boolean')
                 ? (value) => value === def.v
-                : (value) => accepts(codec, value),
+                : undefined,
         member: objectLike ? 'M' : termMember(def),
         carries: objectLike ? ['map'] : valueKinds(def),
         item: undefined,

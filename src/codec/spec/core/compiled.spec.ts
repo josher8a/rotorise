@@ -363,6 +363,26 @@ describe('the compiled read and write of an item', () => {
         expect(calls).toBe(1)
     })
 
+    it('runs a caller adapter once for each write through nested unions, because a union admits an option by the attempt that writes it', () => {
+        let calls = 0
+        const counted = held(string, string, {
+            encode: (value: string) => {
+                calls++
+                return value
+            },
+            decode: (value: string) => value,
+        })
+        const one = union([object({ x: counted }), number])
+        const two = union([object({ x: one }), number])
+        const three = union([object({ x: two }), number])
+        const four = union([object({ x: three }), number])
+        const five = union([object({ x: four }), number])
+        const six = union([object({ x: five }), number])
+        const value = { x: { x: { x: { x: { x: { x: 'a' } } } } } }
+        expect(failed(six.encode(value))).toBe(false)
+        expect(calls).toBe(1)
+    })
+
     it('runs the reader of native once for each read of a refused item', () => {
         let calls = 0
         const counted = native(

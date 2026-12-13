@@ -520,22 +520,24 @@ describe('a union whose tag sits under a fill field decodes as attempting does',
     })
 })
 
-describe('an option admits a value exactly where its codec writes the value', () => {
+describe('a union writes a value through an option exactly where the codec of the option writes the value', () => {
     for (const [kind, codec] of Object.entries(kinds)) {
         it(`holds for ${kind}`, () => {
             const option = optionOfTerm(termOf(codec as never))
+            const { encode } = altSem([option]).pair
             for (const [what, value] of Object.entries(values)) {
-                expect(option.admits(value), `${kind} and ${what}`).toBe(
-                    writes(option.codec.encode as never, value),
-                )
+                expect(
+                    !failed(encode(value as never, 0)),
+                    `${kind} and ${what}`,
+                ).toBe(writes(option.codec.encode as never, value))
             }
         })
     }
 
-    it('admits a literal of base string at its own value only', () => {
-        const option = optionOfTerm(termOf(string('A')))
-        expect(option.admits('A')).toBe(true)
-        expect(option.admits('B')).toBe(false)
+    it('writes through a literal of base string at its own value only', () => {
+        const { encode } = altSem([optionOfTerm(termOf(string('A')))]).pair
+        expect(encode('A' as never, 0)).toEqual({ S: 'A' })
+        expect(encode('B' as never, 0)).toBeInstanceOf(CodecError)
     })
 })
 
