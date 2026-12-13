@@ -326,6 +326,11 @@ describe('a slice of a table item', () => {
         expect(dogs.preconditions).toEqual([
             { segments: ['kind'], in: [{ S: 'DOG' }] },
         ])
+        // a DOG with no nick lies outside a pattern that requires nick, so no slice holds every DOG
+        expect(() =>
+            // @ts-expect-error the type of `extract` keeps the part of DOG that holds a nick, and a slice keeps whole variants
+            Sparse.slice(object({ kind: string('DOG'), nick: string })),
+        ).toThrow(RotoriseError)
     })
 
     it('keeps a variant that has no name that the pattern holds as optional, as extract keeps it', () => {
@@ -513,7 +518,7 @@ describe('the guard of a slice', () => {
                 ),
             },
         )
-        // @ts-expect-error the type refuses a pattern that narrows `x` of `B`, and the run time keeps the variants that fit
+        // no part of a `B` fits whole, so the type of `extract` and the run time both drop `B`
         expect(Overlap.slice(object({ x: string('a') })).preconditions).toEqual(
             [{ segments: ['kind'], in: [{ S: 'A' }] }],
         )
