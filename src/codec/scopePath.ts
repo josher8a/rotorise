@@ -60,7 +60,7 @@ import type {
     OffersAt,
     StepFrames,
 } from './pathModel'
-import type { LibraryInner } from './prisms'
+import { type LibraryInner, never } from './prisms'
 import type { Result } from './result'
 import {
     asPath,
@@ -132,7 +132,7 @@ export const childrenOf = (
                     ? codecOfTerm(field.def)
                     : rest
                       ? codecOfTerm(rest)
-                      : absent,
+                      : never,
             ]
         }
         case 'list': {
@@ -144,7 +144,7 @@ export const childrenOf = (
                     `a path cannot go to position ${segment} of a list with a suffix: the codec at a position past the prefix depends on the length of the value, and a path carries no length. Address a position in the prefix, or the list itself`,
                 )
             }
-            return [def.spread ? codecOfTerm(def.spread) : absent]
+            return [def.spread ? codecOfTerm(def.spread) : never]
         }
         case 'union':
             return acrossVariants(
@@ -268,7 +268,7 @@ const narrowAcross = (
         )
     }
     // A narrow that keeps no option leaves the bottom of the place, as `extract` of nothing gives
-    return kept.length > 0 ? kept : [codecOfTerm({ kind: 'never' })]
+    return kept.length > 0 ? kept : [never]
 }
 
 /**
@@ -438,9 +438,6 @@ const unresolvedAt = (path: string, partial: boolean): AnyCodec =>
             partial ? 'someVariants' : 'ambiguous',
         ),
     )
-
-/** The codec where a container admits no value at a segment. The walk refuses on use. */
-export const absent: AnyCodec = /* @__PURE__ */ codecOfTerm({ kind: 'never' })
 
 /**
  * An attribute path. Optionality is stripped at every level, so a path to an optional value is well
