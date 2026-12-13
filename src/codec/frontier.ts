@@ -9,7 +9,7 @@ import type {
     KindOfFrames,
 } from './pathModel'
 import type { CodecError } from './result'
-import type { Term } from './term'
+import type { MarkedField, Term } from './term'
 import { nodeOf, sameTerm } from './term'
 
 /**
@@ -100,7 +100,11 @@ export type StoredText<D> = D extends string | number | boolean
             : `${D}`
     : never
 
-/** A member is dropped when a clause key is absent from the member, or when the two types share no value. */
+/**
+ * A member is dropped when a clause key separates it. A clause key that admits the absent row
+ * (`optional`, `undefinable`) meets each member that may lack the key, so it separates a member only
+ * where the member holds the key on every value and the two types share no value.
+ */
 export type Narrowed<T, C> = T extends unknown
     ? true extends SeparatedAt<T, C>[keyof C]
         ? never
@@ -108,11 +112,24 @@ export type Narrowed<T, C> = T extends unknown
     : never
 
 type SeparatedAt<T, C> = {
-    [K in keyof C]: K extends keyof T
-        ? [T[K] & Decoded<C[K]>] extends [never]
-            ? true
+    [K in keyof C]: C[K] extends MarkedField<
+        'optional' | 'undefinable',
+        infer Inner
+    >
+        ? K extends keyof T
+            ? Record<never, never> extends Pick<T, K>
+                ? false
+                : undefined extends T[K]
+                  ? false
+                  : [T[K] & Decoded<Inner>] extends [never]
+                    ? true
+                    : false
             : false
-        : true
+        : K extends keyof T
+          ? [T[K] & Decoded<C[K]>] extends [never]
+              ? true
+              : false
+          : true
 }
 
 declare const pathValue: unique symbol

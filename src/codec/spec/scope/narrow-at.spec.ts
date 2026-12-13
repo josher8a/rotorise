@@ -9,7 +9,7 @@
  * keeps each option that the clause does not separate.
  */
 import { describe, expect, it } from 'vitest'
-import type { Decoded } from '../../codec'
+import type { AttributeCodec, AttributeOf, Decoded } from '../../codec'
 import {
     array,
     at as atOf,
@@ -901,5 +901,30 @@ describe('narrow as a value', () => {
             object({ type: string('COUNTER') }),
         )
         expect(value).not.toBeInstanceOf(CodecError)
+    })
+})
+
+/**
+ * **A clause that admits the absent row meets each member that may lack the key.** A codec type with
+ * no term takes the path route, where the decoded types decide. An `optional` clause key keeps a
+ * member that does not declare the key, as the run time keeps it.
+ */
+describe('a hand-typed codec narrows by the decoded types', () => {
+    const Both = union([
+        object({ kind: string('A'), y: string('p') }),
+        object({ kind: string('B'), x: string('q') }),
+    ])
+    const Hand = Both as unknown as AttributeCodec<
+        Decoded<typeof Both>,
+        AttributeOf<typeof Both>
+    >
+
+    it('keeps a member that lacks the key of an optional clause, as at run time', () => {
+        const kept = narrow(
+            atOf(Hand, []),
+            object({ x: optional(string('q')) }),
+        )
+        const lacking: Decoded<typeof kept> = { kind: 'A', y: 'p' }
+        expect(kept.encode(lacking)).not.toBeInstanceOf(CodecError)
     })
 })

@@ -100,16 +100,20 @@ const OPS = {
     exclude: { run: 'exclude(c, p)', fn: 'typeof exclude<typeof c{i}, typeof p{i}>', args: '[typeof c{i}, typeof p{i}]' },
     narrow: { run: 'narrow(l, p)', fn: 'typeof narrow<typeof l{i}, typeof p{i}>', args: '[typeof l{i}, typeof p{i}]' },
     extractAt: { run: 'extract(l, p)', fn: 'typeof extract<typeof l{i}, typeof p{i}>', args: '[typeof l{i}, typeof p{i}]' },
+    // a codec type with no term (hand-typed) takes the path route, and the decoded types decide (\`NarrowedBy\`)
+    // the route is coarser by its docstring (\`NarrowedBy\`), so a value that the type keeps and the run time drops is no fault
+    narrowHand: { run: 'narrow(m, p)', fn: 'typeof narrow<typeof m{i}, typeof p{i}>', args: '[typeof m{i}, typeof p{i}]', coarse: true },
 }
 const codecs = join(ROOT, 'src/codec/codec')
 const head = [
     `import { at, discriminatedUnion, exclude, extract, narrow, number, object, optional, string, undefinable, union } from '${codecs}'`,
-    `import type { Decoded } from '${codecs}'`,
+    `import type { AttributeCodec, AttributeOf, Decoded } from '${codecs}'`,
     `export const vals = [${values.join(', ')}] as const`,
     ...cases.flatMap((c, i) => [
         `export const c${i} = ${c.codec}`,
         `export const p${i} = ${c.pattern}`,
         `export const l${i} = at(c${i}, [])`,
+        `export const m${i} = at(c${i} as unknown as AttributeCodec<Decoded<typeof c${i}>, AttributeOf<typeof c${i}>>, [])`,
     ]),
 ]
 
@@ -120,14 +124,14 @@ const spec = [
     "import { it } from 'vitest'",
     `import { CodecError } from '${join(ROOT, 'src/codec/result')}'`,
     ...head,
-    `const all = [${cases.map((_, i) => `[c${i}, p${i}, l${i}]`).join(', ')}] as const`,
-    `const ops: Record<string, (c: never, p: never, l: never) => unknown> = { base: (c) => c, ${Object.entries(OPS)
-        .map(([name, op]) => `${name}: (c, p, l) => ${op.run}`)
+    `const all = [${cases.map((_, i) => `[c${i}, p${i}, l${i}, m${i}]`).join(', ')}] as const`,
+    `const ops: Record<string, (c: never, p: never, l: never, m: never) => unknown> = { base: (c) => c, ${Object.entries(OPS)
+        .map(([name, op]) => `${name}: (c, p, l, m) => ${op.run}`)
         .join(', ')} }`,
     "it('selection-check', () => {",
-    '    const out = all.map(([c, p, l]) => Object.fromEntries(Object.entries(ops).map(([name, op]) => {',
+    '    const out = all.map(([c, p, l, m]) => Object.fromEntries(Object.entries(ops).map(([name, op]) => {',
     "        let r: { encode: (v: unknown) => unknown }",
-    "        try { r = op(c as never, p as never, l as never) as typeof r } catch { return [name, 'refused'] }",
+    "        try { r = op(c as never, p as never, l as never, m as never) as typeof r } catch { return [name, 'refused'] }",
     "        return [name, vals.map((v) => { try { return r.encode(v) instanceof CodecError ? '0' : '1' } catch { return '0' } }).join('')]",
     '    })))',
     `    writeFileSync(${JSON.stringify(verdicts)}, JSON.stringify(out))`,
@@ -169,9 +173,13 @@ run.forEach((ops, i) => {
         lines.push(`type D_${t} = Decoded<ReturnType<F_${t}>>`)
         // a value that the base run time refuses lies outside every type of the case
         const refused = at(ops[name], '0').filter((k) => ops.base[k] === '1')
-        tags.push(`wide ${i} ${name}`, `unsound ${i} ${name}`, `incomplete ${i} ${name}`)
+        tags.push(`wide ${i} ${name}`)
         lines.push(`export const wide_${t}: 'ok' = null as unknown as ([D_${t}] extends [B${i}] ? 'ok' : 'wide')`)
-        lines.push(`export const uns_${t}: 'ok' = null as unknown as Shown<Unsound<D_${t}, B${i}, ${union(refused)}>>`)
+        if (!op.coarse) {
+            tags.push(`unsound ${i} ${name}`)
+            lines.push(`export const uns_${t}: 'ok' = null as unknown as Shown<Unsound<D_${t}, B${i}, ${union(refused)}>>`)
+        }
+        tags.push(`incomplete ${i} ${name}`)
         lines.push(`export const inc_${t}: 'ok' = null as unknown as Shown<Incomplete<D_${t}, B${i}, ${union(at(ops[name], '1'))}>>`)
     }
 })
