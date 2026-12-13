@@ -47,6 +47,7 @@ import type {
     TermOf,
 } from './term'
 import {
+    alwaysWritten,
     isBase,
     markField,
     nodeOf,
@@ -65,8 +66,7 @@ import {
  * A fill value is always written, so it still decides.
  */
 export const constantOf = (declared: Field): unknown => {
-    if (declared.mark === 'optional' || declared.mark === 'undefinable')
-        return undefined
+    if (!alwaysWritten(declared)) return undefined
     const t = declared.def
     // A single literal decides. `refine` and `legacy` change the value, and `optional` admits absence.
     // An adapter keeps the literal, so a numeric discriminator under `held` decides too.
@@ -288,7 +288,7 @@ export function object(
         const names = entryNames(key)
         if (names.length === 0) {
             const field = fieldOf(slot)
-            if (field.mark !== 'optional' && field.mark !== 'undefinable') {
+            if (alwaysWritten(field)) {
                 throw new CodecError(
                     'an open key entry must be optional, because a required wildcard means at least one matching key',
                 )

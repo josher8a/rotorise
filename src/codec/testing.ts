@@ -34,6 +34,7 @@ import { accepts, holds, termOf } from './denote'
 import { asPath, Disagreement, setOwn } from './result'
 import type { GroundKind, Term } from './term'
 import {
+    alwaysWritten,
     holdsNoValue,
     isOpaqueSugar,
     nodeOf,
@@ -1389,8 +1390,9 @@ export const shrinkOf = (
                 }
             }
             for (const name in fields) {
-                const mark = fields[name]?.mark
-                if (mark !== 'optional' && mark !== 'undefinable') continue
+                const field = fields[name]
+                if (field === undefined || alwaysWritten(field)) continue
+                const { mark } = field
                 if (!Object.hasOwn(held, name)) continue
                 if (mark === 'undefinable') {
                     if (held[name] === undefined) continue

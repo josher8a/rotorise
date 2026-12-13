@@ -25,6 +25,7 @@ import type {
 } from './term'
 import {
     absentBelow,
+    alwaysWritten,
     clauseForm,
     holdsNoValue,
     isBase,
@@ -687,12 +688,12 @@ export const below = (
 const presenceParts = (
     field: Field,
 ): { readonly absent?: Field; readonly present: Field } =>
-    field.mark === 'optional' || field.mark === 'undefinable'
-        ? {
+    alwaysWritten(field)
+        ? { present: field }
+        : {
               absent: withDef(field, { kind: 'never' }),
               present: markField('req', field.def),
           }
-        : { present: field }
 
 /** The input is a declared mark that is not `req`. `undefinable` keeps its mark, and every other input becomes `optional`. */
 export const underMark = (mark: Field['mark'], held: Term): Field =>
