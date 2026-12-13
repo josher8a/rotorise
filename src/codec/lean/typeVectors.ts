@@ -50,6 +50,7 @@ import {
 } from '../term'
 import { arbitraryOf, rngFrom } from '../testing'
 import { own } from '../value'
+import { callOf } from './alphabet'
 import type { PathStep, PathVectors, SliceCase } from './lean'
 import { hostAt, LeanUnemittable, leanClosedOf } from './lean'
 
@@ -371,34 +372,36 @@ export const printerOf = (
         }
     }
 
+    /** A caller's adapter prints as the call of `alphabet.ts` that made it, so the run time can build the codec. */
     const adapterOf = (t: TermNode<'held'>) => {
-        let name = adapters.get(t.f)
+        let name = adapters.get(t.adapt)
         if (name === undefined) {
-            const local = `adapter${fresh++}`
-            name = full(local)
-            const inner = typeText(t.inner)
-            const outer = typeText(t.outer)
+            const call = callOf(t.adapt)
+            if (call === undefined)
+                return refuse(at, 'an adapter that `alphabet.ts` did not make')
+            name = full(`adapter${fresh++}`)
             declare(
                 'adapter',
                 lean(t),
-                `export const ${name} = { encode: (_v: ${outer}): Result<${inner}> => { throw new Error('stub') }, decode: (_t: ${inner}): Result<${outer}> => { throw new Error('stub') } }`,
+                `export const ${name} = ${call(typeText(t.outer), typeText(t.inner))}`,
             )
-            adapters.set(t.f, name)
+            adapters.set(t.adapt, name)
         }
         return name
     }
 
-    /** A caller's predicate. One closure serves each refinement of the pool, so the stub is generic. */
+    /** A caller's predicate prints as the name that `alphabet.ts` gives it. */
     const predicateOf = (is: unknown) => {
         let name = predicates.get(is)
         if (name === undefined) {
-            const local = `predicate${fresh++}`
-            name = full(local)
+            const call = callOf(is)
+            if (call === undefined)
+                return refuse(at, 'a predicate that `alphabet.ts` did not make')
+            name = full(`predicate${fresh++}`)
             declare(
                 'predicate',
                 'predicate',
-                // 'zz' is a literal that no pool literal holds
-                `export const ${name} = <V,>(v: V): v is V => String(v) !== 'zz'`,
+                `export const ${name} = ${call('', '')}`,
             )
             predicates.set(is, name)
         }
@@ -1311,7 +1314,7 @@ const codecsHeader = [
     `import { DynamoNumber, isNumeral, isStoredNumeral } from '${library}/attribute'`,
     `import { native } from '${library}/native'`,
     `import { orThrow } from '${library}/result'`,
-    `import type { Result } from '${library}/result'`,
+    `import { identity, nonEmptyX, notNull, notZz, shifted } from '${library}/lean/alphabet'`,
 ]
 
 // `encodes` rejects a key that the attribute type does not write

@@ -104,6 +104,7 @@ HOST_ORDER = [
     ("codec/native.ts", "none: the marshaller of the SDK, a migration aid outside the model"),
     ("codec/lean/lean.ts", "Bridge/Vectors.lean, Bridge/Rows.lean, Bridge/ScopePaths.lean, Bridge/KeyRows.lean, Bridge/ConditionRows.lean, Bridge/ItemRows.lean and Bridge/UpdateRows.lean: the emitter of the vectors. Each emitted module imports one of these"),
     ("codec/testing.ts", "Dynamo/Alg/Codec.lean and Dynamo/Lang/ScopeSound.lean: the laws, run as checks on a codec that a term gives, where `Closed.sound` proves them"),
+    ("codec/lean/alphabet.ts", "none: the caller code that a vector may hold, each adapter and predicate a named generator, so the printed source builds the codec that the pool built. The Lean side binds each one as a variable"),
     ("codec/lean/typeVectors.ts", "none: the type bridge. The file states each decision of the run time to the type checker, and `type_bridge.py` compares the two"),
     ("Rotorise.ts", "Dynamo/Alg/DerivedKey.lean, Dynamo/Alg/DerivedItem.lean, Dynamo/Alg/KeyMatch.lean, Dynamo/Alg/KeyItem.lean, Dynamo/Alg/KeyUpdate.lean and Dynamo/Alg/KeyCondition.lean: the key layer, over the codecs"),
     ("index.ts", "none: the published names of the package, re-exported from `./Rotorise` with no declaration"),

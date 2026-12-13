@@ -84,6 +84,7 @@ import {
     rngFrom,
     structuralEquals,
 } from '../testing'
+import { identity, nonEmptyX, notNull, notZz, shifted } from './alphabet'
 import type {
     DisjointPair,
     FitRow,
@@ -209,8 +210,6 @@ const setable: readonly (readonly [string, () => AnyCodec])[] = [
 ]
 /** A `ref` that no scope binds: a free variable, and each codec that reads it an open fragment. */
 const undeclared = ref('undeclared')
-/** A caller's predicate: the theorem binds the predicate as a variable. */
-const callerPredicate = (v: unknown): v is unknown => v !== 'zz'
 const names = ['a', 'b', 'c']
 
 /** A union that a constructor accepted, and the discriminators where the union is a dissection. */
@@ -397,9 +396,7 @@ const draw = (depth: number): Entry => {
             const c = draw(depth - 1)
             return {
                 name: `refine(${c.name},caller)`,
-                codec: erase(
-                    refine(c.codec as never, callerPredicate as never),
-                ),
+                codec: erase(refine(c.codec as never, notZz as never)),
             }
         }
         case 9: {
@@ -409,14 +406,7 @@ const draw = (depth: number): Entry => {
             return {
                 name: `held(${c.name},${side},caller)`,
                 codec: erase(
-                    held(
-                        c.codec as never,
-                        outer as never,
-                        {
-                            encode: (v: never) => v,
-                            decode: (t: never) => t,
-                        } as never,
-                    ),
+                    held(c.codec as never, outer as never, identity() as never),
                 ),
             }
         }
@@ -1060,11 +1050,7 @@ const typeOnlySlices: readonly SliceCase[] = (() => {
  */
 const typeOnlyMeets: readonly MeetPair[] = (() => {
     const widened = legacy({ current: string, older: decimal })
-    const shifted = () =>
-        held(number, number, {
-            encode: (v: number) => v + 1,
-            decode: (v: number) => v - 1,
-        })
+    const shiftedNumber = () => held(number, number, shifted())
     return [
         [string, opaque('lossy')],
         [opaque('lossy'), string],
@@ -1073,7 +1059,7 @@ const typeOnlyMeets: readonly MeetPair[] = (() => {
         [decimal, decimal],
         [widened, decimal('1')],
         // two adapters of a caller with one type: the run time tells them apart by identity
-        [shifted(), shifted()],
+        [shiftedNumber(), shiftedNumber()],
     ].map(([left, right]) => ({
         left: erase(left),
         right: erase(right),
@@ -1690,7 +1676,7 @@ const cycleMember = (): PathVectors => {
         A: object({
             s: union([
                 object({ x: string }),
-                refine(ref('B'), (v: unknown): v is unknown => v !== null),
+                refine(ref('B'), notNull as never),
             ]),
         }),
         B: array(ref('A')),
@@ -1771,10 +1757,7 @@ const nestedClause = (): PathVectors => ({
  * functions apart by identity and finds one codec at the path.
  */
 const callerClause = (): PathVectors => {
-    const h = refine(
-        object({ x: string }),
-        (v): v is { x: string } => v.x.length > 0,
-    )
+    const h = refine(object({ x: string }), nonEmptyX)
     return {
         name: 'path_clause_caller',
         codec: erase(object({ op: union([h, h]) })),
@@ -2782,6 +2765,31 @@ describe('the generated pool, against the model', () => {
         },
     )
 
+    const writeTypeFiles = (): string => {
+        const types = join(process.cwd(), 'formal', '.pool.types')
+        mkdirSync(types, { recursive: true })
+        for (const [file, text] of typeFiles())
+            writeFileSync(join(types, file), text)
+        return types
+    }
+
+    /**
+     * **The printed codecs build at run time, as the pool built them.** Each adapter and predicate of
+     * a caller prints as the call of `alphabet.ts` that made it, so node builds each codec of the
+     * file, a `fill` that writes its value through an adapter included. The run time and the type
+     * checker then read one source text.
+     */
+    emitOnly(
+        'the printed codecs build at run time, as the pool built them',
+        async () => {
+            const types = writeTypeFiles()
+            const built: Record<string, unknown> = await import(
+                join(types, 'codecs.ts')
+            )
+            expect(Object.keys(built).length).toBeGreaterThan(0)
+        },
+    )
+
     /**
      * **The type of a slice and of a path states the decision of the run time.** Each check is one
      * decision of the run time, put to the type checker. The gate compiles the files and holds the
@@ -2790,12 +2798,7 @@ describe('the generated pool, against the model', () => {
      */
     emitOnly('emits the type vectors for the gate', () => {
         const files = typeFiles()
-        if (process.env.EMIT_LEAN_REFUSALS) {
-            const types = join(process.cwd(), 'formal', '.pool.types')
-            mkdirSync(types, { recursive: true })
-            for (const [file, text] of files)
-                writeFileSync(join(types, file), text)
-        }
+        if (process.env.EMIT_LEAN_REFUSALS) writeTypeFiles()
         // a resolved path row has a `decoded` row, but where the codec draws no value
         const rows: readonly { readonly id: string }[] = JSON.parse(
             files.find(([file]) => file === 'rows.json')?.[1] ?? '[]',
@@ -3945,7 +3948,7 @@ describe('arbitraryOf refuses a recursive codec that holds no finite value, and 
             ['never or null', erase(nullable(never as never))],
             [
                 'a refinement over never',
-                erase(refine(never as never, callerPredicate as never)),
+                erase(refine(never as never, notZz as never)),
             ],
         ]
     }
