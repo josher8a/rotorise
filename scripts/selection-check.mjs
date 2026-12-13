@@ -100,13 +100,16 @@ const OPS = {
     exclude: { run: 'exclude(c, p)', fn: 'typeof exclude<typeof c{i}, typeof p{i}>', args: '[typeof c{i}, typeof p{i}]' },
     narrow: { run: 'narrow(l, p)', fn: 'typeof narrow<typeof l{i}, typeof p{i}>', args: '[typeof l{i}, typeof p{i}]' },
     extractAt: { run: 'extract(l, p)', fn: 'typeof extract<typeof l{i}, typeof p{i}>', args: '[typeof l{i}, typeof p{i}]' },
-    // a codec type with no term (hand-typed) takes the path route, and the decoded types decide (\`NarrowedBy\`)
-    // the route is coarser by its docstring (\`NarrowedBy\`), so a value that the type keeps and the run time drops is no fault
+    drop: { run: 'drop(l, p)', fn: 'typeof drop<typeof l{i}, typeof p{i}>', args: '[typeof l{i}, typeof p{i}]' },
+    // a codec type with no term (hand-typed) takes the path route, and the decoded types decide. The docstrings
+    // of `NarrowedBy` and `drop` state that this route is coarser, so a value that the type keeps and the run
+    // time drops is no fault there (`coarse`)
+    dropHand: { run: 'drop(m, p)', fn: 'typeof drop<typeof m{i}, typeof p{i}>', args: '[typeof m{i}, typeof p{i}]', coarse: true },
     narrowHand: { run: 'narrow(m, p)', fn: 'typeof narrow<typeof m{i}, typeof p{i}>', args: '[typeof m{i}, typeof p{i}]', coarse: true },
 }
 const codecs = join(ROOT, 'src/codec/codec')
 const head = [
-    `import { at, discriminatedUnion, exclude, extract, narrow, number, object, optional, string, undefinable, union } from '${codecs}'`,
+    `import { at, discriminatedUnion, drop, exclude, extract, narrow, number, object, optional, string, undefinable, union } from '${codecs}'`,
     `import type { AttributeCodec, AttributeOf, Decoded } from '${codecs}'`,
     `export const vals = [${values.join(', ')}] as const`,
     ...cases.flatMap((c, i) => [
