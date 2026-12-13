@@ -76,6 +76,7 @@ import type { SetFamily, SetFault, Shape } from './value'
 import {
     asRecord,
     carriedBy,
+    caught,
     describeShape,
     expect,
     faultOfSet,
@@ -87,7 +88,6 @@ import {
     rendered,
     sameLiteral,
     shapeOf,
-    thrownReason,
 } from './value'
 
 export const literalOf = (
@@ -477,15 +477,11 @@ export const bodySem = (
 /** The adapter is caller code, so a throw refuses the value. The compiled read calls the same guard. */
 const guarded =
     <A, B>(convert: (value: A) => B, direction: 'writing' | 'reading') =>
-    (value: A): Result<B> => {
-        try {
-            return convert(value)
-        } catch (thrown) {
-            return new CodecError(
-                `the conversion for ${direction} this attribute threw: ${thrownReason(thrown)}`,
-            )
-        }
-    }
+    (value: A): Result<B> =>
+        caught(
+            () => convert(value),
+            `the conversion for ${direction} this attribute threw`,
+        )
 
 /** The read of one `held` node after its inner read, as `heldThrough` reads it. */
 export const readThrough = (
@@ -523,15 +519,8 @@ const heldThrough = (
 const ask = (
     holds: (value: unknown) => boolean,
     value: unknown,
-): boolean | CodecError => {
-    try {
-        return holds(value)
-    } catch (thrown) {
-        return new CodecError(
-            `the predicate of this refinement threw: ${thrownReason(thrown)}`,
-        )
-    }
-}
+): boolean | CodecError =>
+    caught(() => holds(value), 'the predicate of this refinement threw')
 
 /**
  * A pair narrowed by a predicate on values. Both halves gate on the same predicate.
@@ -1642,15 +1631,11 @@ export const legacyPair = (
             if (!failed(read)) return read
             // the older reader is the caller's, so it may throw rather than return, and
             // the throw is a refusal of this read, as `held` reads a throw of the caller
-            let older_: unknown = from.decode(attribute, enclosing)
-            try {
-                if (!failed(older_) && older !== undefined)
-                    older_ = older(older_)
-            } catch (thrown) {
-                older_ = new CodecError(
-                    `the older reader threw: ${thrownReason(thrown)}`,
-                )
-            }
+            const stored = from.decode(attribute, enclosing)
+            const older_ =
+                failed(stored) || older === undefined
+                    ? stored
+                    : caught(() => older(stored), 'the older reader threw')
             if (!failed(older_)) {
                 if (!writesAt(current, older_, enclosing)) {
                     return new CodecError(

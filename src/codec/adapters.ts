@@ -35,7 +35,7 @@ import type {
     TermOf,
 } from './term'
 import { storedAlternatives } from './term'
-import { namedLiteral, sameLiteral, thrownReason } from './value'
+import { caught, namedLiteral, sameLiteral, thrownReason } from './value'
 
 export type RefineOptions<Narrow> = {
     /** Supply it when few inner values pass `is`: the fallback filters, and a strict predicate starves it. */
@@ -58,13 +58,9 @@ export const fillRefusal = (
     filledCodec: AnyCodec,
     value: unknown,
 ): CodecError | undefined => {
-    try {
-        const written = encodeAny(filledCodec, value)
-        return failed(written) ? written : undefined
-    } catch (thrown) {
-        // a getter of the caller's value can throw inside `encode`
-        return new CodecError(thrownReason(thrown))
-    }
+    // a getter of the caller's value can throw inside `encode`
+    const written = caught(() => encodeAny(filledCodec, value))
+    return failed(written) ? written : undefined
 }
 
 /** `held` and `legacy` are walls: an argument of a wall reaches no entry on a cycle. */

@@ -91,6 +91,18 @@ export const describeShape = (value: unknown): string =>
 export const thrownReason = (thrown: unknown): string =>
     thrown instanceof Error ? thrown.message : rendered(thrown)
 
+/** Caller code can throw, and a throw is a refusal of the value, with the text of the throw after `prefix`. */
+export const caught = <T>(run: () => T, prefix?: string): T | CodecError => {
+    try {
+        return run()
+    } catch (thrown) {
+        const reason = thrownReason(thrown)
+        return new CodecError(
+            prefix === undefined ? reason : `${prefix}: ${reason}`,
+        )
+    }
+}
+
 /**
  * Each decode entry asks this, because it reads the item from outside the program. A whole-item encode asks it too: a class instance writes a row that decodes as a plain object.
  */
