@@ -1,10 +1,11 @@
 // The type of a selection against the run time of the selection, on random codecs.
 //
-//   node scripts/selection-check.mjs <work dir> [--cases N] [--seed S]
+//   node scripts/selection-check.mjs <work dir> [--cases N] [--seed S] [--nested]
 //
 // A case is a `union` or a `discriminatedUnion` of two or three tagged objects, with the names `x` and
 // `y` absent, required, `optional` or `undefinable`, and a pattern that is an object or a union of two
-// objects. Each selection of the case encodes each value of a fixed set at run time. The compiler then
+// objects. With `--nested`, the name `y` holds an object or a union of two objects, with the inner names `u`
+// and `w`, in place of a scalar. Each selection of the case encodes each value of a fixed set at run time. The compiler then
 // reads the decoded type of the selection at each value.
 //
 // The base codec is the control. A TypeScript object type is open, and `undefined` meets `optional`
@@ -35,6 +36,7 @@ const option = (name, fallback) => {
 }
 const CASES = option('--cases', 300)
 const SEED = option('--seed', 11)
+const NESTED = rest.includes('--nested')
 
 // mulberry32: one seed gives one sequence on each platform
 const rng = (() => {
@@ -58,9 +60,10 @@ const TAGS = ['A', 'B', 'C']
 const NAMES = ['x', 'y']
 
 const SAMPLES = ['ABSENT', 'undefined', "'p'", "'q'", "'r'", '1']
+const INNER = ['ABSENT', 'undefined', '{}', "{ u: 'p' }", "{ u: 'q' }", '{ u: undefined }', "{ w: 'p' }", "{ u: 'p', w: 'q' }"]
 const values = TAGS.flatMap((tag) =>
     SAMPLES.flatMap((x) =>
-        SAMPLES.map((y) => {
+        (NESTED ? INNER : SAMPLES).map((y) => {
             const fields = [`kind: '${tag}'`]
             for (const [name, v] of [['x', x], ['y', y]]) if (v !== 'ABSENT') fields.push(`${name}: ${v}`)
             return `{ ${fields.join(', ')} }`
@@ -68,13 +71,25 @@ const values = TAGS.flatMap((tag) =>
     ),
 )
 
+// a nested field: an object with one inner name, or a union of two objects, wrapped as a field. The
+// decoded type of `object({})` is `{}`, which TypeScript holds open, so no inner object is empty
+const inner = (kinds) => {
+    const one = (name) => `object({ ${name}: ${slot(pick(kinds.filter((k) => k !== 'absent')))} })`
+    const def = rng() < 0.6 ? one('u') : `union([${one('u')}, ${one('w')}])`
+    return { req: def, opt: `optional(${def})`, und: `undefinable(${def})` }[pick(['req', 'opt', 'und'])]
+}
+const field = (name, kinds) => {
+    if (NESTED && name === 'y') return pick([0, 1, 2, 3]) === 0 ? 'absent' : inner(kinds)
+    const k = pick(kinds)
+    return k === 'absent' ? 'absent' : slot(k)
+}
 const pattern = () => {
     const fields = []
     const tag = pick(['absent', 'A', 'AB', 'str'])
     if (tag !== 'absent') fields.push(`kind: ${{ A: "string('A')", AB: "string('A', 'B')", str: 'string' }[tag]}`)
     for (const name of NAMES) {
-        const k = pick(PATTERN)
-        if (k !== 'absent') fields.push(`${name}: ${slot(k)}`)
+        const f = field(name, PATTERN)
+        if (f !== 'absent') fields.push(`${name}: ${f}`)
     }
     return `object({ ${fields.join(', ')} })`
 }
@@ -83,8 +98,8 @@ const cases = Array.from({ length: CASES }, () => {
     const members = tags.map((tag) => {
         const fields = [`kind: string('${tag}')`]
         for (const name of NAMES) {
-            const k = pick(MEMBER)
-            if (k !== 'absent') fields.push(`${name}: ${slot(k)}`)
+            const f = field(name, MEMBER)
+            if (f !== 'absent') fields.push(`${name}: ${f}`)
         }
         return `object({ ${fields.join(', ')} })`
     })
@@ -223,5 +238,5 @@ for (const f of found) {
     console.log(`FAIL  ${f.kind} ${f.name} case ${f.i}: ${c.codec} by ${c.pattern}${f.values.length > 0 ? ` at ${f.values.slice(0, 3).join(', ')}` : ''}`)
 }
 const ran = run.length * Object.keys(OPS).length
-console.log(`SELECTION cases=${CASES} seed=${SEED} values=${values.length} calls=${ran} disagreements=${found.length}`)
+console.log(`SELECTION cases=${CASES} seed=${SEED}${NESTED ? ' nested' : ''} values=${values.length} calls=${ran} disagreements=${found.length}`)
 process.exit(found.length === 0 ? 0 : 1)

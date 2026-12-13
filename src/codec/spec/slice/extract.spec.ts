@@ -51,6 +51,7 @@ import {
     ref,
     scope,
     string,
+    undefinable,
     union,
 } from '../../codec'
 import { dynamoNumber } from '../../prisms'
@@ -1580,5 +1581,66 @@ describe('a bound ref reads as its target at the split of a list field', () => {
         expect(optionsOf(sliced)).toHaveLength(2)
         expect(() => encode(sliced, 'b')).toThrow()
         expect(encode(sliced, 'a')).toBeDefined()
+    })
+})
+
+describe('a field that holds a union of objects slices through the marks of both sides', () => {
+    it('keeps the part of a member that fits an optional field of the pattern, as at run time', () => {
+        const byKind = union([
+            object({
+                kind: string('A'),
+                y: union([
+                    object({ u: string('p', 'q') }),
+                    object({ w: undefinable(string('p')) }),
+                ]),
+            }),
+            object({ kind: string('B'), y: optional(object({ u: number })) }),
+        ])
+        const kept = extract(
+            byKind,
+            object({ kind: string('A'), y: optional(object({ u: string })) }),
+        )
+        const inside: Decoded<typeof kept> = { kind: 'A', y: { u: 'p' } }
+        expect(kept.encode(inside)).not.toBeInstanceOf(CodecError)
+    })
+
+    it('keeps the present part of a member that fits an undefinable field of the pattern, as at run time', () => {
+        const byKind = union([
+            object({
+                kind: string('A'),
+                y: optional(
+                    union([
+                        object({ u: string('p') }),
+                        object({ w: string('q') }),
+                    ]),
+                ),
+            }),
+        ])
+        const kept = extract(
+            byKind,
+            object({ y: undefinable(object({ u: string })) }),
+        )
+        const inside: Decoded<typeof kept> = { kind: 'A', y: { u: 'p' } }
+        expect(kept.encode(inside)).not.toBeInstanceOf(CodecError)
+    })
+
+    it('drops a member whose field may be absent and does not fit whole, because the run time splits such a field at presence alone', () => {
+        const byKind = union([
+            object({
+                kind: string('A'),
+                y: undefinable(object({ u: string('p') })),
+            }),
+            object({
+                kind: string('B'),
+                y: undefinable(object({ u: number })),
+            }),
+        ])
+        const kept = extract(
+            byKind,
+            object({ y: undefinable(object({ u: number })) }),
+        )
+        // @ts-expect-error the extraction holds no A
+        const a: Decoded<typeof kept> = { kind: 'A', y: undefined }
+        expect(kept.encode(a)).toBeInstanceOf(CodecError)
     })
 })

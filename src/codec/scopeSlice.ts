@@ -66,6 +66,7 @@ import type {
     locatedFrom,
     OfParts,
     OptionsMark,
+    SlotOf,
     sliceKey,
     Term,
     TermNode,
@@ -503,49 +504,58 @@ type SliceKeys<
                 ? SlicePresence<S, K, R, PS, PS[K], Leaf, Nested>
                 : FitsCodec<S[K], PS[K]> extends 't'
                   ? SliceKeys<S, R, PS, Leaf, Nested>
-                  : HasFixed<S[K], PS[K]> extends true
-                    ? FixedElements<S[K]>['length'] extends FixedElements<
-                          PS[K]
-                      >['length']
-                        ? SlicePositions<
-                              S,
-                              R,
-                              PS,
-                              K,
-                              FixedElements<S[K]>,
-                              FixedElements<PS[K]>,
-                              Leaf,
-                              Nested
-                          >
-                        : SliceKeys<S, R, PS, Leaf | 'f', Nested>
-                    : [FieldSpecList<S[K]>] extends [never]
-                      ? SliceKeys<S, R, PS, Leaf | LeafFit<S[K], PS[K]>, Nested>
-                      : [FieldSpecList<PS[K]>] extends [never]
+                  : // the run time splits a declared mark other than `req` at presence alone
+                    SlotOf<S[K]>[0] extends 'fill' | 'optional' | 'undefinable'
+                    ? SliceKeys<S, R, PS, Leaf | 'f', Nested>
+                    : HasFixed<S[K], PS[K]> extends true
+                      ? FixedElements<S[K]>['length'] extends FixedElements<
+                            PS[K]
+                        >['length']
+                          ? SlicePositions<
+                                S,
+                                R,
+                                PS,
+                                K,
+                                FixedElements<S[K]>,
+                                FixedElements<PS[K]>,
+                                Leaf,
+                                Nested
+                            >
+                          : SliceKeys<S, R, PS, Leaf | 'f', Nested>
+                      : [FieldSpecList<S[K]>] extends [never]
                         ? SliceKeys<
                               S,
                               R,
                               PS,
-                              Leaf | FitsCodec<S[K], PS[K]>,
+                              Leaf | LeafFit<S[K], PS[K]>,
                               Nested
                           >
-                        : SliceSummands<
-                                FieldSpecList<S[K]>,
-                                FieldSpecList<PS[K]>
-                            > extends {
-                                keep: infer Kp extends readonly unknown[]
-                                rest: infer Rs extends readonly unknown[]
-                            }
+                        : [FieldSpecList<Marks<PS[K]>>] extends [never]
                           ? SliceKeys<
                                 S,
                                 R,
                                 PS,
-                                Leaf,
-                                [
-                                    ...Nested,
-                                    NestedKey<K, Kp, Rs, FieldSpecList<S[K]>>,
-                                ]
+                                Leaf | FitsCodec<S[K], PS[K]>,
+                                Nested
                             >
-                          : never
+                          : SliceSummands<
+                                  FieldSpecList<S[K]>,
+                                  FieldSpecList<Marks<PS[K]>>
+                              > extends {
+                                  keep: infer Kp extends readonly unknown[]
+                                  rest: infer Rs extends readonly unknown[]
+                              }
+                            ? SliceKeys<
+                                  S,
+                                  R,
+                                  PS,
+                                  Leaf,
+                                  [
+                                      ...Nested,
+                                      NestedKey<K, Kp, Rs, FieldSpecList<S[K]>>,
+                                  ]
+                              >
+                            : never
             : AbsentBelow<'optional', SlotMarkOf<PS[K]>> extends 't'
               ? SliceKeys<S, R, PS, Leaf, Nested>
               : SliceKeys<S, R, PS, Leaf | 'f', Nested>
@@ -597,9 +607,9 @@ type SlotSlice<A, P> = FitsCodec<A, P> extends 't'
     ? { fit: 't' }
     : [FieldSpecList<A>] extends [never]
       ? { fit: LeafFit<A, P> }
-      : [FieldSpecList<P>] extends [never]
+      : [FieldSpecList<Marks<P>>] extends [never]
         ? { fit: FitsCodec<A, P> }
-        : SliceSummands<FieldSpecList<A>, FieldSpecList<P>>
+        : SliceSummands<FieldSpecList<A>, FieldSpecList<Marks<P>>>
 /**
  * The fit of a slot that carries no spec. The run time splits a slot whose summands are all objects,
  * through each `ref`, and an object summand of the pattern keeps a part. The type reads no summand
