@@ -24,6 +24,7 @@ jobs:
       - run: npm run check
       - run: npm run format:ci
       - run: node scripts/infer-shadow.mjs
+      - run: bash scripts/selection-check.sh
 
   test:
     runs-on: ubuntu-latest
