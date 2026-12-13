@@ -648,14 +648,17 @@ export type KeepsFit<Keep extends boolean, F extends Fit> = Keep extends true
       ? false
       : true
 
+/**
+ * Two clauses over literals of one base are at one form where the adapters agree. `sameAdapter` holds
+ * only for one `held` term, or for one library pair, whose `via` fixes the kind of the held side.
+ */
 const sameForm = (
     a: Omit<NameForm, 'required'>,
     b: Omit<NameForm, 'required'>,
 ): boolean =>
-    a.form === b.form &&
-    (a.adapter === undefined || b.adapter === undefined
+    a.adapter === undefined || b.adapter === undefined
         ? a.adapter === b.adapter
-        : sameAdapter(a.adapter, b.adapter))
+        : sameAdapter(a.adapter, b.adapter)
 
 /**
  * The meet of `a` as written and `p` open equals `a`, up to a refinement. The host cannot read the
