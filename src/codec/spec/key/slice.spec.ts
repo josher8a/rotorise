@@ -386,6 +386,25 @@ describe('a slice of a table item', () => {
         )
     })
 
+    it('names the refusal of a variant, where another variant of the slice gives a patch', () => {
+        // a DOG holds `ownerId` and rebuilds `SK`, and a CAT holds no `ownerId`: the variants disagree
+        const alone = Pets.slice(object({ kind: string('CAT') })).keyUpdates({
+            ownerId: 'o',
+        } as never)
+        const both = Pets.slice(
+            object({ kind: string('DOG', 'CAT') }),
+        ).keyUpdates({ ownerId: 'o' } as never)
+        expect(alone).toBeInstanceOf(CodecError)
+        expect(both).toBeInstanceOf(CodecError)
+        expect((both as CodecError).kind).toBe('slice')
+        expect((both as CodecError).message).toContain(
+            "the variant 'CAT' of the slice refuses this change",
+        )
+        expect((both as CodecError).message).toContain(
+            (alone as CodecError).message,
+        )
+    })
+
     it('refuses a name that a variant of the slice does not hold', () => {
         const refused = Pets.slice(object({ kind: string('CAT') })).keyUpdates({
             ownerId: 'o',

@@ -3528,7 +3528,7 @@ type SliceOf<Entity, Schema, Roles, CodecSpec> = <
 export type TableSlice<Entity, Schema, Roles, CodecSpec, Literal> = {
     /**
      * The key update that every variant of the slice gives. Where two variants give different
-     * updates, the refusal is a value of the kind `slice`.
+     * updates, or one refuses and another gives an update, the refusal is a value of the kind `slice`.
      */
     keyUpdates: <const Changed extends ChangeShape<Entity>>(
         changed: Changed &
@@ -5192,7 +5192,8 @@ const buildTable = (
      * A slice is the sugar of `extract`: the table over `item(extract(codec, pattern))`. The item
      * holds one variant of the slice, and the update does not know which. A variant reads the
      * decided values with the tag at its literal. The update of the slice is the update that every
-     * variant gives, and a refusal where two variants disagree.
+     * variant gives, and a refusal of the kind `slice` where two variants disagree. A variant that
+     * refuses disagrees with a variant that gives an update, and the message names the refusal.
      */
     const slice = (pattern: unknown) => {
         if (!isTagged(attributes))
@@ -5219,10 +5220,18 @@ const buildTable = (
                     'decided',
                 )
             const first = updateKeys(changed, head)
-            const differs = tail.findIndex(
-                (dec) => !sameUpdate(first, updateKeys(changed, dec)),
-            )
+            const rest = tail.map((dec) => updateKeys(changed, dec))
+            const differs = rest.findIndex((one) => !sameUpdate(first, one))
             if (differs === -1) return first
+            // a variant that refuses and a variant that gives a patch disagree: the message names the refusal
+            const each = [first, ...rest]
+            const refusing = each.findIndex(failed)
+            const refusal = each[refusing]
+            if (refusal !== undefined && failed(refusal))
+                return keyRefusal(
+                    `the variant '${literals[refusing]}' of the slice refuses this change, and another variant of the slice gives a key update. The update of a slice is the update that every variant gives, so slice to the variants that admit the change. The refusal of '${literals[refusing]}': ${refusal.message}`,
+                    'slice',
+                )
             return keyRefusal(
                 `the variants '${literals[0]}' and '${literals[differs + 1]}' of the slice give different key updates for this change. The update of a slice is the update that every variant gives, so slice to the variants that agree.`,
                 'slice',
