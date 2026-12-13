@@ -107,7 +107,7 @@ import {
 import { own } from './value'
 
 /** A segment never throws, so the option order of a union never decides whether the answer is a value or a refusal. */
-export const childrenAt = (
+export const codecsAtSegment = (
     codec: AnyCodec,
     segment: string | number,
     cycles: Cycles,
@@ -168,7 +168,11 @@ export const childrenAt = (
                 `a path cannot go into an adapter at '${segment}': the adapter converts the whole value, and a write at the path writes one part of the stored value without the conversion. Address the attribute itself`,
             )
         case 'ref':
-            return childrenAt(codecOfTerm(usedTargetOf(def)), segment, cycles)
+            return codecsAtSegment(
+                codecOfTerm(usedTargetOf(def)),
+                segment,
+                cycles,
+            )
         // `opaque` admits every value, so the codec at each segment is `opaque` again
         case 'opaq':
             return [codec]
@@ -214,7 +218,7 @@ const acrossVariants = (
 ): readonly AnyCodec[] | CodecError => {
     let reached: readonly AnyCodec[] = []
     for (const variant of variants) {
-        const children = childrenAt(variant, segment, cycles)
+        const children = codecsAtSegment(variant, segment, cycles)
         if (children instanceof CodecError) return children
         for (const child of children) reached = including(reached, child)
     }
