@@ -946,10 +946,13 @@ type Separates<H, CT> = H extends [infer T0, infer E0 extends unknown[]]
  * (`true`), and `drop` removes an option that shares a value with the clause (`false`). An undecided
  * option stays on each side, so each type holds every value that the run time keeps.
  */
-type KeptOptions<Hs, CT, Out extends boolean> = Hs extends [infer H, ...infer R]
+type KeptBySeparation<Hs, CT, Out extends boolean> = Hs extends [
+    infer H,
+    ...infer R,
+]
     ? [Separates<H, CT>] extends [Out]
-        ? KeptOptions<R, CT, Out>
-        : [H, ...KeptOptions<R, CT, Out>]
+        ? KeptBySeparation<R, CT, Out>
+        : [H, ...KeptBySeparation<R, CT, Out>]
     : []
 /** Whether the test shows that the option shares a value with the clause. */
 export type SharesValue<H, CT> = [Separates<H, CT>] extends [false]
@@ -966,7 +969,7 @@ type NarrowEach<Fs, CT, Out extends boolean> = Fs extends [
     ...infer R,
 ]
     ? [
-          ...PlaceOf<KeptOptions<OptionsOf<Norm<T, Env>>, CT, Out>>,
+          ...PlaceOf<KeptBySeparation<OptionsOf<Norm<T, Env>>, CT, Out>>,
           ...NarrowEach<R, CT, Out>,
       ]
     : []

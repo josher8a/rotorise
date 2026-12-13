@@ -50,7 +50,7 @@ import {
 } from '../term'
 import { arbitraryOf, rngFrom } from '../testing'
 import { own } from '../value'
-import type { PathStep, PathVectors, Slice } from './lean'
+import type { PathStep, PathVectors, SliceCase } from './lean'
 import { hostAt, LeanUnemittable, leanClosedOf } from './lean'
 
 export class TypeUnemittable extends Error {
@@ -821,7 +821,7 @@ const patternsOf = (
 }
 
 const sliceRoot = (
-    slice: Slice,
+    slice: SliceCase,
     p: ReturnType<typeof printerOf>,
     root: string,
     vocabulary: readonly (() => AnyCodec)[],
@@ -1440,7 +1440,7 @@ export const typeVectorFiles = ({
     foreign,
     clauses,
 }: {
-    readonly slices: readonly Slice[]
+    readonly slices: readonly SliceCase[]
     readonly paths: readonly PathVectors[]
     readonly meets: readonly MeetPair[]
     readonly foreign: readonly ForeignSample[]

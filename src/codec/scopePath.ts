@@ -107,7 +107,7 @@ import {
 import { own } from './value'
 
 /** A segment never throws, so the option order of a union never decides whether the answer is a value or a refusal. */
-export const childrenOf = (
+export const childrenAt = (
     codec: AnyCodec,
     segment: string | number,
     cycles: Cycles,
@@ -168,7 +168,7 @@ export const childrenOf = (
                 `a path cannot go into an adapter at '${segment}': the adapter converts the whole value, and a write at the path writes one part of the stored value without the conversion. Address the attribute itself`,
             )
         case 'ref':
-            return childrenOf(codecOfTerm(usedTargetOf(def)), segment, cycles)
+            return childrenAt(codecOfTerm(usedTargetOf(def)), segment, cycles)
         // `opaque` admits every value, so the codec at each segment is `opaque` again
         case 'opaq':
             return [codec]
@@ -214,7 +214,7 @@ const acrossVariants = (
 ): readonly AnyCodec[] | CodecError => {
     let reached: readonly AnyCodec[] = []
     for (const variant of variants) {
-        const children = childrenOf(variant, segment, cycles)
+        const children = childrenAt(variant, segment, cycles)
         if (children instanceof CodecError) return children
         for (const child of children) reached = including(reached, child)
     }
@@ -519,7 +519,7 @@ type PathNarrowing<T, F> = IsUnion<T> extends true
               pattern: P,
           ): unknown extends F
               ? PathOf<NarrowedBy<T, P>>
-              : PathOf<KeptBy<F, P>['t'], KeptBy<F, P>>
+              : PathOf<KeptByMeet<F, P>['t'], KeptByMeet<F, P>>
       }
     : unknown
 
@@ -536,7 +536,7 @@ type NarrowedBy<T, P> = P extends { readonly spec: infer C }
           ? never
           : T
       : never
-type KeptBy<F, P> = P extends { readonly spec: infer C }
+type KeptByMeet<F, P> = P extends { readonly spec: infer C }
     ? Kept<F, C>
     : F extends Member
       ? [F['t'] & Extract<Decoded<P>, object>] extends [never]
@@ -881,7 +881,7 @@ type NarrowPath<T, F, C> = [T] extends [never]
         ? IsUnion<T> extends true
             ? unknown extends F
                 ? ['path', NarrowedBy<T, C>, unknown]
-                : ['path', KeptBy<F, C>['t'], KeptBy<F, C>]
+                : ['path', KeptByMeet<F, C>['t'], KeptByMeet<F, C>]
             : Refused
         : Refused
 

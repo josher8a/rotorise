@@ -93,7 +93,7 @@ import type {
     PathStep,
     PathVectors,
     Separation,
-    Slice,
+    SliceCase,
 } from './lean'
 import {
     disjointRows,
@@ -960,9 +960,9 @@ const clauseVocabulary: readonly (() => AnyCodec)[] = [
  * The slices of one seed: each union of object options, once, with each clause that the emitter
  * states. The name holds the seed and a hash of the union.
  */
-const slicesOf = (declared: readonly Declared[], at: number): Slice[] => {
+const slicesOf = (declared: readonly Declared[], at: number): SliceCase[] => {
     const seen = new Set<string>()
-    const slices: Slice[] = []
+    const slices: SliceCase[] = []
     for (const { codec, keys } of declared) {
         const def = codec.def
         if ('mark' in def || def.kind !== 'union') continue
@@ -1022,7 +1022,7 @@ const slicesOf = (declared: readonly Declared[], at: number): Slice[] => {
  * field. The model reads these roots through the pool, and the square puts the literals of the
  * root to `extract` and `exclude`.
  */
-const typeOnlySlices: readonly Slice[] = (() => {
+const typeOnlySlices: readonly SliceCase[] = (() => {
     const pet = object({ kind: string('pet'), size: string('small') })
     const { Large, Red } = scope({
         Large: object({
@@ -1107,7 +1107,7 @@ const typeOnlyForeign: readonly ForeignSample[] = [
  * with a prefix and a spread, a decimal literal set against a union of decimal literals, and a
  * pattern of two keys. The members hold an older reading, a fill value, a list and a decimal union.
  */
-const presenceAndHolds: Slice = (() => {
+const presenceAndHolds: SliceCase = (() => {
     const dog = object({
         kind: string('dog'),
         name: string,
@@ -1150,7 +1150,7 @@ const presenceAndHolds: Slice = (() => {
  * square puts to the roots: an object pattern, a `list` pattern and an `array` pattern of one
  * object.
  */
-const refObjects: readonly Slice[] = (() => {
+const refObjects: readonly SliceCase[] = (() => {
     const kind = (name: string) => erase(object({ kind: string(name) }))
     const tagged = (name: string) => erase(object({ tag: string(name) }))
     const roots = (
@@ -1158,7 +1158,7 @@ const refObjects: readonly Slice[] = (() => {
         key: string,
         shape: (c: AnyCodec) => AnyCodec,
         [a, b]: readonly [string, string],
-    ): Slice => {
+    ): SliceCase => {
         const entries = scope({
             Cat: object({ kind: string('cat'), home: optional(ref(a)) }),
             Dog: object({ kind: string('dog'), home: optional(ref(b)) }),
@@ -1200,7 +1200,7 @@ const refObjects: readonly Slice[] = (() => {
         Holder: object({ tag: string('holder'), tree: ref('Tree') }),
         Other: object({ tag: string('other'), tree: ref('Leaf') }),
     })
-    const unions = (nested: boolean): Slice => {
+    const unions = (nested: boolean): SliceCase => {
         const entries = scope({
             Cat: object({ kind: string('cat'), home: optional(ref('Basket')) }),
             Dog: object({ kind: string('dog'), home: optional(ref('Crate')) }),
@@ -1626,7 +1626,7 @@ const buildPool = () => {
     const seeds: {
         seed: number
         pairs: readonly PoolPair[]
-        slices: readonly Slice[]
+        slices: readonly SliceCase[]
         guards: readonly FormerGuard[]
         paths: readonly PathVectors[]
     }[] = []

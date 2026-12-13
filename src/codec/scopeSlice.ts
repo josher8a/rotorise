@@ -117,7 +117,7 @@ export type KeptMembers<
     Options extends readonly unknown[],
     P,
     Keep extends boolean,
-> = KeptBy<Options, P, Keep>
+> = KeptByFit<Options, P, Keep>
 
 /**
  * An empty slice is `never`, not an empty dissection. `dissect` refuses an empty option list, and a
@@ -342,8 +342,8 @@ type KeptSplit<
     Options extends readonly unknown[],
     P,
     Keep extends boolean = true,
-> = KeptBy<SplitOptions<Options, P>, P, Keep>
-type KeptBy<
+> = KeptByFit<SplitOptions<Options, P>, P, Keep>
+type KeptByFit<
     Options extends readonly unknown[],
     P,
     Keep extends boolean,
@@ -353,7 +353,7 @@ type KeptBy<
 ]
     ? [
           ...(KeepsFit<Keep, FitsCodec<Head, P>> extends true ? [Head] : []),
-          ...KeptBy<Rest, P, Keep>,
+          ...KeptByFit<Rest, P, Keep>,
       ]
     : []
 

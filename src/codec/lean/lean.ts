@@ -1799,7 +1799,7 @@ export const sliceableOf = (codec: AnyCodec): Sliceable => ({
 })
 
 /** The clauses of `src/`'s `extract`, against `AltClause.admitsC`. */
-export type Slice = {
+export type SliceCase = {
     /** A Lean identifier; anything else is sanitized, because a bad name loses the whole file. */
     readonly name: string
     readonly codec: Sliceable
@@ -1933,7 +1933,7 @@ const assignmentRows = (
 
 /** One Lean `theorem` per union, so the file prints each option one time. A caller's function is a variable of the theorem. */
 export const leanSlice = (
-    { name, codec, clauses, keys = [] }: Slice,
+    { name, codec, clauses, keys = [] }: SliceCase,
     /** The name of a `def` that holds the clause list, where the module shares the list. */
     named?: (list: string) => string,
 ): string => {
@@ -2642,7 +2642,7 @@ import Calculus.Dynamo.Analysis.ScopeSlice
 import Calculus.Dynamo.Lang.Store`
 
 /** Generated at gate time and elaborated, never committed. */
-export const leanSliceModule = (slices: readonly Slice[]): string => {
+export const leanSliceModule = (slices: readonly SliceCase[]): string => {
     // One clause list is one `def`, so the file prints each list once.
     const lists = new Map<string, string>()
     const named = (list: string): string => {

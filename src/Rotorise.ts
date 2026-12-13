@@ -2735,7 +2735,7 @@ type TextAt<
     Whole extends boolean = false,
 > = [CodecSpec] extends [undefined]
     ? Entity[K & keyof Entity]
-    : FieldOf<
+    : SpecFieldAt<
             IsVariantSpec<CodecSpec> extends true
                 ? VariantFor<Entity, CodecSpec>
                 : CodecSpec,
@@ -2780,7 +2780,7 @@ type NamedVariants<Attrs, Variant> = Variant extends unknown
         : never
     : never
 
-type FieldOf<Spec, K> = Spec extends unknown
+type SpecFieldAt<Spec, K> = Spec extends unknown
     ? K extends keyof Spec
         ? Spec[K]
         : never
@@ -2793,7 +2793,7 @@ type SingleText<Entity, Spec extends keyof Entity, CodecSpec> = [
     ? Entity[Spec]
     : KeyText<
           Entity[Spec],
-          FieldOf<
+          SpecFieldAt<
               IsVariantSpec<CodecSpec> extends true
                   ? VariantFor<Entity, CodecSpec>
                   : CodecSpec,
@@ -3496,7 +3496,7 @@ type SliceRefusal<Schema, Roles, CodecSpec, Literal, Changed> = (
  * where the pattern holds every value of the member. The run time keeps the variants of
  * `item(extract(codec, pattern))`, so one rule decides both sides.
  */
-type KeptBy<CodecSpec, Pattern> = {
+type SliceVariants<CodecSpec, Pattern> = {
     [V in keyof CodecSpec]: CodecSpec[V] extends infer S extends Record<
         string,
         ObjectSlot
@@ -3507,9 +3507,9 @@ type KeptBy<CodecSpec, Pattern> = {
         : never
 }[keyof CodecSpec]
 
-type SliceRefused<CodecSpec, Pattern> = [KeptBy<CodecSpec, Pattern>] extends [
-    never,
-]
+type SliceRefused<CodecSpec, Pattern> = [
+    SliceVariants<CodecSpec, Pattern>,
+] extends [never]
     ? ErrorMessage<'[slice] the pattern keeps no variant of the codec'>
     : unknown
 
@@ -3518,7 +3518,13 @@ type SliceOf<Entity, Schema, Roles, CodecSpec> = <
     const Pattern extends { readonly spec: Record<string, unknown> },
 >(
     pattern: Pattern & SliceRefused<CodecSpec, Pattern>,
-) => TableSlice<Entity, Schema, Roles, CodecSpec, KeptBy<CodecSpec, Pattern>>
+) => TableSlice<
+    Entity,
+    Schema,
+    Roles,
+    CodecSpec,
+    SliceVariants<CodecSpec, Pattern>
+>
 
 /**
  * **A slice of a table item**: a set of variants of its tagged codec. The item holds one variant of
