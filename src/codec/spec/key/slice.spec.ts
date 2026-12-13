@@ -328,7 +328,7 @@ describe('a slice of a table item', () => {
         ])
         // a DOG with no nick lies outside a pattern that requires nick, so no slice holds every DOG
         expect(() =>
-            // @ts-expect-error the type of `extract` keeps the part of DOG that holds a nick, and a slice keeps whole variants
+            // @ts-expect-error a DOG with no nick lies outside the pattern, so the pattern keeps no variant whole
             Sparse.slice(object({ kind: string('DOG'), nick: string })),
         ).toThrow(RotoriseError)
     })
@@ -469,7 +469,7 @@ describe('a slice of a table item', () => {
 
     it('types a change as each variant of the slice types it', () => {
         expect(() =>
-            // @ts-expect-error a slice keeps whole variants, and the pattern narrows 'lives'
+            // @ts-expect-error no CAT holds only the lives 3, so the pattern keeps no variant whole
             Pets.slice(object({ kind: string('CAT'), lives: number(3) })),
         ).toThrow(RotoriseError)
         expect(() => {

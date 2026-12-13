@@ -7,7 +7,7 @@ import type {
     StoredItem,
 } from './codec/attribute'
 import { carrying, DynamoNumber, memberOf } from './codec/attribute'
-import type { Closed, Decoded, EncodedBy } from './codec/build'
+import type { Closed, EncodedBy } from './codec/build'
 import type {
     AnyCodec,
     AttributeOf,
@@ -43,7 +43,7 @@ import { setOwn } from './codec/result'
 import type { ObjectCodec } from './codec/scope'
 import { itemMark } from './codec/scope'
 import type { ChildAt, CodecAt, PathReads } from './codec/scopePath'
-import type { KeptOptions } from './codec/scopeSlice'
+import type { KeptMembers } from './codec/scopeSlice'
 import type { KeyText } from './codec/sums'
 import type { Field, markedCodec, Term, writesMarker } from './codec/term'
 import {
@@ -3492,48 +3492,26 @@ type SliceRefusal<Schema, Roles, CodecSpec, Literal, Changed> = (
     : never
 
 /**
- * The parts of one variant that the pattern keeps: the type of `extract` on the object of the variant.
- * The run time keeps the variants of `item(extract(codec, pattern))`, so the slice reads the rule of
- * `extract` on both sides. The type of `extract` splits a variant at the presence of a name, and the
- * run time of a dissection keeps the variant whole, so the type can refuse a slice that the run time
- * takes.
+ * The variants that the pattern keeps: the type of `extract` on a dissection, which keeps a member
+ * where the pattern holds every value of the member. The run time keeps the variants of
+ * `item(extract(codec, pattern))`, so one rule decides both sides.
  */
-type KeptParts<
-    CodecSpec,
-    V extends keyof CodecSpec,
-    Pattern,
-> = CodecSpec[V] extends infer S extends Record<string, ObjectSlot>
-    ? KeptOptions<[ObjectCodec<S>], Pattern, true>[number]
-    : never
-
-/** The variants that the pattern keeps, whole or in part. */
 type KeptBy<CodecSpec, Pattern> = {
-    [V in keyof CodecSpec]: [KeptParts<CodecSpec, V, Pattern>] extends [never]
-        ? never
-        : V
+    [V in keyof CodecSpec]: CodecSpec[V] extends infer S extends Record<
+        string,
+        ObjectSlot
+    >
+        ? KeptMembers<[ObjectCodec<S>], Pattern, true> extends readonly []
+            ? never
+            : V
+        : never
 }[keyof CodecSpec]
-
-/**
- * The kept variants that the pattern keeps in part: a value of the variant lies outside the kept
- * parts. A slice keeps whole variants, and `item` refuses such a pattern at run time.
- */
-type NarrowedBy<CodecSpec, Kept, Pattern> = Kept extends keyof CodecSpec
-    ? [ObjectOf<CodecSpec[Kept]>] extends [
-          Decoded<KeptParts<CodecSpec, Kept, Pattern>>,
-      ]
-        ? never
-        : Kept
-    : never
 
 type SliceRefused<CodecSpec, Pattern> = [KeptBy<CodecSpec, Pattern>] extends [
     never,
 ]
     ? ErrorMessage<'[slice] the pattern keeps no variant of the codec'>
-    : [NarrowedBy<CodecSpec, KeptBy<CodecSpec, Pattern>, Pattern>] extends [
-            never,
-        ]
-      ? unknown
-      : ErrorMessage<`[slice] a slice keeps whole variants, and the pattern keeps a part of the variant '${NarrowedBy<CodecSpec, KeptBy<CodecSpec, Pattern>, Pattern> & string}'`>
+    : unknown
 
 /** The sugar of `extract`: the pattern is the pattern that `extract` takes. */
 type SliceOf<Entity, Schema, Roles, CodecSpec> = <

@@ -99,8 +99,39 @@ export type Slice<C, P, Keep extends boolean> = C extends OptionsMark<
     infer Options extends readonly unknown[]
 > &
     IndexMark<infer Ix extends UnionIx>
-    ? UnionSlice<TermOf<C>, Ix, KeptOptions<Options, P, Keep>>
+    ? UnionSlice<
+          TermOf<C>,
+          Ix,
+          Ix extends 'none'
+              ? KeptOptions<Options, P, Keep>
+              : KeptMembers<Options, P, Keep>
+      >
     : UnionSlice<OfParts, 'none', KeptOptions<LiteralOptions<C>, P, Keep>>
+
+/**
+ * The members of a dissection that a selection keeps. The tag table maps each literal to one member
+ * whole, so a member is no union of parts: a member that the pattern holds whole goes to the
+ * extraction, and every other member goes whole to the exclusion.
+ */
+export type KeptMembers<
+    Options extends readonly unknown[],
+    P,
+    Keep extends boolean,
+> = Options extends readonly [
+    infer Head,
+    ...infer Rest extends readonly unknown[],
+]
+    ? [
+          ...(FitsWhole<Head, P> extends Keep ? [Head] : []),
+          ...KeptMembers<Rest, P, Keep>,
+      ]
+    : []
+/** Whether the parts of the option that the pattern keeps hold every value of the option. */
+type FitsWhole<O, P> = [Decoded<O>] extends [
+    Decoded<KeptOptions<[O], P, true>[number]>,
+]
+    ? true
+    : false
 
 /**
  * An empty slice is `never`, not an empty dissection. `dissect` refuses an empty option list, and a

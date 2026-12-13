@@ -1044,7 +1044,34 @@ describe('a dissection keeps its members whole', () => {
                 object({ owner: object({ type: string('SHELTER') }) }),
             ]),
         })
-        expect(extract(byKind, cover).def).toEqual(byKind.def)
+        const kept = extract(byKind, cover)
+        expect(kept.def).toEqual(byKind.def)
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
+            Decoded<typeof byKind>
+        >()
+    })
+
+    it('drops a member that holds as optional a name that the pattern requires, and the exclusion keeps the member whole', () => {
+        const byKind = discriminatedUnion('kind', [
+            object({ kind: string('A'), y: string('p', 'q') }),
+            object({ kind: string('B'), y: optional(string('p')) }),
+        ])
+        const kept = extract(byKind, object({ y: string }))
+        const rest = exclude(byKind, object({ y: string }))
+        // a B with a `y` lies inside the pattern, and the extraction still refuses it: the member is whole
+        // @ts-expect-error the extraction holds no B
+        expect(kept.encode({ kind: 'B', y: 'p' })).toBeInstanceOf(CodecError)
+        expect(rest.encode({ kind: 'B', y: 'p' })).not.toBeInstanceOf(
+            CodecError,
+        )
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<{
+            readonly kind: 'A'
+            readonly y: 'p' | 'q'
+        }>()
+        expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<{
+            readonly kind: 'B'
+            readonly y?: 'p'
+        }>()
     })
 })
 
