@@ -1074,6 +1074,37 @@ describe('a dissection keeps its members whole', () => {
             readonly y?: 'p'
         }>()
     })
+    it('fits a member by the order of the run time, so an optional name does not fit an undefinable name of the pattern', () => {
+        const byKind = discriminatedUnion('kind', [
+            object({ kind: string('A'), y: string('p') }),
+            object({
+                kind: string('B'),
+                x: optional(string('p')),
+                y: undefinable(string('p')),
+            }),
+        ])
+        const pattern = union([
+            object({ y: string('p') }),
+            object({
+                x: undefinable(string('p')),
+                y: undefinable(string('p')),
+            }),
+        ])
+        const kept = extract(byKind, pattern)
+        const rest = exclude(byKind, pattern)
+        // a B with no `x` and an undefined `y` lies outside each option of the pattern, so B does not fit whole
+        expect(rest.encode({ kind: 'B', y: undefined })).not.toBeInstanceOf(
+            CodecError,
+        )
+        // @ts-expect-error the extraction holds no B
+        expect(kept.encode({ kind: 'B', x: 'p', y: 'p' })).toBeInstanceOf(
+            CodecError,
+        )
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<{
+            readonly kind: 'A'
+            readonly y: 'p'
+        }>()
+    })
     it('keeps the members whole at a place too, and through a second selection', () => {
         const byKind = discriminatedUnion('kind', [
             object({ kind: string('A'), y: string('p', 'q') }),

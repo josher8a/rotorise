@@ -117,21 +117,7 @@ export type KeptMembers<
     Options extends readonly unknown[],
     P,
     Keep extends boolean,
-> = Options extends readonly [
-    infer Head,
-    ...infer Rest extends readonly unknown[],
-]
-    ? [
-          ...(FitsWhole<Head, P> extends Keep ? [Head] : []),
-          ...KeptMembers<Rest, P, Keep>,
-      ]
-    : []
-/** Whether the parts of the option that the pattern keeps hold every value of the option. */
-type FitsWhole<O, P> = [Decoded<O>] extends [
-    Decoded<KeptOptions<[O], P, true>[number]>,
-]
-    ? true
-    : false
+> = KeptBy<Options, P, Keep>
 
 /**
  * An empty slice is `never`, not an empty dissection. `dissect` refuses an empty option list, and a
