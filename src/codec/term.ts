@@ -1377,6 +1377,17 @@ export const cycleEntryOf = (roots: readonly Term[]): string | undefined =>
  */
 export type RecursionRefusal = 'unguarded' | 'wall'
 
+/**
+ * The class of a term on the path of a recursion. A container is a guard: its children are inside a
+ * constructor. An adapter is a wall: caller code reads its terms at any depth.
+ */
+export const recursionClass = (t: Term): 'guard' | 'wall' | undefined =>
+    t.kind === 'list' || t.kind === 'set' || t.kind === 'object'
+        ? 'guard'
+        : t.kind === 'held' || t.kind === 'legacy'
+          ? 'wall'
+          : undefined
+
 /** The reason of each cause, as a reader of a flat scope states it. */
 export const cycleReason: Readonly<Record<RecursionRefusal, string>> = {
     unguarded:
@@ -1426,11 +1437,14 @@ export const entryOrder = (component: Component): EntryOrder => {
                 else if (!guarded) names.push(t)
                 return
             }
-            const down =
-                t.kind === 'list' || t.kind === 'set' || t.kind === 'object'
-            const walled = t.kind === 'held' || t.kind === 'legacy'
+            const cls = recursionClass(t)
             for (const c of childrenOf(t))
-                walk(c, guarded || down, wall || walled, false)
+                walk(
+                    c,
+                    guarded || cls === 'guard',
+                    wall || cls === 'wall',
+                    false,
+                )
         }
         walk(entry, false, false, true)
         above.set(entry, names)

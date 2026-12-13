@@ -62,6 +62,7 @@ import {
     nodeOf,
     oneAlternative,
     primsApart,
+    recursionClass,
     sameAdapter,
     targetOf,
     unionAlternatives,
@@ -253,7 +254,7 @@ const reachesAdapter = (table: readonly boolean[], at: At): boolean => {
             return reachesAdapter(table, at.inner)
         case 'term': {
             const t = at.def
-            if (t.kind === 'held' || t.kind === 'legacy') return true
+            if (recursionClass(t) === 'wall') return true
             if (
                 t.kind === 'object' &&
                 Object.values(t.body.fields).some(
@@ -357,7 +358,7 @@ const markOf = (field: Field, mode: Mode): Presence => {
 }
 
 const childrenAt = (side: Side, t: Term, closed: boolean): readonly At[] => {
-    const down = t.kind === 'list' || t.kind === 'set' || t.kind === 'object'
+    const down = recursionClass(t) === 'guard'
     return childrenOf(t).map((one) =>
         down ? childAt(side, one, closed) : inPlace(side, one, closed),
     )

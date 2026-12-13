@@ -64,6 +64,7 @@ import {
     occV,
     openRefusal,
     optionsOf,
+    recursionClass,
     recursionRefusal,
     storedAlternatives,
     storedPin,
@@ -412,15 +413,19 @@ const pre = (scope: Cursor): string =>
         ? 'Scoped.Graph.'
         : 'Scoped.'
 
-const below = (scope: Cursor, kind: 'guard' | 'wall'): Cursor => ({
-    ...scope,
-    placed: {
-        ...scope.placed,
-        down: kind === 'guard',
-        guarded: scope.placed.guarded || kind === 'guard',
-        wall: scope.placed.wall || kind === 'wall',
-    },
-})
+/** The cursor below the children of `t`, by the class of `t` on the path of a recursion. */
+const below = (scope: Cursor, t: Term): Cursor => {
+    const kind = recursionClass(t)
+    return {
+        ...scope,
+        placed: {
+            ...scope.placed,
+            down: kind === 'guard',
+            guarded: scope.placed.guarded || kind === 'guard',
+            wall: scope.placed.wall || kind === 'wall',
+        },
+    }
+}
 
 /** The empty prefix names an adapter's generator, as `caller 0`. */
 const boundName = (
@@ -721,10 +726,10 @@ const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
                 ? `${pre(scope)}Term.${t.base}`
                 : `${pre(scope)}Term.literal ${leanLiteral(t)}`
         case 'set':
-            return `${pre(scope)}Term.set (${leanTermOfTerm(t.elem, `${at}.elem`, below(scope, 'guard'))})`
+            return `${pre(scope)}Term.set (${leanTermOfTerm(t.elem, `${at}.elem`, below(scope, t))})`
         // a shape that `Term.array` or `Term.tuple` spells keeps that spelling, so committed vectors do not change
         case 'list': {
-            const inner = below(scope, 'guard')
+            const inner = below(scope, t)
             const positions = (
                 ts: readonly Term[],
                 part: (index: number) => string,
@@ -749,7 +754,7 @@ const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
             return `${pre(scope)}Term.list [${positions(t.pre, (index) => `${at}[${index}]`)}] ${middle} [${positions(t.suf, (index) => `${at}.suffix[${index}]`)}]`
         }
         case 'object': {
-            return `${pre(scope)}Term.object ${leanBodyOf(t.body, at, below(scope, 'guard'))}`
+            return `${pre(scope)}Term.object ${leanBodyOf(t.body, at, below(scope, t))}`
         }
         case 'never':
             return `${pre(scope)}Term.never`
@@ -788,13 +793,13 @@ const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
         // The store names no generator, so `held` prints at the caller side `false`, with no stored outer and no stored word.
         case 'held':
             return t.via === 'decimalText' || scope.bound
-                ? `(${pre(scope)}Term.held false (${leanTermOfTerm(t.inner, at, below(scope, 'wall'))}) (${leanTermOfTerm(t.outer, at, below(scope, 'wall'))}) (${leanGenerator(t, scope.bound?.adapters ?? new Map())}, false) [])`
+                ? `(${pre(scope)}Term.held false (${leanTermOfTerm(t.inner, at, below(scope, t))}) (${leanTermOfTerm(t.outer, at, below(scope, t))}) (${leanGenerator(t, scope.bound?.adapters ?? new Map())}, false) [])`
                 : refuse(
                       at,
                       "`Term.held` carries a word of adapter generators, and a table gives each generator two `Value → Value` functions: a quantified verdict binds an adapter that the model does not name as a generator `caller n`, and no evaluation vector prints one. An evaluation vector would have to run the adapter: a caller's closure has no name in the model, and a float adapter's content is binary64 rounding, the host axiom this development deleted. The model names one generator that this library ships, `decimalText`, whose pair is `numeralOfStoredText`/`textOfNumeral`",
                   )
         case 'legacy': {
-            const terms = `${pre(scope)}Term.legacyFrom (${leanTermOfTerm(t.inner, at, below(scope, 'wall'))}) (${leanTermOfTerm(t.from, at, below(scope, 'wall'))})`
+            const terms = `${pre(scope)}Term.legacyFrom (${leanTermOfTerm(t.inner, at, below(scope, t))}) (${leanTermOfTerm(t.from, at, below(scope, t))})`
             // an absent reader is the identity, which the model writes as `none`
             if (t.r === undefined) return `(${terms} none)`
             return scope.bound
