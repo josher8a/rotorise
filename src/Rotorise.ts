@@ -37,6 +37,7 @@ import {
 } from './codec/codec'
 import { entryCodec, fieldOf, type KnownKeys } from './codec/derivedItem'
 import type { Reached, Segment } from './codec/frontier'
+import type { native } from './codec/native'
 import { keyValueOf } from './codec/nativeWrite'
 import { constantOf } from './codec/objects'
 import { setOwn } from './codec/result'
@@ -1342,17 +1343,8 @@ type MemberOf<A> = A extends unknown
 
 type KeyMember = 'S' | 'N' | 'B'
 
-type NativeMember<V> = [NonNullable<V>] extends [never]
-    ? never
-    : [NonNullable<V>] extends [string | number | bigint | Uint8Array]
-      ? NonNullable<V> extends infer Held
-          ? Held extends string
-              ? 'S'
-              : Held extends number | bigint
-                ? 'N'
-                : 'B'
-          : never
-      : never
+/** An entry with no codec writes a key through `native` at its defaults, so `native` names the member. */
+type NativeMember<V> = MemberOf<native.Encode<NonNullable<V>>>
 
 /**
  * `NULL` marks a value that gives no key, so no key takes it.

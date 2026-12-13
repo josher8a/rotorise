@@ -34,6 +34,7 @@ import { marshall, unmarshall } from '@aws-sdk/util-dynamodb'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { RotoriseError, tableEntry, tableItem } from '../../../Rotorise'
 import type { Attribute } from '../../attribute'
+import { DynamoNumber } from '../../attribute'
 import {
     binary,
     boolean,
@@ -152,6 +153,38 @@ describe('a key of one Uint8Array attribute is B in every path that writes a row
         const Chips = tableEntry<{ chip: Uint8Array }>()({ GSI1PK: 'chip' })
         expect(Chips.unsafeKeys(['GSI1PK'], { chip: tagId })).toEqual({
             GSI1PK: { B: tagId },
+        })
+    })
+})
+
+/**
+ * **An entry with no codec writes a key through `native` at its defaults.** The type of the key reads
+ * the member that `native` writes, so a value that `native` writes as `N` or `B` is a key in the type
+ * as at run time.
+ */
+describe('a key with no codec takes each value that native writes as S, N or B', () => {
+    it('takes a DynamoNumber as N, a boxed string as S, and an ArrayBuffer as B', () => {
+        const n = DynamoNumber.from('12')
+        if (isError(n)) return expect.unreachable()
+        const Keys = tableEntry<{
+            n: DynamoNumber
+            s: String
+            b: ArrayBuffer
+        }>()({
+            PK: 'n',
+            SK: 's',
+            GSI1PK: 'b',
+        })
+        expect(
+            Keys.unsafeKeys(['PK', 'SK', 'GSI1PK'], {
+                n,
+                s: new String('x'),
+                b: new Uint8Array([1, 2]).buffer,
+            }),
+        ).toEqual({
+            PK: { N: '12' },
+            SK: { S: 'x' },
+            GSI1PK: { B: new Uint8Array([1, 2]) },
         })
     })
 })
