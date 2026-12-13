@@ -637,7 +637,10 @@ export type KeepsFit<Keep extends boolean, F extends Fit> = Keep extends true
       ? false
       : true
 
-const sameForm = (a: NameForm, b: NameForm): boolean =>
+const sameForm = (
+    a: Omit<NameForm, 'required'>,
+    b: Omit<NameForm, 'required'>,
+): boolean =>
     a.form === b.form &&
     (a.adapter === undefined || b.adapter === undefined
         ? a.adapter === b.adapter
@@ -820,14 +823,9 @@ const fitsNode = (
     const pinned = clauseForm(P)
     if (pinned) {
         const mine = clauseForm(A)
-        // sameForm ignores `required`. Both sides pass `true` only to meet the `NameForm` type.
         return (
             mine !== undefined &&
-            mine.form === pinned.form &&
-            sameForm(
-                { required: true, ...mine },
-                { required: true, ...pinned },
-            ) &&
+            sameForm(mine, pinned) &&
             mine.alts.ls.every((one) =>
                 pinned.alts.ls.some((tag) => sameLiteral(one, tag)),
             )
