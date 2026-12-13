@@ -510,7 +510,7 @@ HandoffsByOwner.key('GSI1PK', { type: 'ADOPTION', to: { ownerId: 'u1' } })
 
 `narrow(located, pattern)` narrows a path through a union to the options that the pattern does not separate. The pattern is a codec of any kind, read as `extract` reads a pattern: each object of the pattern is open. A union pattern keeps each option that one of its options keeps. The narrowing acts at run time and in the type, and adds no segment to the path. The table can still hold an item of a dropped option. A write at the narrowed path is safe only under the preconditions of the path: put the preconditions in the `ConditionExpression` of the write.
 
-`preconditions(at(...))` states the preconditions as data, a conjunction of `in`, `type` and `exists` facts at a path. A path with no `narrow` has no precondition. Where a clause key stores a term that no exact condition states, such as a list, `preconditions` is a `CodecError` that names the path. Test the result with `failed`.
+`preconditions(at(...))` states the preconditions as data: a list that holds as a conjunction. A precondition is an `in`, `type` or `exists` fact at a path, or `not`, `or` or `and` of preconditions. `or` of nothing holds on no item, and `and` of nothing holds on each item. A path with no `narrow` has no precondition. Where a clause key stores a term that no exact condition states, such as a list, `preconditions` is a `CodecError` that names the path. Test the result with `failed`.
 
 ```ts
 import { at, discriminatedUnion, failed, item, narrow, number, object, path, preconditions, string } from 'rotorise'
@@ -544,25 +544,40 @@ const pathOf = (segments: readonly (string | number)[]) =>
     segments.map((s, i) => (typeof s === 'number' ? `[${s}]` : i ? `.${s}` : s)).join(''),
   )
 
-const conditionOf = (preconditions: readonly Precondition[], alias: () => string) =>
-  preconditions
-    .map((g) =>
-      'in' in g
-        ? C.inList(
-            pathOf(g.segments),
-            g.in.map((value) => AttributeValue.make({ value, alias: alias() })),
-          )
-        : 'type' in g
-          ? C.attributeType(pathOf(g.segments), AttributeValue.make({ value: { S: g.type }, alias: alias() }))
-          : C.attributeExists(pathOf(g.segments)),
-    )
-    .reduce((all, one) => C.and(all, one))
+// DynamoDB has no true and no false, so the fold keeps a boolean until a connective meets a condition
+type Folded = ReturnType<typeof C.and> | boolean
+
+const both = (a: Folded, b: Folded): Folded =>
+  a === false || b === false ? false : a === true ? b : b === true ? a : C.and(a, b)
+const either = (a: Folded, b: Folded): Folded =>
+  a === true || b === true ? true : a === false ? b : b === false ? a : C.or(a, b)
+const negated = (a: Folded): Folded => (typeof a === 'boolean' ? !a : C.not(a))
+
+const conditionOf = (g: Precondition, alias: () => string): Folded =>
+  'not' in g
+    ? negated(conditionOf(g.not, alias))
+    : 'and' in g
+      ? g.and.map((p) => conditionOf(p, alias)).reduce(both, true)
+      : 'or' in g
+        ? g.or.map((p) => conditionOf(p, alias)).reduce(either, false)
+        : 'in' in g
+          ? C.inList(
+              pathOf(g.segments),
+              g.in.map((value) => AttributeValue.make({ value, alias: alias() })),
+            )
+          : 'type' in g
+            ? C.attributeType(pathOf(g.segments), AttributeValue.make({ value: { S: g.type }, alias: alias() }))
+            : C.attributeExists(pathOf(g.segments))
 
 const guards = preconditions(cardId)
 if (failed(guards)) throw guards
 let n = 0
 const register = Register.make()
-const expression = C.build(conditionOf(guards, () => `v${n++}`), register)
+const condition = conditionOf({ and: guards }, () => `v${n++}`)
+// `false`: no item meets the guard, so the write cannot succeed
+if (condition === false) throw new Error('no item meets the guard')
+// `true`: each item meets the guard, so the write needs no condition
+const expression = condition === true ? undefined : C.build(condition, register)
 expression
 // => '#pay.#tender IN (:v0)'
 
@@ -570,7 +585,7 @@ register
 // => { names: { '#pay': 'pay', '#tender': 'tender' }, values: { ':v0': { S: 'CARD' } } }
 ```
 
-A write with an empty precondition list needs no condition. Check the list before the fold.
+The fold gives `true` where each item meets the guard, as on a path with no `narrow`, and `false` where no item meets it.
 
 ### A Key of One Attribute
 
