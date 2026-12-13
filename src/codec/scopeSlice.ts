@@ -4,13 +4,7 @@ import { codecOfTerm } from './capabilities'
 import { opened } from './clause'
 import { termOf } from './denote'
 import type { Declares, DerivedUnion, IsUnion } from './derivedItem'
-import type {
-    DecodeFrames,
-    Refused,
-    Selection,
-    UnionKeys,
-    Wide,
-} from './frontier'
+import type { DecodeFrames, Refused, Selection, Wide } from './frontier'
 import type {
     DecodeTerm,
     HoldsFree,
@@ -173,164 +167,6 @@ type ObjectOfSpec<S> = S extends Record<string, ObjectSlot>
     ? ObjectCodec<show<S>>
     : never
 
-type SplitSpec<Spec, PU> = SplitKeys<[Spec], KeyTuple<UnionKeys<PU>>, PU>
-type SplitKeys<
-    States extends readonly unknown[],
-    Keys extends readonly unknown[],
-    PU,
-> = Keys extends readonly [infer Key, ...infer Rest extends readonly unknown[]]
-    ? SplitKeys<SplitAt<States, Key, PU>, Rest, PU>
-    : States
-type SplitAt<
-    States extends readonly unknown[],
-    Key,
-    PU,
-> = States extends readonly [
-    infer State,
-    ...infer Rest extends readonly unknown[],
-]
-    ? [...SplitState<State, Key, PU>, ...SplitAt<Rest, Key, PU>]
-    : []
-type SplitState<State, Key, PU> = Key extends keyof State
-    ? SplitsAtPresence<State[Key], PatternCodecsAt<PU, Key>> extends true
-        ? ReplaceField<
-              [
-                  ...(SplitSlot<
-                      Marks<State[Key]>,
-                      PatternCodecsAt<PU, Key>
-                  > extends infer Parts extends readonly unknown[]
-                      ? Parts
-                      : [Marks<State[Key]>]),
-                  MarkLike<State[Key], typeof never>,
-              ],
-              State,
-              Key
-          >
-        : SplitSlot<
-                State[Key],
-                PatternCodecsAt<PU, Key>
-            > extends infer Parts extends readonly unknown[]
-          ? ReplaceField<Parts, State, Key>
-          : [State]
-    : [State]
-type PatternCodecsAt<PU, Key> = PU extends unknown
-    ? Key extends keyof PU
-        ? PU[Key]
-        : never
-    : never
-/** A fixed list is a product of its positions, so each position splits as a slot. */
-type SplitSlot<C, PC> = [FixedElements<C>] extends [never]
-    ? [FieldSpecList<C>] extends [never]
-        ? false
-        : MapObjects<InnerSpecs<FieldSpecList<C>, FieldSpecList<PC>[number]>>
-    : SplitPositions<
-            [C],
-            PC,
-            FixedElements<C>['length']
-        > extends infer Ls extends readonly unknown[]
-      ? // A slot that splits to itself is no split: `false`.
-        [Ls] extends [[C]]
-          ? [[C]] extends [Ls]
-              ? false
-              : Ls
-          : Ls
-      : false
-type SplitPositions<
-    Ls extends readonly unknown[],
-    PC,
-    N extends number,
-    I extends readonly unknown[] = [],
-> = I['length'] extends N
-    ? Ls
-    : SplitPositions<SplitAtPosition<Ls, PC, N, I['length']>, PC, N, [...I, 0]>
-type SplitAtPosition<
-    Ls extends readonly unknown[],
-    PC,
-    N extends number,
-    I extends number,
-> = Ls extends readonly [infer L, ...infer Rest extends readonly unknown[]]
-    ? [...SplitPositionState<L, PC, N, I>, ...SplitAtPosition<Rest, PC, N, I>]
-    : []
-type SplitPositionState<
-    L,
-    PC,
-    N extends number,
-    I extends number,
-> = FixedElements<L> extends infer Es extends readonly unknown[]
-    ? [PositionCodecsAt<PC, `${I}`, N>] extends [never]
-        ? [L]
-        : SplitSlot<
-                Es[I],
-                PositionCodecsAt<PC, `${I}`, N>
-            > extends infer Parts extends readonly unknown[]
-          ? WithPosition<Parts, Es, I>
-          : [L]
-    : [L]
-type PositionCodecsAt<PC, I, N> = PC extends unknown
-    ? FixedElements<PC>['length'] extends N
-        ? I extends keyof FixedElements<PC>
-            ? FixedElements<PC>[I]
-            : never
-        : never
-    : never
-type WithPosition<
-    Parts extends readonly unknown[],
-    Es extends readonly unknown[],
-    I extends number,
-> = Parts extends readonly [
-    infer Head,
-    ...infer Rest extends readonly unknown[],
-]
-    ? [
-          ListCodec<{
-              [J in keyof Es]: J extends `${I}` ? Head : Es[J]
-          }>,
-          ...WithPosition<Rest, Es, I>,
-      ]
-    : []
-type InnerSpecs<
-    Members extends readonly unknown[],
-    PU,
-> = Members extends readonly [
-    infer Head,
-    ...infer Rest extends readonly unknown[],
-]
-    ? [...SplitSpec<Head, PU>, ...InnerSpecs<Rest, PU>]
-    : []
-type ReplaceField<
-    Parts extends readonly unknown[],
-    State,
-    Key,
-> = Parts extends readonly [
-    infer Head,
-    ...infer Rest extends readonly unknown[],
-]
-    ? [
-          {
-              [P in keyof State]: P extends Key ? Head : State[P]
-          },
-          ...ReplaceField<Rest, State, Key>,
-      ]
-    : []
-
-type SplitOptions<
-    Options extends readonly unknown[],
-    P,
-> = Options extends readonly [
-    infer Head,
-    ...infer Rest extends readonly unknown[],
-]
-    ? [
-          ...(Head extends Declares<infer Sp>
-              ? Sp extends readonly unknown[]
-                  ? [Head]
-                  : FitsCodec<Head, P> extends 't'
-                    ? [Head]
-                    : MapObjects<SplitSpec<Sp, PatternSpecs<P>>>
-              : [Head]),
-          ...SplitOptions<Rest, P>,
-      ]
-    : []
 type MapObjects<Specs extends readonly unknown[]> = {
     [I in keyof Specs]: ObjectOfSpec<Specs[I]>
 }
@@ -345,11 +181,6 @@ type HasFixed<A, P> = [FixedElements<A>] extends [never]
  * complement cannot drift from the selection. The fit reads the parts of the normal form, so an
  * option whose parts all fit stays whole.
  */
-type KeptSplit<
-    Options extends readonly unknown[],
-    P,
-    Keep extends boolean = true,
-> = KeptByFit<SplitOptions<Options, P>, P, Keep>
 type KeptByFit<
     Options extends readonly unknown[],
     P,
@@ -807,12 +638,12 @@ export type KeptOptions<
     Keep extends boolean = true,
 > = [OptionsOfCodec<P>] extends [never]
     ? [FieldSpecList<P>] extends [never]
-        ? KeptSplit<Options, P, Keep>
+        ? KeptByFit<Options, P, Keep>
         : KeptCompact<Options, P, Keep>
     : ObjectMembers<OptionsOfCodec<P>> extends infer Os extends
             readonly unknown[]
       ? Os extends readonly []
-          ? KeptSplit<Options, P, Keep>
+          ? KeptByFit<Options, P, Keep>
           : KeptWhole<Options, P, Os, Keep>
       : never
 /** A member that is no object holds no part of an object option, so the cover reads the object members only. */
@@ -833,7 +664,7 @@ type ObjectMembers<Ms extends readonly unknown[]> = Ms extends readonly [
     : []
 /**
  * An option against a union pattern of objects. Past the bound of `FitsCodec` the fit is unknown, so
- * the option splits as `KeptSplit` splits it. Otherwise each member covers what the earlier members left.
+ * the option stays on both sides. Otherwise each member covers what the earlier members left.
  */
 type KeptWhole<
     Options extends readonly unknown[],
@@ -850,7 +681,7 @@ type KeptWhole<
                   ? [Head]
                   : []
               : OverCap<Head, P> extends true
-                ? KeptSplit<[Head], P, Keep>
+                ? KeptByFit<[Head], P, Keep>
                 : KeptFold<[Head], Members, Keep>),
           ...KeptWhole<Rest, P, Members, Keep>,
       ]
