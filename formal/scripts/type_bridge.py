@@ -47,6 +47,15 @@ The set of disagreements is compared with `scripts/type_bridge_baseline.txt`. An
 the baseline fails, and the script prints the id. An id of the baseline that no longer fails is a
 fall: the script counts it, and the check passes.
 
+Each id has a direction. A call row asks whether the type accepts a call, so the type must accept no
+call that the run time refuses. A value row asks whether the type holds a value, so the type must hold
+each value that the run time gives. A value row is a row of a value group, or a row whose text ends
+in `.result` or `.foreign`. So a `refuse` id of a call row and an `accept` id of a value row are
+faults. Each other id is a type that is incomplete or wider than the run time, which is sound.
+`--accept` writes no new fault: the owner adds a fault to the baseline by hand, with its entry in
+`docs/defects.md`. Without the refusal, one rewrite takes a fault in with each wider type, and the
+baseline holds a fault that no entry states. A group that the script does not sort is a hard failure.
+
 Usage:  python3 scripts/type_bridge.py            (exit 1 on a new id or a hard failure)
         python3 scripts/type_bridge.py --jobs N   (compile N programs at one time, 2 by default)
         python3 scripts/type_bridge.py --accept   (rewrite the baseline to the current set)
@@ -282,6 +291,23 @@ def load_baseline():
     return header, ids, pinned
 
 
+CALL_GROUPS = {"call", "construct", "declaration", "meet", "path", "toEntry", "fromEntry", "infer",
+               "key", "keyUpdates", "keys", "keyCondition", "encode", "decode"}
+VALUE_GROUPS = {"decoded", "encoded", "meetvalue", "value", "extract", "exclude", "narrow", "drop"}
+
+
+def direction(i):
+    """`fault`, `sound` or `place` for an id. `None` for a group that the script does not sort."""
+    group, verdict, rest = (i.split("|", 2) + ["", ""])[:3]
+    if group in ("site", "text"):
+        return "place"
+    if group in VALUE_GROUPS or rest.endswith((".result", ".foreign")):
+        return "fault" if verdict == "accept" else "sound"
+    if group in CALL_GROUPS:
+        return "fault" if verdict == "refuse" else "sound"
+    return None
+
+
 def summary(ids):
     """The count of each group and expected verdict."""
     by = Counter("|".join(i.split("|", 2)[:2]) for i in ids)
@@ -317,9 +343,16 @@ def main():
     fallen = baseline - failing
     print(f"rows {len(rows)}, disagreements {len(failing)}: {summary(failing)}")
     print("either rows: " + (", ".join(f"{g} refused {no} built {yes}" for g, (no, yes) in sorted(either.items())) or "none"))
+    hard += [f"{i}: the script sorts no direction for the group" for i in sorted(failing) if direction(i) is None]
     for line in hard:
         print(f"HARD  {line}")
     if hard:
+        return 1
+    faults = [i for i in new if direction(i) == "fault"]
+    if "--accept" in sys.argv and faults:
+        for i in faults:
+            print(f"FAULT {i}")
+        print(f"{len(faults)} new fault(s): --accept writes no fault. Add each one by hand, with its entry in docs/defects.md")
         return 1
     if "--accept" in sys.argv:
         with open(BASELINE, "w", encoding="utf-8") as out:
@@ -332,7 +365,7 @@ def main():
     for g in moved:
         print(f"EITHER {g}: refused {either.get(g, (0, 0))[0]} built {either.get(g, (0, 0))[1]}, baseline refused {pinned.get(g, (0, 0))[0]} built {pinned.get(g, (0, 0))[1]}")
     for i in new:
-        print(f"NEW   {i}")
+        print(f"NEW   {direction(i)}  {i}")
     if fallen:
         print(f"{len(fallen)} id(s) of the baseline no longer fail: run --accept to drop them")
     if new:

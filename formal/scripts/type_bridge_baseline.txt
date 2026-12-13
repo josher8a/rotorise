@@ -3,6 +3,8 @@
 # count of the `either` rows below differs from the count of the run.
 # An id that leaves the output is a fall and passes. To re-baseline, run
 # `python3 scripts/type_bridge.py --accept`, which writes the output over this file's id rows.
+# A fault is a `refuse` id of a call row, or an `accept` id of a value row. `--accept` writes no new
+# fault: add a fault here by hand, with its entry in `docs/defects.md`.
 #
 # An id is the group, the verdict of the run time, a hash of the Lean print of the root, and
 # the text of the check. An `accept` id is a place where the type refuses what the run time
