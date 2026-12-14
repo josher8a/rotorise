@@ -702,13 +702,30 @@ const covers: readonly Entry[] = (() => {
  * **The deep splits: an option against a union that splits the option below the root.** `fits`
  * splits an option into parts at each depth, and each part must fit one option of the pattern: a
  * union at a field against one object for each option, an object in an object, and a tuple in a
- * tuple. Two fields against two of their four combinations must stay refused. The pairs reach the
- * fit rows only. The covers pair each cover with each other cover, and a new cover moves the
+ * tuple. Two fields against two of their four combinations must stay refused. A discriminated
+ * union of ten options splits a field of one tag, so a bound on the maps of the split refuses the
+ * pair that the host accepts. The pairs reach the fit rows only. The covers pair each cover with each other cover, and a new cover moves the
  * count of each law of the pool.
  */
 const splits: readonly FitPair[] = (() => {
     const cell = (a: boolean, b: boolean) =>
         object({ a: boolean(a), b: boolean(b) })
+    const tagged = (tag: string, k?: boolean) =>
+        k === undefined
+            ? object({
+                  tag: string(tag),
+                  k: boolean,
+                  x: string,
+                  y: string,
+                  z: string,
+              })
+            : object({
+                  tag: string(tag),
+                  k: boolean(k),
+                  x: string,
+                  y: string,
+                  z: string,
+              })
     return [
         {
             name: 'split_field',
@@ -738,6 +755,17 @@ const splits: readonly FitPair[] = (() => {
             name: 'split_correlated',
             left: erase(object({ a: boolean, b: boolean })),
             right: erase(union([cell(true, true), cell(false, false)])),
+        },
+        {
+            name: 'split_discriminated',
+            left: erase(tagged('a')),
+            right: erase(
+                union([
+                    tagged('a', true),
+                    tagged('a', false),
+                    ...[...'bcdefghi'].map((tag) => tagged(tag)),
+                ]),
+            ),
         },
     ]
 })()

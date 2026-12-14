@@ -37,8 +37,10 @@ presence and at absence. The rule tests a position through the pair test against
 right terms, so the rule reads no new left term, and the rule reaches each depth. The rule unfolds
 the options of the new union (`optsR`), because `rightS` reaches an entry through the restart, and
 the restart reads the left node and not the map. A tuple reads the same rule over the indices of
-its row (`decompListS`). Past a bound on the number of maps (`partsLimit`), the rule answers
-`false`. The proof follows the datum: each option that refuses the datum names a position whose
+its row (`decompListS`). The rule searches the maps one option at a time (`searchP`), and a
+position that passes its test at the options of a branch ends the branch. The search has no bound
+on the number of maps, because a bound refuses a discriminated union that the host splits. The
+proof follows the datum: each option that refuses the datum names a position whose
 slot refuses the entry, and the rule at that map gives a position whose pair test accepts the entry
 (`decomp_sound`). A field that holds a primitive that the signature splits needs no rule of its
 own: the pair test of the field reads the union of the slots, and the row of the primitive splits
@@ -100,10 +102,6 @@ def sameG [LeafLe B] {NL NR : Nat} (sL : Fin NL → Graph B NL) (sR : Fin NR →
   | n + 1, .node op a, .node op' b => sameN op (fun p => sameG sL sR n (a p)) (.node op' b)
 
 /-! ## The split of a container -/
-
-/-- **The bound on the maps of the product rule**, the bound of the host normal form. Past the
-    bound, the product rule answers `false`. -/
-def partsLimit : Nat := 1024
 
 instance instDecEqObjPos {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {s : Fin 2} :
     DecidableEq (TOp.obj fs md s).Pos :=
@@ -239,14 +237,21 @@ def optsR : Nat → Graph B NR → List (Graph B NR)
 
 def unionOf (l : List (Graph B NR)) : Graph B NR := .node (.union l.length) fun p => l.get p
 
-def maps {κ : Type} (K : List κ) : Nat → List (List κ)
-  | 0 => [[]]
-  | n + 1 => K.flatMap fun k => (maps K n).map (k :: ·)
+/-- **The search of the product rule**: the options of the list go to the positions one at a
+    time, and `asg` holds the options at each position. A position that passes its test at its
+    options ends the branch. Each map that extends the branch holds more options at the position,
+    so the cut keeps the answer of the enumeration of the maps where the test grows with its
+    options. -/
+def searchP {κ ρ : Type} [DecidableEq κ] (K : List κ) (test : κ → List ρ → Bool) :
+    (κ → List ρ) → List ρ → Bool
+  | asg, [] => K.any fun k => test k (asg k)
+  | asg, j :: J => K.any (fun k => test k (asg k)) ||
+      K.all fun k => searchP K test (fun k' => if k' = k then j :: asg k' else asg k') J
 
+/-- **The product rule**: for each map from the options to the positions, one position passes its
+    test at the options that the map sends to the position. -/
 def decomp {κ ρ : Type} [DecidableEq κ] (K : List κ) (J : List ρ) (test : κ → List ρ → Bool) : Bool :=
-  !J.isEmpty && decide (K.length ^ J.length ≤ partsLimit) &&
-    (maps K J.length).all fun ch => K.any fun k =>
-      test k ((J.zip ch).filterMap fun (j, c) => if c = k then some j else none)
+  !J.isEmpty && searchP K test (fun _ => []) J
 
 /-- The slot of a right object at a name. -/
 def slotR : Graph B NR → String → Option (SlotMode B × Graph B NR)
@@ -801,37 +806,35 @@ theorem optsR_acc {N : Nat} (d : GSys τ N) (w : Mean.V (B := S.sig)) :
       exact union_of_acc d b p (optsR_acc d w n _ t hp ht)
     | _ => simp only [optsR, List.mem_singleton] at h; subst h; exact ht
 
-/-- Each list over `K` of a length is one of the maps of that length. -/
-theorem maps_mem {κ : Type} (K : List κ) : ∀ ch : List κ, (∀ c ∈ ch, c ∈ K) → ch ∈ maps K ch.length
-  | [], _ => by simp [maps]
-  | c :: ch, h => by
-    simp only [maps, List.length_cons, List.mem_flatMap, List.mem_map]
-    exact ⟨c, h c List.mem_cons_self, ch, maps_mem K ch fun x hx => h x (List.mem_cons_of_mem _ hx), rfl⟩
-
-/-- **A choice of a bad position for each option**: where each option has a bad position, one
-    list of positions picks a bad position for each option, in order. -/
-theorem choose_list {κ ρ : Type} (K : List κ) (Bad : ρ → κ → Prop) :
-    ∀ J : List ρ, (∀ j ∈ J, ∃ k ∈ K, Bad j k) →
-      ∃ ch : List κ, ch.length = J.length ∧ (∀ c ∈ ch, c ∈ K) ∧ List.Forall₂ Bad J ch
-  | [], _ => ⟨[], rfl, by simp, .nil⟩
-  | j :: J, h => by
-    obtain ⟨k, hk, hb⟩ := h j List.mem_cons_self
-    obtain ⟨ch, hl, hK, hF⟩ := choose_list K Bad J fun j' hj' => h j' (List.mem_cons_of_mem _ hj')
-    refine ⟨k :: ch, by simp [hl], ?_, .cons hb hF⟩
-    intro c hc
-    rcases List.mem_cons.mp hc with rfl | hc
-    · exact hk
-    · exact hK c hc
-
-/-- Each pair of the zip of a choice is an option and a bad position of the option. -/
-theorem zip_forall₂ {κ ρ : Type} {Bad : ρ → κ → Prop} :
-    ∀ {J : List ρ} {ch : List κ}, List.Forall₂ Bad J ch → ∀ {j c}, (j, c) ∈ J.zip ch → j ∈ J ∧ Bad j c
-  | _, _, .nil, _, _, h => by simp at h
-  | j' :: J, c' :: ch, .cons hb hF, j, c, h => by
-    rcases List.mem_cons.mp h with h | h
-    · cases h; exact ⟨List.mem_cons_self, hb⟩
-    · obtain ⟨h1, h2⟩ := zip_forall₂ hF h
-      exact ⟨List.mem_cons_of_mem _ h1, h2⟩
+/-- **The search of the product rule is sound**: each option that rejects goes to a bad position,
+    and no position passes its test at options that are all bad there. -/
+theorem searchP_sound {κ ρ : Type} [DecidableEq κ] {K : List κ} {test : κ → List ρ → Bool}
+    (J₀ : List ρ) (acc : ρ → Bool) (Bad : ρ → κ → Prop)
+    (hbad : ∀ j ∈ J₀, acc j = false → ∃ k ∈ K, Bad j k)
+    (htest : ∀ k ∈ K, ∀ js : List ρ, (∀ j ∈ js, j ∈ J₀ ∧ Bad j k) → test k js = true → False) :
+    ∀ (J : List ρ) (asg : κ → List ρ), (∀ j ∈ J, j ∈ J₀) → (∀ k, ∀ j ∈ asg k, j ∈ J₀ ∧ Bad j k) →
+      searchP K test asg J = true → ∃ j ∈ J, acc j = true
+  | [], asg, _, hasg, h => by
+    obtain ⟨k, hk, ht⟩ := List.any_eq_true.mp h
+    exact (htest k hk _ (hasg k) ht).elim
+  | j :: J, asg, hJ, hasg, h => by
+    rw [searchP] at h
+    rcases Bool.or_eq_true_iff.mp h with h | h
+    · obtain ⟨k, hk, ht⟩ := List.any_eq_true.mp h
+      exact (htest k hk _ (hasg k) ht).elim
+    · cases ha : acc j with
+      | true => exact ⟨j, List.mem_cons_self, ha⟩
+      | false =>
+        obtain ⟨k, hk, hb⟩ := hbad j (hJ j List.mem_cons_self) ha
+        obtain ⟨j', hj', ha'⟩ := searchP_sound J₀ acc Bad hbad htest J _
+          (fun j' hj' => hJ j' (List.mem_cons_of_mem _ hj')) (fun k' j' hj' => by
+            split at hj'
+            · next he =>
+              rcases List.mem_cons.mp hj' with rfl | hj'
+              · exact ⟨hJ _ List.mem_cons_self, he ▸ hb⟩
+              · exact hasg _ _ hj'
+            · exact hasg _ _ hj') (List.all_eq_true.mp h k hk)
+        exact ⟨j', List.mem_cons_of_mem _ hj', ha'⟩
 
 /-- **The product rule is sound**: where each option that rejects has a bad position, and no
     position passes its test at options that are all bad there, some option accepts. -/
@@ -840,24 +843,8 @@ theorem decomp_sound {κ ρ : Type} [DecidableEq κ] {K : List κ} {J : List ρ}
     (hbad : ∀ j ∈ J, acc j = false → ∃ k ∈ K, Bad j k)
     (htest : ∀ k ∈ K, ∀ js : List ρ, (∀ j ∈ js, j ∈ J ∧ Bad j k) → test k js = true → False) :
     ∃ j ∈ J, acc j = true := by
-  cases hany : J.any acc with
-  | true => exact List.any_eq_true.mp hany
-  | false =>
-    have hall : ∀ j ∈ J, acc j = false := fun j hj => by
-      have := List.any_eq_false.mp hany j hj; simpa using this
-    obtain ⟨ch, hl, hK, hF⟩ := choose_list K Bad J fun j hj => hbad j hj (hall j hj)
-    simp only [decomp, Bool.and_eq_true, List.all_eq_true] at h
-    have h3 := h.2 ch (hl ▸ maps_mem K ch hK)
-    obtain ⟨k, hk, ht⟩ := List.any_eq_true.mp h3
-    refine (htest k hk _ (fun j hj => ?_) ht).elim
-    obtain ⟨⟨j', c⟩, hm, he⟩ := List.mem_filterMap.mp hj
-    simp only at he
-    split at he
-    · next hc =>
-      cases he
-      obtain ⟨h1, h2⟩ := zip_forall₂ hF hm
-      exact ⟨h1, hc ▸ h2⟩
-    · exact nomatch he
+  simp only [decomp, Bool.and_eq_true] at h
+  exact searchP_sound J acc Bad hbad htest J (fun _ => []) (fun _ h => h) (fun _ _ h => by simp at h) h.2
 
 /-- The slot `sl` accepts the component of the map `x` at the name `n`. -/
 def slotOkB {N : Nat} (φR : Graph S.sig N → Mean.C S.sig) (x : MapOf (Mean.V (B := S.sig)))
