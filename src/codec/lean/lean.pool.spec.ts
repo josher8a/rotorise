@@ -704,7 +704,8 @@ const covers: readonly Entry[] = (() => {
  * union at a field against one object for each option, an object in an object, and a tuple in a
  * tuple. Two fields against two of their four combinations must stay refused. A discriminated
  * union of ten options splits a field of one tag, so a bound on the maps of the split refuses the
- * pair that the host accepts. The pairs reach the fit rows only. The covers pair each cover with each other cover, and a new cover moves the
+ * pair that the host accepts. A recursive object splits at each level, so the split meets its own
+ * cycle at a name. The pairs reach the fit rows only. The covers pair each cover with each other cover, and a new cover moves the
  * count of each law of the pool.
  */
 const splits: readonly FitPair[] = (() => {
@@ -755,6 +756,20 @@ const splits: readonly FitPair[] = (() => {
             name: 'split_correlated',
             left: erase(object({ a: boolean, b: boolean })),
             right: erase(union([cell(true, true), cell(false, false)])),
+        },
+        {
+            name: 'split_recursive',
+            left: erase(
+                scope({ X: object({ k: boolean, n: optional(ref('X')) }) }).X,
+            ),
+            right: erase(
+                scope({
+                    P: union([
+                        object({ k: boolean(true), n: optional(ref('P')) }),
+                        object({ k: boolean(false), n: optional(ref('P')) }),
+                    ]),
+                }).P,
+            ),
         },
         {
             name: 'split_discriminated',

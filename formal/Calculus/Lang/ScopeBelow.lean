@@ -33,8 +33,10 @@ An object is also below a right term by the product rule (`decompObjS`). The opt
 term that are objects, and whose names outside the left object and whose block hold the left
 object, are the options of the rule. For each map from the options to the declared names, one name
 holds its left slot below the union of the slots of the options that the map sends to the name, at
-presence and at absence. The rule tests a position through the pair test against a new union of
-right terms, so the rule reads no new left term, and the rule reaches each depth. The rule unfolds
+presence and at absence. The rule tests a position through the pair test against the slots of its
+options: the one entry that the slots share, or else a new union of right terms (`joinR`). The rule
+reads no new left term, and the rule reaches each depth. A cycle through the rule closes at the
+shared entry, because the table of the walk holds pairs of entries. The rule unfolds
 the options of the new union (`optsR`), because `rightS` reaches an entry through the restart, and
 the restart reads the left node and not the map. A tuple reads the same rule over the indices of
 its row (`decompListS`). The rule searches the maps one option at a time (`searchP`), and a
@@ -258,6 +260,16 @@ def slotR : Graph B NR → String → Option (SlotMode B × Graph B NR)
   | .node (.obj _ md' _) b, n => some (slotAtG (md := md') b n)
   | _, _ => none
 
+/-- **The right term of the slots of a position**: the entry where each slot is that one entry, and
+    the union of the options of the slots otherwise. A cycle through the position then closes at a
+    pair of entries, because the table of the walk holds pairs of entries only. -/
+def joinR (l : List (Graph B NR)) : Graph B NR :=
+  match l.head? with
+  | some (.leaf j) =>
+    if l.all (fun t => match t with | .leaf j' => decide (j' = j) | _ => false) then .leaf j
+    else unionOf (l.flatMap (optsR sR (fuel NL NR)))
+  | _ => unionOf (l.flatMap (optsR sR (fuel NL NR)))
+
 /-- **The product row of a left object**: the options of the right term that are objects, whose
     names outside the left object and whose block hold the left object, and the product rule over
     the declared names of the left object. -/
@@ -270,7 +282,7 @@ def decompObjS (o : Orient) {fs : Finset String} {md : {x // x ∈ fs} → SlotM
           slotK kid x.1 (b (.inl x)) || decide (x.1 ∈ fs)) &&
         blockX (md := md) s kid (blockG (md := md') s' b)
     | _ => false) fun k js =>
-    kid (.inl k) (unionOf ((js.filterMap fun j => slotR j k.1).flatMap fun x => optsR sR (fuel NL NR) x.2)) &&
+    kid (.inl k) (joinR (NL := NL) sR ((js.filterMap fun j => slotR j k.1).map Prod.snd)) &&
       (!absentOkG o (md k) || (js.filterMap fun j => slotR j k.1).any fun x => absentOkG o x.1)
 
 /-- The position of a tuple at an index of its row. -/
@@ -293,8 +305,7 @@ def decompListS : {n m : Nat} → {s : Fin 2} → ((TOp.list n s m (B := B)).Pos
     Graph B NR → Bool
   | n, m, ⟨0, _⟩, kid, y =>
     decomp (List.finRange (n + m)) ((optsR sR (fuel NL NR) y).filterMap (tupleRow (n + m)))
-      fun i js => kid (posI i) (unionOf ((js.filterMap fun r => r[i.val]?).flatMap
-        fun t => optsR sR (fuel NL NR) t))
+      fun i js => kid (posI i) (joinR (NL := NL) sR (js.filterMap fun r => r[i.val]?))
   | _, _, ⟨1, _⟩, _, _ => false
 
 /-- **The row of containment** at the orientation, one case for each operation of the left
@@ -806,6 +817,27 @@ theorem optsR_acc {N : Nat} (d : GSys τ N) (w : Mean.V (B := S.sig)) :
       exact union_of_acc d b p (optsR_acc d w n _ t hp ht)
     | _ => simp only [optsR, List.mem_singleton] at h; subst h; exact ht
 
+/-- The right term of the slots of a position accepts a datum only where one slot accepts the
+    datum. -/
+theorem joinR_acc {NL N : Nat} (d : GSys τ N) (w : Mean.V (B := S.sig)) (l : List (Graph S.sig N))
+    (h : ((mng τ d (joinR (NL := NL) d.sys l)).f o w).isSome = true) :
+    ∃ t ∈ l, ((mng τ d t).f o w).isSome = true := by
+  have hu : ((mng τ d (unionOf (l.flatMap (optsR d.sys (fuel NL N))))).f o w).isSome = true →
+      ∃ t ∈ l, ((mng τ d t).f o w).isSome = true := fun hu => by
+    obtain ⟨t', ht', hacc⟩ := unionOf_acc_inv d w _ hu
+    obtain ⟨t, ht, ht'⟩ := List.mem_flatMap.mp ht'
+    exact ⟨t, ht, optsR_acc d w _ _ t' ht' hacc⟩
+  unfold joinR at h
+  split at h
+  · next j hj =>
+    split at h
+    · cases l with
+      | nil => exact nomatch hj
+      | cons t l' =>
+        simp only [List.head?_cons, Option.some.injEq] at hj
+        exact ⟨t, List.mem_cons_self, by rw [hj]; exact h⟩
+    · exact hu h
+  · exact hu h
 /-- **The search of the product rule is sound**: each option that rejects goes to a bad position,
     and no position passes its test at options that are all bad there. -/
 theorem searchP_sound {κ ρ : Type} [DecidableEq κ] {K : List κ} {test : κ → List ρ → Bool}
@@ -1092,11 +1124,11 @@ theorem decompObj_acc {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) {fs : Fi
         simp only [Calculus.Alg.Scoped.trunc] at hu
         split at hu
         · next hdw =>
-          obtain ⟨t', ht', hacc⟩ := unionOf_acc_inv dR _ _ hu
-          obtain ⟨sx, hsx, ht'⟩ := List.mem_flatMap.mp ht'
+          obtain ⟨t', ht', hacc⟩ := joinR_acc (NL := NL) dR _ _ hu
+          obtain ⟨sx, hsx, rfl⟩ := List.mem_map.mp ht'
           refine hslot sx hsx ?_
           simp only [slotOkB, dif_pos hkx', Calculus.Alg.Scoped.trunc, if_pos hdw]
-          exact optsR_acc dR _ _ _ t' ht' hacc
+          exact hacc
         · exact nomatch hu
       | false =>
         have hkx' : k.1 ∉ x.keys := of_decide_eq_false hkx
@@ -1157,8 +1189,7 @@ theorem decompList_acc {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) {n m : 
       simp only [Calculus.Alg.Scoped.trunc] at hu
       split at hu
       · next hdw =>
-        obtain ⟨t', ht', hacc⟩ := unionOf_acc_inv dR _ _ hu
-        obtain ⟨t, htm, ht'⟩ := List.mem_flatMap.mp ht'
+        obtain ⟨t, htm, hacc⟩ := joinR_acc (NL := NL) dR _ _ hu
         obtain ⟨r, hrj, hrt⟩ := List.mem_filterMap.mp htm
         have hbad := (hjs r hrj).2
         have hok : okRow (o := o) (fun u => trunc j (mng τ dR u)) xs r i.val = true := by
@@ -1166,7 +1197,7 @@ theorem decompList_acc {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) {n m : 
           simp only [Calculus.Alg.Scoped.trunc]
           have hdw' : Mean.d (B := S.sig) xs[i.val] ≤ j := by simpa using hdw
           rw [if_pos hdw']
-          simpa using optsR_acc dR _ _ _ t' ht' hacc
+          simpa using hacc
         exact absurd hok (by simp [hbad])
       · exact nomatch hu)
   obtain ⟨t, ht, htr⟩ := List.mem_filterMap.mp hr
