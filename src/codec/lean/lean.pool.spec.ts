@@ -1876,10 +1876,8 @@ const absentUndefined = (value: unknown): unknown =>
  * term, and the meet of a pair of thunks is another spelling of one term. A meet that `src/`
  * refuses states no row. A term with a refinement states no row: the host meets a refinement by its
  * predicate, and the model reads the predicate by name only for the predicates that this library
- * ships, so the refinement is the stated limit of the meet. A term with a cycle states no row: the `#eval` of the
- * module compiles the meaning of the term, and one list with a cycle ran past twenty minutes, where
- * the kernel checks every list in under a minute. A term or a pair that the emitter refuses drops by
- * reason.
+ * ships, so the refinement is the stated limit of the meet. A term with a cycle states its rows. A
+ * term or a pair that the emitter refuses drops by reason.
  */
 const meetCoversOf = (pairs: readonly PoolPair[]): MeetCover[] => {
     const merge = meet as (a: AnyCodec, b: AnyCodec) => unknown
@@ -1921,12 +1919,6 @@ const meetCoversOf = (pairs: readonly PoolPair[]): MeetCover[] => {
                 )
             ) {
                 drop('meet: a refinement, the stated limit')
-                continue
-            }
-            if (three.some((c) => componentsOf([c.def as Term]).length > 0)) {
-                drop(
-                    'meet: a cycle, which the diagnostic `#eval` cannot afford',
-                )
                 continue
             }
             const printed: string[] = []
@@ -1978,8 +1970,9 @@ const meetCoversOf = (pairs: readonly PoolPair[]): MeetCover[] => {
  * yes states that the model's opened pattern writes the value, and the sample finds no value that
  * the opened pattern refuses where `fits` says yes: a refusal there is a failure of the row. A row
  * where `fits` says no is a witness only where `src/` itself refuses the value through the opened
- * pattern, so the kernel checks that the model refuses the same value. A term with a refinement or
- * a cycle states no row, for the reasons of {@link meetCoversOf}.
+ * pattern, so the kernel checks that the model refuses the same value. A term with a refinement
+ * states no row, for the reason of {@link meetCoversOf}. A term with a cycle states its rows: the
+ * kernel and the `#eval` of the fit module read a cycle within the time of the other modules.
  */
 const fitRowsOf = (pairs: readonly FitPair[]): FitRow[] => {
     const rows: FitRow[] = []
@@ -2013,10 +2006,6 @@ const fitRowsOf = (pairs: readonly FitPair[]): FitRow[] => {
                 )
             ) {
                 drop('fit: a refinement, the stated limit')
-                continue
-            }
-            if (two.some((c) => componentsOf([c.def as Term]).length > 0)) {
-                drop('fit: a cycle, which the diagnostic `#eval` cannot afford')
                 continue
             }
             const opening = opened(termOf(pattern))
@@ -2521,7 +2510,7 @@ describe('the generated pool, against the model', () => {
                     ).length,
                 }).toEqual({
                     slots: { kept: 2952, repicked: 140, lost: 249, gained: 9 },
-                    removed: 44398,
+                    removed: 44926,
                     removedNamedRows: 210,
                     removedSlices: 33,
                 })
@@ -3171,7 +3160,11 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         }
     }
     const merge = meet as unknown as (a: AnyCodec, b: AnyCodec) => unknown
-    /** A term that states no row of the pool, for the reasons of {@link meetCoversOf}. */
+    /**
+     * A term that the laws of the meet read: a term with a refinement states no row of the pool,
+     * for the reason of {@link meetCoversOf}. A term with a cycle is out of these laws:
+     * `checkEquivalent` samples a cycle, and on two pairs of the pool the sample settles no answer.
+     */
     const stated = (c: AnyCodec): boolean =>
         !('mark' in c.def) &&
         ![...reachable(c.def)].some((t) => t.kind === 'refine') &&

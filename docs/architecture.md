@@ -1123,7 +1123,7 @@ separation forms, the cover of the meet (`meetCoversOk_sound`, `meetCovers_of_ro
 checks that the model's meet term writes the attribute wherever the model's two factors write it,
 and that each check settles. `meetCovers_of_rows` lifts the row to the pair of `Codec.meet` of the
 two meanings. A row reads each factor as written, and the host reads each factor open, so the
-equation is out of reach. A term with a refinement or with a cycle states no row.
+equation is out of reach. A term with a refinement states no row.
 
 **A fit row with the flag true asserts the containment, and a row with the flag false asserts a
 witness.** A row holds an option of a pool pair, the pattern as the host opens it, a value that the
@@ -1135,7 +1135,7 @@ value exactly where the flag is true. Where the flag is true, the kernel also ch
 of the write maps at each value. That containment is the order that `extractF` reads, and the
 order of the held sets (`VSub`) is a different order. A row with the flag false states one value
 that the option writes and the pattern refuses, so the walk answers false there by its soundness.
-A term with a refinement or with a cycle states no row.
+A term with a refinement states no row.
 
 **A read row asserts a decoded value.** A read vector states that the model's `p`, at the
 attribute that the library wrote, gives the value that `decode(...)` read back, by `vcheck`. The
