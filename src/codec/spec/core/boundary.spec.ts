@@ -150,10 +150,10 @@ const named: readonly (readonly [string, AnyCodec])[] = [
         'legacy',
         legacy({
             current: string,
-            older: {
-                from: number,
+            older: held(number, {
+                encode: () => 0,
                 decode: (attribute: unknown) => String(attribute),
-            },
+            }),
         }),
     ],
     ['union', union([string, number])],
@@ -496,12 +496,12 @@ describe('a throw of a value that cannot render is a refusal, and never a TypeEr
     it('refuses at the older reader of `legacy`', () => {
         const Rate = legacy({
             current: decimal,
-            older: {
-                from: binary,
+            older: held(binary, {
+                encode: () => new Uint8Array(),
                 decode: () => {
                     throw bare()
                 },
-            },
+            }),
         })
         expect(refusal(() => Rate.decode({ BOOL: true })).message).not.toMatch(
             primitive,

@@ -221,14 +221,22 @@ describe('the obligations a caller owes', () => {
             legacy({
                 current: string,
                 // @ts-expect-error `string` reads each attribute that `string` reads, so no reader is admitted
-                older: { from: string, decode: () => 'DISAGREE' as string },
+                older: held(string, {
+                    encode: () => '',
+                    decode: () => 'DISAGREE' as string,
+                }),
             }),
-        ).toThrow(/both can read one attribute/)
+        ).toThrow(
+            /an attribute that both read is not shown to be read to one value/,
+        )
         // a reader is consulted only where the current encoding refuses, and the two read no
         // attribute in common
         const migrating = legacy({
             current: string,
-            older: { from: number, decode: () => 'DISAGREE' as string },
+            older: held(number, {
+                encode: () => 0,
+                decode: () => 'DISAGREE' as string,
+            }),
         })
         expect(migrating.unsafeDecode({ S: 'hi' })).toBe('hi')
         expect(migrating.unsafeDecode({ N: '1' })).toBe('DISAGREE')
@@ -238,7 +246,7 @@ describe('the obligations a caller owes', () => {
     it('legacy: an older reading the current encoding cannot write is refused', () => {
         const migrating = legacy({
             current: string('A'),
-            older: { from: number, decode: () => 'B' as 'A' },
+            older: held(number, { encode: () => 0, decode: () => 'B' as 'A' }),
         })
         expect(() => migrating.unsafeDecode({ N: '1' })).toThrow(CodecError)
         expect(() => migrating.unsafeDecode({ N: '1' })).toThrow(CodecError)
@@ -378,7 +386,10 @@ describe('a union of two options that share a node', () => {
     const legacyNumber = () =>
         legacy({
             current: number,
-            older: { from: string, decode: (text) => Number(text) },
+            older: held(string, {
+                encode: () => '',
+                decode: (text) => Number(text),
+            }),
         })
     // a switch that the caller holds as `'on'` or `'off'`, and that the table stores as `BOOL`
     const onOff = () =>

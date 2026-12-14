@@ -760,7 +760,9 @@ current term. `Codec.extendRead` tries the current reader first, then the stored
 map, and it passes only what the current codec writes. The read view of `legacy` is the union of
 the views of its two terms, so an option of a union beside a `legacy` is decided against both terms.
 A bare older codec is a stored term with the identity map, and `Term.legacy` is the case where the
-stored term is `opaq`. A `legacy` is built only where its declaration shows one pipe at each stored
+stored term is `opaq`. The host builds each `legacy` with the identity map: an older form of
+another type is a `held` of a caller in the stored term, and the read map of the caller pair
+migrates the value. A `legacy` is built only where its declaration shows one pipe at each stored
 attribute: the stored term reads no attribute that the current term reads, or the map is the
 identity and the two terms read one value at each attribute that both read. The current term
 answers first, so a map that is not the identity never runs at a shared attribute.
@@ -1135,11 +1137,7 @@ value exactly where the flag is true. Where the flag is true, the kernel also ch
 of the write maps at each value. That containment is the order that `extractF` reads, and the
 order of the held sets (`VSub`) is a different order. A row with the flag false states one value
 that the option writes and the pattern refuses, so the walk answers false there by its soundness.
-A term with a refinement states no row. The reader of a `legacy` is a variable of the row: the row
-reads the write map, an older reader writes as its current term, and the walk never runs the reader.
-The walk puts a `legacy` with a reader below the top alone: the model holds the reader as a
-function, and `sameG` decides no two functions. A pair where `fits(...)` says yes and the option
-reaches such a `legacy` states no row.
+A term with a refinement states no row.
 A pair whose evaluation runs the adapter of a caller states a walk row, because the table of the
 model names no function for that adapter. The kernel checks that `Closed.belowAt` at the host
 answers true where `fits(...)` says yes, and `walks_of_rows` lifts the answer to the containment of
@@ -1147,19 +1145,22 @@ the write maps at each table.
 
 **A read row asserts a decoded value.** A read vector states that the model's `p`, at the
 attribute that the library wrote, gives the value that `decode(...)` read back, by `vcheck`. The
-read rows of the resolutions and of the legacy read gate state the same by `readsOk`. The read
+read rows of the resolutions and of the legacy read gate state the same by `readsOk`, under the
+caller table of the row. The read
 verdicts compare a decision: `Closed.AdmA` against whether `decode(...)` accepted the attribute. Each
 row states one value. A law over every value, such as the retract, is a theorem of the model, and
 no row states a law.
 
-**A caller's function is a variable of the theorem.** The emitter prints a caller's predicate and
-an older reader as variables, and a caller's adapter as a generator `caller n` of the caller table
-`κ`. The theorem quantifies each predicate and each reader, and a verdict that denotes a term
-quantifies `κ`. Where a row needs the answer of a caller's function, the emitter pins the function
-at the answers that the host recorded. `veq_pin` and `aeq_pin` prove that each function with those
-answers equals its own pin, so the row states the former theorem at each such function. An
-evaluation vector reads `libTable noCallers`, so the emitter refuses a caller's adapter there: the
-vector would have to run the adapter, and the model has no name for a caller's closure. A shipped
+**A caller's function is a variable of the theorem.** The emitter prints a caller's predicate as a
+variable, and a caller's adapter as a generator `caller n` of the caller table `κ`. The theorem
+quantifies each predicate and `κ`. Where a row needs the answer of a caller's function, the emitter
+pins the function at the answers that the host recorded: a predicate at the value that it tested,
+and the read map of a caller pair, `(κ n).2`, at each value that the host handed it. `veq_pin`
+proves that each function with those answers equals its own pin, so the row states the former
+theorem at each such function. A caller pair of the model is a total `Value → Value`, so a read
+where the read map of a caller refuses states no row. An evaluation vector other than a legacy read
+reads `libTable noCallers`, so the emitter refuses a caller's adapter there: the vector would have
+to run the adapter, and the model has no name for a caller's closure. A shipped
 predicate over an inner term that writes a value other than a string is refused too, because
 JavaScript coerces where the model does not, and the vector would prove the wrong theorem. So a row
 holds at every caller function, or at each function with the recorded answers. The laws that a

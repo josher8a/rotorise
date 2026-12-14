@@ -92,7 +92,10 @@ const generator = (seed: number) => {
             case 11:
                 return legacyOf({
                     current: next(),
-                    older: { from: opaque, decode: (x: unknown) => x },
+                    older: held(opaque, {
+                        encode: () => null,
+                        decode: (x: unknown) => x,
+                    }),
                 })
             default:
                 return objectOf({ a: next() })

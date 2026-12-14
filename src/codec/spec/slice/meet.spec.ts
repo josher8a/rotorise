@@ -1282,12 +1282,12 @@ describe('a factor of a product that holds no common value', () => {
                 b: undefinable(decimal),
                 c: fill(binary, new Uint8Array([6, 197])),
             }),
-            older: {
-                from: binary,
+            older: held(binary, {
+                encode: () => new Uint8Array(),
                 decode: () => {
                     throw new Error('the old format is gone')
                 },
-            },
+            }),
         })
     const meetAt = (a: AnyCodec, b: AnyCodec): AnyCodec =>
         (meet as (a: AnyCodec, b: AnyCodec) => AnyCodec)(a, b)

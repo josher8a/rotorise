@@ -42,6 +42,7 @@ import {
     tableItem,
 } from '../../../Rotorise'
 import {
+    held,
     item,
     item as itemOf,
     legacy,
@@ -551,7 +552,10 @@ describe('a key component that reads a legacy', () => {
     // the literals are disjoint, so the declaration builds at run time
     const status = legacy({
         current: string('new'),
-        older: { from: string('old'), decode: () => 'new' },
+        older: held(string('old'), {
+            encode: () => 'old' as const,
+            decode: () => 'new',
+        }),
     } as never)
     const codec = itemOf(object({ id: string, status } as never))
     const refusal = /reads a `legacy`.*one identity splits across two items/

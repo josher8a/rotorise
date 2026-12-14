@@ -190,21 +190,23 @@ drop|refuse|18b05d4b19|drop({ petIds: list(string, spread(string)) }) member 1
 drop|refuse|1c08f9717b|drop({ y: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|1d2354fee9|drop({ b: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|1d2354fee9|drop({ b: binary(new Uint8Array([1, 2])) }) member 2
+drop|refuse|22c5630b8b|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|23f685b5e3|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|27051d14cf|drop({ y: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|295f4fd07f|drop({ y: binary(new Uint8Array([1, 2])) }) member 2
-drop|refuse|3aa7d1abca|drop({ y: binary(new Uint8Array([1, 2])) }) member 2
+drop|refuse|30cbe716c2|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
+drop|refuse|387fd1f2db|drop({ x: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|3aaa9e5a7f|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|3d92ff3eff|drop({ herd: array(object({ kind: string("cat") })) }) member 0
 drop|refuse|3d92ff3eff|drop({ herd: array(object({ kind: string("cat") })) }) member 1
 drop|refuse|3d92ff3eff|drop({ herd: array(object({ kind: string("dog") })) }) member 0
 drop|refuse|3d92ff3eff|drop({ herd: array(object({ kind: string("dog") })) }) member 1
+drop|refuse|3f7e7a7af0|drop({ x: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|475f646cfc|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|495a113202|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|4d6c15d88e|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|4d6c15d88e|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|517a256cfc|drop({ a: binary(new Uint8Array([1, 2])) }) member 0
-drop|refuse|5c4535230a|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|6186394781|drop({ n: decimal("1") }) member 1
 drop|refuse|6186394781|drop({ n: decimal("2.5") }) member 1
 drop|refuse|6186394781|drop({ n: string("A") }) member 1
@@ -215,8 +217,6 @@ drop|refuse|6186394781|drop({ n: string("p") }) member 1
 drop|refuse|6186394781|drop({ n: string("q") }) member 1
 drop|refuse|6186394781|drop({ n: string("x") }) member 1
 drop|refuse|6186394781|drop({ n: string("y") }) member 1
-drop|refuse|64afcc6bab|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
-drop|refuse|64afcc6bab|drop({ x: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|6b66abcf53|drop({ a: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|7472f19e62|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|76445e87e4|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
@@ -228,7 +228,8 @@ drop|refuse|8170c59f63|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|8501173af6|drop({ a: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|86a481146c|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|878048694a|drop({ a: binary(new Uint8Array([1, 2])) }) member 0
-drop|refuse|9a3a487c00|drop({ x: binary(new Uint8Array([1, 2])) }) member 2
+drop|refuse|8a8a7f445b|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
+drop|refuse|8a8a7f445b|drop({ x: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|9d5d0ab80a|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|9ee85304d3|drop({ y: binary(new Uint8Array([1, 2])) }) member 4
 drop|refuse|a0fc99aa07|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
@@ -242,10 +243,8 @@ drop|refuse|a4f32d62c8|drop({ n: string("p") }) member 1
 drop|refuse|a4f32d62c8|drop({ n: string("q") }) member 1
 drop|refuse|a4f32d62c8|drop({ n: string("x") }) member 1
 drop|refuse|a4f32d62c8|drop({ n: string("y") }) member 1
-drop|refuse|aa16d7093c|drop({ x: binary(new Uint8Array([1, 2])) }) member 2
-drop|refuse|ba0ef4ba11|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|bd18a379f8|drop({ b: binary(new Uint8Array([1, 2])) }) member 1
-drop|refuse|c48311f005|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
+drop|refuse|c610406cfc|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|c6a73c69dd|drop({ y: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|c6a73c69dd|drop({ y: binary(new Uint8Array([1, 2])) }) member 5
 drop|refuse|cc16a3791b|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
@@ -253,6 +252,7 @@ drop|refuse|d3bcc39ef9|drop({ a: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|d66184750c|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|e02a4bbbc5|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|e02a4bbbc5|drop({ y: binary(new Uint8Array([1, 2])) }) member 3
+drop|refuse|ee8c54d4c0|drop({ y: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|f39471d765|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|f7d193df2d|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|f7d193df2d|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
@@ -265,7 +265,6 @@ exclude|refuse|1d2354fee9|exclude({ b: binary(new Uint8Array([1, 2])) }) member 
 exclude|refuse|23f685b5e3|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|27051d14cf|exclude({ y: binary(new Uint8Array([1, 2])) }) member 2
 exclude|refuse|295f4fd07f|exclude({ y: binary(new Uint8Array([1, 2])) }) member 2
-exclude|refuse|3aa7d1abca|exclude({ y: binary(new Uint8Array([1, 2])) }) member 2
 exclude|refuse|3aaa9e5a7f|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|475f646cfc|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|495a113202|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
@@ -288,16 +287,22 @@ exclude|refuse|c6a73c69dd|exclude({ y: binary(new Uint8Array([1, 2])) }) member 
 exclude|refuse|d66184750c|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|e02a4bbbc5|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|e02a4bbbc5|exclude({ y: binary(new Uint8Array([1, 2])) }) member 3
+exclude|refuse|ee8c54d4c0|exclude({ y: binary(new Uint8Array([1, 2])) }) member 2
 exclude|refuse|f39471d765|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|f7d193df2d|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 keyUpdates|accept|79493f2f|T_dotted_dottedList.keyUpdates(chGhost).call
 keyUpdates|accept|79493f2f|T_dotted_dottedList.keyUpdates(chStr).call
 key|accept|b869b9a6|T_plain_list2_sep.key(SK,sLit,narrow).result
 key|accept|f1510f52|T_plain_list2.key(SK,sLit,narrow).result
+meetvalue|accept|059bb993c7|meet(m059bb993c7_l, m059bb993c7_r) { k: "p", s: "y", y: orThrow(DynamoNumber.from("1")), m: false }
+meetvalue|accept|059bb993c7|meet(m059bb993c7_l, m059bb993c7_r) { k: "p", s: "y", y: orThrow(DynamoNumber.from("1")), m: {  } }
+meetvalue|accept|059bb993c7|meet(m059bb993c7_l, m059bb993c7_r) { k: "p", s: "y", y: orThrow(DynamoNumber.from("2.5")), m: true }
 meet|accept|02cf7302f5|meet(m02cf7302f5_l, m02cf7302f5_r)
 meet|accept|05db46a23e|meet(m05db46a23e_l, m05db46a23e_r)
+meet|accept|068f15ce07|meet(m068f15ce07_l, m068f15ce07_r)
 meet|accept|06d77e7849|meet(m06d77e7849_l, m06d77e7849_r)
-meet|accept|088e0ac87a|meet(m088e0ac87a_l, m088e0ac87a_r)
+meet|accept|07e66c1734|meet(m07e66c1734_l, m07e66c1734_r)
+meet|refuse|09ff6a8a2b|meet(m09ff6a8a2b_l, m09ff6a8a2b_r)
 meet|refuse|26fd3c2238|meet(m26fd3c2238_l, m26fd3c2238_r)
 path|accept|8726a2d013|at(C.p8726a2d013_w, ["r", "a", "b"])
 path|accept|8726a2d013|at(narrow(at(C.p8726a2d013_w, ["r", "a"]), object({ b: string("a") })), ["b"])

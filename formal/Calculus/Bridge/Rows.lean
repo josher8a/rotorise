@@ -59,22 +59,23 @@ theorem writesNothingOk_iff (p : Closed × Value) :
     writesNothingOk p = true ↔ (p.1.meaning (libTable noCallers)).e p.2 = none :=
   Option.isNone_iff_eq_none
 
-/-- A row of a read: the model reads the value that `src/` read. -/
-def readsOk (p : Nat × Closed × Attr × Value) : Bool :=
-  vcheck p.1 ((p.2.1.meaning (libTable noCallers)).p p.2.2.1) (some p.2.2.2) == Verdict.same
+/-- A row of a read: under the caller table of the row, the model reads the value that `src/` read. -/
+def readsOk (p : Callers × Nat × Closed × Attr × Value) : Bool :=
+  vcheck p.2.1 ((p.2.2.1.meaning (libTable p.1)).p p.2.2.2.1) (some p.2.2.2.2) == Verdict.same
 
 /-- The law of `readsOk`: the `vcheck` of the read value answers `.same`. -/
-theorem readsOk_iff (p : Nat × Closed × Attr × Value) : readsOk p = true ↔
-    vcheck p.1 ((p.2.1.meaning (libTable noCallers)).p p.2.2.1) (some p.2.2.2) = .same :=
+theorem readsOk_iff (p : Callers × Nat × Closed × Attr × Value) : readsOk p = true ↔
+    vcheck p.2.1 ((p.2.2.1.meaning (libTable p.1)).p p.2.2.2.1) (some p.2.2.2.2) = .same :=
   beq_iff_eq
 
-/-- A row of a refused attribute: the model reads nothing, as `src/` refused the attribute. -/
-def readsNothingOk (p : Closed × Attr) : Bool :=
-  ((p.1.meaning (libTable noCallers)).p p.2).isNone
+/-- A row of a refused attribute: under the caller table of the row, the model reads nothing, as
+    `src/` refused the attribute. -/
+def readsNothingOk (p : Callers × Closed × Attr) : Bool :=
+  ((p.2.1.meaning (libTable p.1)).p p.2.2).isNone
 
 /-- The law of `readsNothingOk`: the model's read is `none`. -/
-theorem readsNothingOk_iff (p : Closed × Attr) :
-    readsNothingOk p = true ↔ (p.1.meaning (libTable noCallers)).p p.2 = none :=
+theorem readsNothingOk_iff (p : Callers × Closed × Attr) :
+    readsNothingOk p = true ↔ (p.2.1.meaning (libTable p.1)).p p.2.2 = none :=
   Option.isNone_iff_eq_none
 
 /-- A row of a guard: the graph guard on the graph gives the answer of `src/`. -/

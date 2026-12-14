@@ -516,17 +516,20 @@ describe('terms', () => {
      * reads a `legacy` term as an opaque leaf, so the verdict holds at every reader. Outside a
      * verdict the emitter refuses the reader, because no vector can run it.
      */
-    it('binds the older reader of a legacy term in a verdict, and refuses it elsewhere', () => {
+    it('binds the caller pair of an older form in a verdict, and refuses it elsewhere', () => {
         const migrated = legacy({
             current: string,
-            older: { from: binary, decode: () => 'older' as string },
+            older: held(binary, {
+                encode: () => new Uint8Array(),
+                decode: () => 'older' as string,
+            }),
         })
         const module = leanSeparationRowModule([
             { name: 'migrated', left: migrated, right: number },
         ])
-        expect(module).toContain('(r0 : Attr → Option Value) : Closed :=')
+        expect(module).toContain('(κ : Callers)')
         expect(module).toContain(
-            '(Scoped.Term.legacyFrom (Scoped.Graph.Term.string) (Scoped.Graph.Term.binary) (some r0))',
+            '(Scoped.Term.legacyFrom (Scoped.Graph.Term.string) ((Scoped.Graph.Term.held false (Scoped.Graph.Term.binary) (Scoped.Graph.Term.opaq) (.caller 0, false) [])) none)',
         )
         expect(refusal(() => leanClosedOf(migrated)).reason).toContain(
             'no evaluation vector',
@@ -635,10 +638,14 @@ describe('what cannot be emitted', () => {
         )
         const older = legacy({
             current: string,
-            older: { from: binary, decode: () => 'older' as string },
+            older: held(binary, {
+                encode: () => new Uint8Array(),
+                decode: () => 'older' as string,
+            }),
         })
+        // a `legacy` carries no function: the pair of the held older term is the function
         expect(refusal(() => leanClosedOf(erase(older))).reason).toContain(
-            'Attr → Option Value',
+            'Value → Value',
         )
     })
 
@@ -1463,7 +1470,10 @@ describe('the `check` protocol', () => {
 const migratedString = erase(
     legacy({
         current: string,
-        older: { from: decimal, decode: () => 'older' as string },
+        older: held(decimal, {
+            encode: () => '0',
+            decode: () => 'older' as string,
+        }),
     }),
 )
 /**
@@ -1517,7 +1527,10 @@ const legacyDecimalRestNumber = erase(
         {
             a: legacy({
                 current: decimal,
-                older: { from: binary, decode: () => '1' as string },
+                older: held(binary, {
+                    encode: () => new Uint8Array(),
+                    decode: () => '1' as string,
+                }),
             }),
         },
         [string, optional(number)],
@@ -2205,54 +2218,29 @@ const legacyCodecs = (): readonly (readonly [string, AnyCodec])[] => {
     const literalA = erase(
         legacy({
             current: string('A'),
-            older: {
-                from: decimal,
-                decode: ((text: string) =>
-                    text === '1'
-                        ? 'A'
-                        : text === '2'
-                          ? 'B'
-                          : new CodecError('no older encoding')) as never,
-            },
+            // the pair answers each stored number, as a pair of the model does: the current
+            // literal writes 'A' alone
+            older: held(decimal, {
+                encode: () => '1',
+                decode: (text: string) =>
+                    text === '1' ? 'A' : text === '2' ? 'B' : 'C',
+            }) as never,
         }),
     )
     return [
         ['literal_A', literalA],
         ['nested_A', erase(object({ f: literalA, g: string }))],
-        [
-            'throws',
-            erase(
-                legacy({
-                    current: string,
-                    older: {
-                        from: decimal,
-                        decode: (() => {
-                            throw new Error('older')
-                        }) as never,
-                    },
-                }),
-            ),
-        ],
-        [
-            'undefined_reader',
-            erase(
-                legacy({
-                    current: string,
-                    older: {
-                        from: decimal,
-                        decode: (() => undefined) as never,
-                    },
-                }),
-            ),
-        ],
-        // a stored term that is not `opaque`, with a reader that is not the identity: the pin names
-        // the attribute that the stored term writes for the value that `decode` receives
+        // a stored term that is not `opaque`, with a pair that is not the identity: the pin names
+        // the value that the stored term reads and hands to `decode`
         [
             'decimal_from_text',
             erase(
                 legacy({
                     current: decimal,
-                    older: { from: string, decode: (text) => text.trim() },
+                    older: held(string, {
+                        encode: () => '',
+                        decode: (text) => text.trim(),
+                    }),
                 }),
             ),
         ],
@@ -2262,11 +2250,16 @@ const legacyCodecs = (): readonly (readonly [string, AnyCodec])[] => {
                 set(
                     legacy({
                         current: string('new', 'b'),
-                        older: {
-                            from: string('old', 'c'),
-                            decode: ((old: string) =>
-                                old === 'old' ? 'new' : 'b') as never,
-                        },
+                        older: held(string('old', 'c'), {
+                            encode: (now: 'new' | 'b') =>
+                                now === 'new'
+                                    ? ('old' as const)
+                                    : ('c' as const),
+                            decode: (old) =>
+                                old === 'old'
+                                    ? ('new' as const)
+                                    : ('b' as const),
+                        }),
                     }),
                 ),
             ),
@@ -2286,10 +2279,10 @@ const legacyCodecs = (): readonly (readonly [string, AnyCodec])[] => {
                         erase(
                             legacy({
                                 current: v.codec as never,
-                                older: {
-                                    from: binary,
+                                older: held(binary, {
+                                    encode: () => new Uint8Array(),
                                     decode: () => 'o' as never,
-                                },
+                                }),
                             }),
                         ),
                     ] as const,
@@ -2401,23 +2394,26 @@ const legacyConstructions = (): readonly LegacyConstruction[] => {
     return terms.flatMap(([cn, current]) =>
         terms.flatMap(([fn, from]) =>
             [true, false].map((identity) => {
+                // the row states the older codec that the host built, so a held form states its `held`
+                const older: AnyCodec = identity
+                    ? from
+                    : erase(
+                          held(from, {
+                              encode: () => undefined as never,
+                              decode: () => undefined,
+                          }),
+                      )
                 let built = true
                 try {
-                    legacy({
-                        current,
-                        older: identity
-                            ? from
-                            : { from, decode: () => undefined },
-                    } as never)
+                    legacy({ current, older } as never)
                 } catch (error) {
                     if (!(error instanceof CodecError)) throw error
                     built = false
                 }
                 return {
-                    name: `${cn}_over_${fn}_${identity ? 'identity' : 'reader'}`,
+                    name: `${cn}_over_${fn}_${identity ? 'identity' : 'held'}`,
                     current,
-                    from,
-                    identity,
+                    from: older,
                     built,
                 }
             }),
@@ -2438,44 +2434,54 @@ describe('the legacy read gate, against the model', () => {
         )
         const decided = (name: string) =>
             legacyReadOf(byName.get(name) as LegacyRead)
-        const answers = (name: string) =>
-            [...decided(name).pins.values()].flat().map(([, answer]) => answer)
-        // the older reader answers `A`, which the current literal writes
+        // the pair answers `A`, which the current literal writes
         expect(failed(decided('lr_literal_A__raw_N_1').read)).toBe(false)
         expect(failed(decided('lr_nested_A__raw_M_f1').read)).toBe(false)
-        // the older reader answers `B`, which the current literal cannot write
+        // the pair answers `B`, which the current literal cannot write
         expect(failed(decided('lr_literal_A__raw_N_2').read)).toBe(true)
         expect(failed(decided('lr_nested_A__raw_M_f2').read)).toBe(true)
-        // a stored term pins the value that it reads and hands to the reader, as the model does: the
+        // a stored term pins the value that it reads and hands to the pair, as the model does: the
         // read of ' 7 ' hands over ' 7 '
         expect(failed(decided('lr_decimal_from_text__raw_S_padded').read)).toBe(
             false,
         )
-        expect(
-            [...decided('lr_decimal_from_text__raw_S_padded').pins.values()]
-                .flat()
-                .map(([key]) => key),
-        ).toEqual(['aeq 1 b (Value.str " 7 ") = .same'])
-        // the reader answers 'a', which the current decimal cannot write
-        expect(failed(decided('lr_decimal_from_text__raw_S_a').read)).toBe(true)
-        // a reader that throws or answers nothing pins to `none`
-        expect(answers('lr_throws__raw_N_1')).toContain('none')
-        expect(answers('lr_undefined_reader__raw_N_1')).toContain('none')
-        // the current read answers first, and the host asks the older reader nothing
-        expect(decided('lr_literal_A__raw_S_A').term).toContain(
-            '(Scoped.Term.legacyFrom (Scoped.Graph.Term.literal GroundKind.string "A") ((Scoped.Graph.Term.held false (Scoped.Graph.Term.number) (Scoped.Graph.Term.string) (.decimalText, false) [])) (some ',
+        expect(decided('lr_decimal_from_text__raw_S_padded').table).toContain(
+            'if veq 1 x (Value.str " 7 ") = .same then (Value.str "7") else (κ 0).2 x',
         )
+        // the pair answers 'a', which the current decimal cannot write
+        expect(failed(decided('lr_decimal_from_text__raw_S_a').read)).toBe(true)
+        // the current read answers first, and the host asks the pair nothing
+        expect(decided('lr_literal_A__raw_S_A').table).toBe('κ')
     })
 
-    it('builds a reader over a stored term that shares no attribute, and refuses one that shares', () => {
+    it('states no read where the decode of a caller refuses, because a caller pair of the model is total', () => {
+        const refusing = erase(
+            legacy({
+                current: string,
+                older: held(decimal, {
+                    encode: () => '1',
+                    decode: () => new CodecError('no older encoding'),
+                }) as never,
+            }),
+        )
+        expect(() =>
+            legacyReadOf({
+                name: 'refusing',
+                codec: refusing,
+                attribute: { N: '1' } as AttributeValue,
+            }),
+        ).toThrow(LeanUnemittable)
+    })
+
+    it('builds a held over a stored term that shares no attribute, and refuses one that shares', () => {
         const built = new Map(
             legacyConstructions().map((one) => [one.name, one.built]),
         )
-        expect(built.get('decimal_over_binary_reader')).toBe(true)
-        expect(built.get('number_over_number_reader')).toBe(false)
+        expect(built.get('decimal_over_binary_held')).toBe(true)
+        expect(built.get('number_over_number_held')).toBe(false)
         expect(built.get('string_over_string_identity')).toBe(true)
         expect(built.get('decimal_over_number_identity')).toBe(false)
-        expect(built.get('string_over_opaque_reader')).toBe(false)
+        expect(built.get('string_over_opaque_held')).toBe(false)
     })
 
     it('a set over a legacy element is built where its two terms read one carrier, as the member of the model is unanimous over the two', () => {
@@ -2490,9 +2496,9 @@ describe('the legacy read gate, against the model', () => {
         expect(built.get('set_decimal_over_decimal')).toBe(true)
     })
 
-    it('the emitter drops none of the 2655 legacy reads, so the gate elaborates each', () => {
+    it('the emitter drops none of the 2596 legacy reads, so the gate elaborates each', () => {
         const reads = legacyReads()
-        expect(reads.length).toBe(2655)
+        expect(reads.length).toBe(2596)
         if (process.env.EMIT_LEAN_REFUSALS) {
             writeFileSync(
                 join(process.cwd(), 'formal', '.legacyreads.lean'),
@@ -2706,17 +2712,17 @@ describe("the declaration guard, against the model's classifier", () => {
             name: 'quantified',
             term: refusedTerm(() =>
                 scope({
-                    L: legacy({
-                        current: ref('L') as never,
-                        older: { from: binary, decode: () => 'o' as never },
-                    }),
+                    L: refine(
+                        ref('L') as never,
+                        (_v: unknown): _v is unknown => true,
+                    ),
                 }),
             ),
         })
         expect(quantified).toContain(
             [
-                'theorem quantified (r0 : Attr → Option Value) :',
-                '    (⟨1, fun i => match i with | ⟨0, _⟩ => ((Scoped.Graph.Term.legacyFrom (Scoped.Graph.Term.ref 0) (Scoped.Graph.Term.binary) (some r0)) : Scoped.Graph.Term 1)⟩ : Graph).guarded = false :=',
+                'theorem quantified (q0 : Value → Bool) :',
+                '    (⟨1, fun i => match i with | ⟨0, _⟩ => (Scoped.Graph.Term.refine (Scoped.Graph.Term.ref 0) (Pred.closure q0) () : Scoped.Graph.Term 1)⟩ : Graph).guarded = false :=',
                 '  kernel_rfl%',
             ].join('\n'),
         )

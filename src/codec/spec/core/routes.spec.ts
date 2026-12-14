@@ -213,10 +213,10 @@ const constructed: readonly Entry[] = [
         'legacy',
         legacy({
             current: string,
-            older: {
-                from: number,
+            older: held(number, {
+                encode: () => 0,
                 decode: (attribute: unknown) => String(attribute),
-            },
+            }),
         }),
         'x',
     ],

@@ -198,7 +198,10 @@ describe('what is still refused', () => {
     it('refuses `legacy` outside a verdict, whose reader is a closure', () => {
         const older = legacy({
             current: string,
-            older: { from: binary, decode: () => 'older' as string },
+            older: held(binary, {
+                encode: () => new Uint8Array(),
+                decode: () => 'older' as string,
+            }),
         })
         expect(refusal(() => leanClosedOf(erase(older))).reason).toContain(
             'no evaluation vector prints one',

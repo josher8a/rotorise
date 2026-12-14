@@ -153,14 +153,13 @@ export type Term =
      */
     | { readonly kind: 'refine'; readonly inner: Term; readonly q: Refinement }
     /**
-     * An older reading of `inner`. `r` maps a value of `from` to a value of `inner`. An absent `r`
-     * is the identity.
+     * An older reading of `inner`: `from` reads a value of `inner` at an older attribute. An older
+     * form of another type is a `held` in `from`.
      */
     | {
           readonly kind: 'legacy'
           readonly inner: Term
           readonly from: Term
-          readonly r?: (held: unknown) => unknown
           /**
            * The judge rides on the node, so a bundle with no `legacy` carries neither the rule nor its
            * text. The field is required, and `sameTerm` ignores it.
@@ -191,12 +190,7 @@ export type Term =
     /** The bottom. Not a union of no options: an empty option list is an accident a caller can build. */
     | { readonly kind: 'never' }
 
-/** `identity` holds where `r` is absent. */
-type LegacyJudge = (
-    inner: Term,
-    from: Term,
-    identity: boolean,
-) => CodecError | undefined
+type LegacyJudge = (inner: Term, from: Term) => CodecError | undefined
 
 export type TermNode<K extends Term['kind']> = Extract<
     Term,
@@ -1187,7 +1181,6 @@ export const sameTerm = (
             case 'legacy':
                 return (
                     r.kind === 'legacy' &&
-                    code(l.r, r.r) &&
                     same(l.inner, r.inner) &&
                     same(l.from, r.from)
                 )

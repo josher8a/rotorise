@@ -139,6 +139,28 @@ holds 1 id of the group meet, for the pair of two adapters of one type.
 
 ---
 
+## Known: the type of meet builds a `held` or `legacy` part inside a union option
+
+**Observation.** The run time meets the options of a union one pair at a time, and refuses a
+`held` or `legacy` part of an option that fits neither side, where the two parts are apart in
+neither view. The type states that refusal at the top node of each factor only, so a part inside a
+union option passes the type. Measured 2026-12-14 with `npx vitest --run` and `npm run check`:
+
+    meet(union([nullValue, legacy({ current: string('a', 'b'), older: binary })]), string)
+      runtime: refuses, a `legacy` part that fits neither side
+      type: builds
+
+The gap holds at HEAD for a `legacy` with an older codec of the current type, and for a `legacy`
+over a caller `held`.
+
+**Effect.** The call builds in the type and throws at run time. Where the run time builds the meet
+of such a union, the decoded type of the meet can hold a value that the run time does not give.
+
+**Pin.** The baseline of the type bridge, formal/scripts/type_bridge_baseline.txt, holds 1 id of
+the group meet and 3 ids of the group meetvalue for this gap, measured 2026-12-14.
+
+---
+
 ## Known: the type of union builds two options that an adapter keeps from being shown compatible
 
 **Observation.** The run time refuses a union where two options overlap and an adapter or a `ref`

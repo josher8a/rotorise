@@ -86,7 +86,6 @@ const legacyOf = (inner: Term): Legacy => ({
     kind: 'legacy',
     inner,
     from: { kind: 'opaq' },
-    r: () => undefined,
     judged: judgeLegacy,
 })
 const heldDef = (): Held => {
@@ -170,7 +169,6 @@ describe('the member a term stores', () => {
             kind: 'legacy',
             inner: dec,
             from,
-            r: () => undefined,
             judged: judgeLegacy,
         })
         expect(member(legacyOver({ kind: 'prim', base: 'number' }))).toBe('N')
@@ -274,7 +272,6 @@ describe('the occupancy of a term', () => {
             kind: 'legacy',
             inner: { kind: 'prim', base: 'number' },
             from: { kind: 'prim', base: 'string' },
-            r: () => undefined,
             judged: judgeLegacy,
         }
         expect([...occV(older)].sort()).toEqual(['number', 'string'])
@@ -285,7 +282,6 @@ describe('the occupancy of a term', () => {
             kind: 'legacy',
             inner: { kind: 'prim', base: 'number' },
             from: { kind: 'opaq' },
-            r: () => undefined,
             judged: judgeLegacy,
         }
         expect(new Set(occV(older))).toEqual(new Set(occV({ kind: 'opaq' })))
@@ -668,11 +664,6 @@ describe('two terms of one library adapter are one term', () => {
     it('compares the arbitrary and the shrinker of an adapter', () => {
         expect(sameTerm(base, { ...base, arbitrary: () => 'a' })).toBe(false)
         expect(sameTerm(base, { ...base, shrink: () => [] })).toBe(false)
-    })
-
-    it('compares the reader of a legacy', () => {
-        const one = legacyOf(string.def)
-        expect(sameTerm(one, { ...one, r: () => 1 })).toBe(false)
     })
 
     it('maps the current term and the stored term of a legacy, and lists both as children', () => {

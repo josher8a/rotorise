@@ -1387,11 +1387,11 @@ export const denote = (def: Term): Pair => {
          * The current read is tried first and alone, so a current row allocates nothing. No attribute
          * observes the order of the two reads once `judgeLegacy` admits the declaration.
          *
-         * The check that the read map's range lies in the older domain runs here, and nowhere
-         * earlier. `older` is a function, so its result is known only once it answers.
+         * The check that an older read lands on a value that the current term writes runs here, and
+         * nowhere earlier. A `held` in `from` runs caller code, so its result is known only once it answers.
          */
         case 'legacy':
-            return legacyPair(pairOf(def.inner), pairOf(def.from), def.r)
+            return legacyPair(pairOf(def.inner), pairOf(def.from))
         /**
          * Read on use, because `ref` builds before a scope binds the name. The row recurses on the
          * value, not the term, so the recursion terminates: a value is finite.
@@ -1567,28 +1567,27 @@ export const judgeUnion = (t: TermNode<'union'>): CodecError | undefined => {
 }
 
 /**
- * A `legacy` reads one value at each attribute that both terms read. The older reader runs only
- * where the current term reads nothing, so `decode` never sees a shared attribute. The test runs
- * where the two terms reach no unbound `ref`, or on the closed copy that a scope judges.
+ * A `legacy` reads one value at each attribute that both terms read. The older term runs only
+ * where the current term reads nothing, so a `held` in `from` never runs at a shared attribute. The
+ * test runs where the two terms reach no unbound `ref`, or on the closed copy that a scope judges.
  */
 export const judgeLegacy = (
     inner: Term,
     from: Term,
-    identity: boolean,
 ): CodecError | undefined => {
     if (unboundRefs([inner, from]).size > 0) return undefined
     if (storedApart(inner, from)) return undefined
-    if (identity && agreesRead(inner, from)) return undefined
-    const named = `${describeOf(inner)} and ${describeOf(from)}`
+    if (agreesRead(inner, from)) return undefined
+    // a `held` stores what its inner term stores, so the text names the stored term
+    const stored = from.kind === 'held' ? from.inner : from
+    const named = `${describeOf(inner)} and ${describeOf(stored)}`
     // a list reads the empty list, so two lists share that attribute whatever their elements are
     const cure =
-        inner.kind === 'list' || from.kind === 'list'
+        inner.kind === 'list' || stored.kind === 'list'
             ? '. A list stored term reads the empty list too: give the older list a first element, as in `list(x, spread(x))`, so that an old empty row reads through the current term'
             : ''
     return new CodecError(
-        identity
-            ? `\`legacy\` reads ${named}, and an attribute that both read is not shown to be read to one value. The older codec holds the current type, so the two terms must read one value at each attribute that they share. Name the older format by a codec that reads other attributes, or make the two terms agree`
-            : `\`legacy\` reads ${named}, and both can read one attribute. The current term answers first, so \`decode\` never runs at an attribute that the current term reads. A reader that is not the identity needs a stored term that shares no attribute with the current term: name the older format by a codec that reads other attributes${cure}`,
+        `\`legacy\` reads ${named}, and an attribute that both read is not shown to be read to one value. The current term answers first, so the older term never runs at an attribute that the current term reads. Name the older format by a codec that reads other attributes, or make the two terms agree${cure}`,
     )
 }
 
@@ -1624,24 +1623,14 @@ export const heldPair = (inner: Pair, def: TermNode<'held'>): Pair =>
 export const refinePair = (inner: Pair, q: TermNode<'refine'>['q']): Pair =>
     restrict(inner, holds(q), (value) => refusedBy(q, value))
 
-/** The write side is the current one. A throw of the older reader, which is caller code, refuses the read. */
-export const legacyPair = (
-    current: Pair,
-    from: Pair,
-    older: TermNode<'legacy'>['r'],
-): Pair => {
+/** The write side is the current one. */
+export const legacyPair = (current: Pair, from: Pair): Pair => {
     return {
         encode: current.encode,
         decode: (attribute, enclosing) => {
             const read = current.decode(attribute, enclosing)
             if (!failed(read)) return read
-            // the older reader is the caller's, so it may throw rather than return, and
-            // the throw is a refusal of this read, as `held` reads a throw of the caller
-            const stored = from.decode(attribute, enclosing)
-            const older_ =
-                failed(stored) || older === undefined
-                    ? stored
-                    : caught(() => older(stored), 'the older reader threw')
+            const older_ = from.decode(attribute, enclosing)
             if (!failed(older_)) {
                 if (!writesAt(current, older_, enclosing)) {
                     return new CodecError(
@@ -1709,8 +1698,7 @@ export const judge = (t: Term, declaring: boolean): CodecError | undefined => {
         }
         case 'legacy': {
             // term.ts sits below this file, so the node carries its judge
-            const refusal =
-                judgeWall(t) ?? t.judged(t.inner, t.from, t.r === undefined)
+            const refusal = judgeWall(t) ?? t.judged(t.inner, t.from)
             if (refusal) return refusal
             break
         }

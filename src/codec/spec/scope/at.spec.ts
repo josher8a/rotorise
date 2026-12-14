@@ -235,7 +235,10 @@ describe('a path that crosses a whole-value adapter', () => {
             object({
                 a: legacy({
                     current: object({ x: decimal }),
-                    older: { from: binary, decode: () => ({ x: '0' }) },
+                    older: held(binary, {
+                        encode: () => new Uint8Array(),
+                        decode: () => ({ x: '0' }),
+                    }),
                 }),
             }),
         )
@@ -284,7 +287,10 @@ describe('a path that crosses a whole-value adapter', () => {
                 a: fill(
                     legacy({
                         current: object({ x: decimal }),
-                        older: { from: binary, decode: () => ({ x: '0' }) },
+                        older: held(binary, {
+                            encode: () => new Uint8Array(),
+                            decode: () => ({ x: '0' }),
+                        }),
                     }),
                     { x: '0' },
                 ),

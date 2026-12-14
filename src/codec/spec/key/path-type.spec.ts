@@ -205,7 +205,10 @@ describe('a path below a field that a wrapper blocks is refused, whatever the wr
     it('refuses a path below a legacy whose two terms read two carriers, as below a union of two carriers', () => {
         const Mixed = legacy({
             current: string,
-            older: { from: binary, decode: () => 'x' },
+            older: held(binary, {
+                encode: () => new Uint8Array(),
+                decode: () => 'x',
+            }),
         })
         expect(() =>
             tableItem<{ id: string; meta: string }>()(

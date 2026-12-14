@@ -20,6 +20,7 @@ import {
     binary,
     boolean,
     encodeAny,
+    held,
     legacy,
     object,
     string,
@@ -488,9 +489,7 @@ export const printerOf = (
             case 'refine':
                 return `refine(${sub(t.inner)}, ${declared(codeOf(t.q.is, 'predicate'))})`
             case 'legacy':
-                return t.r === undefined
-                    ? `legacy({ current: ${sub(t.inner)}, older: ${sub(t.from)} })`
-                    : `legacy({ current: ${sub(t.inner)}, older: { from: ${sub(t.from)}, decode: ${declared(codeOf(t.r, 'reader', typeText(t.inner)))} } })`
+                return `legacy({ current: ${sub(t.inner)}, older: ${sub(t.from)} })`
             // a `ref` that closes no cycle prints under its own scope: the type reads a key pinned
             // through a `ref` as unpinned. A clause prints the target, because a clause holds no scope.
             case 'ref': {
@@ -766,9 +765,10 @@ const patternsOf = (
     const [first] = literal
     const firstLiteral = first?.[1][0]
     if (first !== undefined && firstLiteral !== undefined) {
+        const current = member(first[0], stringOf(firstLiteral))
         const read = legacy({
-            current: member(first[0], stringOf(firstLiteral)),
-            older: { from: binary, decode: unreadable },
+            current,
+            older: held(binary, current, unreadable),
         })
         const source = clause(read)
         out.push({ argument: source, source, codec: read })
@@ -1324,7 +1324,7 @@ const codecsHeader = [
 // `encodes` rejects a key that the attribute type does not write
 const checksHeader = [
     `import type { Decoded } from '${library}/codec'`,
-    `import { array, at, binary, boolean, decimal, drop, exclude, extract, fill, legacy, list, meet, narrow, number, object, opaque, optional, set, spread, string, undefinable, union } from '${library}/codec'`,
+    `import { array, at, binary, boolean, decimal, drop, exclude, extract, fill, held, legacy, list, meet, narrow, number, object, opaque, optional, set, spread, string, undefinable, union } from '${library}/codec'`,
     `import { dynamoNumber } from '${library}/prisms'`,
     `import { DynamoNumber, type AttributeValue } from '${library}/attribute'`,
     `import { native } from '${library}/native'`,

@@ -824,12 +824,11 @@ const fitsNode = (
         )
     }
     // a refinement holds a part of the pairs of its inner term, and an older reading holds each
-    // pair of its current form. Two older readings of one reader hold the same older pairs, so
-    // they compare at their current forms
+    // pair of its current form. Two older readings of one stored term hold the same older pairs,
+    // so they compare at their current forms
     if (P.kind === 'legacy')
         return (
             (A.kind === 'legacy' &&
-                A.r === P.r &&
                 sameTerm(A.from, P.from) &&
                 fits(A.inner, P.inner)) ||
             fits(A, P.inner)

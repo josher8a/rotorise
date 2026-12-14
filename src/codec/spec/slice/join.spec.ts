@@ -518,10 +518,10 @@ describe('a union refuses a thunk it must read at its own input, because the mod
                     kids: array(
                         legacy({
                             current: ref('Kids'),
-                            older: {
-                                from: binary,
+                            older: held(binary, {
+                                encode: () => new Uint8Array(),
                                 decode: () => ({ kids: [] }) as never,
-                            },
+                            }),
                         }),
                     ),
                 }),
@@ -585,7 +585,10 @@ describe('a union refuses a thunk it must read at its own input, because the mod
      */
     it('builds an adapter over a free ref as an open fragment, and refuses an adapter on a recursive path at the scope', () => {
         const same = { encode: (v: unknown) => v, decode: (v: unknown) => v }
-        const older = { from: binary, decode: () => 'o' as never }
+        const older = held(binary, {
+            encode: () => new Uint8Array(),
+            decode: () => 'o' as never,
+        })
         const unbound = ref('Unbound')
         const h = (c: unknown) =>
             held(
@@ -801,11 +804,10 @@ describe("an accepted union's options never write one value, or read one attribu
     // an older reader that migrates `N` to text: a read side the declaration cannot see
     const migrated = legacy({
         current: string,
-        older: {
-            from: number,
-            decode: (attribute: AttributeValue) =>
-                'N' in attribute ? attribute.N : new CodecError('not an N'),
-        },
+        older: held(number, {
+            encode: (text: string) => Number(text),
+            decode: (n: number) => String(n),
+        }),
     } as never)
     const flip = held(string, string, {
         encode: (s: string) => s.toUpperCase(),

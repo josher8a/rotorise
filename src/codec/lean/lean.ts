@@ -8,6 +8,8 @@
  * `rfl` runs after the `vector` tactic splits a list. On a list that holds a map, `rfl` first loops
  * in `isDefEq` until the heartbeat budget ends.
  */
+
+import { heldTerm } from '../adapters'
 import type { AttributeValue, StoredItem } from '../attribute'
 import {
     carrying,
@@ -72,7 +74,7 @@ import {
     throughRefs,
     unionNodeOf,
 } from '../term'
-import { own, shapeOf } from '../value'
+import { caught, own, shapeOf } from '../value'
 
 /**
  * A term, value or attribute the Lean model has no closed expression for.
@@ -377,10 +379,7 @@ const writesOnlyStrings = (t: Term): boolean => {
 type Bound = {
     readonly closures: Map<unknown, string>
     readonly adapters: Map<unknown, string>
-    readonly readers: Map<unknown, string>
-    /** The answers of each older reader that the host asked, as a Lean test on the attribute and the printed answer. The term prints the reader as the variable with these answers pinned. */
-    readonly pins?: ReadonlyMap<unknown, readonly (readonly [string, string])[]>
-    /** A fixed function stands in for each closure and reader, so the term keeps the shape of its twin. */
+    /** A fixed function stands in for each closure, so the term keeps the shape of its twin. */
     readonly standIn?: boolean
 }
 
@@ -460,10 +459,7 @@ const closing = (binders: string): string =>
 const leanBinders = (bound: Bound): string => {
     const group = (names: Map<unknown, string>, type: string): string[] =>
         names.size === 0 ? [] : [`(${[...names.values()].join(' ')} : ${type})`]
-    return [
-        ...group(bound.closures, 'Value → Bool'),
-        ...group(bound.readers, 'Attr → Option Value'),
-    ].join(' ')
+    return [...group(bound.closures, 'Value → Bool')].join(' ')
 }
 
 /**
@@ -798,17 +794,9 @@ const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
                       at,
                       "`Term.held` carries a word of adapter generators, and a table gives each generator two `Value → Value` functions: a quantified verdict binds an adapter that the model does not name as a generator `caller n`, and no evaluation vector prints one. An evaluation vector would have to run the adapter: a caller's closure has no name in the model, and a float adapter's content is binary64 rounding, the host axiom this development deleted. The model names one generator that this library ships, `decimalText`, whose pair is `numeralOfStoredText`/`textOfNumeral`",
                   )
-        case 'legacy': {
-            const terms = `${pre(scope)}Term.legacyFrom (${leanTermOfTerm(t.inner, at, below(scope, t))}) (${leanTermOfTerm(t.from, at, below(scope, t))})`
-            // an absent reader is the identity, which the model writes as `none`
-            if (t.r === undefined) return `(${terms} none)`
-            return scope.bound
-                ? `(${terms} (some ${scope.bound.standIn ? '(fun _ => none)' : pinned(scope.bound, t.r)}))`
-                : refuse(
-                      at,
-                      '`Term.legacyFrom` carries `r : Attr → Option Value`, a JS closure: a quantified verdict binds it as a variable, and no evaluation vector prints one',
-                  )
-        }
+        case 'legacy':
+            // the older term holds the current type, which the model writes as the reader `none`
+            return `(${pre(scope)}Term.legacyFrom (${leanTermOfTerm(t.inner, at, below(scope, t))}) (${leanTermOfTerm(t.from, at, below(scope, t))}) none)`
     }
 }
 
@@ -1008,7 +996,6 @@ export const leanFormerGuard = ({ name, term }: FormerGuard): string => {
     const bound: Bound = {
         closures: new Map(),
         adapters: new Map(),
-        readers: new Map(),
     }
     const printed = leanGraphOfTerm(term, name, bound)
     const binders = leanBinders(bound)
@@ -1089,7 +1076,7 @@ type RowTerms = {
  * is one argument in both terms of a pair.
  */
 export const leanShapes = (
-    argument: (kind: 'closure' | 'reader') => string,
+    argument: () => string,
 ): {
     readonly pair: (
         left: AnyCodec,
@@ -1103,7 +1090,7 @@ export const leanShapes = (
         printer: Printer,
     ) => (codec: AnyCodec, at: string) => string
     readonly closed: (printed: string, printer: Printer) => string
-    /** A closed codec and a closed term in one session, so one reader is one argument of both. */
+    /** A closed codec and a closed term in one session, so one closure is one argument of both. */
     readonly closedPair: (left: AnyCodec, right: Term, at: string) => RowTerms
     readonly defs: () => string
     /** Expands each shared term, so the row text holds no index of the file. */
@@ -1124,10 +1111,10 @@ export const leanShapes = (
     const session = (pin: Pin = (_, made) => made) => {
         const adapters = new Map<unknown, string>()
         const given = new Map<unknown, string>()
-        const argumentOf = (fn: unknown, kind: 'closure' | 'reader') => {
+        const argumentOf = (fn: unknown) => {
             const known = given.get(fn)
             if (known !== undefined) return known
-            const made = pin(fn, argument(kind))
+            const made = pin(fn, argument())
             given.set(fn, made)
             return made
         }
@@ -1135,19 +1122,11 @@ export const leanShapes = (
             const bound: Bound = {
                 closures: new Map(),
                 adapters,
-                readers: new Map(),
             }
             const printed = print(bound)
             const name = nameOf(printed, leanBinders(bound), type)
-            // the same order as `leanBinders`: closures, then readers
-            const applied = [
-                ...[...bound.closures.keys()].map((fn) =>
-                    argumentOf(fn, 'closure'),
-                ),
-                ...[...bound.readers.keys()].map((fn) =>
-                    argumentOf(fn, 'reader'),
-                ),
-            ]
+            // the same order as `leanBinders`
+            const applied = [...bound.closures.keys()].map(argumentOf)
             return applied.length === 0
                 ? name
                 : `(${name} ${applied.join(' ')})`
@@ -1230,15 +1209,12 @@ const listsOf = <T>(rows: readonly T[]): readonly (readonly T[])[] =>
         rows.slice(i * rowsPerList, (i + 1) * rowsPerList),
     )
 
-const rowBinders = '(ρ : Nat → Attr → Option Value) (π : Nat → Value → Bool)'
+const rowBinders = '(κ : Callers) (π : Nat → Value → Bool)'
 
-/** Two functions never share an index, so the row theorem quantifies each function once. */
+/** Two closures never share an index, so the row theorem quantifies each closure once. */
 const kernelShapes = () => {
-    let readers = 0
     let closures = 0
-    return leanShapes((kind) =>
-        kind === 'reader' ? `(ρ ${readers++})` : `(π ${closures++})`,
-    )
+    return leanShapes(() => `(π ${closures++})`)
 }
 
 const leanRowList = (
@@ -1252,12 +1228,12 @@ const leanRowList = (
         `  ${rows.map((one) => `(${leanString(one.name)}, ${one.row})`).join(',\n  ')}]`,
         '',
         `theorem ${name}_check ${rowBinders} :`,
-        `    failing ${ok} (${name} ρ π) = [] := kernel_rfl%`,
+        `    failing ${ok} (${name} κ π) = [] := kernel_rfl%`,
     ].join('\n')
 
 /**
- * One `#eval` prints each failing row, at one instance: each reader answers `none`, each predicate
- * answers `true`. The kernel theorem of each list reads the same `failing`.
+ * One `#eval` prints each failing row, at one instance: each caller pair is the identity, each
+ * predicate answers `true`. The kernel theorem of each list reads the same `failing`.
  */
 const leanDiagnostic = (
     lists: readonly { readonly name: string; readonly ok: string }[],
@@ -1267,7 +1243,7 @@ const leanDiagnostic = (
         : `#eval ([${lists
               .map(
                   ({ name, ok }) =>
-                      `failing ${ok} (${name} (fun _ _ => none) (fun _ _ => true))`,
+                      `failing ${ok} (${name} noCallers (fun _ _ => true))`,
               )
               .join(',\n  ')}].flatten).forM IO.println`
 
@@ -1281,7 +1257,8 @@ const unitOf = { pool: 'pair', corpus: 'vector' } as const satisfies Record<
 const rowForm = (
     subject: Subject,
 ) => `Each distinct term is one \`def\`, and a caller's function of the term is a parameter of the \`def\`.
-A row applies the \`def\` to \`ρ n\` or \`π n\`, and each function of each ${unitOf[subject]} has an index of its own.
+A row applies the \`def\` to \`π n\`, and each closure of each ${unitOf[subject]} has an index of its own. A row reads a
+caller's adapter \`caller n\` through the table \`libTable κ\`, and \`κ\` is a variable of each list.
 A row is the name of its ${unitOf[subject]}, then the data. A row with the text of an earlier row of its form
 states no new proposition, so the file drops the row. A list holds ${rowsPerList} rows, and the kernel decides
 \`failing ok rows = []\` for the comparator \`ok\` of each list by \`kernel_rfl%\`. The last \`#eval\` prints
@@ -1336,7 +1313,7 @@ const rowLists = <F extends string>(
     const rows = file
         .rows(shapes)
         .map((one) =>
-            /[πρ]/.test(one.row)
+            /[πκ]/.test(one.row)
                 ? one
                 : {
                       ...one,
@@ -1470,34 +1447,34 @@ const separationLists = {
     accepted: {
         type: '(Closed × Closed)',
         ok: 'acceptedOk',
-        caller: ' (κ : Callers)',
+        caller: '',
         verdict: `Lawful (p.2.1.meaning (libTable κ)) → Lawful (p.2.2.meaning (libTable κ)) →
       Alg.Compat (p.2.1.meaning (libTable κ)) (p.2.2.meaning (libTable κ)) ∧
         Alg.Compat (p.2.2.meaning (libTable κ)) (p.2.1.meaning (libTable κ))`,
-        lift: (list: string) => `accepted_of_rows (${list}_check ρ π) κ`,
+        lift: (list: string) => `accepted_of_rows (${list}_check κ π) κ`,
     },
     acceptedShared: {
         type: 'Closed.Shared',
         ok: 'acceptedSharedOk',
-        caller: ' (κ : Callers)',
+        caller: '',
         verdict: `Lawful (p.2.meaning (libTable κ) p.2.left) → Lawful (p.2.meaning (libTable κ) p.2.right) →
       Alg.Compat (p.2.meaning (libTable κ) p.2.left) (p.2.meaning (libTable κ) p.2.right) ∧
         Alg.Compat (p.2.meaning (libTable κ) p.2.right) (p.2.meaning (libTable κ) p.2.left)`,
-        lift: (list: string) => `acceptedShared_of_rows (${list}_check ρ π) κ`,
+        lift: (list: string) => `acceptedShared_of_rows (${list}_check κ π) κ`,
     },
     refused: {
         type: '(Closed × Closed)',
         ok: 'refusedOk',
         caller: '',
         verdict: 'p.2.1.compatPair p.2.2 = false',
-        lift: (list: string) => `refused_of_rows (${list}_check ρ π)`,
+        lift: (list: string) => `refused_of_rows (${list}_check κ π)`,
     },
     guardRefused: {
         type: '(Graph × Graph)',
         ok: 'guardRefusedOk',
         caller: '',
         verdict: '(p.2.1.guarded && p.2.2.guarded) = false',
-        lift: (list: string) => `guardRefused_of_rows (${list}_check ρ π)`,
+        lift: (list: string) => `guardRefused_of_rows (${list}_check κ π)`,
     },
 } as const satisfies Record<SeparationForm, unknown>
 
@@ -1551,7 +1528,7 @@ of each row.`,
             const { caller, verdict, lift } = separationLists[form]
             return [
                 `theorem ${name}_verdicts ${rowBinders}${caller} :`,
-                `    ∀ p ∈ ${name} ρ π,`,
+                `    ∀ p ∈ ${name} κ π,`,
                 `    ${verdict} :=`,
                 `  ${lift(name)}`,
             ]
@@ -1607,10 +1584,10 @@ the row states the cover and not the equation.`,
         file: meetCoverRows(covers),
         lift: ({ name }) => [
             `theorem ${name}_covers [DecidableEq Attr] ${rowBinders} :`,
-            `    ∀ x n A B M v s, (x, n, A, B, M, v, s) ∈ ${name} ρ π →`,
+            `    ∀ x n A B M v s, (x, n, A, B, M, v, s) ∈ ${name} κ π →`,
             '      (Alg.Codec.meet (A.meaning (libTable noCallers)) (B.meaning (libTable noCallers))).e v =',
             '        some s → (M.meaning (libTable noCallers)).e v = some s :=',
-            `  meetCovers_of_rows (${name}_check ρ π)`,
+            `  meetCovers_of_rows (${name}_check κ π)`,
         ],
     })
 
@@ -1697,67 +1674,60 @@ that the walk decides that the option is below the opened pattern at the host, a
             form === 'walks'
                 ? [
                       `theorem ${name}_walks ${rowBinders} :`,
-                      `    ∀ x A P, (x, A, P) ∈ ${name} ρ π →`,
+                      `    ∀ x A P, (x, A, P) ∈ ${name} κ π →`,
                       '      ∀ (α : Table) w, ((A.meaning α).e w).isSome = true →',
                       '        ((P.meaning α).e w).isSome = true :=',
-                      `  walks_of_rows (${name}_check ρ π)`,
+                      `  walks_of_rows (${name}_check κ π)`,
                   ]
                 : [
                       `theorem ${name}_fits ${rowBinders} :`,
-                      `    ∀ x n A P v s holds, (x, n, A, P, v, s, holds) ∈ ${name} ρ π →`,
+                      `    ∀ x n A P v s holds, (x, n, A, P, v, s, holds) ∈ ${name} κ π →`,
                       '      (A.meaning (libTable noCallers)).e v = some s ∧',
                       '        ((P.meaning (libTable noCallers)).e v).isSome = holds ∧',
                       '        (holds = true → ∀ w, ((A.meaning (libTable noCallers)).e w).isSome = true →',
                       '          ((P.meaning (libTable noCallers)).e w).isSome = true) :=',
-                      `  fits_of_rows (${name}_check ρ π)`,
+                      `  fits_of_rows (${name}_check κ π)`,
                   ],
     })
 
-/** `Attr` has no decidable equality, so a pin tests `aeq` at the attribute that the host asked. */
-const pinned = (bound: Bound, r: unknown): string =>
-    pinText(bound.pins?.get(r), boundName(bound.readers, r, 'r'))
+/** The pair of a caller's adapter: the generator `.caller n` reads `κ n` through `libTable κ`. */
+const callerKey = (t: TermNode<'held'>): unknown =>
+    namesOnePair(t.via) ? t.via : t.f
 
-const pinText = (
-    pins: readonly (readonly [string, string])[] | undefined,
-    name: string,
-): string =>
-    pins === undefined || pins.length === 0
-        ? name
-        : `(fun b => ${pins.map(([test, answer]) => `if ${test} then ${answer} else `).join('')}${name} b)`
-
-/** A `ref` copies to one `ref`, so a cycle stays a cycle. */
+/**
+ * A `ref` copies to one `ref`, so a cycle stays a cycle. Each `decode` of a caller logs what it was
+ * asked and what it answered, before the held side checks the answer, as the model's pair does.
+ */
 const recording = (t: Term, log: Map<unknown, [unknown, unknown][]>): Term =>
     throughRefs((t, copy): Term => {
-        switch (t.kind) {
-            case 'legacy': {
-                const copied = {
-                    ...t,
-                    inner: copy(t.inner),
-                    from: copy(t.from),
-                }
-                // the identity needs no variable
-                if (t.r === undefined) return copied
-                const answers = log.get(t.r) ?? []
-                log.set(t.r, answers)
-                const r = t.r
-                return {
-                    ...copied,
-                    // the pin names the value that the stored term reads, which an adapter such as `decimal` makes differ from the attribute
-                    r: (held) => {
-                        try {
-                            const out = r(held)
-                            answers.push([held, out])
-                            return out
-                        } catch (thrown) {
-                            answers.push([held, undefined])
-                            throw thrown
-                        }
-                    },
-                }
+        if (t.kind !== 'held' || t.via === 'decimalText')
+            return mapChildren(t, copy)
+        const answers = log.get(callerKey(t)) ?? []
+        log.set(callerKey(t), answers)
+        const logged =
+            (decode: (read: never) => unknown) =>
+            (read: never): unknown => {
+                const out = caught(
+                    () => decode(read),
+                    'the decode of the caller threw',
+                )
+                answers.push([read, out])
+                return out
             }
-            default:
-                return mapChildren(t, copy)
-        }
+        const { adapt } = t
+        // a library adapter carries no caller pair, and its `g` is the pair
+        if (adapt === undefined)
+            return {
+                ...t,
+                inner: copy(t.inner),
+                outer: copy(t.outer),
+                g: logged(t.g),
+            }
+        return heldTerm(
+            copy(t.inner),
+            t.outer.kind === 'opaq' ? undefined : codecOfTerm(copy(t.outer)),
+            { ...adapt, decode: logged(adapt.decode) },
+        )
     })(t)
 
 export type LegacyRead = {
@@ -1773,23 +1743,24 @@ export type SetConstruction = {
     readonly built: boolean
 }
 
-/** One construction of a `legacy`, as the host answered it: the current term, the stored term, the reader (`identity` is a bare older codec, and a closure otherwise), and whether the declaration built. The model reads the decision `Closed.legacyOk` at the two terms. */
+/** One construction of a `legacy`, as the host answered it: the current term, the older term, and whether the declaration built. The model reads the decision `Closed.legacyOk` at the two terms. */
 export type LegacyConstruction = {
     readonly name: string
     readonly current: AnyCodec
     readonly from: AnyCodec
-    readonly identity: boolean
     readonly built: boolean
 }
 
-/** The refusals of a legacy read are made here. */
+/**
+ * The refusals of a legacy read are made here. `table` is the caller table of the row: `κ`, with
+ * the `decode` of each caller pinned at each value that the host asked it.
+ */
 export const legacyReadOf = (
     one: LegacyRead,
 ): {
     readonly read: unknown
-    readonly pins: ReadonlyMap<unknown, readonly (readonly [string, string])[]>
+    readonly table: string
     readonly term: string
-    readonly binders: string
 } => {
     const { name, codec, attribute } = one
     const def = defOf(codec)
@@ -1806,34 +1777,37 @@ export const legacyReadOf = (
     } catch (thrown) {
         read = new CodecError(String(thrown))
     }
-    const pins = new Map(
-        [...log].map(([r, answers]) => [
-            r,
-            answers.map(
-                ([asked, answer]) =>
-                    [
-                        `aeq ${fuelForValue(asked)} b (${leanValueOf(asked, name)}) = .same`,
-                        failed(answer) || answer === undefined
-                            ? 'none'
-                            : `some (${leanValueOf(answer, name)})`,
-                    ] as const,
-            ),
-        ]),
-    )
-    const bound: Bound = {
-        closures: new Map(),
-        adapters: new Map(),
-        readers: new Map(),
-        pins,
-    }
+    const bound: Bound = { closures: new Map(), adapters: new Map() }
     const term = leanClosedOf(codec, name, bound)
-    if (bound.closures.size > 0 || bound.adapters.size > 0) {
+    if (bound.closures.size > 0) {
         return refuse(
             name,
-            "a caller's predicate or adapter: the read binds the older readers alone, under `libTable noCallers`",
+            "a caller's predicate: the read binds the caller tables alone",
         )
     }
-    return { read, pins, term, binders: leanBinders(bound) }
+    const pins = [...bound.adapters].flatMap(([key, index]) => {
+        const log_ = log.get(key) ?? []
+        if (log_.length === 0) return []
+        const asked = log_.map(([value, answer]) => {
+            if (failed(answer))
+                return refuse(
+                    name,
+                    "the `decode` of a caller refuses a value, and a caller pair of the model is a total `Value → Value`, so the model's read cannot refuse there",
+                )
+            return `if veq ${fuelForValue(value)} x (${leanValueOf(value, name)}) = .same then (${leanValueOf(answer, name)}) else `
+        })
+        return [
+            `if n = ${index} then ((κ ${index}).1, fun x => ${asked.join('')}(κ ${index}).2 x) else `,
+        ]
+    })
+    // a term with no caller reads under `noCallers`, and a caller that the host never asked is `κ` itself
+    const table =
+        bound.adapters.size === 0
+            ? 'noCallers'
+            : pins.length === 0
+              ? 'κ'
+              : `(fun n => ${pins.join('')}κ n)`
+    return { read, table, term }
 }
 
 export type Sliceable = AnyCodec & {
@@ -2008,7 +1982,6 @@ export const leanSlice = (
     const bound: Bound = {
         closures: new Map(),
         adapters: new Map(),
-        readers: new Map(),
     }
     const rows = [
         ...clauses.map((clause, i) =>
@@ -2418,14 +2391,13 @@ export const leanPath = (
     const bound: Bound = {
         closures: new Map(),
         adapters: new Map(),
-        readers: new Map(),
     }
     const item = wrapperOf(codec)
     const def = item.def
     // A closed codec prints once per theorem, as a `let`, unless the file holds it as a `def`.
     const closedLets = new Map<string, string>()
     const mentionsBound = (printed: string): boolean =>
-        [...bound.closures.values(), ...bound.readers.values()].some((n) =>
+        [...bound.closures.values()].some((n) =>
             new RegExp(`(?<![\\w.])${n}(?![\\w])`).test(printed),
         )
     const closedNamed = (printed: string): string => {
@@ -2808,13 +2780,12 @@ const readVerdictOf = (
     const bound: Bound = {
         closures: new Map(),
         adapters: new Map(),
-        readers: new Map(),
     }
     const term = leanClosedOf(codec, name, bound)
-    if (bound.adapters.size > 0 || bound.readers.size > 0) {
+    if (bound.adapters.size > 0) {
         return refuse(
             name,
-            "a caller's adapter or older reader: the read row reads under `libTable noCallers`, which names no caller",
+            "a caller's adapter: the read row reads under `libTable noCallers`, which names no caller",
         )
     }
     if (bound.closures.size === 0) return { decodes, term, quantified: false }
@@ -2827,7 +2798,6 @@ const readVerdictOf = (
     const below: Bound = {
         closures: new Map(),
         adapters: new Map(),
-        readers: new Map(),
     }
     if (inner !== undefined) {
         leanClosedOfTerm(inner.term, name, below)
@@ -3174,11 +3144,11 @@ const evaluationForms = {
         ok: 'writesNothingOk',
     },
     reads: {
-        type: '(Nat × Closed × Attr × Value)',
+        type: '(Callers × Nat × Closed × Attr × Value)',
         ok: 'readsOk',
     },
     readsNothing: {
-        type: '(Closed × Attr)',
+        type: '(Callers × Closed × Attr)',
         ok: 'readsNothingOk',
     },
     guards: {
@@ -3294,12 +3264,12 @@ export const resolutionRows = (
                 ? {
                       name: leanIdent(name),
                       form: 'reads' as const,
-                      row: `(${fuelForValue(read)}, ${t}, ${a}, ${leanValueOf(read, name)})`,
+                      row: `(noCallers, ${fuelForValue(read)}, ${t}, ${a}, ${leanValueOf(read, name)})`,
                   }
                 : {
                       name: leanIdent(name),
                       form: 'readsNothing' as const,
-                      row: `(${t}, ${a})`,
+                      row: `(noCallers, ${t}, ${a})`,
                   }
         }
         return [
@@ -3387,7 +3357,7 @@ export const leanReadRowModule = (verdicts: readonly ReadVerdict[]): string =>
         file: readVerdictRows(verdicts),
     })
 
-/** The older reader is `ρ k`, pinned at each attribute that `src/` asked it. `aeq_pin` proves a reader with the pinned answers equals its pin. */
+/** The `decode` of a caller is `(κ n).2`, pinned at each value that `src/` asked it. `veq_pin` proves a map with the pinned answers equals its pin. */
 export const legacyReadRows = (
     reads: readonly LegacyRead[],
     constructions: readonly LegacyConstruction[] = [],
@@ -3415,26 +3385,23 @@ export const legacyReadRows = (
             return {
                 name: leanIdent(`lc_${one.name}`),
                 form: 'legacyOk' as const,
-                row: `(${l}, ${r}, ${one.identity ? 'none' : '(some (fun _ => none))'}, ${one.built})`,
+                row: `(${l}, ${r}, none, ${one.built})`,
             }
         }),
         ...reads.map((one) => {
-            const { read, pins } = legacyReadOf(one)
-            const t = shapes.row(
-                (fn, made) => pinText(pins.get(fn), made),
-                'closed',
-            )(one.codec, one.name)
+            const { read, table } = legacyReadOf(one)
+            const t = shapes.row(undefined, 'closed')(one.codec, one.name)
             const a = leanAttrOf(one.attribute, one.name)
             return failed(read)
                 ? {
                       name: leanIdent(one.name),
                       form: 'readsNothing' as const,
-                      row: `(${t}, ${a})`,
+                      row: `(${table}, ${t}, ${a})`,
                   }
                 : {
                       name: leanIdent(one.name),
                       form: 'reads' as const,
-                      row: `(${fuelForValue(read)}, ${t}, ${a}, ${leanValueOf(read, one.name)})`,
+                      row: `(${table}, ${fuelForValue(read)}, ${t}, ${a}, ${leanValueOf(read, one.name)})`,
                   }
         }),
     ],
@@ -3448,12 +3415,13 @@ export const leanLegacyReadRowModule = (
 ): string =>
     leanRowModule({
         title: 'The legacy read gate, model against library',
-        states: `One row per (codec, attribute) pair, ${reads.length} in all. Each older
-reader is \`ρ k\`, pinned at each attribute that \`src/\` asked it. \`aeq_pin\` proves that a reader
-with those answers equals its own pin, so the row at \`ρ k := r\` states the read at each such \`r\`.
-The model reads the older answer only where the current term writes the answer, and \`src/\` checks
-the same. One row per construction of a \`legacy\`, ${constructions.length} in all: the two terms, the
-reader, and whether \`src/\` builds the declaration. \`Closed.legacyOk\` gives the same answer.
+        states: `One row per (codec, attribute) pair, ${reads.length} in all. An older form of
+another type is a \`held\` of a caller, whose \`decode\` is \`(κ n).2\` in the table of the row, pinned
+at each value that \`src/\` asked it. \`veq_pin\` proves that a map with those answers equals its own
+pin, so the row at \`κ := κ₀\` states the read at each such \`κ₀\`. The model reads the older answer
+only where the current term writes the answer, and \`src/\` checks the same. One row per
+construction of a \`legacy\`, ${constructions.length} in all: the two terms, and whether \`src/\` builds the
+declaration. \`Closed.legacyOk\` gives the same answer.
 One row per construction of a \`set\` over an element, ${setConstructions.length} in all: the element,
 and whether \`src/\` builds the set. The model builds the set where the member of the element is
 \`S\`, \`N\` or \`B\`, and the member of a \`legacy\` is the member that its two terms agree on.`,

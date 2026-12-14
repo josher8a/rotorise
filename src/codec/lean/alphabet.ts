@@ -89,20 +89,36 @@ export const storedNumeral = named(
 )
 
 /**
- * A new older reader that reads each stored value as `answer`. `legacy` types the reader by the
- * value of the current codec. The analysis binds the reader as a variable and reads no type of it,
- * so the cast holds no claim, as for {@link identity}.
+ * A new pair whose `decode` reads each stored value as `answer`, for the `held` of an older form.
+ * `legacy` writes through its current codec alone, so `encode` never runs there, and refuses. The
+ * analysis binds the pair as a variable and reads no type of it, so the cast holds no claim, as for
+ * {@link identity}.
  */
-export const constantly = <T>(answer: string): (() => T) =>
+export const constantly = <O>(
+    answer: string,
+): {
+    readonly encode: (value: O) => never
+    readonly decode: () => O
+} =>
     named(
-        () => answer as unknown as T,
-        (current) => `constantly<${current}>(${JSON.stringify(answer)})`,
+        {
+            encode: (): never => {
+                throw new Error('older')
+            },
+            decode: () => answer as unknown as O,
+        },
+        (outer) => `constantly<${outer}>(${JSON.stringify(answer)})`,
     )
 
-/** An older reader that reads no stored value. A pattern of a clause holds it, and a slice runs no reader. */
+/** A pair that reads no stored value and writes no value. A pattern of a clause holds it, and a slice runs no pair. */
 export const unreadable = named(
-    (): never => {
-        throw new Error('older')
+    {
+        encode: (): never => {
+            throw new Error('older')
+        },
+        decode: (): never => {
+            throw new Error('older')
+        },
     },
     () => 'unreadable',
 )

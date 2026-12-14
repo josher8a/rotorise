@@ -628,7 +628,6 @@ type PoolPair = {
     readonly l: string
     readonly r: string
     readonly closures: readonly string[]
-    readonly readers: readonly string[]
     /** The draws that the pair holds. */
     readonly draws: readonly number[]
     /** The refused draws that the slot of the partner picked before it landed. */
@@ -638,15 +637,15 @@ type PoolPair = {
 const bit = (b: boolean): string => (b ? '1' : '0')
 
 /**
- * The older reading of a drawn current term: the old format `binary` with a reader, where the
- * current term reads no `B`, and `never` otherwise. A reader needs a stored term that shares no
- * attribute with the current term, and a drawn term can read each kind of attribute. The identity
- * over a term and itself would print one term for two verdicts, because the verdict of `agrees`
- * reads the sharing of a node.
+ * The older reading of a drawn current term: a `held` of the old format `binary` that holds the
+ * current term, where the current term reads no `B`, and `never` otherwise. A `held` of a caller
+ * needs a stored term that shares no attribute with the current term, and a drawn term can read
+ * each kind of attribute. The identity over a term and itself would print one term for two
+ * verdicts, because the verdict of `agrees` reads the sharing of a node.
  */
 const olderOf = (current: AnyCodec, answer: string) =>
     storedApart(current.def, binary.def)
-        ? { from: binary, decode: constantly(answer) }
+        ? held(binary, current as never, constantly(answer))
         : never
 
 /** Where a draw or a pair left the pool, by reason. */
@@ -839,10 +838,11 @@ const samplerMiss: readonly [Entry, Entry] = (() => {
                 {
                     a: legacy({
                         current: decimal('1', '2.5'),
-                        older: {
-                            from: binary,
-                            decode: constantly('1'),
-                        } as never,
+                        older: held(
+                            binary,
+                            decimal('1', '2.5'),
+                            constantly('1'),
+                        ) as never,
                     }),
                 },
                 [string, optional(decimal('1', '2.5'))],
@@ -897,7 +897,6 @@ const pool = (seed: number, at: number): readonly PoolPair[] => {
         const bound = {
             closures: new Map<unknown, string>(),
             adapters: new Map<unknown, string>(),
-            readers: new Map<unknown, string>(),
         }
         let l: string
         let r: string
@@ -941,7 +940,6 @@ const pool = (seed: number, at: number): readonly PoolPair[] => {
             l,
             r,
             closures: [...bound.closures.values()],
-            readers: [...bound.readers.values()],
             draws,
             tried,
         })
@@ -1068,7 +1066,6 @@ const slicesOf = (declared: readonly Declared[], at: number): SliceCase[] => {
             printed = leanGraphOf(codec, 'slice', {
                 closures: new Map(),
                 adapters: new Map(),
-                readers: new Map(),
             })
         } catch (error) {
             if (!(error instanceof LeanUnemittable)) throw error
@@ -1571,7 +1568,6 @@ const decisionsOf = (
     const bound = () => ({
         closures: new Map(),
         adapters: new Map(),
-        readers: new Map(),
         standIn: true,
     })
     const print = (codec: AnyCodec): string =>
@@ -1615,7 +1611,6 @@ const printedAlone = (codec: AnyCodec): string | undefined => {
     const bound = {
         closures: new Map<unknown, string>(),
         adapters: new Map<unknown, string>(),
-        readers: new Map<unknown, string>(),
     }
     let printed: string
     try {
@@ -1624,8 +1619,7 @@ const printedAlone = (codec: AnyCodec): string | undefined => {
         if (!(error instanceof LeanUnemittable)) throw error
         return undefined
     }
-    const binds =
-        bound.closures.size + bound.adapters.size + bound.readers.size > 0
+    const binds = bound.closures.size + bound.adapters.size > 0
     return binds ? undefined : printed
 }
 
@@ -1663,7 +1657,7 @@ const samePrintDisagreements = (
     let termGroups = 0
     const byPair = new Map<string, PoolPair>()
     for (const p of pairs) {
-        const binds = p.closures.length + p.readers.length > 0
+        const binds = p.closures.length > 0
         if (binds || `${p.l}${p.r}`.includes('.caller')) continue
         const key = `${p.l}\u0000${p.r}`
         const seen = byPair.get(key)
@@ -1980,11 +1974,10 @@ const meetCoversOf = (pairs: readonly PoolPair[]): MeetCover[] => {
     return covers
 }
 
-/** A bound with no function yet: the printer names each reader and each adapter it meets. */
+/** A bound with no function yet: the printer names each closure and each adapter it meets. */
 const unbound = () => ({
     closures: new Map<unknown, string>(),
     adapters: new Map<unknown, string>(),
-    readers: new Map<unknown, string>(),
 })
 
 /**
@@ -1995,9 +1988,9 @@ const unbound = () => ({
  * where `fits` says no is a witness only where `src/` itself refuses the value through the opened
  * pattern, so the kernel checks that the model refuses the same value. A term with a refinement
  * states no row, for the reason of {@link meetCoversOf}. A term with a cycle states its rows: the
- * kernel and the `#eval` of the fit module read a cycle within the time of the other modules. The
- * reader of a `legacy` is a variable of the row. A pair with the adapter of a caller states a walk
- * row where `fits` says yes, because the evaluation runs the adapter and the model names none.
+ * kernel and the `#eval` of the fit module read a cycle within the time of the other modules. A
+ * pair with the adapter of a caller states a walk row where `fits` says yes, because the evaluation
+ * runs the adapter and the model names none.
  */
 const fitRowsOf = (
     pairs: readonly FitPair[],
@@ -2036,21 +2029,29 @@ const fitRowsOf = (
                 drop('fit: a refinement, the stated limit')
                 continue
             }
-            const opening = opened(termOf(pattern))
-            const holds = fits(termOf(option), termOf(pattern))
-            // the model holds the reader of a `legacy` as a function, and `sameG` decides no two
-            // functions, so the walk puts a `legacy` with a reader below the top alone
+            // the walk relates a `legacy` to the same term alone (`famSameS`), and `sameN` compares a
+            // `held` with its outer term, which the opened pattern opens: the walk refuses a pair that
+            // the host fits, so a `legacy` over a caller's `held` is the stated limit of the walk
             if (
-                holds &&
-                [...reachable(option.def)].some(
-                    (t) => t.kind === 'legacy' && t.r !== undefined,
+                two.some((c) =>
+                    [...reachable(c.def)].some(
+                        (t) =>
+                            t.kind === 'legacy' &&
+                            [...reachable(t.from)].some(
+                                (u) =>
+                                    u.kind === 'held' &&
+                                    u.via !== 'decimalText',
+                            ),
+                    ),
                 )
             ) {
                 drop(
-                    'fit: the walk puts a `legacy` with a reader below the top alone',
+                    'fit: the walk relates a `legacy` over a caller `held` to the same term alone',
                 )
                 continue
             }
+            const opening = opened(termOf(pattern))
+            const holds = fits(termOf(option), termOf(pattern))
             // the evaluation of a row runs the adapter of a `held`, and the table of the model
             // names no function for a caller's generator: the pair states the walk alone
             if (
@@ -2086,8 +2087,6 @@ const fitRowsOf = (
             const printed: string[] = []
             if (
                 !emits(() => {
-                    // a reader of a `legacy` is a variable of the row: the evaluation writes
-                    // through the current term, and the walk never runs the reader
                     const bound = unbound()
                     printed.push(leanClosedOf(option, name, bound))
                     printed.push(leanClosedOfTerm(opening, name, bound))
@@ -2578,8 +2577,8 @@ describe('the generated pool, against the model', () => {
                     ).length,
                 }).toEqual({
                     slots: { kept: 2952, repicked: 140, lost: 249, gained: 9 },
-                    removed: 44977,
-                    removedNamedRows: 253,
+                    removed: 44940,
+                    removedNamedRows: 140,
                     removedSlices: 33,
                 })
             } finally {
@@ -2902,7 +2901,7 @@ describe('the generated pool, against the model', () => {
                 ),
             }).toEqual({
                 recursiveEntry: 20,
-                meetRefuse: 4,
+                meetRefuse: 5,
                 rest: 1,
                 numberTag: 1,
                 readersOfTheNumberTag: 648,
@@ -4201,7 +4200,7 @@ describe('arbitraryOf refuses a recursive codec that holds no finite value, and 
                 }
             }
         // the pin keeps the run from being vacuous: the one level of the type reads each such node
-        expect({ terms, empty }).toEqual({ terms: 21763, empty: 174 })
+        expect({ terms, empty }).toEqual({ terms: 21999, empty: 174 })
     })
 
     it('draws a value where the codec holds one, and refuses where it holds none, over the pool and the shapes', () => {

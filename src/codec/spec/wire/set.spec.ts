@@ -521,11 +521,11 @@ describe('what a set cannot be built from', () => {
 describe('a set of a legacy element reads the alias at the element', () => {
     const element = legacy({
         current: string('new', 'b'),
-        older: {
-            from: string('old', 'c'),
+        older: held(string('old', 'c'), {
+            encode: () => 'old' as const,
             decode: (old: 'old' | 'c') =>
                 old === 'old' ? ('new' as const) : ('b' as const),
-        },
+        }),
     })
     const tags = set(element)
 
@@ -555,17 +555,20 @@ describe('a set of a legacy element reads the alias at the element', () => {
                 // @ts-expect-error the two terms of the legacy read two carriers, as the options of a union of two carriers do
                 legacy({
                     current: string,
-                    older: { from: number, decode: (n: number) => String(n) },
+                    older: held(number, {
+                        encode: () => 0,
+                        decode: (n: number) => String(n),
+                    }),
                 }),
             ),
         ).toThrow(/Put the `legacy` around the whole set/)
         const whole: any = legacy({
             current: set(string),
-            older: {
-                from: set(number),
+            older: held(set(number), {
+                encode: () => new Set(),
                 decode: (older: ReadonlySet<number>) =>
                     new Set([...older].map(String)),
-            },
+            }),
         })
         expect(whole.unsafeDecode({ NS: ['1', '2'] })).toEqual(
             new Set(['1', '2']),

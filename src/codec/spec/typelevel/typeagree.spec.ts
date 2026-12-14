@@ -91,11 +91,11 @@ describe('a set of a refinement of a legacy element builds, at the type as at ru
     it('takes refine over a legacy that reads one carrier', () => {
         const narrowed = legacy({
             current: string('new', 'b'),
-            older: {
-                from: string('old', 'c'),
+            older: held(string('old', 'c'), {
+                encode: () => 'old' as const,
                 decode: (old: 'old' | 'c') =>
                     old === 'old' ? ('new' as const) : ('b' as const),
-            },
+            }),
         })
         const isKnown = (value: 'new' | 'b'): value is 'new' | 'b' =>
             value.length > 0
@@ -105,7 +105,10 @@ describe('a set of a refinement of a legacy element builds, at the type as at ru
     it('refuses refine over a legacy whose older term reads another carrier, as a set over a union of two carriers', () => {
         const widened = legacy({
             current: string,
-            older: { from: binary, decode: () => 'x' },
+            older: held(binary, {
+                encode: () => new Uint8Array(),
+                decode: () => 'x',
+            }),
         })
         // @ts-expect-error the two terms of the legacy read two carriers, as the options of a union of two carriers do
         expect(() => set(refine(widened, isText))).toThrow(CodecError)
@@ -119,11 +122,11 @@ describe('a legacy over a literal domain has one verdict at the type and at run 
         expect(() =>
             legacy({
                 current: string('new', 'b'),
-                older: {
-                    from: string('old', 'c'),
+                older: held(string('old', 'c'), {
+                    encode: () => 'old' as const,
                     decode: (old: 'old' | 'c') =>
                         old === 'old' ? ('new' as const) : ('b' as const),
-                },
+                }),
             }),
         ).not.toThrow()
     })
@@ -132,11 +135,11 @@ describe('a legacy over a literal domain has one verdict at the type and at run 
         expect(() =>
             legacy({
                 current: string('new', 'b'),
-                older: {
-                    from: string('b', 'c'),
-                    // @ts-expect-error the two domains share the literal 'b'
+                // @ts-expect-error the two domains share the literal 'b'
+                older: held(string('b', 'c'), {
+                    encode: () => 'b' as const,
                     decode: (old: 'b' | 'c') => toNew(old) as 'new' | 'b',
-                },
+                }),
             }),
         ).toThrow(CodecError)
     })
@@ -146,11 +149,11 @@ describe('a legacy over a literal domain has one verdict at the type and at run 
         expect(() =>
             legacy({
                 current: string(x),
-                older: {
-                    // @ts-expect-error the widened literal reads 'old', which the older term reads too
-                    from: string('old'),
+                // @ts-expect-error the widened literal reads 'old', which the older term reads too
+                older: held(string('old'), {
+                    encode: () => 'old' as const,
                     decode: () => x,
-                },
+                }),
             }),
         ).toThrow(CodecError)
     })
@@ -160,11 +163,11 @@ describe('a legacy over a literal domain has one verdict at the type and at run 
         expect(() =>
             legacy({
                 current: string('old'),
-                older: {
-                    // @ts-expect-error the widened literal reads 'old', which the current term reads too
-                    from: string(x),
+                // @ts-expect-error the widened literal reads 'old', which the current term reads too
+                older: held(string(x), {
+                    encode: () => x,
                     decode: () => 'old' as const,
-                },
+                }),
             }),
         ).toThrow(CodecError)
     })
@@ -173,11 +176,11 @@ describe('a legacy over a literal domain has one verdict at the type and at run 
         expect(() =>
             legacy({
                 current: string('new'),
-                older: {
-                    // @ts-expect-error the base `string` reads the literal 'new' too
-                    from: string,
+                // @ts-expect-error the base `string` reads the literal 'new' too
+                older: held(string, {
+                    encode: () => '',
                     decode: () => 'new' as const,
-                },
+                }),
             }),
         ).toThrow(CodecError)
     })
@@ -224,7 +227,10 @@ describe('a narrow drops a legacy option whose two terms a clause separates', ()
     it('keeps the objects of a union and drops the legacy over a string with an older binary term', () => {
         const widened = legacy({
             current: string('a', 'b'),
-            older: { from: binary, decode: (): 'a' => 'a' },
+            older: held(binary, {
+                encode: () => new Uint8Array(),
+                decode: (): 'a' => 'a',
+            }),
         })
         const Pets = union([
             widened,

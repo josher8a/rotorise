@@ -562,7 +562,7 @@ export const meetParts = (a: Term, b: Term, walk: MeetWalk): Result<Term> => {
     for (const one of [A, B]) {
         if (one.kind === 'held' || one.kind === 'legacy') {
             return new CodecError(
-                `[meet] a factor holds a \`${one.kind}\` part that fits neither side, and the two parts are apart in neither view. An opaque function decides which common rows relate one value: ${one.kind === 'held' ? 'the adapter of the part, a caller adapter or a library adapter such as `decimalText`' : 'the older reader of the part'}. The host cannot read the function. Meet only a part that one side fits`,
+                `[meet] a factor holds a \`${one.kind}\` part that fits neither side, and the two parts are apart in neither view. An opaque function decides which common rows relate one value: ${one.kind === 'held' ? 'the adapter of the part, a caller adapter or a library adapter such as `decimalText`' : 'the read of the older term of the part, through the pair of each `held` that the older term holds'}. The host cannot read the function. Meet only a part that one side fits`,
             )
         }
     }
