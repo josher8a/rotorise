@@ -613,6 +613,9 @@ const draw = (depth: number): Entry => {
     }
 }
 
+/** The part of a pair that a fit row reads: the name and the two codecs. */
+type FitPair = Pick<PoolPair, 'name' | 'left' | 'right'>
+
 /** One pair of the pool, with the host verdicts and the two terms that the model reads. */
 type PoolPair = {
     readonly name: string
@@ -693,6 +696,50 @@ const covers: readonly Entry[] = (() => {
         name: name as string,
         codec: erase(codec),
     }))
+})()
+
+/**
+ * **The deep splits: an option against a union that splits the option below the root.** `fits`
+ * splits an option into parts at each depth, and each part must fit one option of the pattern: a
+ * union at a field against one object for each option, an object in an object, and a tuple in a
+ * tuple. Two fields against two of their four combinations must stay refused. The pairs reach the
+ * fit rows only. The covers pair each cover with each other cover, and a new cover moves the
+ * count of each law of the pool.
+ */
+const splits: readonly FitPair[] = (() => {
+    const cell = (a: boolean, b: boolean) =>
+        object({ a: boolean(a), b: boolean(b) })
+    return [
+        {
+            name: 'split_field',
+            left: erase(object({ k: union([string, boolean]) })),
+            right: erase(
+                union([object({ k: string }), object({ k: boolean })]),
+            ),
+        },
+        {
+            name: 'split_nested',
+            left: erase(object({ a: object({ k: boolean }) })),
+            right: erase(
+                union([
+                    object({ a: object({ k: boolean(true) }) }),
+                    object({ a: object({ k: boolean(false) }) }),
+                ]),
+            ),
+        },
+        {
+            name: 'split_tuple',
+            left: erase(list(list(boolean))),
+            right: erase(
+                union([list(list(boolean(true))), list(list(boolean(false)))]),
+            ),
+        },
+        {
+            name: 'split_correlated',
+            left: erase(object({ a: boolean, b: boolean })),
+            right: erase(union([cell(true, true), cell(false, false)])),
+        },
+    ]
 })()
 
 /**
@@ -1906,7 +1953,7 @@ const meetCoversOf = (pairs: readonly PoolPair[]): MeetCover[] => {
  * pattern, so the kernel checks that the model refuses the same value. A term with a refinement or
  * a cycle states no row, for the reasons of {@link meetCoversOf}.
  */
-const fitRowsOf = (pairs: readonly PoolPair[]): FitRow[] => {
+const fitRowsOf = (pairs: readonly FitPair[]): FitRow[] => {
     const rows: FitRow[] = []
     const seen = new Set<string>()
     const emits = (f: () => unknown): boolean => {
@@ -2037,7 +2084,9 @@ const poolModules = (
     ],
     [
         '.pool.fits.lean',
-        leanFitModule(fitRowsOf(perSeed.flatMap((one) => one.pairs))),
+        leanFitModule(
+            fitRowsOf([...perSeed.flatMap((one) => one.pairs), ...splits]),
+        ),
     ],
     [
         '.pool.meets.lean',
