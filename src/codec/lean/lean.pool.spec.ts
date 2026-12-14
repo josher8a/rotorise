@@ -65,7 +65,7 @@ import { Disagreement, failed, orThrow } from '../result'
 import { agrees, disjoint, storedApart, viewsDisjoint } from '../scoped'
 import { fits } from '../separation'
 import { meetOrdered } from '../spec/slice/meet.testkit'
-import type { Term } from '../term'
+import type { SameCode, Term } from '../term'
 import {
     componentsOf,
     holdsNoValue,
@@ -84,7 +84,15 @@ import {
     rngFrom,
     structuralEquals,
 } from '../testing'
-import { identity, nonEmptyX, notNull, notZz, shifted } from './alphabet'
+import {
+    callOf,
+    constantly,
+    identity,
+    nonEmptyX,
+    notNull,
+    notZz,
+    shifted,
+} from './alphabet'
 import type {
     DisjointPair,
     FitRow,
@@ -634,7 +642,7 @@ const bit = (b: boolean): string => (b ? '1' : '0')
  */
 const olderOf = (current: AnyCodec, answer: string) =>
     storedApart(current.def, binary.def)
-        ? { from: binary, decode: () => answer }
+        ? { from: binary, decode: constantly(answer) }
         : never
 
 /** Where a draw or a pair left the pool, by reason. */
@@ -740,7 +748,10 @@ const samplerMiss: readonly [Entry, Entry] = (() => {
                 {
                     a: legacy({
                         current: decimal('1', '2.5'),
-                        older: { from: binary, decode: () => '1' } as never,
+                        older: {
+                            from: binary,
+                            decode: constantly('1'),
+                        } as never,
                     }),
                 },
                 [string, optional(decimal('1', '2.5'))],
@@ -2042,7 +2053,7 @@ describe('the generated pool, against the model', () => {
     const pairs = perSeed.flatMap((one) => one.pairs)
     // The pool is one value, so the files of the pool are one value: each test reads the same files.
     let typed: ReturnType<typeof typeVectorFiles> | undefined
-    const typeFiles = () =>
+    const typeVectors = () =>
         (typed ??= typeVectorFiles({
             slices: [
                 ...perSeed.flatMap((one) => one.slices),
@@ -2059,6 +2070,7 @@ describe('the generated pool, against the model', () => {
             foreign: typeOnlyForeign,
             clauses: clauseVocabulary,
         }))
+    const typeFiles = () => typeVectors().files
 
     /**
      * **The item reading and the slice are functions of the term.** The codec that `codecOfTerm`
@@ -2306,7 +2318,7 @@ describe('the generated pool, against the model', () => {
             const typeIds = (
                 seeds: ReturnType<typeof buildPool>,
             ): Set<string> => {
-                const files = typeVectorFiles({
+                const { files } = typeVectorFiles({
                     slices: [
                         ...seeds.flatMap((one) => one.slices),
                         ...typeOnlySlices,
@@ -2613,7 +2625,7 @@ describe('the generated pool, against the model', () => {
             ['u', 'k', 'z'],
             ['u', { narrow: object({ k: string('z') }) }, 'n'],
         ]
-        const files = typeVectorFiles({
+        const { files } = typeVectorFiles({
             slices: [],
             paths: [{ name: 'path_site', codec, paths }],
             meets: [],
@@ -2778,6 +2790,13 @@ describe('the generated pool, against the model', () => {
      * a caller prints as the call of `alphabet.ts` that made it, so node builds each codec of the
      * file, a `fill` that writes its value through an adapter included. The run time and the type
      * checker then read one source text.
+     *
+     * Each constant that node builds is the term that the printer read, by `sameTerm`: each `ref` is
+     * its target, so a scope that draws the graph another way spells the same term. A printed
+     * function is a new object, so the law reads caller code by a relation. Library code is the same
+     * object. Code that `alphabet.ts` made matches code of the same call. Each function matches one
+     * function, the same one at each place, so the printed source shares an adapter where the pool
+     * shares it. A wrapper holds the root in an item, and an adapter and a sample declare no codec.
      */
     emitOnly(
         'the printed codecs build at run time, as the pool built them',
@@ -2786,7 +2805,42 @@ describe('the generated pool, against the model', () => {
             const built: Record<string, unknown> = await import(
                 join(types, 'codecs.ts')
             )
-            expect(Object.keys(built).length).toBeGreaterThan(0)
+            const pairs = new Map<unknown, unknown>()
+            const images = new Set<unknown>()
+            const code: SameCode = (pooled, printed) => {
+                if (pooled === printed) return true
+                if (pooled === undefined || printed === undefined) return false
+                const call = callOf(pooled)?.('O', 'I')
+                if (call !== callOf(printed)?.('O', 'I')) return false
+                const known = pairs.get(pooled)
+                if (known !== undefined) return known === printed
+                if (images.has(printed)) return false
+                pairs.set(pooled, printed)
+                images.add(printed)
+                return true
+            }
+            const noCodec = new Set(['wrapper', 'adapter', 'sample'])
+            const read = typeVectors().declarations.flatMap((d) =>
+                d.term === undefined || noCodec.has(d.kind)
+                    ? []
+                    : [{ ...d, term: d.term }],
+            )
+            const differ = read.flatMap((d) => {
+                const name = /^export const (\w+) = /.exec(d.line)?.[1]
+                const codec = name === undefined ? undefined : built[name]
+                const isCodec =
+                    (typeof codec === 'object' ||
+                        typeof codec === 'function') &&
+                    codec !== null &&
+                    'def' in codec
+                return isCodec && sameTerm(d.term, erase(codec).def, code)
+                    ? []
+                    : [`${d.kind}: ${d.line}`]
+            })
+            expect({ read: read.length > 1000, differ }).toEqual({
+                read: true,
+                differ: [],
+            })
         },
     )
 

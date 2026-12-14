@@ -9,6 +9,7 @@
  * source then builds the codec that the pool built. A function that no generator made has no print,
  * and the printer refuses it.
  */
+import { isNumeral, isStoredNumeral } from '../attribute'
 import type { Result } from '../result'
 
 /** The call that rebuilds a value, given the type texts of the outer and the inner side. */
@@ -69,6 +70,41 @@ export const notZz = named(
 export const notNull = named(
     <V>(value: V): value is V => value !== null,
     () => 'notNull',
+)
+
+/**
+ * `isNumeral` of the library, which the analysis reads as `Numeral.WF`. The predicate returns a
+ * boolean, and `refine` takes a type predicate. The narrow type is the wide type, so the cast holds
+ * no claim. The constant is the library object, so a printed codec holds the predicate of the pool.
+ */
+export const numeral = named(
+    isNumeral as (value: string) => value is string,
+    () => 'numeral',
+)
+
+/** `isStoredNumeral` of the library, which the analysis reads as `Numeral.Stored`. The cast is as for {@link numeral}. */
+export const storedNumeral = named(
+    isStoredNumeral as (value: string) => value is string,
+    () => 'storedNumeral',
+)
+
+/**
+ * A new older reader that reads each stored value as `answer`. `legacy` types the reader by the
+ * value of the current codec. The analysis binds the reader as a variable and reads no type of it,
+ * so the cast holds no claim, as for {@link identity}.
+ */
+export const constantly = <T>(answer: string): (() => T) =>
+    named(
+        () => answer as unknown as T,
+        (current) => `constantly<${current}>(${JSON.stringify(answer)})`,
+    )
+
+/** An older reader that reads no stored value. A pattern of a clause holds it, and a slice runs no reader. */
+export const unreadable = named(
+    (): never => {
+        throw new Error('older')
+    },
+    () => 'unreadable',
 )
 
 /** A predicate that refuses an object whose `x` is the empty string. */

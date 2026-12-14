@@ -13,12 +13,7 @@
  */
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import {
-    DynamoNumber,
-    isNumeral,
-    isStoredNumeral,
-    memberOf,
-} from '../attribute'
+import { DynamoNumber, memberOf } from '../attribute'
 import { codecOfTerm } from '../capabilities'
 import type { AnyCodec } from '../codec'
 import {
@@ -50,7 +45,7 @@ import {
 } from '../term'
 import { arbitraryOf, rngFrom } from '../testing'
 import { own } from '../value'
-import { callOf } from './alphabet'
+import { callOf, unreadable } from './alphabet'
 import type { PathStep, PathVectors, SliceCase } from './lean'
 import { hostAt, LeanUnemittable, leanClosedOf } from './lean'
 
@@ -182,6 +177,8 @@ type Declaration = {
     readonly kind: string
     readonly content: string
     readonly line: string
+    /** The term that the line spells. A scope, a predicate and a reader spell no one term. */
+    readonly term: Term | undefined
 }
 
 /** A term that two roots reach is one constant. The type checker reads its type one time. */
@@ -189,7 +186,8 @@ type Shared = {
     readonly names: Map<Term, string>
     readonly state: Map<Term, 'progress' | 'done'>
     readonly adapters: Map<unknown, string>
-    readonly predicates: Map<unknown, string>
+    /** The constant of each predicate and older reader of a caller. */
+    readonly code: Map<unknown, string>
     readonly sccs: ReadonlyMap<Term, Scc>
 }
 
@@ -217,7 +215,7 @@ export const shared = (roots: readonly Term[]): Shared => ({
     names: new Map(),
     state: new Map(),
     adapters: new Map(),
-    predicates: new Map(),
+    code: new Map(),
     sccs: sccsOf(roots),
 })
 
@@ -226,7 +224,7 @@ export const shared = (roots: readonly Term[]): Shared => ({
  * the constant of the scope.
  */
 export const printerOf = (
-    { names, state, adapters, predicates, sccs }: Shared,
+    { names, state, adapters, code, sccs }: Shared,
     prefix: string,
     at: string,
 ) => {
@@ -234,8 +232,13 @@ export const printerOf = (
     let fresh = 0
 
     const full = (local: string): string => `${prefix}_${local}`
-    const declare = (kind: string, content: string, line: string): void => {
-        declarations.push({ kind, content, line })
+    const declare = (
+        kind: string,
+        content: string,
+        line: string,
+        term: Term | undefined,
+    ): void => {
+        declarations.push({ kind, content, line, term })
     }
     const lean = (t: Term): string =>
         leanClosedOf(codecOfTerm(t), at, freshBound())
@@ -259,7 +262,7 @@ export const printerOf = (
         state.set(t, 'progress')
         // a `ref` of a cycle names the entry that is its target: the scope is declared first
         const body = scc === undefined ? print(t, ref) : entryOf(scc, chase(t))
-        declare('constant', lean(t), `export const ${n} = ${body}`)
+        declare('constant', lean(t), `export const ${n} = ${body}`, t)
         state.set(t, 'done')
         return n
     }
@@ -296,6 +299,7 @@ export const printerOf = (
                 .sort()
                 .join(' | '),
             `export const ${name} = scope({ ${entries.join(', ')} })`,
+            undefined,
         )
         scc.name = name
         scc.state = 'done'
@@ -384,32 +388,44 @@ export const printerOf = (
                 'adapter',
                 lean(t),
                 `export const ${name} = ${call(typeText(t.outer), typeText(t.inner))}`,
+                t,
             )
             adapters.set(t.adapt, name)
         }
         return name
     }
 
-    /** A caller's predicate prints as the name that `alphabet.ts` gives it. */
-    const predicateOf = (is: unknown) => {
-        let name = predicates.get(is)
+    /**
+     * A predicate or an older reader prints as the call that `alphabet.ts` gives it, one constant for
+     * each object. `value` is the type text of the value that a reader gives.
+     */
+    const codeOf = (
+        value: unknown,
+        kind: 'predicate' | 'reader',
+        type = '',
+    ) => {
+        let name = code.get(value)
         if (name === undefined) {
-            const call = callOf(is)
+            const call = callOf(value)
             if (call === undefined)
-                return refuse(at, 'a predicate that `alphabet.ts` did not make')
-            name = full(`predicate${fresh++}`)
+                return refuse(at, `a ${kind} that \`alphabet.ts\` did not make`)
+            name = full(`${kind}${fresh++}`)
             declare(
-                'predicate',
-                'predicate',
-                `export const ${name} = ${call('', '')}`,
+                kind,
+                kind,
+                `export const ${name} = ${call(type, '')}`,
+                undefined,
             )
-            predicates.set(is, name)
+            code.set(value, name)
         }
         return name
     }
 
     /** `sub` prints each child: `ref` declares the child, and `inline` writes it in place. */
     const print = (t: Term, sub: (t: Term) => string): string => {
+        // `codecs.ts` declares each constant of caller code. An inline term is text of a check file,
+        // which reads `codecs.ts` as `C`.
+        const declared = (name: string) => (sub === inline ? `C.${name}` : name)
         switch (t.kind) {
             case 'prim':
                 return t.v === undefined
@@ -467,21 +483,14 @@ export const printerOf = (
                         ? refuse(at, 'a number over a non-literal')
                         : `number(${ns.join(', ')})`
                 }
-                return `held(${sub(t.inner)}, ${sub(t.outer)}, ${adapterOf(t)})`
+                return `held(${sub(t.inner)}, ${sub(t.outer)}, ${declared(adapterOf(t))})`
             }
-            case 'refine': {
-                const is = t.q.is
-                // the shipped predicates return a boolean, and `refine` takes a type predicate
-                if (is === isNumeral)
-                    return `refine(${sub(t.inner)}, (s: string): s is string => isNumeral(s))`
-                if (is === isStoredNumeral)
-                    return `refine(${sub(t.inner)}, (s: string): s is string => isStoredNumeral(s))`
-                return `refine(${sub(t.inner)}, ${predicateOf(is)})`
-            }
+            case 'refine':
+                return `refine(${sub(t.inner)}, ${declared(codeOf(t.q.is, 'predicate'))})`
             case 'legacy':
                 return t.r === undefined
                     ? `legacy({ current: ${sub(t.inner)}, older: ${sub(t.from)} })`
-                    : `legacy({ current: ${sub(t.inner)}, older: { from: ${sub(t.from)}, decode: (): never => { throw new Error('older') } } })`
+                    : `legacy({ current: ${sub(t.inner)}, older: { from: ${sub(t.from)}, decode: ${declared(codeOf(t.r, 'reader', typeText(t.inner)))} } })`
             // a `ref` that closes no cycle prints under its own scope: the type reads a key pinned
             // through a `ref` as unpinned. A clause prints the target, because a clause holds no scope.
             case 'ref': {
@@ -527,10 +536,10 @@ export const printerOf = (
         declarations,
         full,
         constant: (local: string, kind: string, t: Term): void => {
-            declare(kind, lean(t), `export const ${full(local)} = ${ref(t)}`)
+            declare(kind, lean(t), `export const ${full(local)} = ${ref(t)}`, t)
         },
         line: (kind: string, t: Term, line: string): void =>
-            declare(kind, lean(t), line),
+            declare(kind, lean(t), line, t),
         clause: (codec: AnyCodec): string => inline(codec.def),
         term: inline,
     }
@@ -759,12 +768,7 @@ const patternsOf = (
     if (first !== undefined && firstLiteral !== undefined) {
         const read = legacy({
             current: member(first[0], stringOf(firstLiteral)),
-            older: {
-                from: binary,
-                decode: (): never => {
-                    throw new Error('older')
-                },
-            },
+            older: { from: binary, decode: unreadable },
         })
         const source = clause(read)
         out.push({ argument: source, source, codec: read })
@@ -1311,10 +1315,10 @@ const codecsHeader = [
     `import type { AttributeCodec, Decoded } from '${library}/codec'`,
     `import { array, binary, boolean, decimal, discriminatedUnion, fill, held, item, legacy, list, never, nullValue, number, object, opaque, optional, ref, refine, scope, set, spread, string, undefinable, union } from '${library}/codec'`,
     `import { dynamoNumber } from '${library}/prisms'`,
-    `import { DynamoNumber, isNumeral, isStoredNumeral } from '${library}/attribute'`,
+    `import { DynamoNumber } from '${library}/attribute'`,
     `import { native } from '${library}/native'`,
     `import { orThrow } from '${library}/result'`,
-    `import { identity, nonEmptyX, notNull, notZz, shifted } from '${library}/lean/alphabet'`,
+    `import { constantly, identity, nonEmptyX, notNull, notZz, numeral, shifted, storedNumeral, unreadable } from '${library}/lean/alphabet'`,
 ]
 
 // `encodes` rejects a key that the attribute type does not write
@@ -1448,7 +1452,10 @@ export const typeVectorFiles = ({
     readonly meets: readonly MeetPair[]
     readonly foreign: readonly ForeignSample[]
     readonly clauses: readonly (() => AnyCodec)[]
-}): readonly (readonly [string, string])[] => {
+}): {
+    readonly files: readonly (readonly [string, string])[]
+    readonly declarations: readonly Declaration[]
+} => {
     /** The meets whose two factors print as library calls, each once by the identity of its pair. */
     const printable = byHash(
         meets.flatMap((pair) => {
@@ -1566,7 +1573,7 @@ export const typeVectorFiles = ({
         throw new Error(
             'two type rows share one id: a root prints one check twice',
         )
-    return [
+    const files: readonly (readonly [string, string])[] = [
         ['codecs.ts', codecs.text],
         ...sliceFiles.map((f) => [f.file, f.text] as const),
         ...pathFiles.map((f) => [f.file, f.text] as const),
@@ -1580,4 +1587,12 @@ export const typeVectorFiles = ({
                 [config, tsconfig(['codecs.ts', file])] as const,
         ),
     ]
+    // the declarations of `codecs.ts`, each with the Lean print of the term that the line spells
+    const declarations = [
+        ...sliceRoots,
+        ...pathRoots,
+        ...meetRoots,
+        ...foreignRoots,
+    ].flatMap((r) => r.declarations)
+    return { files, declarations }
 }

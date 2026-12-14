@@ -55,7 +55,7 @@ it('a path row of a clause that keeps no option expects the type to accept the c
             object({ k: string('B'), x: number }),
         ]),
     )
-    const files = typeVectorFiles({
+    const { files } = typeVectorFiles({
         slices: [],
         paths: [
             {

@@ -1099,8 +1099,18 @@ export const isLegacyElement = (t: Term): boolean => {
 export const sameAdapter = (
     x: TermNode<'held'>,
     y: TermNode<'held'>,
+    code: SameCode = sameObject,
 ): boolean =>
-    (namesOnePair(x.via) && x.via === y.via) || (x.f === y.f && x.g === y.g)
+    (namesOnePair(x.via) && x.via === y.via) ||
+    (code(x.f, y.f) && code(x.g, y.g))
+
+/**
+ * Whether two values of caller code are one function. The run time reads a function as its object.
+ * The round trip of the type printer reads a printed function as the function that it rebuilds.
+ */
+export type SameCode = (x: unknown, y: unknown) => boolean
+
+const sameObject: SameCode = (x, y) => x === y
 
 /**
  * Whether two `held` terms were built over one adapter object of a caller. Only `meet` reads this
@@ -1112,12 +1122,17 @@ export const sameOrigin = (x: TermNode<'held'>, y: TermNode<'held'>): boolean =>
 
 /**
  * Whether two terms are one term: one structure, with each `ref` read as its target, and each
- * function the same object. Two codecs built by two calls of one constructor are one term.
+ * function one function by `code`, by default the same object. Two codecs built by two calls of one
+ * constructor are one term.
  *
  * The walk assumes a pair equal when it meets the pair again. Each test is a conjunction, so a
  * difference anywhere gives `false`.
  */
-export const sameTerm = (x: Term, y: Term): boolean => {
+export const sameTerm = (
+    x: Term,
+    y: Term,
+    code: SameCode = sameObject,
+): boolean => {
     const assumed: [Term, Term][] = []
     const same = (a: Term, b: Term): boolean => {
         const l = nodeOf(a)
@@ -1157,22 +1172,22 @@ export const sameTerm = (x: Term, y: Term): boolean => {
             case 'held':
                 return (
                     r.kind === 'held' &&
-                    sameAdapter(l, r) &&
-                    l.arbitrary === r.arbitrary &&
-                    l.shrink === r.shrink &&
+                    sameAdapter(l, r, code) &&
+                    code(l.arbitrary, r.arbitrary) &&
+                    code(l.shrink, r.shrink) &&
                     same(l.inner, r.inner) &&
                     same(l.outer, r.outer)
                 )
             case 'refine':
                 return (
                     r.kind === 'refine' &&
-                    samePredicate(l.q, r.q) &&
+                    samePredicate(l.q, r.q, code) &&
                     same(l.inner, r.inner)
                 )
             case 'legacy':
                 return (
                     r.kind === 'legacy' &&
-                    l.r === r.r &&
+                    code(l.r, r.r) &&
                     same(l.inner, r.inner) &&
                     same(l.from, r.from)
                 )
@@ -1214,11 +1229,11 @@ export const sameTerm = (x: Term, y: Term): boolean => {
     return same(x, y)
 }
 
-const samePredicate = (p: Refinement, q: Refinement): boolean =>
-    p.is === q.is &&
+const samePredicate = (p: Refinement, q: Refinement, code: SameCode): boolean =>
+    code(p.is, q.is) &&
     p.what === q.what &&
-    p.arbitrary === q.arbitrary &&
-    p.onThinSearch === q.onThinSearch
+    code(p.arbitrary, q.arbitrary) &&
+    code(p.onThinSearch, q.onThinSearch)
 
 /**
  * A literal is not a leaf. The type vectors declare each literal as a constant, and a literal read as
