@@ -71,7 +71,6 @@ import sys
 HOST_ORDER = [
     ("utils.d.ts", "none: general type utilities"),
     ("codec/result.ts", "none: the failure value that both directions of a codec are written in"),
-    ("codec/standard.ts", "none: the types of the Standard Schema"),
     ("codec/attribute.ts", "Dynamo/Domain.lean and Dynamo/Lang/Store.lean: the carrier and the store"),
     ("codec/value.ts", "Dynamo/Domain.lean and Dynamo/AttrEq.lean: the value side, under the pair"),
     ("codec/term.ts", "Dynamo/Lang/Term.lean and Dynamo/Lang/Scope.lean: the term language"),

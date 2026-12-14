@@ -83,8 +83,7 @@
     "tsdown": "0.23.7",
     "typescript": "6.0.3",
     "typescript-7": "npm:typescript@7.1.0-beta",
-    "vitest": "^2.1.8",
-    "zod": "^4.6.5"
+    "vitest": "^2.1.8"
   },
   "peerDependencies": {
     "@aws-sdk/util-dynamodb": "^3.0.0"

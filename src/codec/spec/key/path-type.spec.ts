@@ -33,34 +33,15 @@ import {
 import { dynamoNumber } from '../../prisms'
 import { orThrow } from '../../result'
 import type { ChildAt } from '../../scopePath'
-import type { StandardSchemaV1 } from '../../standard'
 
-const schemaOf = <T>(
-    admits: (value: unknown) => boolean,
-): StandardSchemaV1<T> => ({
-    '~standard': {
-        version: 1,
-        vendor: 'test',
-        validate: (v) =>
-            admits(v) ? { value: v as T } : { issues: [{ message: 'no' }] },
-    },
+const isoAt = held(string, {
+    encode: (d: Date) => d.toISOString(),
+    decode: (s: string) => new Date(s),
 })
-const isoAt = held(
-    string,
-    schemaOf<Date>((v) => v instanceof Date),
-    {
-        encode: (d: Date) => d.toISOString(),
-        decode: (s: string) => new Date(s),
-    },
-)
-const Hexed = held(
-    string,
-    schemaOf<number>(() => true),
-    {
-        encode: (n: number) => n.toString(16),
-        decode: (s: string) => Number.parseInt(s, 16),
-    },
-)
+const Hexed = held(string, {
+    encode: (n: number) => n.toString(16),
+    decode: (s: string) => Number.parseInt(s, 16),
+})
 
 describe('the member of a key of one attribute at a path is the member that the codec writes there', () => {
     it('admits a held Date at a path, which the codec writes as S', () => {
@@ -208,15 +189,10 @@ describe('a path below a field that a wrapper blocks is refused, whatever the wr
     })
 
     it('refuses a path below an adapter that stores text', () => {
-        const noteText = held(
-            string,
-            schemaOf<{ readonly note: string }>(() => true),
-            {
-                encode: (v: { readonly note: string }) => JSON.stringify(v),
-                decode: (s: string) =>
-                    JSON.parse(s) as { readonly note: string },
-            },
-        )
+        const noteText = held(string, {
+            encode: (v: { readonly note: string }) => JSON.stringify(v),
+            decode: (s: string) => JSON.parse(s) as { readonly note: string },
+        })
         expect(() =>
             tableItem<{ id: string; meta: { readonly note: string } }>()(
                 // @ts-expect-error a path cannot go into an adapter

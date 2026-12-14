@@ -22,7 +22,6 @@ import {
 import type { CycleEntryOf } from './pathModel'
 import type { Result } from './result'
 import { CodecError, failed, HeldSideRefusal } from './result'
-import type { StandardInput, StandardSchemaV1 } from './standard'
 import type {
     Alternatives,
     ErasedAdapter,
@@ -68,47 +67,55 @@ type WallOver<W extends string, C> = [CycleEntryOf<TermOf<C>>] extends [never]
     ? unknown
     : ErrorMessage<`\`${W}\` reads '${CycleEntryOf<TermOf<C>> & string}', an entry on a cycle. A wall reaches no cycle`>
 
+/** The pair of a `held`: `encode` to the inner value, and `decode` back to the held value. */
+type HeldAdapter<C extends AnyCodec, T> = {
+    readonly encode: (value: T) => Result<NoInfer<Decoded<C>>>
+    readonly decode: (held: Decoded<C>) => Result<NoInfer<T>>
+    /** State it when `decode` refuses part of the inner range, or the derived one offers values the pair never makes. */
+    readonly arbitrary?: (rng: Rng, size: number) => NoInfer<T>
+    readonly shrink?: (value: NoInfer<T>) => readonly NoInfer<T>[]
+}
+
 /**
  * Stores what `inner` stores, and holds what `outer` admits. `outer` is checked on both halves.
+ * Without `outer`, the held type is the parameter of `encode`, and the pair alone checks a value.
  *
  * The pair must round-trip, and nothing here checks it: a probe at construction throws on a lawful
  * adapter off its inner range. `checkIso` discharges the obligation.
  */
-export const held = <
-    const C extends AnyCodec,
-    const O extends AnyCodec | StandardSchemaV1,
->(
+export function held<const C extends AnyCodec, const O extends AnyCodec>(
     inner: C & WallOver<'held', C>,
     outer: O & WallOver<'held', O>,
-    adapt: {
-        readonly encode: (value: HeldOf<O>) => Result<NoInfer<Decoded<C>>>
-        readonly decode: (held: Decoded<C>) => Result<NoInfer<HeldOf<O>>>
-        /** State it when `decode` refuses part of the inner range, or the derived one offers values the pair never makes. */
-        readonly arbitrary?: (rng: Rng, size: number) => HeldOf<O>
-        readonly shrink?: (value: HeldOf<O>) => readonly HeldOf<O>[]
-    },
-): AttributeCodec<HeldOf<O>, AttributeOf<C>> &
-    TermMark<
-        HeldT<
-            TermOf<C>,
-            O extends StandardSchemaV1 ? ['opaq'] : TermOf<O>,
-            ['caller'],
-            O extends StandardSchemaV1 ? [StandardInput<O>] : []
-        >
-    > &
-    Free<FreeOf<C> | FreeOf<O>> => {
-    const term = heldTerm(termOf(inner), outer, adapt)
+    adapt: HeldAdapter<C, Decoded<O>>,
+): AttributeCodec<Decoded<O>, AttributeOf<C>> &
+    TermMark<HeldT<TermOf<C>, TermOf<O>, ['caller'], []>> &
+    Free<FreeOf<C> | FreeOf<O>>
+export function held<const C extends AnyCodec, T>(
+    inner: C & WallOver<'held', C>,
+    adapt: HeldAdapter<C, T>,
+): AttributeCodec<T, AttributeOf<C>> &
+    TermMark<HeldT<TermOf<C>, ['opaq'], ['caller'], [T]>> &
+    Free<FreeOf<C>>
+export function held(
+    inner: AnyCodec,
+    outerOrAdapt: AnyCodec | ErasedAdapter,
+    adapt?: ErasedAdapter,
+): AnyCodec {
+    // a codec always has `def`, and a pair never does
+    const [outer, pair] =
+        'def' in outerOrAdapt
+            ? [outerOrAdapt, adapt]
+            : [undefined, outerOrAdapt]
+    if (pair === undefined) throw new Error('`held` needs a pair')
+    const term = heldTerm(termOf(inner), outer, pair)
     judgedBy(term, judgeWall(term))
-    return codecOfPair<HeldOf<O>, AttributeOf<C>>(
-        term,
-        heldPair(pairOfCodec(inner), term),
-    )
+    return codecOfPair(term, heldPair(pairOfCodec(inner), term))
 }
 
 /** The term keeps `adapt`, so that `meet` tells one adapter object from two. */
 export const heldTerm = (
     inner: Term,
-    outer: AnyCodec | StandardSchemaV1,
+    outer: AnyCodec | undefined,
     adapt: ErasedAdapter,
 ): TermNode<'held'> => {
     const side = heldSide(outer)
@@ -129,70 +136,31 @@ export const heldTerm = (
     }
 }
 
-/** The input of a foreign schema: the output of a transforming schema fails its own `validate`. */
-type HeldOf<O> = O extends StandardSchemaV1 ? StandardInput<O> : Decoded<O>
-
 const heldSide = (
-    outer: AnyCodec | StandardSchemaV1,
+    outer: AnyCodec | undefined,
 ): {
     readonly term: Term
     readonly admit: (
         value: unknown,
         at: 'encode' | 'decode',
     ) => CodecError | undefined
-} => {
-    const refused = (at: 'encode' | 'decode', side: string, why: string) =>
-        new HeldSideRefusal(
-            at === 'encode'
-                ? `the held side of this \`held\`, ${side}, refuses the value before \`encode\` runs: ${why}`
-                : `the held side of this \`held\`, ${side}, refuses the value that \`decode\` returned: ${why}`,
-        )
-    if (!('~standard' in outer)) {
-        return {
-            term: termOf(outer),
-            admit: (value, at) => {
-                const written = encodeAny(outer, value)
-                return failed(written)
-                    ? refused(at, 'a codec of this library', written.reason)
-                    : undefined
-            },
-        }
-    }
-    const { vendor, validate } = outer['~standard']
-    const side = `a ${vendor} schema`
-    return {
-        // the kinds that a foreign schema admits are unreadable, so the write occupancy is the top
-        term: { kind: 'opaq' },
-        admit: (value, at) => {
-            try {
-                const answer = validate(value)
-                if (answer instanceof Promise) {
-                    return refused(
-                        at,
-                        side,
-                        '`validate` answered with a Promise, and a codec answers synchronously, so the value has no verdict',
-                    )
-                }
-                return answer.issues === undefined
-                    ? undefined
-                    : refused(
-                          at,
-                          side,
-                          answer.issues
-                              .map((issue) => issue.message)
-                              .join('; ') ||
-                              'the schema reported an issue with no message',
-                      )
-            } catch (thrown) {
-                return refused(
-                    at,
-                    side,
-                    `\`validate\` threw: ${thrownReason(thrown)}`,
-                )
-            }
-        },
-    }
-}
+} =>
+    // the kinds of a held type with no codec are unreadable, so the write occupancy is the top
+    outer === undefined
+        ? { term: { kind: 'opaq' }, admit: () => undefined }
+        : {
+              term: termOf(outer),
+              admit: (value, at) => {
+                  const written = encodeAny(outer, value)
+                  return failed(written)
+                      ? new HeldSideRefusal(
+                            at === 'encode'
+                                ? `the held side of this \`held\`, a codec of this library, refuses the value before \`encode\` runs: ${written.reason}`
+                                : `the held side of this \`held\`, a codec of this library, refuses the value that \`decode\` returned: ${written.reason}`,
+                        )
+                      : undefined
+              },
+          }
 
 // a map, a list and a set can share a kind and no attribute, so only a scalar kind proves a shared attribute
 type ScalarAttribute =

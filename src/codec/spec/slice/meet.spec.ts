@@ -36,7 +36,6 @@ import {
 } from '../../codec'
 import { binary, dynamoNumber } from '../../prisms'
 import { failed, orThrow } from '../../result'
-import type { StandardSchemaV1 } from '../../standard'
 import {
     arbitraryOf,
     checkDecodesAreWritable,
@@ -362,17 +361,7 @@ describe('the meet of two objects at a shared name', () => {
      * `Date` object is one value, and the meet keeps the fill.
      */
     it('meets two fills whose Date fill values hold two instants at a required slot', () => {
-        const instant: StandardSchemaV1<Date> = {
-            '~standard': {
-                version: 1,
-                vendor: 'handwritten',
-                validate: (value) =>
-                    value instanceof Date
-                        ? { value }
-                        : { issues: [{ message: 'expected a Date' }] },
-            },
-        }
-        const when = held(string, instant, {
+        const when = held(string, {
             encode: (at: Date) => at.toISOString(),
             decode: (at) => new Date(at),
         })
@@ -998,26 +987,13 @@ describe('two calls of held over one adapter object meet on the pairs that both 
         ).toThrow(/fits neither side/)
     })
 
-    it('refuses two calls over one adapter object where the held side is a foreign schema, because the term of a schema is opaque and names no form', () => {
-        const letter: StandardSchemaV1<'b'> = {
-            '~standard': {
-                version: 1,
-                vendor: 'handwritten',
-                validate: (value) =>
-                    value === 'b'
-                        ? { value }
-                        : { issues: [{ message: 'expected b' }] },
-            },
-        }
+    it('refuses two calls over one adapter object where the held side has no codec, because that held side is opaque and names no form', () => {
         const same = {
             encode: (v: 'b') => v,
             decode: (_: string) => 'b' as const,
         }
         expect(() =>
-            meet(
-                held(string('a', 'b'), letter, same),
-                held(string('b', 'c'), letter, same),
-            ),
+            meet(held(string('a', 'b'), same), held(string('b', 'c'), same)),
         ).toThrow(/fits neither side/)
     })
 })

@@ -47,7 +47,6 @@ import {
     union,
 } from '../../codec'
 import { native } from '../../native'
-import type { StandardSchemaV1 } from '../../standard'
 
 type Route = {
     readonly unsafeEncode: (entity: never) => Record<string, unknown>
@@ -73,27 +72,12 @@ const route = (schema: unknown, codec: unknown): Route =>
         { codec } as never,
     ) as unknown as Route
 
-const schemaOf = <T>(
-    guard: (value: unknown) => value is T,
-): StandardSchemaV1<T> => ({
-    '~standard': {
-        version: 1,
-        vendor: 'handwritten',
-        validate: (value) =>
-            guard(value) ? { value } : { issues: [{ message: 'no' }] },
-    },
-})
-
-const dateSchema = schemaOf((v): v is Date => v instanceof Date)
-
-const numberSchema = schemaOf((v): v is number => typeof v === 'number')
-
-const isoAt = held(string, dateSchema, {
+const isoAt = held(string, {
     encode: (day: Date) => day.toISOString(),
     decode: (text: string) => new Date(text),
 })
 
-const hex = held(string, numberSchema, {
+const hex = held(string, {
     encode: (n: number) => n.toString(16),
     decode: (text: string) => Number.parseInt(text, 16),
 })
@@ -181,31 +165,12 @@ type CatTags = { petId: string; species: 'CAT'; tags: string[] }
 
 type DogTags = { petId: string; species: 'DOG'; tags: string[] }
 
-const flag: StandardSchemaV1<boolean> = {
-    '~standard': {
-        version: 1,
-        vendor: 'spec',
-        validate: (value) =>
-            typeof value === 'boolean'
-                ? { value }
-                : { issues: [{ message: 'not a boolean' }] },
-    },
-}
-
-const Adopted = held(string('Y', 'N'), flag, {
+const Adopted = held(string('Y', 'N'), {
     encode: (value: boolean) => (value ? 'Y' : 'N'),
     decode: (text: string) => text === 'Y',
 })
 
-const listSchema: StandardSchemaV1<readonly string[]> = {
-    '~standard': {
-        version: 1,
-        vendor: 'spec',
-        validate: (value) => ({ value: value as readonly string[] }),
-    },
-}
-
-const Tags = held(array(string), listSchema, {
+const Tags = held(array(string), {
     encode: (value: readonly string[]) => value,
     decode: (value: readonly string[]) => value,
 })

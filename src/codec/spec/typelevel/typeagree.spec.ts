@@ -6,7 +6,6 @@
  * accepts where the run time refuses leaves the directive unused, and the type check fails.
  */
 import { describe, expect, expectTypeOf, it } from 'vitest'
-import { z } from 'zod'
 import type { ConstantAttributes } from '../../../Rotorise'
 import { tableItem } from '../../../Rotorise'
 import type { B, M, N, S } from '../../attribute'
@@ -37,12 +36,12 @@ import { dynamoNumber } from '../../prisms'
 
 /** A caller's adapter over a string: each call builds its own pair of functions. */
 const adoptedOn = () =>
-    held(string('2026-01-01'), z.date(), {
+    held(string('2026-01-01'), {
         encode: (day: Date) => day.toISOString().slice(0, 10) as '2026-01-01',
         decode: (text: string) => new Date(text),
     })
 const stamp = () =>
-    held(string, z.date(), {
+    held(string, {
         encode: (day: Date) => day.toISOString(),
         decode: (text: string) => new Date(text),
     })
@@ -69,7 +68,7 @@ describe('a path reaches one codec where two variants hold one adapter', () => {
 })
 
 describe('a meet refuses at the type what it refuses at run time', () => {
-    it('refuses a held part over a foreign schema that fits neither side', () => {
+    it('refuses a held part with no codec on its held side that fits neither side', () => {
         const dates = stamp()
         // @ts-expect-error the caller view of the part is opaque, so the two parts overlap and no function decides
         expect(() => meet(dates, string)).toThrow(CodecError)

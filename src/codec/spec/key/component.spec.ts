@@ -50,7 +50,6 @@ import {
     refine,
     string,
 } from '../../codec'
-import type { StandardSchemaV1 } from '../../standard'
 
 type Walk = { id: string; n: number; at: Date; blob: Uint8Array }
 
@@ -60,18 +59,7 @@ type Dog = { id: string; kind: 'dog'; bark: string }
 
 type Cat = { id: string; kind: 'cat'; born: Date }
 
-const day: StandardSchemaV1<Date> = {
-    '~standard': {
-        version: 1,
-        vendor: 'test',
-        validate: (v) =>
-            v instanceof Date
-                ? { value: v }
-                : { issues: [{ message: 'not a Date' }] },
-    },
-}
-
-const Born = held(string, day, {
+const Born = held(string, {
     encode: (d: Date) => d.toISOString(),
     decode: (s: string) => new Date(s),
 })
@@ -362,14 +350,7 @@ describe('a key component with a codec', () => {
     })
 
     it('refuses a path below an adapter of a caller, in the type and at construction', () => {
-        const noteSchema: StandardSchemaV1<{ readonly note: string }> = {
-            '~standard': {
-                version: 1,
-                vendor: 'test',
-                validate: (v) => ({ value: v as { readonly note: string } }),
-            },
-        }
-        const wholeNote = held(object({ note: string }), noteSchema, {
+        const wholeNote = held(object({ note: string }), {
             encode: (v: { readonly note: string }) => v,
             decode: (v: { readonly note: string }) => v,
         })
@@ -1067,32 +1048,15 @@ describe('a component is a name or a record', () => {
 })
 
 describe('A component of a key is the stored text of its attribute, in the type and at run time', () => {
-    const schema = <T>(is: (v: unknown) => v is T): StandardSchemaV1<T> => ({
-        '~standard': {
-            version: 1,
-            vendor: 'test',
-            validate: (v) =>
-                is(v) ? { value: v } : { issues: [{ message: 'no' }] },
-        },
+    const Adopted = held(string('Y', 'N'), {
+        encode: (b: boolean) => (b ? 'Y' : 'N'),
+        decode: (s: string) => s === 'Y',
     })
 
-    const Adopted = held(
-        string('Y', 'N'),
-        schema((v): v is boolean => typeof v === 'boolean'),
-        {
-            encode: (b: boolean) => (b ? 'Y' : 'N'),
-            decode: (s: string) => s === 'Y',
-        },
-    )
-
-    const Born = held(
-        string,
-        schema((v): v is Date => v instanceof Date),
-        {
-            encode: (d: Date) => d.toISOString(),
-            decode: (s: string) => new Date(s),
-        },
-    )
+    const Born = held(string, {
+        encode: (d: Date) => d.toISOString(),
+        decode: (s: string) => new Date(s),
+    })
 
     type Pet = { petId: string; adopted: boolean }
 
@@ -1220,14 +1184,10 @@ describe('A component of a key is the stored text of its attribute, in the type 
         })
 
         it('prints the stored text of a held number at a path', () => {
-            const Hex = held(
-                string,
-                schema((v): v is number => typeof v === 'number'),
-                {
-                    encode: (n: number) => n.toString(16),
-                    decode: (s: string) => Number.parseInt(s, 16),
-                },
-            )
+            const Hex = held(string, {
+                encode: (n: number) => n.toString(16),
+                decode: (s: string) => Number.parseInt(s, 16),
+            })
             const Chipped = tableItem<{
                 petId: string
                 chip: { code: number }

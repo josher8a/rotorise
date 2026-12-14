@@ -400,8 +400,8 @@ type HeldPairRefused<A, B> = [
     : false
 /**
  * A `held` node reads its outer term, and an older node reads its current form. The view is the term
- * `T` of the factor, not the node, because the term holds the scope that binds its names. The outer
- * term of a foreign schema is `opaque`, which overlaps each view.
+ * `T` of the factor, not the node, because the term holds the scope that binds its names. A held side
+ * with no codec has the outer term `opaque`, which overlaps each view.
  */
 type CallerView<N, T> = N extends [
     'held',
@@ -465,8 +465,8 @@ const commonHeldLiterals = (a: Term, b: Term): readonly Term[] | undefined => {
     const B = nodeOf(b)
     if (A.kind !== 'held' || B.kind !== 'held') return undefined
     const identical = sameAdapter(A, B)
-    // The rebuilt held side reads the meet of the two outer parts. A foreign schema has the outer
-    // term `opaque`. The meet cannot read the values that both schemas admit, so the call refuses.
+    // The rebuilt held side reads the meet of the two outer parts. A held side with no codec has
+    // the outer term `opaque`. The meet cannot read the values that both pairs admit, so the call refuses.
     const rebuilt =
         sameOrigin(A, B) && clauseForm(A.outer) && clauseForm(B.outer)
     if (!identical && !rebuilt) return undefined

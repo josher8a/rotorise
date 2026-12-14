@@ -84,7 +84,6 @@ import {
     refine,
     string,
 } from '../../codec'
-import type { StandardSchemaV1 } from '../../standard'
 
 /** The untyped builder of an entry: a stored or hostile item is data. */
 const untyped = (entry: { unsafeKey: unknown }) =>
@@ -96,15 +95,7 @@ const untyped = (entry: { unsafeKey: unknown }) =>
 
 type Noted = { id: string; meta: { note: string; grams: number } }
 
-const hex: StandardSchemaV1<number> = {
-    '~standard': {
-        version: 1,
-        vendor: 'test',
-        validate: (v) => ({ value: v as number }),
-    },
-}
-
-const Hexed = held(string, hex, {
+const Hexed = held(string, {
     encode: (n: number) => n.toString(16),
     decode: (s: string) => Number.parseInt(s, 16),
 })
@@ -118,18 +109,7 @@ const codec = { id: string, note: string }
 const refusal =
     'is a component of a key, and the codec declares no attribute of that name'
 
-const flag: StandardSchemaV1<boolean> = {
-    '~standard': {
-        version: 1,
-        vendor: 'test',
-        validate: (v) =>
-            typeof v === 'boolean'
-                ? { value: v }
-                : { issues: [{ message: 'no' }] },
-    },
-}
-
-const Adopted = held(string('Y', 'N'), flag, {
+const Adopted = held(string('Y', 'N'), {
     encode: (b: boolean) => (b ? 'Y' : 'N'),
     decode: (s: string) => s === 'Y',
 })

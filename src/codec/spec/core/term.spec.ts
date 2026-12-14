@@ -263,7 +263,7 @@ describe('the occupancy of a term', () => {
             g: () => 0,
         }
         expect(occV(at)).toEqual(['string'])
-        // a foreign held side is the top, so the adapter writes every slot
+        // a held side with no codec is the top, so the adapter writes every slot
         expect(occV({ ...at, outer: { kind: 'opaq' } })).toEqual(
             occV({ kind: 'opaq' }),
         )

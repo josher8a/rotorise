@@ -54,7 +54,6 @@ import {
     union,
 } from '../../codec'
 import { native } from '../../native'
-import type { StandardSchemaV1 } from '../../standard'
 import { arbitraryOf, rngFrom, structuralEquals } from '../../testing'
 
 /** What a consumer writes: the narrowing of a result. */
@@ -355,18 +354,8 @@ describe('a key has the one member that construction decided', () => {
  * be a part of a composite key. A name that one route answers as another route does not is a failure.
  */
 describe('keys and toItem write one key for each key name, over generated entities', () => {
-    const dateSchema: StandardSchemaV1<Date> = {
-        '~standard': {
-            version: 1,
-            vendor: 'handwritten',
-            validate: (value) =>
-                value instanceof Date
-                    ? { value }
-                    : { issues: [{ message: 'not a Date' }] },
-        },
-    }
     // a drawn string is rarely a date, so the held side draws one
-    const bornOn = held(string, dateSchema, {
+    const bornOn = held(string, {
         encode: (day: Date) => day.toISOString(),
         decode: (text: string) => new Date(text),
         arbitrary: (rng) => new Date(Math.floor(rng() * 4e12)),
@@ -404,12 +393,12 @@ describe('keys and toItem write one key for each key name, over generated entiti
         petId: `p${Math.floor(rng() * 9)}`,
         price: `${1 + Math.floor(rng() * 90)}.5`,
     })
-    const isoAt = held(string, dateSchema, {
+    const isoAt = held(string, {
         encode: (day: Date) => day.toISOString(),
         decode: (text: string) => new Date(text),
         arbitrary: (rng) => new Date(Math.floor(rng() * 4e12)),
     })
-    const epochAt = held(string, dateSchema, {
+    const epochAt = held(string, {
         encode: (day: Date) => String(day.getTime()),
         decode: (text: string) => new Date(Number(text)),
         arbitrary: (rng) => new Date(Math.floor(rng() * 4e12)),
@@ -417,17 +406,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
     type Visit =
         | { kind: 'DOG'; petId: string; at: Date }
         | { kind: 'CAT'; petId: string; at: Date }
-    const numberSchema: StandardSchemaV1<number> = {
-        '~standard': {
-            version: 1,
-            vendor: 'handwritten',
-            validate: (value) =>
-                typeof value === 'number'
-                    ? { value }
-                    : { issues: [{ message: 'not a number' }] },
-        },
-    }
-    const hexed = held(string, numberSchema, {
+    const hexed = held(string, {
         encode: (n: number) => n.toString(16),
         decode: (text: string) => Number.parseInt(text, 16),
         arbitrary: (rng) => Math.floor(rng() * 1e6),
@@ -925,17 +904,7 @@ describe('keys and toItem write one key for each key name, over generated entiti
  * entity in `toItem` before any key is built, and that refusal is a rule of the codec.
  */
 describe('a key attribute that the variant of the entity lacks is read with no codec of another variant', () => {
-    const dateSchema: StandardSchemaV1<Date> = {
-        '~standard': {
-            version: 1,
-            vendor: 'handwritten',
-            validate: (value) =>
-                value instanceof Date
-                    ? { value }
-                    : { issues: [{ message: 'not a Date' }] },
-        },
-    }
-    const isoAt = held(string, dateSchema, {
+    const isoAt = held(string, {
         encode: (day: Date) => day.toISOString(),
         decode: (text: string) => new Date(text),
     })
@@ -988,17 +957,7 @@ describe('a key attribute that the variant of the entity lacks is read with no c
  * other route. A draw that `toItem` refuses is counted and pinned.
  */
 describe('a key component is the stored text of its attribute, over generated entities', () => {
-    const dateSchema: StandardSchemaV1<Date> = {
-        '~standard': {
-            version: 1,
-            vendor: 'handwritten',
-            validate: (value) =>
-                value instanceof Date
-                    ? { value }
-                    : { issues: [{ message: 'not a Date' }] },
-        },
-    }
-    const isoAt = held(string, dateSchema, {
+    const isoAt = held(string, {
         encode: (day: Date) => day.toISOString(),
         decode: (text: string) => new Date(text),
         arbitrary: (rng) => new Date(Math.floor(rng() * 4e12)),
@@ -1287,17 +1246,7 @@ describe('the type of key() at an attribute arm', () => {
 describe('a key holds the attribute that the write of the row holds', () => {
     it('writes the key of one attribute from the attribute of the row, where the adapter of a caller writes another text at each call', () => {
         let calls = 0
-        const dayOf: StandardSchemaV1<Date> = {
-            '~standard': {
-                version: 1,
-                vendor: 'handwritten',
-                validate: (value) =>
-                    value instanceof Date
-                        ? { value }
-                        : { issues: [{ message: 'not a Date' }] },
-            },
-        }
-        const changing = held(string, dayOf, {
+        const changing = held(string, {
             encode: (day: Date) => `${day.toISOString()}#${calls++}`,
             decode: (text: string) => new Date(text.slice(0, 24)),
         })

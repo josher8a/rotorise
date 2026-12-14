@@ -75,7 +75,6 @@ import {
     union,
 } from '../../codec'
 import { termOf } from '../../denote'
-import type { StandardSchemaV1 } from '../../standard'
 import type { Rng } from '../../term'
 import { arbitraryOf, checkDecodesAreWritable, rngFrom } from '../../testing'
 import {
@@ -482,16 +481,6 @@ describe('a throw of a value that cannot render is a refusal, and never a TypeEr
     /** What `String` says of a value with no `toString`: the failure to render, and not the throw. */
     const primitive = /Cannot convert object to primitive value/
 
-    const throwsBare: StandardSchemaV1<Date> = {
-        '~standard': {
-            version: 1,
-            vendor: 'handwritten',
-            validate: () => {
-                throw bare()
-            },
-        },
-    }
-
     it('refuses at a conversion of `held`', () => {
         const converted = held(string, string, {
             encode: (_text: string): string => {
@@ -538,16 +527,6 @@ describe('a throw of a value that cannot render is a refusal, and never a TypeEr
         expect(refusal(() => converted.encode('Rex')).message).not.toMatch(
             primitive,
         )
-    })
-
-    it('refuses at the held side that is a schema which throws', () => {
-        const converted = held(string, throwsBare, {
-            encode: (day: Date) => day.toISOString(),
-            decode: (text) => new Date(text),
-        })
-        expect(
-            refusal(() => converted.encode(new Date(0))).message,
-        ).not.toMatch(primitive)
     })
 
     it('renders a value that String refuses as its JSON, and names the type of a value that has no shape', () => {

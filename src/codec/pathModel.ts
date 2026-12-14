@@ -528,7 +528,7 @@ export type DecodeTerm<T> = DecodeT<T, []>
  * unguarded scope decodes to `never`, so the type does not recurse without end. The run time refuses it.
  */
 /*
- * A held term: I is the inner term, O the outer term, and H the foreign input when the outer is a schema.
+ * A held term: I is the inner term, O the outer term, and H the held type when the held side has no codec.
  * A legacy decodes to its current term, because the older reader returns the current type.
  */
 type DecodeT<

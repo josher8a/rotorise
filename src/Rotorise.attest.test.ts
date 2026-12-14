@@ -13,7 +13,6 @@ import {
     string,
     union,
 } from './codec/codec'
-import type { StandardSchemaV1 } from './codec/standard'
 import { tableEntry, tableItem } from './Rotorise'
 
 /**
@@ -380,17 +379,7 @@ describe('a component whose value can be null', () => {
 describe('an entity that is a union', () => {
     type Housed = { petId: string; species: 'CAT'; adopted: boolean }
     type Kennelled = { petId: string; species: 'DOG'; adopted: boolean }
-    const flag: StandardSchemaV1<boolean> = {
-        '~standard': {
-            version: 1,
-            vendor: 'probe',
-            validate: (v) =>
-                typeof v === 'boolean'
-                    ? { value: v }
-                    : { issues: [{ message: 'no' }] },
-        },
-    }
-    const Adopted = held(string('Y', 'N'), flag, {
+    const Adopted = held(string('Y', 'N'), {
         encode: (b: boolean) => (b ? 'Y' : 'N'),
         decode: (s: string) => s === 'Y',
     })

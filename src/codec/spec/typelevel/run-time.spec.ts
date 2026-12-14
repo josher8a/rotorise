@@ -36,21 +36,9 @@ import {
     union,
 } from '../../codec'
 import { dynamoNumber } from '../../prisms'
-import type { StandardSchemaV1 } from '../../standard'
 
-/** A Standard Schema v1 written by hand: a foreign held side that admits a `Date`. */
-const dateSchema: StandardSchemaV1<Date> = {
-    '~standard': {
-        version: 1,
-        vendor: 'handwritten',
-        validate: (value) =>
-            value instanceof Date
-                ? { value }
-                : { issues: [{ message: 'not a Date' }] },
-    },
-}
 const born = () =>
-    held(string, dateSchema, {
+    held(string, {
         encode: (day: Date) => day.toISOString(),
         decode: (text: string) => new Date(text),
     })
@@ -81,8 +69,8 @@ describe('nullable refuses a term whose null point no term decides, in the type 
         )
     })
 
-    it('refuses a `held` over a foreign schema', () => {
-        // @ts-expect-error the schema is the top at run time, so it may reach the point
+    it('refuses a `held` whose held side has no codec', () => {
+        // @ts-expect-error a held side with no codec is the top at run time, so it may reach the point
         expect(() => nullable(born())).toThrow(CodecError)
     })
 
@@ -99,7 +87,7 @@ describe('nullable refuses a term whose null point no term decides, in the type 
     })
 })
 
-describe('a held over a foreign schema decodes the output of the schema, wherever the type reads the term', () => {
+describe('a held whose held side has no codec decodes the parameter of `encode`, wherever the type reads the term', () => {
     const Pet = object({ name: string, born: born() })
 
     it('decodes a `Date` at a path', () => {

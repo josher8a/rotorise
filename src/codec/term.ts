@@ -123,8 +123,8 @@ export type Term =
           readonly kind: 'held'
           readonly inner: Term
           /**
-           * The write occupancy of `held` is the occupancy of this term. A foreign schema records
-           * `opaque`, because the library cannot read which kinds of value the schema admits.
+           * The write occupancy of `held` is the occupancy of this term. A held side with no
+           * codec records `opaque`, because the library cannot read which kinds of value the pair admits.
            */
           readonly outer: Term
           /** Parameter `never`: an adapter of any input type assigns here. */
@@ -451,7 +451,7 @@ const everySlot: readonly SetSlot[] = [
  * Which value constructors a term may write. An over-approximation: a coarse answer costs a
  * certificate, and never a wrong one.
  *
- * A foreign schema records `opaque` on the held side, so its answer is every slot.
+ * A held side with no codec records `opaque`, so its answer is every slot.
  *
  * This reader runs at construction, before a scope binds its names. A `ref` has no target then.
  */
@@ -520,8 +520,8 @@ export const ownsNullOf = (term: Term): boolean | undefined => {
             return false
         case 'refine':
             return ownsNullOf(t.inner) === false ? false : undefined
-        // Two questions, one per side. A foreign schema records `opaque` on the held side, so its
-        // answer is unknown.
+        // Two questions, one per side. A held side with no codec records `opaque`, so its answer is
+        // unknown.
         case 'held':
             return ownsNullOf(t.outer) === false &&
                 ownsNullOf(t.inner) === false
@@ -1565,8 +1565,8 @@ export type BaseT<K extends string> = ['prim', ['base', K]]
 export type LitT<K extends string, V> = ['prim', ['literal', K, V]]
 /**
  * The term of a `held`, as a tuple: the tag, a `false` flag, the inner `I`, the outer `O`, the caller
- * term `G` with a `false` flag, and the held type `H`. The schema is the top at run time, so only this
- * marker carries its input.
+ * term `G` with a `false` flag, and the held type `H`. A held side with no codec is the top at run time,
+ * so only this marker carries the held type.
  */
 export type HeldT<I, O, G, H extends unknown[] = []> = [
     'held',

@@ -37,7 +37,6 @@ import {
     string,
 } from '../../codec'
 import { CodecError } from '../../result'
-import type { StandardSchemaV1 } from '../../standard'
 import {
     checkEncodePaths,
     checkMembersStable,
@@ -462,17 +461,7 @@ describe('a codec entry decodes to the entity: it declares every attribute, with
     })
 
     it('reads the decoded type of a held field', () => {
-        const dateSchema: StandardSchemaV1<Date> = {
-            '~standard': {
-                version: 1,
-                vendor: 'handwritten',
-                validate: (value) =>
-                    value instanceof Date
-                        ? { value }
-                        : { issues: [{ message: 'not a Date' }] },
-            },
-        }
-        const at = held(string, dateSchema, {
+        const at = held(string, {
             encode: (day: Date) => day.toISOString(),
             decode: (text: string) => new Date(text),
         })

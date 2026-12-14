@@ -43,30 +43,8 @@ import {
 import { termOf } from '../../denote'
 import { dynamoNumber } from '../../prisms'
 import { viewsDisjoint } from '../../scoped'
-import type { StandardSchemaV1 } from '../../standard'
 import { clauseForm } from '../../term'
 import { checkEncodePaths, checkRoundTrip } from '../../testing'
-
-/** A Standard Schema v1 written by hand: a foreign held side that admits a `Date`. */
-const date: StandardSchemaV1<Date> = {
-    '~standard': {
-        version: 1,
-        vendor: 'handwritten',
-        validate: (value) =>
-            value instanceof Date
-                ? { value }
-                : { issues: [{ message: 'expected a Date' }] },
-    },
-}
-
-/** …and one that admits every value, for a test whose subject is the conversion alone. */
-const anything = <T>(): StandardSchemaV1<T> => ({
-    '~standard': {
-        version: 1,
-        vendor: 'handwritten',
-        validate: (value) => ({ value: value as T }),
-    },
-})
 
 /**
  * The case that prompted it: values arrive as an array, the table holds a set. The held side
@@ -128,7 +106,7 @@ describe('an array held where the table holds a set', () => {
 })
 
 describe('a Date held where the table holds a string', () => {
-    const when = held(string, date, {
+    const when = held(string, {
         encode: (at: Date) => at.toISOString(),
         decode: (at) => new Date(at),
     })
@@ -175,14 +153,10 @@ describe('failure belongs to the inner codec', () => {
      * error then names what was wrong with the *value* rather than what went wrong converting it.
      */
     const isIso = (v: string): v is string => !Number.isNaN(Date.parse(v))
-    const when = held(
-        refine(string, isIso, { describe: 'an ISO timestamp' }),
-        date,
-        {
-            encode: (at: Date) => at.toISOString(),
-            decode: (at) => new Date(at),
-        },
-    )
+    const when = held(refine(string, isIso, { describe: 'an ISO timestamp' }), {
+        encode: (at: Date) => at.toISOString(),
+        decode: (at) => new Date(at),
+    })
 
     /**
      * **Pins wording no law has, deliberately.** The refusal is asserted as a `CodecError` beside
@@ -208,7 +182,7 @@ describe('a conversion that cannot convert', () => {
      * that is not a number, and it owes the caller a reason rather than an exception.
      */
     // every number, `NaN` included, so the refusal under test is the conversion's own
-    const digits = held(string, anything<number>(), {
+    const digits = held(string, {
         encode: (value: number) =>
             Number.isFinite(value)
                 ? String(value)
@@ -256,7 +230,7 @@ describe('a conversion that throws', () => {
      * an option to find out whether it is the right one, and catching there also swallowed failures
      * that had nothing to do with an adapter.
      */
-    const broken = held(string, anything<{ toString(): string }>(), {
+    const broken = held(string, {
         encode: (value: { toString(): string }) => value.toString(),
         decode: (raw) => JSON.parse(raw) as { toString(): string },
     })
@@ -468,28 +442,6 @@ describe('a literal beside an adapter', () => {
 })
 
 describe('the held side restricts both halves', () => {
-    /**
-     * `held` is the one codec that runs caller code, and a TypeScript type does not exist at run
-     * time. Without the check, a string typed as a `Date` reached `.toISOString()`, and the refusal
-     * named a thrown `TypeError` rather than the value. The held side answers first, by name.
-     */
-    it('refuses a value outside the held side by name, before encode runs', () => {
-        let calls = 0
-        const when = held(string, date, {
-            encode: (at: Date) => {
-                calls += 1
-                return at.toISOString()
-            },
-            decode: (at) => new Date(at),
-        })
-        const written = when.encode('2020-01-01' as never)
-        expect(failed(written)).toBe(true)
-        expect((written as CodecError).reason).toMatch(
-            /the held side of this `held`, a handwritten schema, refuses the value before `encode` runs: expected a Date/,
-        )
-        expect(calls).toBe(0)
-    })
-
     it('refuses a value outside a held side of this library with the reason of that codec', () => {
         const written = tags.encode('a' as never)
         expect(failed(written)).toBe(true)
@@ -499,51 +451,15 @@ describe('the held side restricts both halves', () => {
     })
 
     it('refuses a decoded value outside the held side, because the read must be writable', () => {
-        const lying = held(string, date, {
-            encode: (at: Date) => at.toISOString(),
-            decode: (at) => at as unknown as Date,
+        const lying = held(string, number, {
+            encode: (n: number) => String(n),
+            decode: (text) => text as unknown as number,
         })
-        const read = lying.decode({ S: '2020-01-01' })
+        const read = lying.decode({ S: '7' })
         expect(failed(read)).toBe(true)
         expect((read as CodecError).reason).toMatch(
-            /refuses the value that `decode` returned: expected a Date/,
+            /a codec of this library, refuses the value that `decode` returned/,
         )
-    })
-
-    it('refuses an asynchronous schema as a value, because a codec answers synchronously', () => {
-        const later: StandardSchemaV1<Date> = {
-            '~standard': {
-                version: 1,
-                vendor: 'handwritten',
-                validate: (value) => Promise.resolve({ value: value as Date }),
-            },
-        }
-        const when = held(string, later, {
-            encode: (at: Date) => at.toISOString(),
-            decode: (at) => new Date(at),
-        })
-        const written = when.encode(new Date(0))
-        expect(failed(written)).toBe(true)
-        expect((written as CodecError).reason).toMatch(
-            /answered with a Promise/,
-        )
-    })
-
-    it('refuses a schema that throws as a value', () => {
-        const thrower: StandardSchemaV1<Date> = {
-            '~standard': {
-                version: 1,
-                vendor: 'handwritten',
-                validate: () => {
-                    throw new Error('boom')
-                },
-            },
-        }
-        const when = held(string, thrower, {
-            encode: (at: Date) => at.toISOString(),
-            decode: (at) => new Date(at),
-        })
-        expect(failed(when.encode(new Date(0)))).toBe(true)
     })
 
     it('refuses a value that makes the codec of the held side throw, with the reason of the throw', () => {
@@ -563,25 +479,6 @@ describe('the held side restricts both halves', () => {
         const written = wrapped.encode(hostile as never)
         expect(failed(written)).toBe(true)
         expect((written as CodecError).reason).toMatch(/boom/)
-    })
-
-    it('joins the issues of a schema in the order that it gave them', () => {
-        const two: StandardSchemaV1<string> = {
-            '~standard': {
-                version: 1,
-                vendor: 'handwritten',
-                validate: () => ({
-                    issues: [{ message: 'first' }, { message: 'second' }],
-                }),
-            },
-        }
-        const wrapped = held(string, two, {
-            encode: (v: string) => v,
-            decode: (v) => v,
-        })
-        const written = wrapped.encode('x')
-        expect(failed(written)).toBe(true)
-        expect((written as CodecError).reason).toMatch(/first; second/)
     })
 })
 
@@ -697,16 +594,16 @@ describe('the held side is the write occupancy of a union option', () => {
         expect(() => declare([texts, flags])).not.toThrow()
     })
 
-    it('refuses a foreign held side beside a codec, because the top meets every kind', () => {
-        const when = held(string, date, {
+    it('refuses a held side with no codec beside a codec, because the top meets every kind', () => {
+        const when = held(string, {
             encode: (at: Date) => at.toISOString(),
             decode: (at) => new Date(at),
         })
         expect(() => declare([when, number])).toThrow(CodecError)
     })
 
-    it('stores a foreign held side in the member of the inner codec, and takes every kind', () => {
-        const at = held(decimal, date, {
+    it('stores a held side with no codec in the member of the inner codec, and takes every kind', () => {
+        const at = held(decimal, {
             encode: (at: Date) => String(at.getTime()),
             decode: (at: string) => new Date(Number(at)),
         })

@@ -58,7 +58,6 @@ import {
 } from '../../codec'
 import { dynamoNumber } from '../../prisms'
 import { orThrow } from '../../result'
-import type { StandardSchemaV1 } from '../../standard'
 
 type Pet = { petId: string; shelterId: string; nick: string }
 
@@ -87,18 +86,7 @@ type Rows = { 0: string; petId: string }
 
 const row: Rows = { 0: 'zero', petId: 'p1' }
 
-const bool: StandardSchemaV1<boolean> = {
-    '~standard': {
-        version: 1,
-        vendor: 'test',
-        validate: (v) =>
-            typeof v === 'boolean'
-                ? { value: v }
-                : { issues: [{ message: 'no' }] },
-    },
-}
-
-const Adopted = held(string('Y', 'N'), bool, {
+const Adopted = held(string('Y', 'N'), {
     encode: (b: boolean) => (b ? 'Y' : 'N'),
     decode: (s: string) => s === 'Y',
 })

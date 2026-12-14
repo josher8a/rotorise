@@ -224,24 +224,13 @@ describe('a refusal at a deeper level', () => {
 })
 
 describe('a held tag of a discriminated union whose decoded value has no text form', () => {
-    const anyTag = {
-        '~standard': {
-            version: 1,
-            vendor: 'test',
-            validate: (value: unknown) => ({ value }),
-        },
-    }
     const build = (decoded: unknown) =>
         discriminatedUnion('species', [
             object({
-                species: held(
-                    string('D'),
-                    anyTag as never,
-                    {
-                        encode: () => 'D',
-                        decode: () => decoded,
-                    } as never,
-                ),
+                species: held(string('D'), {
+                    encode: () => 'D',
+                    decode: () => decoded,
+                } as never),
                 name: string,
             }),
             object({ species: string('cat'), name: string }),
