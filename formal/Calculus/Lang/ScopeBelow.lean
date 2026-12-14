@@ -195,6 +195,24 @@ def famHeldS [LeafLe B] (o : Orient) {s : Bool} {k₀ : B.G s × Bool} {ks : Lis
 def famSameS [LeafLe B] (x : Graph B NL) (y : Graph B NR) : Bool :=
   famTop y || sameG sL sR (fuel NL NR) x y
 
+/-- The current and the stored term of a right `legacy`. -/
+def legacyKids : Graph B NR → Option (Graph B NR × Graph B NR)
+  | .node (.legacy _) b => some (b false, b true)
+  | _ => none
+
+/-- **The family of a left `legacy`**: the same term; or a right term below which the current term
+    and the stored term of the `legacy` are; or, at the host, a right `legacy` whose current term
+    and stored term are above the two terms of the left `legacy`. A `legacy` writes as its current
+    term, and it reads where the current term reads or where the stored term reads. The fit of the
+    host is the order of the meet, which reads the pairs of the stored term, so each rule asks for
+    the stored term too. Each term holds no leaf, because each term is behind a wall. -/
+def famLegacyS [LeafLe B] (o : Orient) {r : Option B.R} (a : (TOp.legacy r (B := B)).Pos → Graph B NL)
+    (kid : (TOp.legacy r (B := B)).Pos → Graph B NR → Bool) (y : Graph B NR) : Bool :=
+  famSameS sL sR (.node (.legacy r) a) y ||
+    (noLeafB (a false) && noLeafB (a true) && kid false y && kid true y) ||
+    (!o.c && noLeafB (a false) && noLeafB (a true) &&
+      (legacyKids y).any fun t => kid false t.1 && kid true t.2)
+
 /-- **The split row of a left primitive**: where the signature splits the primitive, each part
     reads the right operand through `rightS`. -/
 def splitRowS [LeafLe B] (restart : Graph B NR → Bool) (g : B.Ground) (y : Graph B NR) : Bool :=
@@ -311,8 +329,8 @@ def rowSpecS [LeafLe B] (o : Orient) : Row sL sR where
         decompListS (NL := NL) sR kid y
     | .held s k₀ ks, a, _, kid =>
       rightS sR (rs (.node (.held s k₀ ks) a)) (famHeldS sL sR o a kid) y
-    | .legacy r, a, _, _ =>
-      rightS sR (rs (.node (.legacy r) a)) (famSameS sL sR (.node (.legacy r) a)) y
+    | .legacy r, a, _, kid =>
+      rightS sR (rs (.node (.legacy r) a)) (famLegacyS sL sR o a kid) y
     | op, a, _, _ => rightS sR (rs (.node op a)) famTop y
 
 /-- **The walk at a fuel**, the walk of the row of containment at the orientation. -/
@@ -446,6 +464,28 @@ theorem extendRead_acc {V M : Type} (c : Codec V M) (r : V → Option V) :
       show (c.p v).isSome = true → _
       cases c.p v <;> simp)
 
+/-- **A `legacy` accepts where one of its terms accepts**: it writes as its current term, and it
+    reads where the current term reads or where the stored term reads. -/
+theorem legacy_acc_split (r : Option S.sig.R) (a : Bool → Mean.C S.sig) (v : Mean.V (B := S.sig))
+    (h : ((TOp.run τ (.legacy r) a).f o v).isSome = true) :
+    ((a false).f o v).isSome = true ∨ (o.c = true ∧ ((a true).f o v).isSome = true) := by
+  obtain ⟨⟨c, s⟩, hcs⟩ := o
+  cases c <;> cases s
+  · exact absurd rfl hcs
+  · exact Or.inl h
+  · have h' : ((TOp.run τ (.legacy r) a).f Orient.dual v).isSome = true := h
+    simp only [TOp.run, Codec.extendRead, Codec.ofEP] at h'
+    cases hp : (a false).p v with
+    | some _ => exact Or.inl (by show ((a false).p v).isSome = true; rw [hp]; rfl)
+    | none =>
+      refine Or.inr ⟨rfl, ?_⟩
+      show ((a true).p v).isSome = true
+      rw [hp] at h'
+      cases hq : (a true).p v with
+      | none => simp [hq] at h'
+      | some _ => rfl
+  · exact absurd rfl hcs
+
 /-- **The rows of the right operand accept the datum**, by structural induction on the right term:
     a term of the family accepts it, and each entry that the rows unfold below the bound `n`
     accepts it. -/
@@ -490,6 +530,22 @@ theorem famTop_acc {N : Nat} (d : GSys τ N) :
   | .node (.prim _) _, h | .node .never _, h | .node .set _, h | .node (.list _ _ _) _, h
   | .node (.refine _ _) _, h | .node (.held _ _ _) _, h | .node (.legacy _) _, h
   | .node (.obj _ _ _) _, h | .node (.union _) _, h => nomatch h
+
+/-- **A right `legacy` accepts what its current term accepts**, at each orientation. -/
+theorem legacyKids_acc {N : Nat} (d : GSys τ N) :
+    ∀ (y : Graph S.sig N) (t : Graph S.sig N × Graph S.sig N), legacyKids y = some t →
+      ∀ u, ((mng τ d t.1).f o u).isSome = true → ((mng τ d y).f o u).isSome = true := by
+  intro y t h u hu
+  cases y with
+  | leaf _ => exact nomatch h
+  | node op b =>
+    cases op with
+    | legacy r =>
+      simp only [legacyKids, Option.some.injEq] at h
+      subst h
+      exact extendRead_acc _ _ o u hu
+    | prim _ | opaq | never | set | list _ _ _ | refine _ _ | held _ _ _ | obj _ _ _ | union _ =>
+      exact nomatch h
 
 /-- **A slot accepts the absence of its name** exactly where `absentOkG` says so. -/
 theorem absentOf_mkField (m : SlotMode S.sig) (c : Mean.C S.sig) :
@@ -1553,13 +1609,28 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
         | prim _ | never | set | list _ _ _ | obj _ _ _ | refine _ _ | legacy _ | union _ =>
           exact nomatch h
     | legacy r =>
-      refine node_at hR (fam := fun _ => famSameS cL.graph cR.graph (.node (.legacy r) a))
-        (fun _ _ y h => ?_) fun _ _ _ => rfl
-      simp only [famSameS, Bool.or_eq_true] at h
-      rcases h with h | h
+      refine node_at hR (fam := fun Rc => famLegacyS cL.graph cR.graph o a fun p => Rc (a p))
+        (fun Rc hc y h => ?_) fun _ _ _ => rfl
+      simp only [famLegacyS, famSameS, Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true',
+        Option.any_eq_true] at h
+      have hin : ∀ p t, noLeafB (a p) = true → Rc (a p) t = true → ∀ u,
+          ((mng τ (Closed.toG τ cL) (a p)).f o u).isSome = true →
+          ((mng τ (Closed.toG τ cR) t).f o u).isSome = true := by
+        intro p t hn hr u hu
+        obtain ⟨w', hw'⟩ := Option.isSome_iff_exists.mp hu
+        exact (ih p (noLeaf_of_noLeafB hn) o u rfl w' hw').2 t (hc _ _ hr)
+      have hsplit := legacy_acc_split (τ := τ) (o := o) r
+        (fun p => mng τ (Closed.toG τ cL) (a p)) v (Option.isSome_iff_exists.mpr ⟨w, hx⟩)
+      rcases h with ((h | h) | ⟨⟨⟨hn, hn'⟩, hk⟩, hk'⟩) | ⟨⟨⟨hoc, hn⟩, _⟩, t, ht, hk, _⟩
       · exact famTop_acc _ y h
       · exact Option.isSome_iff_exists.mpr ⟨w, (congrFun (congrFun
           (sameG_f laws (Closed.toG τ cL) (Closed.toG τ cR) _ _ _ h) o) v).symm.trans hx⟩
+      · rcases hsplit with hv | ⟨_, hv⟩
+        · exact hin false y hn hk v hv
+        · exact hin true y hn' hk' v hv
+      · rcases hsplit with hv | ⟨hc', _⟩
+        · exact legacyKids_acc (Closed.toG τ cR) y t ht v (hin false t.1 hn hk v hv)
+        · rw [hc'] at hoc; exact nomatch hoc
     | _ => exact nomatch hk
 
 end Sound

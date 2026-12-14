@@ -39,12 +39,51 @@ def altsOfG : Alg.Scoped.Graph dynSig N → Option Alts
     | _ => none
   | _ => none
 
+/-- **The join of two pins** of one word and one base: the union of their alternatives. -/
+def pinJoin : Option Pin → Option Pin → Option Pin
+  | some (w, ⟨k, s⟩), some (w', ⟨k', s'⟩) =>
+    if h : w' = w ∧ k' = k then
+      some (w, ⟨k, ⟨s.1 ∪ (h.2 ▸ s').1,
+        s.2.elim fun x hx => ⟨x, Finset.mem_union.mpr (Or.inl hx)⟩⟩⟩)
+    else none
+  | _, _ => none
+
+/-- Whether a graph term is the bottom. -/
+def isNeverG : Alg.Scoped.Graph dynSig N → Bool
+  | .node .never _ => true
+  | _ => false
+
 /-- **The pin of a graph term**, read through a refinement and through one adapter at the caller
-    side `false`. An entry pins nothing. -/
+    side `false`. A `legacy` over the bottom pins its current term, and another `legacy` pins the
+    join of the pins of its two terms, because it writes as its current term and it reads where
+    one of its terms reads. An entry pins nothing. -/
 def pinOfG : Alg.Scoped.Graph dynSig N → Option Pin
   | .node (.refine _ _) a => pinOfG (a ())
   | .node (.held false k₀ ks) a => (altsOfG (a true)).map ((k₀ :: ks), ·)
+  | .node (.legacy _) a => if isNeverG (a true) then pinOfG (a false)
+      else pinJoin (pinOfG (a false)) (pinOfG (a true))
   | t => (altsOfG t).map ([], ·)
+
+/-- **The join of two pins holds the alternatives of each pin**, and it has the word of the
+    first. -/
+theorem pinJoin_some {p q : Option Pin} {w : Word} {al : Alts} (h : pinJoin p q = some (w, al)) :
+    ∃ al₁ al₂, p = some (w, al₁) ∧ q = some (w, al₂) ∧
+      (∀ u, inLs al₁.1 al₁.2 u = true → inLs al.1 al.2 u = true) ∧
+      (∀ u, inLs al₂.1 al₂.2 u = true → inLs al.1 al.2 u = true) := by
+  match p, q, h with
+  | some (w₁, ⟨k, s⟩), some (w₂, ⟨k', s'⟩), h =>
+    simp only [pinJoin] at h
+    split at h
+    · next hk =>
+      obtain ⟨rfl, rfl⟩ := hk
+      simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      refine ⟨_, _, rfl, rfl, fun u hu => ?_, fun u hu => ?_⟩
+      · obtain ⟨x, hx, hxu⟩ := inLs_eq_true.mp hu
+        exact inLs_eq_true.mpr ⟨x, Finset.mem_union.mpr (Or.inl hx), hxu⟩
+      · obtain ⟨x, hx, hxu⟩ := inLs_eq_true.mp hu
+        exact inLs_eq_true.mpr ⟨x, Finset.mem_union.mpr (Or.inr hx), hxu⟩
+    · exact nomatch h
 
 /-- A union of literals pins its options where an option is itself a union of literals: the rule
     `(union)` splices the inner union. -/
@@ -331,6 +370,32 @@ theorem inLs_of_pinOfG_dual {u : Value} {t : Alg.Scoped.Graph dynSig N} :
       · obtain ⟨al', ha, he⟩ := Option.map_eq_some_iff.mp h
         cases he
         exact inLs_of_altsOfG ha hu
+    case legacy r =>
+      rw [Alg.Scoped.mng_of_eval G (Alg.Scoped.Eval.wall rfl fun p _ o' x =>
+        Alg.Scoped.eval_of_mng G (a p) o' x)] at hu
+      simp only [Alg.Scoped.TOp.run] at hu
+      have hr := Alg.Scoped.extendRead_isSome_of_c _ _ .dual rfl u hu
+      have hs : ((Alg.Scoped.mng _ G (a false)).f .dual u).isSome = true ∨
+          ((Alg.Scoped.mng _ G (a true)).f .dual u).isSome = true := by
+        rcases hr with hr | hr
+        · exact Or.inl hr
+        · refine Or.inr ?_
+          show ((Alg.Scoped.mng _ G (a true)).p u).isSome = true
+          cases hq : (Alg.Scoped.mng _ G (a true)).p u with
+          | none => simp [hq] at hr
+          | some _ => rfl
+      simp only [pinOfG] at h
+      split at h
+      · next hn =>
+        rcases hs with hs | hs
+        · exact ih false h hs
+        · revert hs hn; cases a true with
+          | leaf _ => simp [isNeverG]
+          | node op b => cases op <;> simp [isNeverG, Alg.Scoped.mng_of_eval _ Alg.Scoped.Eval.never]
+      · obtain ⟨al₁, al₂, h₁, h₂, i₁, i₂⟩ := pinJoin_some h
+        rcases hs with hs | hs
+        · exact i₁ u (ih false h₁ hs)
+        · exact i₂ u (ih true h₂ hs)
     all_goals
       obtain ⟨al', ha, he⟩ := Option.map_eq_some_iff.mp h
       cases he
@@ -358,6 +423,17 @@ theorem inLs_of_pinOfG_host {u : Value} {t : Alg.Scoped.Graph dynSig N} :
       · obtain ⟨al', ha, he⟩ := Option.map_eq_some_iff.mp h
         cases he
         exact inLs_of_altsOfG ha hu
+    case legacy r =>
+      have hc : ((Alg.Scoped.mng _ G (a false)).f .host u).isSome = true := by
+        rw [Alg.Scoped.mng_of_eval G (Alg.Scoped.Eval.wall rfl fun p _ o' x =>
+          Alg.Scoped.eval_of_mng G (a p) o' x)] at hu
+        simp only [Alg.Scoped.TOp.run] at hu
+        rwa [Alg.Scoped.extendRead_f_of_c' _ _ .host rfl] at hu
+      simp only [pinOfG] at h
+      split at h
+      · exact ih false h hc
+      · obtain ⟨al₁, al₂, h₁, h₂, i₁, i₂⟩ := pinJoin_some h
+        exact i₁ _ (ih false h₁ hc)
     all_goals
       obtain ⟨al', ha, he⟩ := Option.map_eq_some_iff.mp h
       cases he

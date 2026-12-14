@@ -2029,27 +2029,6 @@ const fitRowsOf = (
                 drop('fit: a refinement, the stated limit')
                 continue
             }
-            // the walk relates a `legacy` to the same term alone (`famSameS`), and `sameN` compares a
-            // `held` with its outer term, which the opened pattern opens: the walk refuses a pair that
-            // the host fits, so a `legacy` over a caller's `held` is the stated limit of the walk
-            if (
-                two.some((c) =>
-                    [...reachable(c.def)].some(
-                        (t) =>
-                            t.kind === 'legacy' &&
-                            [...reachable(t.from)].some(
-                                (u) =>
-                                    u.kind === 'held' &&
-                                    u.via !== 'decimalText',
-                            ),
-                    ),
-                )
-            ) {
-                drop(
-                    'fit: the walk relates a `legacy` over a caller `held` to the same term alone',
-                )
-                continue
-            }
             const opening = opened(termOf(pattern))
             const holds = fits(termOf(option), termOf(pattern))
             // the evaluation of a row runs the adapter of a `held`, and the table of the model
@@ -2577,7 +2556,7 @@ describe('the generated pool, against the model', () => {
                     ).length,
                 }).toEqual({
                     slots: { kept: 2952, repicked: 140, lost: 249, gained: 9 },
-                    removed: 44940,
+                    removed: 44954,
                     removedNamedRows: 140,
                     removedSlices: 33,
                 })

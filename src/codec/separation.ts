@@ -222,38 +222,58 @@ type BelowN<A, P, EA, EP, Seen extends readonly unknown[]> = HoldsNoValue<
                           : 'f')
                     | BelowT<I, P, EA, EP, Seen>
                 >
-              : P extends ['union', infer Ps extends unknown[]]
-                ? JoinParts<A, PatternNodes<Ps, EP>, EP> extends infer Parts
-                    ? Parts extends readonly unknown[]
-                        ? AllOf<
-                              {
-                                  [I in keyof Parts]: SomeOf<
-                                      {
-                                          [J in keyof Ps]: BelowT<
-                                              Parts[I],
-                                              Ps[J],
-                                              EA,
-                                              EP,
-                                              Seen
-                                          >
-                                      }[number]
+              : // as at run time, an older reading reads the join of its two terms, an option of a
+                // union pattern, and the two terms of an older reading
+                A extends ['legacy', infer AI, infer AF]
+                ? SomeOf<
+                      | AllOf<
+                            | BelowT<AI, P, EA, EP, Seen>
+                            | BelowT<AF, P, EA, EP, Seen>
+                        >
+                      | (P extends ['union', infer Ps extends unknown[]]
+                            ? {
+                                  [J in keyof Ps]: BelowT<
+                                      A,
+                                      Ps[J],
+                                      EA,
+                                      EP,
+                                      Seen
                                   >
                               }[number]
-                          >
-                        : 'u'
-                    : 'u'
-                : P extends ['legacy', infer I, unknown]
-                  ? A extends ['legacy', infer AI, unknown]
-                      ? SomeOf<
-                            | ([BelowT<AI, I, EA, EP, Seen>] extends ['f']
-                                  ? 'f'
-                                  : 'u')
-                            | BelowT<A, I, EA, EP, Seen>
-                        >
-                      : BelowT<A, I, EA, EP, Seen>
-                  : [ClauseOf<P>] extends [never]
-                    ? BelowShape<A, P, EA, EP, Seen>
-                    : BelowClause<A, P>
+                            : P extends ['legacy', infer I, infer F]
+                              ?
+                                    | AllOf<
+                                          | BelowT<AI, I, EA, EP, Seen>
+                                          | BelowT<AF, F, EA, EP, Seen>
+                                      >
+                                    | BelowT<A, I, EA, EP, Seen>
+                              : 'f')
+                  >
+                : P extends ['union', infer Ps extends unknown[]]
+                  ? JoinParts<A, PatternNodes<Ps, EP>, EP> extends infer Parts
+                      ? Parts extends readonly unknown[]
+                          ? AllOf<
+                                {
+                                    [I in keyof Parts]: SomeOf<
+                                        {
+                                            [J in keyof Ps]: BelowT<
+                                                Parts[I],
+                                                Ps[J],
+                                                EA,
+                                                EP,
+                                                Seen
+                                            >
+                                        }[number]
+                                    >
+                                }[number]
+                            >
+                          : 'u'
+                      : 'u'
+                  : P extends ['legacy', infer I, unknown]
+                    ? BelowT<A, I, EA, EP, Seen>
+                    : [ClauseOf<P>] extends [never]
+                      ? BelowShape<A, P, EA, EP, Seen>
+                      : BelowClause<A, P>
 type SomeOf<U extends Fit> = 't' extends U ? 't' : 'u' extends U ? 'u' : 'f'
 export type AllOf<U extends Fit> = 'f' extends U
     ? 'f'
@@ -817,22 +837,25 @@ const fitsNode = (
             fits(A.inner, P)
         )
     }
+    // an older reading holds the pairs of its current form and a part of the pairs of its older
+    // form: it is below a join of the two, and below an older reading whose two forms hold its two
+    if (A.kind === 'legacy') {
+        return (
+            (fits(A.inner, P) && fits(A.from, P)) ||
+            (P.kind === 'union' && P.options.some((one) => fits(A, one))) ||
+            (P.kind === 'legacy' &&
+                ((fits(A.inner, P.inner) && fits(A.from, P.from)) ||
+                    fits(A, P.inner)))
+        )
+    }
     if (P.kind === 'union') {
         const { options } = P
         return joinParts(A).every((part) =>
             options.some((one) => fits(part, one)),
         )
     }
-    // a refinement holds a part of the pairs of its inner term, and an older reading holds each
-    // pair of its current form. Two older readings of one stored term hold the same older pairs,
-    // so they compare at their current forms
-    if (P.kind === 'legacy')
-        return (
-            (A.kind === 'legacy' &&
-                sameTerm(A.from, P.from) &&
-                fits(A.inner, P.inner)) ||
-            fits(A, P.inner)
-        )
+    // an older reading holds each pair of its current form
+    if (P.kind === 'legacy') return fits(A, P.inner)
     const pinned = clauseForm(P)
     if (pinned) {
         const mine = clauseForm(A)

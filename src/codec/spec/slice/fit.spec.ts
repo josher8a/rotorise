@@ -753,12 +753,33 @@ describe('the fit of a recursive entry that a list names, at the entry itself', 
     })
 })
 
-describe('an older reading fits another older reading only where the stored terms are one term', () => {
-    it('fits a reading beside the reading of the same stored term, and not beside another stored term', () => {
-        const fromString = termOf(legacy({ current: string, older: string }))
-        const fromDecimal = termOf(legacy({ current: string, older: decimal }))
-        expect(fits(fromString, fromString)).toBe(true)
-        expect(fits(fromString, fromDecimal)).toBe(false)
+describe('an older reading holds the pairs of its current form and of its older form, in the order of the meet', () => {
+    const aged = termOf(legacy({ current: string, older: decimal }))
+
+    it('is its current form where the older form holds no value', () => {
+        const ab = string('a', 'b')
+        const unit = termOf(legacy({ current: ab, older: never }))
+        expect(fits(unit, termOf(ab))).toBe(true)
+        expect(fits(termOf(ab), unit)).toBe(true)
+    })
+
+    // a union refuses a pattern that holds both forms, so the older reading is the join that the
+    // host can state, and a pattern that holds one form is not above it
+    it('fits no pattern that holds only one of its forms', () => {
+        expect(fits(aged, termOf(string))).toBe(false)
+        expect(fits(aged, termOf(decimal))).toBe(false)
+    })
+
+    // the type refuses a current form that does not hold the values of the older form, so the
+    // reading of one stored term is the case of two older forms that the type admits
+    it('fits an older reading whose two forms hold its two forms, and not the reverse', () => {
+        expect(fits(aged, aged)).toBe(true)
+        expect(
+            fits(termOf(legacy({ current: string, older: string })), aged),
+        ).toBe(true)
+        expect(
+            fits(aged, termOf(legacy({ current: string, older: string }))),
+        ).toBe(false)
     })
 })
 

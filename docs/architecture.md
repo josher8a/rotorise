@@ -585,7 +585,10 @@ union where each part of the option fits a member of the union. The parts are th
 of the normal form: a base of finite literals splits into its literals, an object at a field and a
 list at a position split at a union, and an optional field splits into its absent row and its
 values. A list of a union is one part. A refinement fits where its
-inner term fits, and an option fits an older reading where it fits the current form. Two objects
+inner term fits, and an option fits an older reading where it fits the current form. An older
+reading holds the pairs of its current form and a part of the pairs of its older form, so it fits
+a term where both forms fit the term, and it fits an older reading where each of its forms fits
+the form of that reading. Two objects
 compare on the alignment of their names: each slot of the option fits the slot of the pattern, and
 the open block of the option fits
 the open block of the pattern. At the absent row, a required slot fits every slot, an

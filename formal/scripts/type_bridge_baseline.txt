@@ -277,6 +277,7 @@ exclude|refuse|76445e87e4|exclude({ y: binary(new Uint8Array([1, 2])) }) member 
 exclude|refuse|785dc6334b|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|7d2b56f8f1|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|7d2b56f8f1|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
+exclude|refuse|8501173af6|exclude({ a: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|86a481146c|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|9d5d0ab80a|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|9ee85304d3|exclude({ y: binary(new Uint8Array([1, 2])) }) member 4
