@@ -103,6 +103,7 @@ import type {
     PathVectors,
     Separation,
     SliceCase,
+    WalkRow,
 } from './lean'
 import {
     disjointRows,
@@ -1979,6 +1980,13 @@ const meetCoversOf = (pairs: readonly PoolPair[]): MeetCover[] => {
     return covers
 }
 
+/** A bound with no function yet: the printer names each reader and each adapter it meets. */
+const unbound = () => ({
+    closures: new Map<unknown, string>(),
+    adapters: new Map<unknown, string>(),
+    readers: new Map<unknown, string>(),
+})
+
 /**
  * **The fit rows of the pool**: each pair in both orders, with the verdict of `fits` of the option
  * against the pattern, and the value that a draw from the option writes. A row where `fits` says
@@ -1987,10 +1995,15 @@ const meetCoversOf = (pairs: readonly PoolPair[]): MeetCover[] => {
  * where `fits` says no is a witness only where `src/` itself refuses the value through the opened
  * pattern, so the kernel checks that the model refuses the same value. A term with a refinement
  * states no row, for the reason of {@link meetCoversOf}. A term with a cycle states its rows: the
- * kernel and the `#eval` of the fit module read a cycle within the time of the other modules.
+ * kernel and the `#eval` of the fit module read a cycle within the time of the other modules. The
+ * reader of a `legacy` is a variable of the row. A pair with the adapter of a caller states a walk
+ * row where `fits` says yes, because the evaluation runs the adapter and the model names none.
  */
-const fitRowsOf = (pairs: readonly FitPair[]): FitRow[] => {
+const fitRowsOf = (
+    pairs: readonly FitPair[],
+): { readonly fits: FitRow[]; readonly walks: WalkRow[] } => {
     const rows: FitRow[] = []
+    const walks: WalkRow[] = []
     const seen = new Set<string>()
     const emits = (f: () => unknown): boolean => {
         try {
@@ -2025,6 +2038,43 @@ const fitRowsOf = (pairs: readonly FitPair[]): FitRow[] => {
             }
             const opening = opened(termOf(pattern))
             const holds = fits(termOf(option), termOf(pattern))
+            // the model holds the reader of a `legacy` as a function, and `sameG` decides no two
+            // functions, so the walk puts a `legacy` with a reader below the top alone
+            if (
+                holds &&
+                [...reachable(option.def)].some(
+                    (t) => t.kind === 'legacy' && t.r !== undefined,
+                )
+            ) {
+                drop(
+                    'fit: the walk puts a `legacy` with a reader below the top alone',
+                )
+                continue
+            }
+            // the evaluation of a row runs the adapter of a `held`, and the table of the model
+            // names no function for a caller's generator: the pair states the walk alone
+            if (
+                two.some((c) =>
+                    [...reachable(c.def)].some(
+                        (t) => t.kind === 'held' && t.via !== 'decimalText',
+                    ),
+                )
+            ) {
+                if (!holds) {
+                    drop(
+                        'fit: a `held` whose adapter the model does not name, refused',
+                    )
+                } else if (
+                    emits(() => {
+                        const bound = unbound()
+                        leanClosedOf(option, name, bound)
+                        leanClosedOfTerm(opening, name, bound)
+                    })
+                ) {
+                    walks.push({ name, option, pattern: opening })
+                }
+                continue
+            }
             // the opened pattern may have no codec: a refusal states no witness
             const refuses = (() => {
                 try {
@@ -2036,8 +2086,11 @@ const fitRowsOf = (pairs: readonly FitPair[]): FitRow[] => {
             const printed: string[] = []
             if (
                 !emits(() => {
-                    printed.push(leanClosedOf(option, name))
-                    printed.push(leanClosedOfTerm(opening, name))
+                    // a reader of a `legacy` is a variable of the row: the evaluation writes
+                    // through the current term, and the walk never runs the reader
+                    const bound = unbound()
+                    printed.push(leanClosedOf(option, name, bound))
+                    printed.push(leanClosedOfTerm(opening, name, bound))
                 })
             )
                 continue
@@ -2078,7 +2131,7 @@ const fitRowsOf = (pairs: readonly FitPair[]): FitRow[] => {
             }
         }
     }
-    return rows
+    return { fits: rows, walks }
 }
 
 /** The files that the gate elaborates, by name, from one build of the pool. */
@@ -2116,7 +2169,7 @@ const poolModules = (
     ],
     [
         '.pool.fits.lean',
-        leanFitModule(
+        ((rows) => leanFitModule(rows.fits, rows.walks))(
             fitRowsOf([...perSeed.flatMap((one) => one.pairs), ...splits]),
         ),
     ],
@@ -2525,8 +2578,8 @@ describe('the generated pool, against the model', () => {
                     ).length,
                 }).toEqual({
                     slots: { kept: 2952, repicked: 140, lost: 249, gained: 9 },
-                    removed: 44926,
-                    removedNamedRows: 210,
+                    removed: 44977,
+                    removedNamedRows: 253,
                     removedSlices: 33,
                 })
             } finally {

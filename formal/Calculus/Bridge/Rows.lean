@@ -277,4 +277,17 @@ theorem fits_of_rows
           ((P.meaning (libTable noCallers)).e w).isSome = true) :=
   fun _ _ _ _ _ _ _ hp => fitsOk_sound (ok_of_failing h _ hp)
 
+
+/-- A row of a walk: the containment walk decides that `A` is below `P` at the host. A fit row
+    evaluates a value, and the evaluation runs each adapter of the table. The model's table names
+    no function for the adapter of a caller, so a pair with such an adapter states this row. -/
+def walkOk (p : Closed × Closed) : Bool := p.1.belowAt .host p.2
+
+/-- **A walk row states the fit at each table.** At each row, `P` writes from each value that `A`
+    writes from, at each table: the walk reads no function of the table. -/
+theorem walks_of_rows {rows : List (String × Closed × Closed)} (h : failing walkOk rows = []) :
+    ∀ x A P, (x, A, P) ∈ rows → ∀ (α : Table) w, ((A.meaning α).e w).isSome = true →
+      ((P.meaning α).e w).isSome = true :=
+  fun _ _ _ hp α w => Closed.belowAt_sound (ok_of_failing h _ hp) α w
+
 end Calculus

@@ -1113,8 +1113,8 @@ row.** `Vectors.lean` holds `check` and `vcheck`, which compare an attribute by 
 `veq` under fuel: `aeq_same` makes `.same` equality, and `aeq_differ` makes `.differ` disequality,
 with `veq_sound` as the twin at `Value`. `Rows.lean` holds `failing`, `ok_of_failing`, the
 comparator of each evaluation form with its law (`writesOk_iff` and the others), the lifts of the
-separation forms, the cover of the meet (`meetCoversOk_sound`, `meetCovers_of_rows`), and the fit
-(`fitsOk_sound`, `fits_of_rows`).
+separation forms, the cover of the meet (`meetCoversOk_sound`, `meetCovers_of_rows`), the fit
+(`fitsOk_sound`, `fits_of_rows`), and the walk row of a fit (`walkOk`, `walks_of_rows`).
 `ScopePaths.lean` holds `pathKindC` and `pathReadC`, with `pathReadC_resolved_sem` and
 `two_frames_of_ambiguousC`, `pathKindC_place_ne_ambiguous`, and `frameSameC` with its proved limit `pathKindC_reads_no_closure`.
 
@@ -1135,7 +1135,15 @@ value exactly where the flag is true. Where the flag is true, the kernel also ch
 of the write maps at each value. That containment is the order that `extractF` reads, and the
 order of the held sets (`VSub`) is a different order. A row with the flag false states one value
 that the option writes and the pattern refuses, so the walk answers false there by its soundness.
-A term with a refinement states no row.
+A term with a refinement states no row. The reader of a `legacy` is a variable of the row: the row
+reads the write map, an older reader writes as its current term, and the walk never runs the reader.
+The walk puts a `legacy` with a reader below the top alone: the model holds the reader as a
+function, and `sameG` decides no two functions. A pair where `fits(...)` says yes and the option
+reaches such a `legacy` states no row.
+A pair whose evaluation runs the adapter of a caller states a walk row, because the table of the
+model names no function for that adapter. The kernel checks that `Closed.belowAt` at the host
+answers true where `fits(...)` says yes, and `walks_of_rows` lifts the answer to the containment of
+the write maps at each table.
 
 **A read row asserts a decoded value.** A read vector states that the model's `p`, at the
 attribute that the library wrote, gives the value that `decode(...)` read back, by `vcheck`. The

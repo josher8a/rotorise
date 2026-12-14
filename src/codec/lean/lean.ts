@@ -1103,6 +1103,8 @@ export const leanShapes = (
         printer: Printer,
     ) => (codec: AnyCodec, at: string) => string
     readonly closed: (printed: string, printer: Printer) => string
+    /** A closed codec and a closed term in one session, so one reader is one argument of both. */
+    readonly closedPair: (left: AnyCodec, right: Term, at: string) => RowTerms
     readonly defs: () => string
     /** Expands each shared term, so the row text holds no index of the file. */
     readonly canonical: (row: string) => string
@@ -1181,6 +1183,16 @@ export const leanShapes = (
         row,
         closed: (printed, printer) =>
             nameOf(printed, '', printers[printer].type),
+        closedPair: (left, right, at) => {
+            const apply = session()
+            return {
+                l: apply((bound) => leanClosedOf(left, at, bound), 'Closed'),
+                r: apply(
+                    (bound) => leanClosedOfTerm(right, at, bound),
+                    'Closed',
+                ),
+            }
+        },
         defs: () => defs.join('\n'),
         canonical: (row) => {
             const printed = new Map(
@@ -1611,34 +1623,56 @@ export type FitRow = {
     readonly holds: boolean
 }
 
-const fitRows = (fits: readonly FitRow[]): RowFile<'fits'> => ({
+/** A pair whose evaluation runs an adapter of a caller, where `fits` says that the option fits. */
+export type WalkRow = {
+    readonly name: string
+    readonly option: AnyCodec
+    readonly pattern: Term
+}
+
+const fitRows = (
+    fits: readonly FitRow[],
+    walks: readonly WalkRow[],
+): RowFile<'fits' | 'walks'> => ({
     forms: {
         fits: {
             type: '(Nat × Closed × Closed × Value × Attr × Bool)',
             ok: 'fitsOk',
         },
+        walks: { type: '(Closed × Closed)', ok: 'walkOk' },
     },
-    rows: (shapes) =>
-        fits.map((one) => {
-            const o = shapes.closed(
-                leanClosedOf(one.option, one.name),
-                'closed',
-            )
-            const p = shapes.closed(
-                leanClosedOfTerm(one.pattern, one.name),
-                'closed',
+    rows: (shapes) => [
+        ...fits.map((one) => {
+            const { l: o, r: p } = shapes.closedPair(
+                one.option,
+                one.pattern,
+                one.name,
             )
             return {
                 name: leanIdent(one.name),
-                form: 'fits',
+                form: 'fits' as const,
                 row: `(${fuelFor(one.attribute)}, ${o}, ${p}, ${leanValueOf(one.value, one.name)}, ${leanAttrOf(one.attribute, one.name)}, ${one.holds})`,
             }
         }),
+        ...walks.map((one) => {
+            const { l: o, r: p } = shapes.closedPair(
+                one.option,
+                one.pattern,
+                one.name,
+            )
+            return {
+                name: leanIdent(one.name),
+                form: 'walks' as const,
+                row: `(${o}, ${p})`,
+            }
+        }),
+    ],
 })
 
 /** Generated at gate time, never committed. */
 export const leanFitModule = (
     fits: readonly FitRow[],
+    walks: readonly WalkRow[],
     subject: Subject = 'pool',
 ): string =>
     leanRowModule({
@@ -1652,18 +1686,31 @@ option writes the attribute from the value, and that the model's meaning of the 
 writes from the value exactly where the flag is \`true\`. Where the flag is \`true\`, the checker
 also states that the containment walk of the model decides that the option is below the opened
 pattern at the host. \`fits_of_rows\` lifts the checker to that statement at each row: the sampled
-value is a witness, and the walk gives the containment of the meanings at each value.`,
+value is a witness, and the walk gives the containment of the meanings at each value. A pair whose
+evaluation runs the adapter of a caller states a walk row: the closed codec of the option and the
+closed codec of the opened pattern, where \`fits\` says that the option fits. The checker states
+that the walk decides that the option is below the opened pattern at the host, and
+\`walks_of_rows\` lifts the checker to the containment of the meanings at each table.`,
         subject,
-        file: fitRows(fits),
-        lift: ({ name }) => [
-            `theorem ${name}_fits ${rowBinders} :`,
-            `    ∀ x n A P v s holds, (x, n, A, P, v, s, holds) ∈ ${name} ρ π →`,
-            '      (A.meaning (libTable noCallers)).e v = some s ∧',
-            '        ((P.meaning (libTable noCallers)).e v).isSome = holds ∧',
-            '        (holds = true → ∀ w, ((A.meaning (libTable noCallers)).e w).isSome = true →',
-            '          ((P.meaning (libTable noCallers)).e w).isSome = true) :=',
-            `  fits_of_rows (${name}_check ρ π)`,
-        ],
+        file: fitRows(fits, walks),
+        lift: ({ form, name }) =>
+            form === 'walks'
+                ? [
+                      `theorem ${name}_walks ${rowBinders} :`,
+                      `    ∀ x A P, (x, A, P) ∈ ${name} ρ π →`,
+                      '      ∀ (α : Table) w, ((A.meaning α).e w).isSome = true →',
+                      '        ((P.meaning α).e w).isSome = true :=',
+                      `  walks_of_rows (${name}_check ρ π)`,
+                  ]
+                : [
+                      `theorem ${name}_fits ${rowBinders} :`,
+                      `    ∀ x n A P v s holds, (x, n, A, P, v, s, holds) ∈ ${name} ρ π →`,
+                      '      (A.meaning (libTable noCallers)).e v = some s ∧',
+                      '        ((P.meaning (libTable noCallers)).e v).isSome = holds ∧',
+                      '        (holds = true → ∀ w, ((A.meaning (libTable noCallers)).e w).isSome = true →',
+                      '          ((P.meaning (libTable noCallers)).e w).isSome = true) :=',
+                      `  fits_of_rows (${name}_check ρ π)`,
+                  ],
     })
 
 /** `Attr` has no decidable equality, so a pin tests `aeq` at the attribute that the host asked. */
