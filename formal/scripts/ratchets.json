@@ -89,7 +89,7 @@
     "Calculus/JSON/ScopeExact.lean": 8,
     "Calculus/Lang/CodecPath.lean": 88,
     "Calculus/Lang/Scope.lean": 189,
-    "Calculus/Lang/ScopeBelow.lean": 412,
+    "Calculus/Lang/ScopeBelow.lean": 390,
     "Calculus/Lang/ScopeCompat.lean": 159,
     "Calculus/Lang/ScopeCompatFuel.lean": 173,
     "Calculus/Lang/ScopeDisjoint.lean": 727,
