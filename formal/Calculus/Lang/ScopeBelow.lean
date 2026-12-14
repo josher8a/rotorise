@@ -29,16 +29,6 @@ side and adapter at an orientation whose caller side is the side of the `held`, 
 and the outer are each below (`famHeldS`). A primitive that the signature splits is below a term
 where each part is (`LeafLe.split`).
 
-An object is also below a term where each choice of parts is (`splitObjS`). A choice picks one
-part at each declared name whose term is a primitive that the signature splits, directly or
-through one leaf. Each choice reads the right operand through `rightS`, so two choices can match
-two options of a right union. A tuple, a list with no spread, splits at each position in the same
-way (`splitListS`). The open block and a spread read many names or elements, so they do not split.
-Past a bound on the number of choices (`partsLimit`), the row reads the container as one part. The
-proof follows the datum: at each name, the entry of the datum picks a part that accepts the entry
-(`obj_step`, `list_step`). The part of a choice is no subterm of the left system, so the row reads
-a part against the right term directly (`primBelowG`), and not through the walk.
-
 An object is also below a right term by the product rule (`decompObjS`). The options of the right
 term that are objects, and whose names outside the left object and whose block hold the left
 object, are the options of the rule. For each map from the options to the declared names, one name
@@ -50,7 +40,9 @@ the restart reads the left node and not the map. A tuple reads the same rule ove
 its row (`decompListS`). Past a bound on the number of maps (`partsLimit`), the rule answers
 `false`. The proof follows the datum: each option that refuses the datum names a position whose
 slot refuses the entry, and the rule at that map gives a position whose pair test accepts the entry
-(`decomp_sound`).
+(`decomp_sound`). A field that holds a primitive that the signature splits needs no rule of its
+own: the pair test of the field reads the union of the slots, and the row of the primitive splits
+the primitive there. The open block and a spread read many names or elements, so they do not split.
 
 `Scoped.below_sound` states the soundness against `Closed.meaning`. The pairs that the walk visits
 form one relation (`Vis`), and the relation is post-fixed up to the unfolding of two entries
@@ -109,57 +101,9 @@ def sameG [LeafLe B] {NL NR : Nat} (sL : Fin NL → Graph B NL) (sR : Fin NR →
 
 /-! ## The split of a container -/
 
-/-- **The bound on the choices of a split**, the bound of the host normal form. Past the bound,
-    the row reads the container as one part. -/
+/-- **The bound on the maps of the product rule**, the bound of the host normal form. Past the
+    bound, the product rule answers `false`. -/
 def partsLimit : Nat := 1024
-
-/-- A primitive node. -/
-def primG {N : Nat} (g : B.Ground) : Graph B N := .node (.prim g) fun p => nomatch p
-
-/-- **The primitive of a term**: a primitive node, or a leaf whose entry is a primitive node. -/
-def primOfG {N : Nat} (s : Fin N → Graph B N) : Graph B N → Option B.Ground
-  | .node (.prim g) _ => some g
-  | .leaf i => match s i with
-    | .node (.prim g) _ => some g
-    | _ => none
-  | _ => none
-
-/-- **The parts of a term**: the parts of its primitive, where the signature splits the primitive
-    into at least one part. -/
-def partsG [LeafLe B] {N : Nat} (s : Fin N → Graph B N) (t : Graph B N) :
-    Option (List B.Ground) :=
-  match (primOfG s t).bind LeafLe.split with
-  | some (g :: gs) => some (g :: gs)
-  | _ => none
-
-/-- **A choice of parts at the positions of a node**: a position that the choice names holds the
-    primitive of its part, and each other position holds its term. -/
-def pickG {N : Nat} {P : Type} (a : P → Graph B N) (sel : P → Option B.Ground) (p : P) :
-    Graph B N :=
-  match sel p with
-  | some g => primG g
-  | none => a p
-
-/-- **Each choice of parts passes `k`**: the choice `sel`, extended at each position of the list
-    by each part of the position. -/
-def splitAll {P : Type} [DecidableEq P] (cand : P → Option (List B.Ground))
-    (k : (P → Option B.Ground) → Bool) : List P → (P → Option B.Ground) → Bool
-  | [], sel => k sel
-  | p :: ps, sel => match cand p with
-    | some gs => gs.all fun g => splitAll cand k ps fun q => if q = p then some g else sel q
-    | none => splitAll cand k ps sel
-
-/-- The number of choices of parts over a list of positions. -/
-def partsN {P : Type} (cand : P → Option (List B.Ground)) : List P → Nat
-  | [] => 1
-  | p :: ps => (cand p).elim 1 List.length * partsN cand ps
-
-/-- **The split row of a node**: a position of the list splits, the number of choices is within
-    the bound, and each choice passes `k`. -/
-def splitRowN {P : Type} [DecidableEq P] (cand : P → Option (List B.Ground)) (ps : List P)
-    (k : (P → Option B.Ground) → Bool) : Bool :=
-  ps.any (fun p => (cand p).isSome) && decide (partsN cand ps ≤ partsLimit) &&
-    splitAll cand k ps fun _ => none
 
 instance instDecEqObjPos {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {s : Fin 2} :
     DecidableEq (TOp.obj fs md s).Pos :=
@@ -167,60 +111,6 @@ instance instDecEqObjPos {fs : Finset String} {md : {x // x ∈ fs} → SlotMode
 
 instance instDecEqListPos {n m : Nat} {s : Fin 2} : DecidableEq (TOp.list n s m (B := B)).Pos :=
   inferInstanceAs (DecidableEq (Fin n ⊕ Fin s ⊕ Fin m))
-
-/-- **The positions of an object that split**: the declared names. The open block reads many
-    names, so the block does not split. -/
-def objSplitPos {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {s : Fin 2} :
-    List (TOp.obj fs md s).Pos :=
-  (keyPos fs).map Sum.inl
-
-/-- **The positions of a list that split**: each position of a tuple, a list with no spread. A
-    spread reads many elements, so a list with a spread does not split. -/
-def tuplePos {n m : Nat} : (s : Fin 2) → List (TOp.list n s m (B := B)).Pos
-  | ⟨0, _⟩ => (List.finRange n).map Sum.inl ++ (List.finRange m).map fun i => Sum.inr (Sum.inr i)
-  | ⟨1, _⟩ => []
-
-/-- **A choice of parts names a part of each position that it names.** -/
-def ChoiceOk {P : Type} (cand : P → Option (List B.Ground)) (sel : P → Option B.Ground) : Prop :=
-  ∀ q g, sel q = some g → ∃ gs, cand q = some gs ∧ g ∈ gs
-
-/-- **A choice that `splitAll` reads holds a property**, where the property holds at the start,
-    and each position of the list keeps the property for one of its parts. The proof follows the
-    choice through the positions, so the part of each position is the part that the property
-    picks. -/
-theorem splitAll_sound {P : Type} [DecidableEq P] {cand : P → Option (List B.Ground)}
-    {k : (P → Option B.Ground) → Bool} (Q : P → Prop) (Acc : (P → Option B.Ground) → Prop)
-    (step : ∀ sel p gs, Q p → cand p = some gs → Acc sel → ChoiceOk cand sel →
-      ∃ g ∈ gs, Acc fun q => if q = p then some g else sel q) :
-    ∀ ps sel, (∀ p ∈ ps, Q p) → splitAll cand k ps sel = true → Acc sel → ChoiceOk cand sel →
-      ∃ sel', k sel' = true ∧ Acc sel'
-  | [], sel, _, h, hA, _ => ⟨sel, h, hA⟩
-  | p :: ps, sel, hQ, h, hA, hI => by
-    have hQ' : ∀ q ∈ ps, Q q := fun q hq => hQ q (List.mem_cons_of_mem _ hq)
-    simp only [splitAll] at h
-    split at h
-    · next gs hgs =>
-      obtain ⟨g, hg, hA'⟩ := step sel p gs (hQ p List.mem_cons_self) hgs hA hI
-      refine splitAll_sound Q Acc step ps _ hQ' (List.all_eq_true.mp h g hg) hA' fun q g' hq => ?_
-      rcases Decidable.em (q = p) with hqp | hqp
-      · subst hqp
-        rw [if_pos rfl] at hq
-        cases hq
-        exact ⟨gs, hgs, hg⟩
-      · rw [if_neg hqp] at hq
-        exact hI q g' hq
-    · exact splitAll_sound Q Acc step ps sel hQ' h hA hI
-
-/-- **A split row holds a choice with the property**, where the property holds with no part, and
-    each position of the list keeps the property for one of its parts. -/
-theorem splitRowN_sound {P : Type} [DecidableEq P] {cand : P → Option (List B.Ground)}
-    {ps : List P} {k : (P → Option B.Ground) → Bool} (Q : P → Prop) (hQ : ∀ p ∈ ps, Q p)
-    (Acc : (P → Option B.Ground) → Prop)
-    (step : ∀ sel p gs, Q p → cand p = some gs → Acc sel → ChoiceOk cand sel →
-      ∃ g ∈ gs, Acc fun q => if q = p then some g else sel q)
-    (h : splitRowN cand ps k = true) (h0 : Acc fun _ => none) : ∃ sel, k sel = true ∧ Acc sel := by
-  simp only [splitRowN, Bool.and_eq_true] at h
-  exact splitAll_sound Q Acc step ps _ hQ h.2 h0 fun _ _ h => nomatch h
 
 /-! ## The rows -/
 
@@ -339,38 +229,6 @@ def famListS {n m : Nat} {s : Fin 2} (kid : (TOp.list n s m (B := B)).Pos → Gr
   | .node .opaq _ => true
   | _ => false
 
-/-- **A primitive below a right term**, at a fuel: a leaf unfolds to its entry, a union holds
-    where one option does, and any other term reads the family of the primitive. -/
-def primBelowG [LeafLe B] (g : B.Ground) : Nat → Graph B NR → Bool
-  | 0, _ => false
-  | n + 1, .leaf j => primBelowG g n (sR j)
-  | n + 1, .node (.union m) b => (List.finRange m).any fun p => primBelowG g n (b p)
-  | _ + 1, y => famPrimS g y
-
-/-- **The pair test of a choice of parts**: a position that the choice names reads its part
-    through `primBelowG` at the fuel `n`, and each other position reads `kid`. -/
-def kidS [LeafLe B] {P : Type} (n : Nat) (kid : P → Graph B NR → Bool)
-    (sel : P → Option B.Ground) (p : P) : Graph B NR → Bool :=
-  match sel p with
-  | some g => primBelowG sR g n
-  | none => kid p
-
-/-- **The split row of a left object**: each choice of parts at the declared names reads the
-    right operand through `rightS`, with the family of the object at the choice. -/
-def splitObjS [LeafLe B] (o : Orient) (restart : Graph B NR → Bool) {fs : Finset String}
-    {md : {x // x ∈ fs} → SlotMode B} {s : Fin 2} (a : (TOp.obj fs md s).Pos → Graph B NL)
-    (kid : (TOp.obj fs md s).Pos → Graph B NR → Bool) (y : Graph B NR) : Bool :=
-  splitRowN (fun p => partsG sL (a p)) (objSplitPos (md := md) (s := s)) fun sel =>
-    rightS sR restart (famObjS o (pickG a sel) (kidS sR (fuel NL NR) kid sel)) y
-
-/-- **The split row of a left tuple**: each choice of parts at the positions reads the right
-    operand through `rightS`, with the family of the list at the choice. -/
-def splitListS [LeafLe B] (restart : Graph B NR → Bool) {n m : Nat} {s : Fin 2}
-    (a : (TOp.list n s m (B := B)).Pos → Graph B NL)
-    (kid : (TOp.list n s m (B := B)).Pos → Graph B NR → Bool) (y : Graph B NR) : Bool :=
-  splitRowN (fun p => partsG sL (a p)) (tuplePos s) fun sel =>
-    rightS sR restart (famListS (kidS sR (fuel NL NR) kid sel)) y
-
 /-! ### The product rule -/
 
 def optsR : Nat → Graph B NR → List (Graph B NR)
@@ -445,10 +303,10 @@ def rowSpecS [LeafLe B] (o : Orient) : Row sL sR where
     | .prim g, a, _, _ => rightS sR (rs (.node (.prim g) a)) (famPrimS g) y ||
         splitRowS sR (rs (.node (.prim g) a)) g y
     | .obj fs md s, a, _, kid => rightS sR (rs (.node (.obj fs md s) a)) (famObjS o a kid) y ||
-        splitObjS sL sR o (rs (.node (.obj fs md s) a)) a kid y || decompObjS sR o a kid y
+        decompObjS sR o a kid y
     | .set, a, _, kid => rightS sR (rs (.node .set a)) (famSetS sL sR (a ()) (kid ())) y
     | .list n s m, a, _, kid => rightS sR (rs (.node (.list n s m) a)) (famListS kid) y ||
-        splitListS sL sR (rs (.node (.list n s m) a)) a kid y || decompListS (NL := NL) sR kid y
+        decompListS (NL := NL) sR kid y
     | .held s k₀ ks, a, _, kid =>
       rightS sR (rs (.node (.held s k₀ ks) a)) (famHeldS sL sR o a kid) y
     | .legacy r, a, _, _ =>
@@ -504,7 +362,6 @@ theorem objectCodec_below {sems₁ sems₂ : MapOf (FieldSem V M)} {rest₁ rest
     · rw [h1, Option.bind_some] at h
       obtain ⟨c₂, h2, hc₂⟩ := hpres k.1 c₁ _ h1 h
       rw [h2, Option.bind_some]; exact hc₂
-
 
 /-- **An object that the codec accepts, read by name**: each declared name that the map lacks
     accepts its absence, and each entry of the map is accepted by the codec of its name. -/
@@ -852,55 +709,6 @@ theorem forall₂_append_inv {X Y : Type} {R : X → Y → Prop} :
     let ⟨ys₁, ys₂, e, h₁, h₂⟩ := forall₂_append_inv h
     ⟨_ :: ys₁, ys₂, by rw [e]; rfl, .cons hxy h₁, h₂⟩
 
-omit [Sem S] in
-/-- A relation over two parts holds over their append. -/
-theorem forall₂_append {X Y : Type} {R : X → Y → Prop} {l₁ l₂ : List X} {ys₁ ys₂ : List Y}
-    (h₁ : List.Forall₂ R l₁ ys₁) (h₂ : List.Forall₂ R l₂ ys₂) :
-    List.Forall₂ R (l₁ ++ l₂) (ys₁ ++ ys₂) := by
-  induction h₁ with
-  | nil => exact h₂
-  | cons hxy _ ih => exact .cons hxy ih
-
-omit [Sem S] in
-/-- **One position of a row takes one part**: where each datum of the position is a datum of a
-    part, the datum of the position picks one part, and each row that holds the part at the
-    position, and the row elsewhere, keeps the relation. -/
-theorem forall₂_ofFn_pick {X Y Z : Type} {R : X → Y → Prop} (F : Z → X) {gs : List Z}
-    (hne : gs ≠ []) :
-    ∀ {k : Nat} (f : Fin k → X) (i : Fin k) {ys : List Y}, List.Forall₂ R (List.ofFn f) ys →
-      (∀ u, R (f i) u → ∃ g ∈ gs, R (F g) u) →
-      ∃ g ∈ gs, ∀ f' : Fin k → X, f' i = F g → (∀ j, j ≠ i → f' j = f j) →
-        List.Forall₂ R (List.ofFn f') ys
-  | 0, _, i, _, _, _ => i.elim0
-  | k + 1, f, i, _, h, hcov => by
-    rw [List.ofFn_succ] at h
-    cases h with
-    | cons hy ht =>
-      refine Fin.cases (motive := fun i => (∀ u, R (f i) u → ∃ g ∈ gs, R (F g) u) →
-        ∃ g ∈ gs, ∀ f' : Fin (k + 1) → X, f' i = F g → (∀ j, j ≠ i → f' j = f j) →
-          List.Forall₂ R (List.ofFn f') _) ?_ ?_ i hcov
-      · intro hcov
-        obtain ⟨g, hg, hr⟩ := hcov _ hy
-        refine ⟨g, hg, fun f' h0 hs => ?_⟩
-        rw [List.ofFn_succ, h0]
-        have e : (fun j : Fin k => f' j.succ) = fun j => f j.succ :=
-          funext fun j => hs j.succ (Fin.succ_ne_zero j)
-        exact .cons hr (by rw [e]; exact ht)
-      · intro i' hcov
-        obtain ⟨g, hg, H⟩ := forall₂_ofFn_pick F hne (fun j => f j.succ) i' ht hcov
-        refine ⟨g, hg, fun f' h0 hs => ?_⟩
-        rw [List.ofFn_succ, hs 0 (Fin.succ_ne_zero i').symm]
-        exact .cons hy (H (fun j => f' j.succ) h0
-          fun j hj => hs j.succ fun e => hj (Fin.succ_inj.mp e))
-
-omit [Sem S] in
-/-- A row of the same positions keeps the relation. -/
-theorem forall₂_ofFn_congr {X Y : Type} {R : X → Y → Prop} {k : Nat} {f f' : Fin k → X}
-    {ys : List Y} (h : List.Forall₂ R (List.ofFn f) ys) (e : ∀ j, f' j = f j) :
-    List.Forall₂ R (List.ofFn f') ys := by
-  rw [show f' = f from funext e]
-  exact h
-
 /-- A traversal of a zip that succeeds accepts each position of the row. -/
 theorem forall₂_of_trav :
     ∀ (row : List (Mean.C S.sig)) (xs : List (Mean.V (B := S.sig))), row.length = xs.length →
@@ -924,154 +732,6 @@ theorem trav_of_forall₂ {row : List (Mean.C S.sig)} {xs : List (Mean.V (B := S
   | cons hc _ ih =>
     rw [List.zip_cons_cons, traverse_cons_isSome, Bool.and_eq_true]
     exact ⟨hc, ih⟩
-
-/-- **A datum of an object takes one part at a declared name**: where each datum of the slot is
-    a datum of a part, the entry of the name picks one part, and the object with the part accepts
-    the datum. An absent name takes the first part. -/
-theorem obj_step {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig} {s : Fin 2}
-    (c : (TOp.obj fs md s).Pos → Mean.C S.sig) {p : (TOp.obj fs md s).Pos} (x : {x // x ∈ fs})
-    (hp : p = .inl x) {gs : List S.sig.Ground} (hne : gs ≠ [])
-    (hcov : ∀ u, ((c (.inl x)).f o u).isSome = true →
-      ∃ g ∈ gs, ((Mean.ground (B := S.sig) g).f o u).isSome = true)
-    (hv : ((TOp.run τ (.obj fs md s) c).f o v).isSome = true) :
-    ∃ g ∈ gs, ((TOp.run τ (.obj fs md s) fun q =>
-      if q = p then Mean.ground (B := S.sig) g else c q).f o v).isSome = true := by
-  subst hp
-  obtain ⟨xn, hxn⟩ := x
-  revert hv
-  simp only [TOp.run]
-  split
-  · next F _ =>
-    intro hv
-    simp only [objectCodec, objectCodecCore, carriedCodec, Option.isSome_map] at hv ⊢
-    rcases (F.toSummand.p.out v).eq_none_or_eq_some with h0 | ⟨m, h0⟩
-    · rw [h0] at hv; exact nomatch hv
-    rw [h0, Option.bind_some] at hv
-    simp only [h0, Option.bind_some]
-    obtain ⟨ha, he⟩ := objAt_isSome.mp hv
-    obtain ⟨g, hg, hgu⟩ : ∃ g ∈ gs, ∀ hk : xn ∈ m.keys,
-        ((Mean.ground (B := S.sig) g).f o (m.get ⟨xn, hk⟩)).isSome = true := by
-      rcases Decidable.em (xn ∈ m.keys) with hk | hk
-      · have h := he ⟨xn, hk⟩
-        unfold entryCodec at h
-        rw [MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨xn, hxn⟩] at h
-        simp only [Option.bind_some, fieldCodec_mkField] at h
-        obtain ⟨g, hg, hu⟩ := hcov _ h
-        exact ⟨g, hg, fun _ => hu⟩
-      · match gs, hne with
-        | g :: _, _ => exact ⟨g, List.mem_cons_self, fun h => absurd h hk⟩
-    refine ⟨g, hg, objAt_isSome.mpr ⟨fun k hk hkp => ?_, fun k => ?_⟩⟩
-    · have hk' : k ∈ fs := hk
-      have h1 := ha k hk' hkp
-      rw [MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨k, hk'⟩, absentOf_mkField] at h1
-      rw [MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨k, hk'⟩, absentOf_mkField]
-      exact h1
-    · have h := he k
-      unfold entryCodec at h ⊢
-      rcases Decidable.em (k.1 ∈ fs) with hf | hf
-      · rw [MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨k.1, hf⟩] at h
-        rw [MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨k.1, hf⟩]
-        simp only [Option.bind_some, fieldCodec_mkField] at h ⊢
-        split
-        · next he' =>
-          have hkx : k.1 = xn := congrArg Subtype.val (Sum.inl.inj he')
-          have e : k = ⟨xn, hkx ▸ k.2⟩ := Subtype.ext hkx
-          rw [e]
-          exact hgu _
-        · exact h
-      · rw [MapOf.at_none (m := ⟨fs, _⟩) hf] at h
-        rw [MapOf.at_none (m := ⟨fs, _⟩) hf]
-        exact h
-  · exact fun hv => nomatch hv
-
-/-- **A datum of a tuple takes one part at a position**: where each datum of the position is a
-    datum of a part, the element at the position picks one part, and the tuple with the part
-    accepts the datum. -/
-theorem list_step {n m : Nat} {s : Fin 2} (c : (TOp.list n s m (B := S.sig)).Pos → Mean.C S.sig)
-    {p : (TOp.list n s m (B := S.sig)).Pos} (hp : p ∈ tuplePos s) {gs : List S.sig.Ground}
-    (hne : gs ≠ [])
-    (hcov : ∀ u, ((c p).f o u).isSome = true →
-      ∃ g ∈ gs, ((Mean.ground (B := S.sig) g).f o u).isSome = true)
-    (hv : ((TOp.run τ (.list n s m) c).f o v).isSome = true) :
-    ∃ g ∈ gs, ((TOp.run τ (.list n s m) fun q =>
-      if q = p then Mean.ground (B := S.sig) g else c q).f o v).isSome = true := by
-  match s, c, p, hp, hcov, hv with
-  | ⟨1, _⟩, _, _, hp, _, _ => exact nomatch hp
-  | ⟨0, _⟩, c, p, hp, hcov, hv =>
-  revert hv
-  simp only [TOp.run]
-  split
-  · next L _ =>
-    intro hv
-    rw [listCodec_f] at hv
-    cases hx : L.p.out v with
-    | none => rw [hx] at hv; exact nomatch hv
-    | some xs =>
-      rw [hx] at hv
-      simp only [Option.bind_some, Option.isSome_map] at hv
-      unfold alignL at hv
-      rw [slotsL_eq_rowOfG] at hv
-      simp only [optOf, rowOfG, List.length_ofFn] at hv
-      split at hv
-      · next hlen =>
-        simp only [Option.map_some, Option.bind_some] at hv
-        have hF := forall₂_of_trav _ xs (by simp [hlen]) hv
-        obtain ⟨ys₁, ys₂, rfl, h₁, h₂⟩ := forall₂_append_inv hF
-        have close : ∀ pre suf : List (Mean.C S.sig), pre.length = n → suf.length = m →
-            List.Forall₂ (fun c x => (c.f o x).isSome = true) (pre ++ suf) (ys₁ ++ ys₂) →
-            ((listCodec L.toSummand pre none suf).f o v).isSome = true := by
-          intro pre suf hpre hsuf hF'
-          rw [listCodec_f, hx]
-          simp only [Option.bind_some, Option.isSome_map]
-          unfold alignL
-          rw [slotsL_eq_rowOfG]
-          simp only [rowOfG, hpre, hsuf, if_pos hlen, Option.map_some, Option.bind_some]
-          exact trav_of_forall₂ hF'
-        rcases p with i | q | i
-        · obtain ⟨g, hg, H⟩ := forall₂_ofFn_pick (R := fun c x => (c.f o x).isSome = true)
-            (Mean.ground (B := S.sig)) hne (fun j => c (.inl j)) i h₁ hcov
-          refine ⟨g, hg, ?_⟩
-          simp only [optOf]
-          refine close _ _ List.length_ofFn List.length_ofFn
-            (forall₂_append (H _ ?_ fun j hj => ?_) (forall₂_ofFn_congr h₂ fun j => ?_))
-          · split
-            · rfl
-            · next h => exact absurd rfl h
-          · split
-            · next h => exact absurd (Sum.inl.inj h) hj
-            · rfl
-          · split
-            · next h => exact nomatch h
-            · rfl
-        · exact absurd q.2 (Nat.not_lt_zero _)
-        · obtain ⟨g, hg, H⟩ := forall₂_ofFn_pick (R := fun c x => (c.f o x).isSome = true)
-            (Mean.ground (B := S.sig)) hne (fun j => c (.inr (.inr j))) i h₂ hcov
-          refine ⟨g, hg, ?_⟩
-          simp only [optOf]
-          refine close _ _ List.length_ofFn List.length_ofFn
-            (forall₂_append (forall₂_ofFn_congr h₁ fun j => ?_) (H _ ?_ fun j hj => ?_))
-          · split
-            · next h => exact nomatch h
-            · rfl
-          · split
-            · rfl
-            · next h => exact absurd rfl h
-          · split
-            · next h => exact absurd (Sum.inr.inj (Sum.inr.inj h)) hj
-            · rfl
-      · exact nomatch hv
-  · exact fun hv => nomatch hv
-
-/-- **The terms of a choice extended at a position**: the position holds the primitive of its
-    part, and each other position holds the term of the choice. -/
-theorem pick_upd {N : Nat} (d : GSys τ N) {P : Type} [DecidableEq P] (a : P → Graph S.sig N)
-    (sel : P → Option S.sig.Ground) (p : P) (g : S.sig.Ground) :
-    (fun q => mng τ d (pickG a (fun q' => if q' = p then some g else sel q') q)) =
-      fun q => if q = p then Mean.ground (B := S.sig) g else mng τ d (pickG a sel q) := by
-  funext q
-  rcases Decidable.em (q = p) with h | h
-  · simp only [pickG, if_pos h]; rfl
-  · simp only [pickG, if_neg h]
 
 omit [Sem S] in
 /-- A graph that `noLeafB` admits has no leaf. -/
@@ -1694,137 +1354,6 @@ theorem famPrimS_acc (laws : SLaws S o) {N : Nat} (d : GSys τ N) {g : S.sig.Gro
   | .node (.refine _ _) _, h | .node (.held _ _ _) _, h | .node (.legacy _) _, h
   | .node (.obj _ _ _) _, h | .node (.union _) _, h => nomatch h
 
-/-- **A primitive below a right term accepts the datum there**, where the primitive accepts the
-    datum. -/
-theorem primBelowG_acc (laws : SLaws S o) {N : Nat} (d : GSys τ N) {g : S.sig.Ground}
-    {u : Mean.V (B := S.sig)} (hg : ((Mean.ground (B := S.sig) g).f o u).isSome = true) :
-    ∀ n (y : Graph S.sig N), primBelowG d.sys g n y = true → ((mng τ d y).f o u).isSome = true
-  | 0, _, h => nomatch h
-  | n + 1, .leaf j, h => by
-    rw [mng_leaf]
-    exact primBelowG_acc laws d hg n _ h
-  | n + 1, .node (.union m) b, h => by
-    simp only [primBelowG, List.any_eq_true, List.mem_finRange, true_and] at h
-    obtain ⟨p, hp⟩ := h
-    exact union_of_acc d b p (primBelowG_acc laws d hg n _ hp)
-  | _ + 1, .node (.prim _) _, h | _ + 1, .node .opaq _, h | _ + 1, .node .never _, h
-  | _ + 1, .node .set _, h | _ + 1, .node (.list _ _ _) _, h | _ + 1, .node (.refine _ _) _, h
-  | _ + 1, .node (.held _ _ _) _, h | _ + 1, .node (.legacy _) _, h
-  | _ + 1, .node (.obj _ _ _) _, h => famPrimS_acc laws d hg _ h
-
-omit [Sem S] in
-/-- The parts of a term come from the split of its primitive, and hold at least one part. -/
-theorem partsG_spec {N : Nat} {s : Fin N → Graph S.sig N} {t : Graph S.sig N}
-    {gs : List S.sig.Ground} (h : partsG s t = some gs) :
-    ∃ g, primOfG s t = some g ∧ LeafLe.split g = some gs ∧ gs ≠ [] := by
-  unfold partsG at h
-  split at h
-  · next g' gs' he =>
-    cases h
-    cases hp : primOfG s t with
-    | none => simp only [hp, Option.bind_none] at he; exact nomatch he
-    | some g =>
-      simp only [hp, Option.bind_some] at he
-      exact ⟨g, rfl, he, List.cons_ne_nil _ _⟩
-  · exact nomatch h
-
-omit [LeafLe S.sig] in
-/-- **The primitive of a term is its meaning.** -/
-theorem primOfG_f {N : Nat} (d : GSys τ N) {t : Graph S.sig N} {g : S.sig.Ground}
-    (h : primOfG d.sys t = some g) : (mng τ d t).f = (Mean.ground (B := S.sig) g).f := by
-  cases t with
-  | leaf i =>
-    rw [mng_leaf]
-    simp only [primOfG] at h
-    split at h
-    · next g' a' he =>
-      cases h
-      rw [he]
-      rfl
-    · exact nomatch h
-  | node op a =>
-    cases op with
-    | prim g' =>
-      cases h
-      rfl
-    | opaq | never | set | list _ _ _ | refine _ _ | held _ _ _ | legacy _ | obj _ _ _
-    | union _ => exact nomatch h
-
-/-- **The term of a choice at a position that splits is below its parts**: each datum of the
-    term is a datum of a part. -/
-theorem pick_cov (laws : SLaws S o) {N : Nat} (d : GSys τ N) {P : Type} (a : P → Graph S.sig N)
-    {sel : P → Option S.sig.Ground} (hI : ChoiceOk (fun p => partsG d.sys (a p)) sel) {p : P}
-    {gs : List S.sig.Ground} (hp : partsG d.sys (a p) = some gs) :
-    ∀ u, ((mng τ d (pickG a sel p)).f o u).isSome = true →
-      ∃ g ∈ gs, ((Mean.ground (B := S.sig) g).f o u).isSome = true := by
-  intro u hu
-  unfold pickG at hu
-  cases hs : sel p with
-  | some g =>
-    rw [hs] at hu
-    obtain ⟨gs', h', hg⟩ := hI p g hs
-    rw [show partsG d.sys (a p) = some gs' from h', Option.some.injEq] at hp
-    subst hp
-    exact ⟨g, hg, hu⟩
-  | none =>
-    rw [hs] at hu
-    obtain ⟨g₀, h0, hsplit, _⟩ := partsG_spec hp
-    rw [primOfG_f d h0] at hu
-    exact laws.split g₀ gs hsplit u hu
-
-/-- **The pair test of a choice is sound**, one layer down, where the pair test of the node is:
-    a position that the choice names reads its part, and each datum of the part that
-    `primBelowG` admits is a datum of the right term. -/
-theorem kidS_pair (laws : SLaws S o) {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) {P : Type}
-    (a : P → Graph S.sig NL) {kid : P → Graph S.sig NR → Bool} (sel : P → Option S.sig.Ground)
-    (n j : Nat)
-    (hk : ∀ p u, kid p u = true → ∀ w, ((trunc j (mng τ dL (a p))).f o w).isSome = true →
-      ((trunc j (mng τ dR u)).f o w).isSome = true) :
-    ∀ p u, kidS dR.sys n kid sel p u = true → ∀ w,
-      ((trunc j (mng τ dL (pickG a sel p))).f o w).isSome = true →
-      ((trunc j (mng τ dR u)).f o w).isSome = true := by
-  intro p u h w hw
-  unfold kidS at h
-  unfold pickG at hw
-  cases hs : sel p with
-  | none =>
-    rw [hs] at h hw
-    exact hk p u h w hw
-  | some g =>
-    rw [hs] at h hw
-    simp only [Calculus.Alg.Scoped.trunc] at hw ⊢
-    split at hw
-    · next hd =>
-      rw [if_pos hd]
-      exact primBelowG_acc laws dR hw n u h
-    · exact nomatch hw
-
-/-- **A split row picks the choice of the datum**: where the left node accepts the datum, and each
-    position of the list keeps the datum for one of its parts, one choice that the row reads
-    accepts the datum. -/
-theorem split_pick (laws : SLaws S o) {N : Nat} (d : GSys τ N) {op : TOp S.sig}
-    [DecidableEq op.Pos] (a : op.Pos → Graph S.sig N) {ps : List op.Pos}
-    {k : (op.Pos → Option S.sig.Ground) → Bool} (Q : op.Pos → Prop) (hQ : ∀ p ∈ ps, Q p)
-    (hstep : ∀ (c : op.Pos → Mean.C S.sig) p gs, Q p → gs ≠ [] →
-      (∀ u, ((c p).f o u).isSome = true →
-        ∃ g ∈ gs, ((Mean.ground (B := S.sig) g).f o u).isSome = true) →
-      ((TOp.run τ op c).f o v).isSome = true →
-      ∃ g ∈ gs, ((TOp.run τ op fun q =>
-        if q = p then Mean.ground (B := S.sig) g else c q).f o v).isSome = true)
-    (h : splitRowN (fun p => partsG d.sys (a p)) ps k = true)
-    (hv : ((mng τ d (.node op a)).f o v).isSome = true) :
-    ∃ sel, k sel = true ∧ ((mng τ d (.node op (pickG a sel))).f o v).isSome = true := by
-  refine splitRowN_sound Q hQ (fun sel => ((mng τ d (.node op (pickG a sel))).f o v).isSome = true)
-    (fun sel p gs hq hp hA hI => ?_) h hv
-  obtain ⟨_, _, _, hne⟩ := partsG_spec hp
-  obtain ⟨g, hg, hv'⟩ := hstep (fun q => mng τ d (pickG a sel q)) p gs hq hne
-    (pick_cov laws d a hI hp) hA
-  refine ⟨g, hg, ?_⟩
-  show ((TOp.run τ op fun q =>
-    mng τ d (pickG a (fun q' => if q' = p then some g else sel q') q)).f o v).isSome = true
-  rw [pick_upd d a sel p g]
-  exact hv'
-
 variable {NL NR : Nat} {cL : Closed S.sig NL} {cR : Closed S.sig NR}
 
 /-- **A left node whose row is a family that `rightS` reads**: each term that its rows admit
@@ -2061,13 +1590,7 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
         Option.isSome_iff_exists.mpr ⟨w, hx⟩
       refine node_atE hR fun Rr Rc hc y h => ?_
       rcases Bool.or_eq_true_iff.mp h with h | h
-      · rcases Bool.or_eq_true_iff.mp h with h | h
-        · exact ⟨_, hlist a _ (fun p u hu => hchild p u (hc _ _ hu)) hv, h⟩
-        · obtain ⟨sel, hk, hA⟩ := split_pick laws (Closed.toG τ cL) (op := .list n s m) a
-            (fun p => p ∈ tuplePos s)
-            (fun _ h => h) (fun c _ _ hq hne hcov hc' => list_step c hq hne hcov hc') h hv
-          exact ⟨_, hlist _ _ (kidS_pair laws (Closed.toG τ cL) (Closed.toG τ cR) a sel _ j
-            fun p u hu => hchild p u (hc _ _ hu)) hA, hk⟩
+      · exact ⟨_, hlist a _ (fun p u hu => hchild p u (hc _ _ hu)) hv, h⟩
       · exact ⟨_, fun y' hy => decompList_acc (Closed.toG τ cL) (Closed.toG τ cR) a j hj
           (fun p u hu => hchild p u (hc _ _ hu)) hv y' hy,
           rightS_of_fam _ _ _ (fun b => decompListS_never _ _ b) y h⟩
@@ -2098,15 +1621,7 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
         Option.isSome_iff_exists.mpr ⟨w, hx⟩
       refine node_atE hR fun Rr Rc hc y h => ?_
       rcases Bool.or_eq_true_iff.mp h with h | h
-      · rcases Bool.or_eq_true_iff.mp h with h | h
-        · exact ⟨_, hobj a _ (fun p u hu => hchild p u (hc _ _ hu)) hv, h⟩
-        · obtain ⟨sel, hk, hA⟩ := split_pick laws (Closed.toG τ cL) (op := .obj fs md s) a
-            (fun p => ∃ x, p = .inl x) (fun p hp => by
-              obtain ⟨x, _, rfl⟩ := List.mem_map.mp hp
-              exact ⟨x, rfl⟩)
-            (fun c _ _ ⟨x, hq⟩ hne hcov hc' => obj_step c x hq hne (hq ▸ hcov) hc') h hv
-          exact ⟨_, hobj _ _ (kidS_pair laws (Closed.toG τ cL) (Closed.toG τ cR) a sel _ j
-            fun p u hu => hchild p u (hc _ _ hu)) hA, hk⟩
+      · exact ⟨_, hobj a _ (fun p u hu => hchild p u (hc _ _ hu)) hv, h⟩
       · exact ⟨_, fun y' hy => decompObj_acc (Closed.toG τ cL) (Closed.toG τ cR) a j hj
           (fun p u hu => hchild p u (hc _ _ hu)) hv y' hy,
           rightS_of_fam _ _ _ (fun b => decompObjS_never _ _ _ b) y h⟩
