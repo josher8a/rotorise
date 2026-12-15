@@ -1,6 +1,6 @@
 import type { ErrorMessage, show } from '../utils'
 import type { MissingCodec } from './adapters'
-import { fillRefusal, heldTerm } from './adapters'
+import { fillRefusal, heldTerm, legacyTerm } from './adapters'
 import type { AttributeValue } from './attribute'
 import type {
     AnyCodec,
@@ -34,7 +34,7 @@ import type {
     UnionCodec,
 } from './scope'
 import { dissectionOf } from './scope'
-import { alignedRows, callerApart, storedApart } from './scoped'
+import { agreesWrite, alignedRows, callerApart, storedApart } from './scoped'
 import type { FocusAt, RootOf } from './scopePath'
 import { isLocated, restrictResult } from './scopePath'
 import type { HasPlace } from './scopeSlice'
@@ -558,6 +558,27 @@ export const meetParts = (a: Term, b: Term, walk: MeetWalk): Result<Term> => {
     }
     if (B.kind === 'refine') {
         return refined(B, () => meetOfTwo(a, B.inner, walk))
+    }
+    // An older reading writes as its current form, and reads the pairs of its older form whose value
+    // the current form writes. The meet reads a pair where both sides read it, so each pair that it
+    // reads needs a value that it writes. Where each value that both sides write goes to one
+    // attribute, an older pair of a value that both write is a pair of both current forms. Two older
+    // readings meet at the older reading of the meets of their two forms, and an older reading meets
+    // a term at the meet of its current form. Otherwise a common pair can hold a value that no common
+    // pair writes, and the meet refuses.
+    if (A.kind === 'legacy' && B.kind === 'legacy') {
+        if (agreesWrite(A.inner, B.inner))
+            return andThen(meetOfTwo(A.inner, B.inner, walk), (inner) =>
+                holdsNoValue(inner)
+                    ? bottom
+                    : andThen(meetOfTwo(A.from, B.from, walk), (from) =>
+                          holdsNoValue(from) ? inner : legacyTerm(inner, from),
+                      ),
+            )
+    } else if (A.kind === 'legacy') {
+        if (agreesWrite(A.inner, b)) return meetOfTwo(A.inner, b, walk)
+    } else if (B.kind === 'legacy') {
+        if (agreesWrite(a, B.inner)) return meetOfTwo(a, B.inner, walk)
     }
     for (const one of [A, B]) {
         if (one.kind === 'held' || one.kind === 'legacy') {

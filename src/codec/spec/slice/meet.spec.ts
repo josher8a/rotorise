@@ -1274,14 +1274,13 @@ describe('a bound ref reads as its target at the meet of two held codecs', () =>
 
 describe('a factor of a product that holds no common value', () => {
     const inner = optional(object({ a: optional(string) }))
-    /** A part that the meet refuses: the older reader decides which common rows relate one value. */
+    /**
+     * A part that the meet refuses: the current form writes the text of `a` to a number, and the
+     * other side writes it to a string, so a common read of `a` holds a value that no common pair writes.
+     */
     const stored = () =>
         legacy({
-            current: object({
-                a: undefinable(string('a', 'b')),
-                b: undefinable(decimal),
-                c: fill(binary, new Uint8Array([6, 197])),
-            }),
+            current: object({ a: undefinable(decimal) }),
             older: held(binary, {
                 encode: () => new Uint8Array(),
                 decode: () => {
@@ -1366,5 +1365,74 @@ describe('a factor of a product that holds no common value', () => {
         for (const factors of cases)
             for (const order of orders(factors))
                 expect(defOf(meetAll(...order))).toEqual(defOf(never))
+    })
+})
+
+describe('the meet of an older reading reads each pair that both sides read, and writes each pair that both write', () => {
+    /** The type refuses a meet of an older reading that fits neither side, so these calls read through `AnyCodec`. */
+    const meetAt = (a: AnyCodec, b: AnyCodec): AnyCodec =>
+        (meet as (a: AnyCodec, b: AnyCodec) => AnyCodec)(a, b)
+    const older = (current: AnyCodec, from: AnyCodec): AnyCodec =>
+        (legacy as (o: { current: AnyCodec; older: AnyCodec }) => AnyCodec)({
+            current,
+            older: from,
+        })
+    const refuses = (f: () => AnyCodec) => {
+        try {
+            f()
+            return false
+        } catch (error) {
+            if (error instanceof CodecError) return true
+            throw error
+        }
+    }
+
+    it('meets two older readings whose current forms write a common value to one attribute at the older reading of the meets of their forms', () => {
+        const left = older(string('1', 'x'), decimal)
+        const right = older(string('1', 'y'), decimal)
+        for (const [a, b] of [
+            [left, right],
+            [right, left],
+        ] as const) {
+            const met = meetAt(a, b)
+            expect(defOf(met)).toEqual(defOf(older(string('1'), decimal)))
+            expect(met.decode({ N: '1' })).toBe('1')
+            expect(failed(met.decode({ S: 'x' }))).toBe(true)
+        }
+    })
+
+    it('meets an older reading and a term that reaches no older reading at the meet of the current form', () => {
+        const aged = older(string('1', 'x'), decimal)
+        expect(defOf(meetAt(aged, string))).toEqual(defOf(string('1', 'x')))
+        expect(defOf(meetAt(string, aged))).toEqual(defOf(string('1', 'x')))
+    })
+
+    it('refuses where both sides read a stored value that they write to two attributes', () => {
+        // both decode `N 1` to "1", and `decimal` writes "1" to a number where the older reading writes a string
+        const aged = older(string, decimal)
+        expect(refuses(() => meetAt(decimal, aged))).toBe(true)
+        expect(refuses(() => meetAt(aged, decimal))).toBe(true)
+    })
+
+    it('reads each pair that both sides read, or refuses, where a side holds an older reading below its node', () => {
+        // the older pair `a: N 1` is in both sides, and an object of the meets of the current forms misses it
+        const left = older(object({ a: string }), object({ a: decimal }))
+        const nested = object({ a: older(string, decimal) })
+        for (const right of [nested, older(nested, never)])
+            for (const [a, b] of [
+                [left, right],
+                [right, left],
+            ] as const) {
+                let met: AnyCodec | undefined
+                try {
+                    met = meetAt(a, b)
+                } catch (error) {
+                    if (!(error instanceof CodecError)) throw error
+                }
+                if (met !== undefined)
+                    expect(met.decode({ M: { a: { N: '1' } } })).toEqual({
+                        a: '1',
+                    })
+            }
     })
 })

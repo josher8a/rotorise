@@ -3109,6 +3109,7 @@ describe('fits is the order of the meet', () => {
             'pool_0_39_1 lr',
             'pool_0_60_6 rl',
             'pool_0_64_5 rl',
+            'pool_0_78_3 rl',
             'pool_0_90_3 rl',
             'pool_0_136_4 rl',
             'pool_0_m lr',
@@ -3119,7 +3120,9 @@ describe('fits is the order of the meet', () => {
             'pool_1_108_5 lr',
             'pool_1_d8_1 lr',
             'pool_1_d142_0 rl',
+            'pool_2_14_5 lr',
             'pool_2_34_6 rl',
+            'pool_2_60_3 rl',
         ])
         // each disagreement has one of the three stated causes, and a disagreement of a new class
         // fails here. A refinement in the pattern comes first, and a refinement in the option comes after the sampler miss. The sampler miss is a stored row that
@@ -3355,12 +3358,12 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         }
         expect(broken).toEqual([])
         expect(count).toEqual({
-            pairs: 2751,
-            sameTerm: 2746,
+            pairs: 2757,
+            sameTerm: 2752,
             sameAccepts: 5,
             undecided: 0,
-            bothRefused: 12,
-            skipped: 578,
+            bothRefused: 2,
+            skipped: 582,
         })
     })
 
@@ -3470,17 +3473,22 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             }
         }
         expect(count.pairRefused).toBeGreaterThan(0)
-        // a measured defect: the meet of three factors refuses in one order only, at the triple that the
-        // pool draws. The defects document holds one triple
-        expect(broken).toEqual(['triple 371 refused in one order only'])
+        expect(broken).toEqual([])
+        // the triple that refused in one order only, while the meet refused two older readings that
+        // agree on the write: it builds in each order
+        expect(
+            orders([all[670], all[638], all[584]] as AnyCodec[]).map(
+                (one) => built(one) !== undefined,
+            ),
+        ).toEqual([true, true, true, true, true, true])
         expect(count).toEqual({
-            triples: 780,
-            pairRefused: 481,
-            allRefused: 30,
-            sameTerm: 708,
+            triples: 380,
+            pairRefused: 80,
+            allRefused: 2,
+            sameTerm: 349,
             sameAccepts: 0,
             undecided: 0,
-            skipped: 41,
+            skipped: 29,
         })
     })
 
@@ -4179,7 +4187,7 @@ describe('arbitraryOf refuses a recursive codec that holds no finite value, and 
                 }
             }
         // the pin keeps the run from being vacuous: the one level of the type reads each such node
-        expect({ terms, empty }).toEqual({ terms: 21999, empty: 174 })
+        expect({ terms, empty }).toEqual({ terms: 22067, empty: 176 })
     })
 
     it('draws a value where the codec holds one, and refuses where it holds none, over the pool and the shapes', () => {
@@ -4205,10 +4213,10 @@ describe('arbitraryOf refuses a recursive codec that holds no finite value, and 
             else classes.refused++
         }
         expect({ codecs, ...classes }).toEqual({
-            codecs: 1893,
+            codecs: 1903,
             empty: 3,
-            drawn: 1823,
-            refused: 67,
+            drawn: 1832,
+            refused: 68,
         })
     })
 })

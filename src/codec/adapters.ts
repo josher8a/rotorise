@@ -238,15 +238,20 @@ export function legacy(options: {
     readonly older: AnyCodec
 }): AnyCodec {
     const { current, older } = options
-    const term: TermNode<'legacy'> = {
-        kind: 'legacy',
-        inner: termOf(current),
-        from: termOf(older),
-        judged: judgeLegacy,
-    }
-    judgedBy(term, judgeWall(term) ?? judgeLegacy(term.inner, term.from))
     return codecOfPair(
-        term,
+        legacyTerm(termOf(current), termOf(older)),
         legacyPair(pairOfCodec(current), pairOfCodec(older)),
     )
+}
+
+/** The term of an older reading, with the judgement of its construction. */
+export const legacyTerm = (inner: Term, from: Term): TermNode<'legacy'> => {
+    const term: TermNode<'legacy'> = {
+        kind: 'legacy',
+        inner,
+        from,
+        judged: judgeLegacy,
+    }
+    judgedBy(term, judgeWall(term) ?? judgeLegacy(inner, from))
+    return term
 }

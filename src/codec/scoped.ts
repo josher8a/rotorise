@@ -765,6 +765,10 @@ export const agreesApart = (x: Term, y: Term): boolean =>
 export const agreesRead = (x: Term, y: Term): boolean =>
     agreesAt('read', x, y, true)
 
+/** The write half alone: two writers of one value write one attribute. */
+export const agreesWrite = (x: Term, y: Term): boolean =>
+    agreesAt('write', x, y, true)
+
 /** `scoped` says whether the two options are two roots of one flat scope. */
 const agreesAt = (half: Half, x: Term, y: Term, scoped: boolean): boolean => {
     const mode: Mode = half === 'write' ? 'caller' : 'stored'

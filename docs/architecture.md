@@ -854,9 +854,13 @@ that lies below the other is the meet, and a union distributes only where neithe
 other. Two lists meet on their aligned rows. Two parts whose stored views share no attribute, or
 whose caller views share no value, meet at `never`, because each view is a projection of the
 relation. A refinement meets as the refinement of the meet of its inner term, whatever adapter the
-other side holds, because a pair of the meet has one value. A `held` or an older reading meets only
-a part that it lies below: an opaque function decides which common rows relate one value. The model
-has no term for the meet at a shared name.
+other side holds, because a pair of the meet has one value. A `held` meets only a part that it lies
+below: an opaque function decides which common rows relate one value. An older reading writes as its
+current form, and reads the older pairs of a value that the current form writes. Where each value
+that both sides write goes to one attribute, two older readings meet at the older reading of the
+meets of their two forms, and an older reading meets a term at the meet of its current form.
+Otherwise a pair that both sides read can hold a value that no common pair writes, and the meet
+refuses. The model has no term for the meet at a shared name.
 
 The prism inventory is partial on both sides on purpose. The gaps are the constructions that are
 not one payload between one pair: the numeric constructor, where the numeral gate stops the
