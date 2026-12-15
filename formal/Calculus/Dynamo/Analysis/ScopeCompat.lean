@@ -42,44 +42,34 @@ def Closed.storedDisjoint (x y : Closed) : Bool :=
   Alg.Scoped.storedDisjoint x.scope x.root y.scope y.root
 
 /-- **Whether a `legacy` reads one value at each attribute that its two terms read.** The current
-    term answers first, so a reader is a reader only where the current term reads no attribute that
-    the stored term reads. The decision admits a pair whose stored views are disjoint, and a pair
-    that reads one value at each shared attribute where the reader is the identity. A reader that
-    is not the identity is caller code, so only disjoint stored views admit it. -/
-def Closed.legacyOk (r : Option (Attr → Option Value)) (current stored : Closed) : Bool :=
-  current.storedDisjoint stored || (r.isNone && current.compat .dual stored)
+    term answers first, and the stored term reads its attribute as itself. The decision admits a
+    pair whose stored views are disjoint, and a pair that reads one value at each shared
+    attribute. -/
+def Closed.legacyOk (current stored : Closed) : Bool :=
+  current.storedDisjoint stored || current.compat .dual stored
 
-/-- **The decision is sound**: at an attribute that both terms read, the reader is the identity and
-    the two terms read one value. Where the decision admits a reader that is not the identity, the
-    two terms share no attribute. -/
-theorem Closed.legacyOk_sound {r : Option (Attr → Option Value)} {c s : Closed}
-    (h : c.legacyOk r s = true) (α : Table) (a w z : Value)
-    (hw : (c.meaning α).p a = some w) (hz : (s.meaning α).p a = some z) : r = none ∧ w = z := by
-  simp only [Closed.legacyOk, Bool.or_eq_true, Bool.and_eq_true] at h
-  rcases h with h | ⟨hr, hc⟩
+/-- **The decision is sound**: at an attribute that both terms read, the two terms read one
+    value. -/
+theorem Closed.legacyOk_sound {c s : Closed} (h : c.legacyOk s = true) (α : Table) (a w z : Value)
+    (hw : (c.meaning α).p a = some w) (hz : (s.meaning α).p a = some z) : w = z := by
+  simp only [Closed.legacyOk, Bool.or_eq_true] at h
+  rcases h with h | hc
   · have := Alg.Scoped.views_apart (S := dynSyn) (τ := Alg.tables dynSyn.o α dynTableA) (dynLaws .dual) h a
     rw [show (Alg.Scoped.Closed.meaning (Alg.tables dynSyn.o α dynTableA) c.scope c.root).f .dual a
         = some w from hw,
       show (Alg.Scoped.Closed.meaning (Alg.tables dynSyn.o α dynTableA) s.scope s.root).f .dual a
         = some z from hz] at this
     exact nomatch this
-  · exact ⟨by cases r <;> simp_all, (Alg.Scoped.compat_sound (S := dynSyn) (dynLaws .dual)
-      (Alg.Scoped.identSound_twoScopes _ _) hc) a w z hw hz⟩
+  · exact (Alg.Scoped.compat_sound (S := dynSyn) (dynLaws .dual)
+      (Alg.Scoped.identSound_twoScopes _ _) hc) a w z hw hz
 
-/-- **A decided `legacy` reads coherently.** The reader is the one that `TOp.run` gives: the older
-    reader runs on the value that the stored term reads. At an attribute that both terms read, the
-    decision says the reader is the identity and the two values are one value. -/
-theorem Closed.legacyOk_coherent {r : Option (Attr → Option Value)} {c s : Closed}
-    (h : c.legacyOk r s = true) (α : Table) :
-    Alg.ReadsCoherently (c.meaning α)
-      fun a => (s.meaning α).p a >>= Alg.Mean.readOpt (B := dynSig) r :=
-  (Alg.readsCoherently_iff _ _).mpr fun a v hr _ v' hp =>
-    have ⟨z, hz, hv⟩ := Option.bind_eq_some_iff.mp hr
-    have ⟨hn, hw⟩ := Closed.legacyOk_sound h α a v' z hp hz
-    by
-      subst hn
-      simp only [Alg.Mean.readOpt, Option.some.injEq] at hv
-      rw [← hv, hw]
+/-- **A decided `legacy` reads coherently.** The stored term reads the attribute that it reads,
+    as `TOp.run` gives it, and at an attribute that both terms read the two values are one
+    value. -/
+theorem Closed.legacyOk_coherent {c s : Closed} (h : c.legacyOk s = true) (α : Table) :
+    Alg.ReadsCoherently (c.meaning α) (s.meaning α).p :=
+  (Alg.readsCoherently_iff _ _).mpr fun a v hr _ v' hp => by
+    rw [Closed.legacyOk_sound h α a v' v hp hr]
 
 /-- **Two options of one scope**: two roots of one table of bodies. An entry that both roots reach
     is one entry, so the decision identifies it with itself. A closed codec with itself is the pair

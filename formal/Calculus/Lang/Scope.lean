@@ -140,7 +140,7 @@ inductive TOp (B : Sig) where
   | list (a : Nat) (s : Fin 2) (b : Nat)
   | refine (p : B.P false) (pA : B.P true)
   | held (s : Bool) (k₀ : B.G s × Bool) (ks : List (B.G s × Bool))
-  | legacy (r : Option B.R)
+  | legacy
   | obj (fs : Finset String) (md : {x // x ∈ fs} → SlotMode B) (s : Fin 2)
   | union (m : Nat)
 
@@ -149,7 +149,7 @@ inductive TOp (B : Sig) where
 def TOp.Pos {B : Sig} : TOp B → Type
   | .prim _ | .opaq | .never => Empty
   | .set | .refine _ _ => Unit
-  | .held _ _ _ | .legacy _ => Bool
+  | .held _ _ _ | .legacy => Bool
   | .list a s b => Fin a ⊕ Fin s ⊕ Fin b
   | .union m => Fin m
   | .obj fs _ s => {x // x ∈ fs} ⊕ Fin s
@@ -158,7 +158,7 @@ def TOp.Pos {B : Sig} : TOp B → Type
 def TOp.pos {B : Sig} : (o : TOp B) → List o.Pos
   | .prim _ | .opaq | .never => []
   | .set | .refine _ _ => [()]
-  | .held _ _ _ | .legacy _ => [true, false]
+  | .held _ _ _ | .legacy => [true, false]
   | .list a s b => (List.finRange a).map Sum.inl ++
       ((List.finRange s).map (Sum.inr ∘ Sum.inl) ++ (List.finRange b).map (Sum.inr ∘ Sum.inr))
   | .union m => List.finRange m
@@ -168,8 +168,8 @@ def TOp.pos {B : Sig} : (o : TOp B) → List o.Pos
 theorem TOp.pos_complete {B : Sig} : ∀ (o : TOp B) (p : o.Pos), p ∈ o.pos
   | .prim _, p | .opaq, p | .never, p => nomatch p
   | .set, () | .refine _ _, () => List.mem_singleton_self ()
-  | .held _ _ _, true | .legacy _, true => List.mem_cons_self
-  | .held _ _ _, false | .legacy _, false => List.mem_cons_of_mem _ (List.mem_singleton_self false)
+  | .held _ _ _, true | .legacy, true => List.mem_cons_self
+  | .held _ _ _, false | .legacy, false => List.mem_cons_of_mem _ (List.mem_singleton_self false)
   | .list _ _ _, .inl p => List.mem_append_left _ (List.mem_map_of_mem (List.mem_finRange p))
   | .list _ _ _, .inr (.inl p) => List.mem_append_right _
       (List.mem_append_left _ (List.mem_map_of_mem (f := Sum.inr ∘ Sum.inl) (List.mem_finRange p)))
@@ -182,7 +182,7 @@ theorem TOp.pos_complete {B : Sig} : ∀ (o : TOp B) (p : o.Pos), p ∈ o.pos
 /-- The kind of each operation: a container is `down`, a wall is `held` or `legacy`. -/
 def TOp.kind {B : Sig} : TOp B → Kind
   | .set | .list _ _ _ | .obj _ _ _ => .down
-  | .held _ _ _ | .legacy _ => .wall
+  | .held _ _ _ | .legacy => .wall
   | .prim _ | .opaq | .never | .refine _ _ | .union _ => .keep
 
 /-- **The term container**: the operations of the term, their typed positions, and their kinds. It
@@ -229,8 +229,8 @@ def TOp.run : (o : TOp B) → (o.Pos → Mean.C B) → Mean.C B
     | none => .empty
   | .refine p pA, a => refine2 (a ()) (Mean.eval false p) (Mean.eval true pA)
   | .held s k₀ ks, a => held1 s (a true) (a false) ((τ s).word (k₀ :: ks))
-  | .legacy r, a =>
-    { (a false).extendRead fun v => (a true).p v >>= Mean.readOpt r with
+  | .legacy, a =>
+    { (a false).extendRead (a true).p with
       μ := unanimous [(a false).μ, (a true).μ] }
   | .obj fs md s, a => match Mean.map (B := B) with
     | some F => objectCodec F.toSummand ⟨fs, fun x => mkField (md x) (a (.inl x))⟩
@@ -248,37 +248,30 @@ theorem TStep_run : (TStep τ).run = TOp.run τ := rfl
 /-- **The member of a `legacy` is the member that its two terms agree on.** A `legacy` stores the
     member of its current term, and it reads the stored term, so the member is `unanimous` over
     the two. A set refuses an element whose member is none, as it refuses a union of two members. -/
-theorem TOp.run_legacy_μ (r : Option B.R) (a : Bool → Mean.C B) :
-    (TOp.run τ (.legacy r) a).μ = unanimous [(a false).μ, (a true).μ] := rfl
+theorem TOp.run_legacy_μ (a : Bool → Mean.C B) :
+    (TOp.run τ (.legacy) a).μ = unanimous [(a false).μ, (a true).μ] := rfl
 
 /-- **A `legacy` over two members stores none.** The current term stores `m` and the stored term
     stores `n`, which is another member. -/
-theorem TOp.run_legacy_μ_split {r : Option B.R} {a : Bool → Mean.C B}
+theorem TOp.run_legacy_μ_split {a : Bool → Mean.C B}
     {m n : Mean.Mem (B := B)} (hm : (a false).μ = some m) (hn : (a true).μ = some n)
-    (hne : m ≠ n) : (TOp.run τ (.legacy r) a).μ = none := by
+    (hne : m ≠ n) : (TOp.run τ (.legacy) a).μ = none := by
   rw [TOp.run_legacy_μ, hm, hn]
   simp [unanimous, Ne.symm hne]
 
-/-- **A `legacy` over the identity is the older reader of the model.** The reader of the stored term
-    `opaq` is the reader itself, so `legacy r` with `opaq` as stored term runs as `extendRead` of
-    the current term at `Mean.read r`. -/
-theorem TOp.run_legacy_opaq (r : B.R) (c : Mean.C B) :
-    TOp.run τ (.legacy (some r)) (fun | true => idCodec | false => c) =
-      { c.extendRead (Mean.read r) with μ := unanimous [c.μ, (idCodec : Mean.C B).μ] } := rfl
-
-/-- **A `legacy` with no reader reads the stored term as it is.** The absent reader is the identity,
-    so the stored term of `opaq` adds no read of its own to the current term. -/
+/-- **A `legacy` reads the stored term as it is.** The stored term `opaq` reads each attribute as
+    itself, so it adds no read of its own to the current term. -/
 theorem TOp.run_legacy_none (c : Mean.C B) :
-    TOp.run τ (.legacy none) (fun | true => idCodec | false => c) =
+    TOp.run τ (.legacy) (fun | true => idCodec | false => c) =
       { c.extendRead some with μ := unanimous [c.μ, (idCodec : Mean.C B).μ] } := rfl
 
 /-- **A `legacy` is apart from a codec on the read side where its current term and its stored term
     are.** The filter of `extendRead` only removes reads, so the reads of `legacy` lie in the reads
     of the two terms. -/
-theorem TOp.run_legacy_apart (r : Option B.R) (a : Bool → Mean.C B) (y : Mean.C B)
+theorem TOp.run_legacy_apart (a : Bool → Mean.C B) (y : Mean.C B)
     (hc : ∀ v, (((a false).p v).isSome && (y.p v).isSome) = false)
     (hs : ∀ v, (((a true).p v).isSome && (y.p v).isSome) = false) :
-    ∀ v, (((TOp.run τ (.legacy r) a).p v).isSome && (y.p v).isSome) = false := by
+    ∀ v, (((TOp.run τ (.legacy) a).p v).isSome && (y.p v).isSome) = false := by
   intro v
   cases hy : (y.p v).isSome
   · exact Bool.and_false _
@@ -288,7 +281,7 @@ theorem TOp.run_legacy_apart (r : Option B.R) (a : Bool → Mean.C B) (y : Mean.
     rw [Bool.and_true]
     have e1 : (a false).p v = none := by simpa using h1
     have e2 : (a true).p v = none := by simpa using h2
-    show (((a false).extendRead fun w => (a true).p w >>= Mean.readOpt r).p v).isSome = false
+    show (((a false).extendRead (a true).p).p v).isSome = false
     simp only [Codec.extendRead, Codec.ofEP_p, e1, e2]
     rfl
 
@@ -330,7 +323,7 @@ theorem TStep_lawful : (TStep τ).Lawful (Mean.d (B := B)) where
     | set => exact nomatch hk
     | list _ _ _ => exact nomatch hk
     | held _ _ _ => exact nomatch hk
-    | legacy _ => exact nomatch hk
+    | legacy => exact nomatch hk
     | obj _ _ _ => exact nomatch hk
   down o hk d a₁ a₂ h := by
     cases o with
@@ -356,7 +349,7 @@ theorem TStep_lawful : (TStep τ).Lawful (Mean.d (B := B)) where
     | refine p pA => exact nomatch hk
     | union m => exact nomatch hk
     | held _ _ _ => exact nomatch hk
-    | legacy _ => exact nomatch hk
+    | legacy => exact nomatch hk
     | obj fs md w =>
       show AgreeLe _ _ (TOp.run τ (.obj fs md w) a₁) (TOp.run τ (.obj fs md w) a₂)
       simp only [TOp.run]
@@ -414,13 +407,10 @@ variable {w k : Nat}
 @[match_pattern] abbrev Term.set (e : Fin w) : Term B w k := .down .set rfl fun _ => e
 @[match_pattern] abbrev Term.refine (t : Term B w k) (p : B.P false) (pA : B.P true) :
     Term B w k := .node (.refine p pA) rfl fun _ => t
-@[match_pattern] abbrev Term.legacyFrom (t stored : Graph B 0) (r : Option B.R) : Term B w k :=
-  .wall (.legacy r) rfl fun
+@[match_pattern] abbrev Term.legacyFrom (t stored : Graph B 0) : Term B w k :=
+  .wall (.legacy) rfl fun
     | true => stored
     | false => t
-/-- `legacy` at the stored term `opaq`: the case of a reader that reads the attribute itself. -/
-abbrev Term.legacy (t : Graph B 0) (r : B.R) : Term B w k :=
-  Term.legacyFrom t (.node .opaq Empty.elim) (some r)
 @[match_pattern] abbrev Term.ref (i : Fin k) : Term B w k := .leaf i
 
 /-- The rule `(held)`: the inner term and the outer term, closed below the wall. -/

@@ -39,7 +39,7 @@ def μG : Graph S.sig N → Option (Mean.Mem (B := S.sig))
   | .node (.list _ _ _) _ => (Mean.list (B := S.sig)).map (·.μ)
   | .node (.held _ _ _) a => μG (a true)
   | .node (.refine _ _) a => μG (a ())
-  | .node (.legacy _) a => unanimous [μG (a false), μG (a true)]
+  | .node (.legacy) a => unanimous [μG (a false), μG (a true)]
   | .node .opaq _ => none
   | .node .never _ => none
   | .node (.obj _ _ _) _ => (Mean.map (B := S.sig)).map (·.μ)
@@ -463,12 +463,12 @@ theorem μG_sound (e : Fin N → Mean.C S.sig) :
       | some L => intro h; exact h
   | .node (.held _ _ _) a, _, h => μG_sound e (a true) h
   | .node (.refine _ _) a, _, h => μG_sound e (a ()) h
-  | .node (.legacy r) a, m, h => by
+  | .node (.legacy) a, m, h => by
       simp only [μG] at h
       have hall := unanimous_spec h
       have h1 : μG (a false) = some m := hall _ (by simp)
       have h2 : μG (a true) = some m := hall _ (by simp)
-      refine (TOp.run_legacy_μ τ r (fun p => (a p).interp (TStep τ) e)).trans ?_
+      refine (TOp.run_legacy_μ τ (fun p => (a p).interp (TStep τ) e)).trans ?_
       simp [μG_sound e (a false) h1, μG_sound e (a true) h2, unanimous]
   | .node (.obj _ _ _) a, m, h => by
       simp only [μG] at h
@@ -561,7 +561,7 @@ theorem reads_μAt (d : GSys τ N) (hsys : ∀ j, HL τ d.e (d.sys j)) :
   | .node .never _, _, ht, h, _, hA => reads_μG d.e ht.1 h hA
   | .node (.list _ _ _) _, _, ht, h, _, hA => reads_μG d.e ht.1 h hA
   | .node (.held _ _ _) _, _, ht, h, _, hA => reads_μG d.e ht.1 h hA
-  | .node (.legacy _) _, _, ht, h, _, hA => reads_μG d.e ht.1 h hA
+  | .node (.legacy) _, _, ht, h, _, hA => reads_μG d.e ht.1 h hA
   | .node (.obj _ _ _) _, _, ht, h, _, hA => reads_μG d.e ht.1 h hA
 
 /-- **The store refuses a segment apart from the node.** Where a node with lawful nodes reads an
@@ -878,7 +878,7 @@ theorem stepG_of_HL (d : GSys τ N) (hsys : ∀ j, HL τ d.e (d.sys j)) :
       | set => exact StepG.apart d hsys rfl h
       | held _ _ _ => exact StepG.apart d hsys rfl h
       | refine _ _ => exact StepG.apart d hsys rfl h
-      | legacy _ => exact StepG.apart d hsys rfl h
+      | legacy => exact StepG.apart d hsys rfl h
 
 omit [Sem S] in
 /-- A term of a list shape is a part of the shape, or the bottom. -/
@@ -985,7 +985,7 @@ theorem childN_HL (sys : Fin N → Graph S.sig N) (e : Fin N → Mean.C S.sig)
       | set => exact (mem_of_apart hgs hg).elim
       | held _ _ _ => exact (mem_of_apart hgs hg).elim
       | refine _ _ => exact (mem_of_apart hgs hg).elim
-      | legacy _ => exact (mem_of_apart hgs hg).elim
+      | legacy => exact (mem_of_apart hgs hg).elim
 
 end Main
 

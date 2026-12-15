@@ -41,17 +41,13 @@ def half {X : Bool → Type} : (s : Bool) → X false → X true → X s
 /-! ## The signature and the universe -/
 
 /-- **The signature of a universe**: the primitives, the predicates and the adapter generators at
-    each absolute side, and the older readers. The term language reads this and nothing else, so a
+    each absolute side, and the constants of a fill. The term language reads this and nothing else, so a
     term is data that code can compute with. The signature names no orientation. -/
 structure Sig where
   Ground : Type
   P : Bool → Type
   G : Bool → Type
   decG : (s : Bool) → DecidableEq (G s)
-  /-- The older readers of `legacy`. A reader is caller code, so the term carries it as data and
-      the meaning reads it; no analysis looks inside it. A reader maps a value of the stored term of
-      the `legacy` to a value of the current term. -/
-  R : Type
   /-- The constants a `fill` reads at an absent name. -/
   K : Type
   decK : DecidableEq K
@@ -154,9 +150,6 @@ class Mean (B : Sig) where
   list : Option (ListA V Mem mem d)
   map : Option (MapA V Mem mem d)
   set : Option (SetF V Mem mem d)
-  /-- The meaning of an older reader: a value of the stored term to the value it reads, where it
-      reads one. -/
-  read : B.R → V → Option V
   /-- The value of a constant. -/
   const : B.K → V
 
@@ -167,12 +160,6 @@ abbrev Mean.C (B : Sig) [Mean B] : Type :=
   Codec (Mean.V (B := B)) (Mean.Mem (B := B))
 
 instance Mean.instDecM {B : Sig} [Mean B] : DecidableEq (Mean.Mem (B := B)) := Mean.decM
-
-/-- **The older reader, or the identity.** An absent reader hands the value over as it is, so a
-    `legacy` with no reader reads a value of the stored term as that value of the current term. -/
-def Mean.readOpt {B : Sig} [Mean B] : Option B.R → Mean.V (B := B) → Option (Mean.V (B := B))
-  | none, v => some v
-  | some r, v => Mean.read r v
 
 /-- The predicate of each absolute side is the predicate at that side of a pair. -/
 theorem Mean.eval_half {B : Sig} [Mean B] (p : B.P false) (pA : B.P true) :

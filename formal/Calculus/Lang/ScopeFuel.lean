@@ -164,7 +164,7 @@ theorem rowG_right_never {ρL : Fin NL → Nat} (hρ : ∀ i j, (sL i).ulv (TSig
     | obj _ _ _ => rfl
     | opaq => rfl
     | held _ _ _ => rfl
-    | legacy _ => rfl
+    | legacy => rfl
 
 section Mono
 variable {X : Type}
@@ -350,7 +350,7 @@ theorem rightC_mono_u (U : Graph B NR → Prop)
     | obj _ _ _ => exact hf _ hy hu h
     | opaq => exact hf _ hy hu h
     | held _ _ _ => exact hf _ hy hu h
-    | legacy _ => exact hf _ hy hu h
+    | legacy => exact hf _ hy hu h
 
 omit [Leaf B] in
 /-- **The right rows keep their answer `true`** at the flat terms. -/
@@ -596,7 +596,7 @@ theorem row_mono (F : Fueled sL sR ρL ρR)
     | held _ _ _ =>
       simp_rowG at h ⊢
       exact rightC_mono sR (fun y' _ h' => h') y hy hr h
-    | legacy _ =>
+    | legacy =>
       simp_rowG at h ⊢
       exact rightC_mono sR (fun y' _ h' => h') y hy hr h
     | set =>

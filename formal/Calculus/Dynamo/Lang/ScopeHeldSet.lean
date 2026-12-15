@@ -205,7 +205,7 @@ theorem TOp.rule_T : ∀ (o : Alg.Scoped.TOp dynSig) (a : o.Pos → Codec)
     exact (alignL_iff_HTupleL _ _ _ vs).symm
   | .refine _ _, _, _, _, hr => by cases hr; exact fun _ => Iff.rfl
   | .held _ _ _, _, _, _, hr => by cases hr; exact fun _ => Iff.rfl
-  | .legacy _, _, _, _, hr => nomatch hr
+  | .legacy, _, _, _, hr => nomatch hr
   | .obj fs md s, a, _, r, hr => by
     change (if (Alg.Scoped.keyPos fs).all (fun x => !(md x).isFill) then _ else none) = some r at hr
     split at hr

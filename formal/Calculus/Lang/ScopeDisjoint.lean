@@ -44,7 +44,7 @@ variable {N : Nat}
 /-- An operation that reads its argument through caller code: a `held`, a `legacy`, or an
     object with a `fill`. -/
 def TOp.adapts : TOp B → Bool
-  | .held _ _ _ | .legacy _ => true
+  | .held _ _ _ | .legacy => true
   | .obj fs md _ => (keyPos fs).any fun x => match md x with
     | .fill _ => true
     | _ => false
@@ -291,7 +291,7 @@ def rowSpecG : Row sL sR where
   node rs op a self kid y := match op, a, self, kid with
     | .never, _, _, _ => true
     | .held s k ks, a, _, _ => rightC sR (rs (.node (.held s k ks) a)) (fun _ => false) y
-    | .legacy r, a, _, _ => rightC sR (rs (.node (.legacy r) a)) (fun _ => false) y
+    | .legacy, a, _, _ => rightC sR (rs (.node (.legacy) a)) (fun _ => false) y
     | .opaq, a, _, _ => rightC sR (rs (.node .opaq a)) (fun _ => false) y
     | .refine _ _, _, self, _ => self () y
     | .union m, _, self, _ => (List.finRange m).all fun p => self p y
@@ -355,9 +355,9 @@ theorem rowG_held (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A :
 
 /-- The case of `rowG` at a `legacy`. -/
 theorem rowG_legacy (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A : Tbl NL NR)
-    {r : Option B.R} (a : (TSig B).Pos (TOp.legacy r) → Graph B NL) (y : Graph B NR) :
-    rowG sL sR prev A (.node (.legacy r) a) y =
-      rightC sR (prev A (.node (.legacy r) a)) (fun _ => false) y := rfl
+    (a : (TSig B).Pos (TOp.legacy) → Graph B NL) (y : Graph B NR) :
+    rowG sL sR prev A (.node (.legacy) a) y =
+      rightC sR (prev A (.node (.legacy) a)) (fun _ => false) y := rfl
 
 /-- The case of `rowG` at a set. -/
 theorem rowG_set (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A : Tbl NL NR)
@@ -410,7 +410,7 @@ def SlotMode.view : SlotMode B → SlotMode B
 def viewG : Graph B N → Graph B N
   | .leaf j => .leaf j
   | .node (.held s _ _) a => bif s == o.c then viewG (a false) else viewG (a true)
-  | .node (.legacy _) a => bif o.c then .node (.union 2) (fun (p : Fin 2) => viewG (a (decide (p = 0)))) else viewG (a false)
+  | .node (.legacy) a => bif o.c then .node (.union 2) (fun (p : Fin 2) => viewG (a (decide (p = 0)))) else viewG (a false)
   | .node (.refine p pA) a =>
       if belowTop sys (a ()) then .node (.refine p pA) fun _ => viewG (a ())
       else .node (.refine (bif o.c then Mean.truth false else p) (bif o.c then pA else Mean.truth true))
@@ -1087,7 +1087,7 @@ theorem eval_noLeaf (d : GSys τ N) : ∀ t : Graph S.sig N, NoLeaf t →
     | list _ _ _ => exact hdown rfl
     | obj _ _ _ => exact hdown rfl
     | held _ _ _ => exact Eval.wall rfl fun p _ => ih p
-    | legacy _ => exact Eval.wall rfl fun p _ => ih p
+    | legacy => exact Eval.wall rfl fun p _ => ih p
 
 /-- **The fixed point has a derivation at each input.** The length of an unguarded walk and the
     depth of the datum are the measure: the system has no cycle of unguarded edges. -/
@@ -1135,7 +1135,7 @@ theorem eval_of_mng (d : GSys τ N) : ∀ t o v, Eval d t o v ((mng τ d t).f o 
     | list _ _ _ => exact hdown rfl
     | obj _ _ _ => exact hdown rfl
     | held _ _ _ => exact hwall rfl
-    | legacy _ => exact hwall rfl
+    | legacy => exact hwall rfl
 
 omit [Sem S] in
 /-- A refinement that answers gives the answer of its inner term. -/
@@ -1224,7 +1224,7 @@ theorem rightC_aux (dR : GSys τ NR) {o : Orient} {v : Mean.V (B := S.sig)}
     intro ho hv b hb restart fam _ hfam hy; subst ho hv
     cases op with
     | held _ _ _ => exact fc hfam hy (hb ▸ Eval.wall hk hC)
-    | legacy _ => exact fc hfam hy (hb ▸ Eval.wall hk hC)
+    | legacy => exact fc hfam hy (hb ▸ Eval.wall hk hC)
     | _ => exact nomatch hk
 
 /-- Each answer of a term that the rows admit holds `G`. -/
@@ -1312,7 +1312,7 @@ theorem former_of_run [Shapes S] {op : TOp S.sig} {c : Former} (hc : op.cls = so
   | never => exact nomatch hc
   | refine _ _ => exact nomatch hc
   | held _ _ _ => exact nomatch hc
-  | legacy _ => exact nomatch hc
+  | legacy => exact nomatch hc
   | union _ => exact nomatch hc
 
 /-- **Two operations of different classes are apart.** -/
@@ -1362,7 +1362,7 @@ theorem famPrimG_sound (laws : Laws S o) (d : GSys τ N) {k : Nat} {g : S.sig.Gr
     | never => exact nomatch h
     | refine _ _ => exact nomatch h
     | held _ _ _ => exact nomatch h
-    | legacy _ => exact nomatch h
+    | legacy => exact nomatch h
     | union _ => exact nomatch h
 
 /-- The family of a set accepts only a partner that shares no datum with the set. -/
@@ -1387,7 +1387,7 @@ theorem famSetG_sound (laws : Laws S o) (d : GSys τ N) {k : Nat}
     | never => exact nomatch h
     | refine _ _ => exact nomatch h
     | held _ _ _ => exact nomatch h
-    | legacy _ => exact nomatch h
+    | legacy => exact nomatch h
     | union _ => exact nomatch h
 
 variable {NL : Nat} {dL : GSys τ NL} {dR : GSys τ NR}
@@ -1552,7 +1552,7 @@ theorem listRow_sound {test : Graph S.sig NL → Graph S.sig NR → Bool} {k : N
     | never => exact nomatch h
     | refine _ _ => exact nomatch h
     | held _ _ _ => exact nomatch h
-    | legacy _ => exact nomatch h
+    | legacy => exact nomatch h
     | union _ => exact nomatch h
     | list n₂ s₂' m₂ =>
       cases k with
@@ -1716,7 +1716,7 @@ theorem objRow_sound {test : Graph S.sig NL → Graph S.sig NR → Bool} {k : Na
     | never => exact nomatch h
     | refine _ _ => exact nomatch h
     | held _ _ _ => exact nomatch h
-    | legacy _ => exact nomatch h
+    | legacy => exact nomatch h
     | union _ => exact nomatch h
     | obj fs' md' w' =>
       simp only [famObjG, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true] at h
@@ -1782,7 +1782,7 @@ theorem sub_run [TopLaws S] {op : TOp S.sig} (hop : op.adapts = false) {a : op.P
     · exact sub_empty
   | refine q qA => exact sub_trans (sub_refine2_self _ _ _) (h ())
   | held _ _ _ => exact nomatch hop
-  | legacy _ => exact nomatch hop
+  | legacy => exact nomatch hop
   | obj fs md w =>
     simp only [TOp.run]
     split
@@ -2109,7 +2109,7 @@ theorem post_soundP (laws : Laws S o) {R : Graph S.sig NL → Graph S.sig NR →
         rcases hR _ _ h' with ⟨Rr', _, h1, _, h4⟩ | ⟨_, _, hx, _⟩
         · exact ⟨Rr' _, _, h1 _, fun _ h' => absurd h' Bool.false_ne_true, by simpa only [rowT, rowSpecG] using h4⟩
         · exact nomatch hx
-      | legacy _ =>
+      | legacy =>
         simp only [rowT, rowSpecG] at hy
         refine rightC_noneP dR (P := R (.node _ a)) (fun y' h' => ?_) (hr _)
           (fun _ h' => absurd h' Bool.false_ne_true) y hy
@@ -2166,7 +2166,7 @@ theorem okB_viewG : ∀ t : Graph B N, (viewG sys o t).okB (TSig B) = true := by
     | held s _ _ =>
       simp only [viewG]
       cases (s == o.c) <;> simp only [cond_true, cond_false] <;> exact ih _
-    | legacy _ =>
+    | legacy =>
       simp only [viewG]
       cases o.c <;> simp only [cond_true, cond_false]
       · exact ih false
@@ -2206,7 +2206,7 @@ theorem lv_viewG {j : Fin N} : ∀ t : Graph B N, (viewG sys o t).lv (TSig B) j 
       cases hs : (s == o.c) <;> rw [hs] at h <;> simp only [cond_true, cond_false] at h
       · exact hc _ (ih _ h)
       · exact hc _ (ih _ h)
-    | legacy _ =>
+    | legacy =>
       simp only [viewG] at h
       cases hs : o.c <;> rw [hs] at h <;> simp only [cond_true, cond_false] at h
       · exact hc _ (ih _ h)
@@ -2251,7 +2251,7 @@ theorem ulv_viewG {j : Fin N} : ∀ t : Graph B N, (viewG sys o t).ulv (TSig B) 
       cases hs : (s == o.c) <;> rw [hs] at h <;> simp only [cond_true, cond_false] at h
       · exact Or.inr (wallCase rfl _ h)
       · exact Or.inr (wallCase rfl _ h)
-    | legacy _ =>
+    | legacy =>
       simp only [viewG] at h
       cases hs : o.c <;> rw [hs] at h <;> simp only [cond_true, cond_false] at h
       · exact Or.inr (wallCase rfl _ h)
@@ -2284,7 +2284,7 @@ theorem adapts_viewG : ∀ t : Graph B N, Graph.adapts (fun _ => false) (viewG s
     | held s _ _ =>
       simp only [viewG]
       cases (s == o.c) <;> simp only [cond_true, cond_false] <;> exact ih _
-    | legacy _ =>
+    | legacy =>
       simp only [viewG]
       cases o.c <;> simp only [cond_true, cond_false]
       · exact ih false
@@ -2489,19 +2489,15 @@ theorem extendRead_isSome_of_c {V M : Type} (c : Codec V M) (r : V → Option V)
     admit**, at the orientation whose caller side is `true`. The filter of `extendRead` only
     removes reads, so the union of the two views over-approximates them. -/
 theorem LeK.legacy {k : Nat} (hoc : o.c = true) {c s : Mean.C S.sig} {b : Fin 2 → Mean.C S.sig}
-    {μ : Option (Mean.Mem (B := S.sig))} (r : Mean.V (B := S.sig) → Option (Mean.V (B := S.sig)))
+    {μ : Option (Mean.Mem (B := S.sig))}
     (hs : LeK (o := o) k s (b 0)) (hcu : LeK (o := o) k c (b 1)) :
-    LeK (o := o) k (c.extendRead fun v => s.p v >>= r) (altCodec (List.ofFn b) μ) :=
+    LeK (o := o) k (c.extendRead s.p) (altCodec (List.ofFn b) μ) :=
   fun x hx hA => by
   have ho : o = Orient.dual :=
     Orient.both (P := fun o => o.c = true → o = Orient.dual) (fun h => nomatch h) (fun _ => rfl) o hoc
   rcases extendRead_isSome_of_c c _ o hoc x hA with h | h
   · exact (select_isSome_attempt _ _ _).mpr ⟨b 1, List.mem_ofFn.mpr ⟨1, rfl⟩, hcu x hx h⟩
-  · have hS : (s.f o x).isSome = true := by
-      subst ho
-      cases hq : s.p x with
-      | none => rw [hq] at h; exact nomatch h
-      | some v => show (s.p x).isSome = true; rw [hq]; rfl
+  · have hS : (s.f o x).isSome = true := by subst ho; exact h
     exact (select_isSome_attempt _ _ _).mpr ⟨b 0, List.mem_ofFn.mpr ⟨0, rfl⟩, hs x hx hS⟩
 
 /-- **A refinement over a term below the top, over a wider term below the top, admits more.** -/
@@ -2631,21 +2627,21 @@ theorem node_le {op : TOp S.sig} {a : op.Pos → Graph S.sig N} {k : Nat}
     · exact hk (fun h => nomatch h) true v hv (this.2 fun h => by rw [hc] at h; exact nomatch h)
     · exact hk (fun h => nomatch h) true v hv (this.2 fun h => by rw [hc] at h; exact nomatch h)
     · exact hk (fun h => nomatch h) false v hv (this.1 hc.symm)
-  | legacy r =>
+  | legacy =>
     intro v hv hA
     simp only [viewG]
     rcases orient_cases o with ⟨hc, -⟩ | ⟨hc, -⟩
     · rw [hc]; simp only [cond_false]
       have h1 : ((mng τ (Closed.toG τ d) (a false)).f o v).isSome = true := by
         have := hA
-        have e : (mng τ (Closed.toG τ d) (.node (.legacy r) a)).f o v =
+        have e : (mng τ (Closed.toG τ d) (.node (.legacy) a)).f o v =
             ((mng τ (Closed.toG τ d) (a false)).extendRead
-              (fun w => (mng τ (Closed.toG τ d) (a true)).p w >>= Mean.readOpt r)).f o v := rfl
+              (mng τ (Closed.toG τ d) (a true)).p).f o v := rfl
         rw [e, extendRead_f_of_c' _ _ o hc] at this
         exact this
       exact hk (fun h => nomatch h) false v hv h1
     · rw [hc]; simp only [cond_true]
-      exact LeK.legacy hc _ (hk (fun h => nomatch h) true) (hk (fun h => nomatch h) false) v hv hA
+      exact LeK.legacy hc (hk (fun h => nomatch h) true) (hk (fun h => nomatch h) false) v hv hA
   | refine p pA =>
     simp only [viewG]
     split

@@ -46,7 +46,7 @@ def opSame : Alg.Scoped.TOp dynSig → Alg.Scoped.TOp dynSig → Bool
   | .list a s b, .list a' s' b' => decide (a = a') && decide (s = s') && decide (b = b')
   | .refine p _, .refine q _ => predSame p q
   | .held false k ks, .held false l ls => decide (k :: ks = l :: ls)
-  | .legacy _, .legacy _ => true
+  | .legacy, .legacy => true
   | .obj fs md w, .obj gs md' w' =>
       decide (∀ k : {k // k ∈ fs}, ∃ h : k.1 ∈ gs, slotSame (md k) (md' ⟨k.1, h⟩) = true) &&
         decide (∀ k : {k // k ∈ gs}, k.1 ∈ fs) && decide (w = w')
@@ -265,7 +265,7 @@ theorem slotSame_refl : ∀ m : Alg.Scoped.SlotMode dynSig, opSame.slotSame m m 
 /-- **An operation is one datum with itself.** -/
 theorem opSame_refl : ∀ o : Alg.Scoped.TOp dynSig, opSame o o = true
   | .prim g => groundEq_refl g
-  | .opaq | .never | .set | .legacy _ => rfl
+  | .opaq | .never | .set | .legacy => rfl
   | .list _ _ _ => by simp [opSame]
   | .refine p _ => predSame_refl p
   | .held false _ _ => decide_eq_true rfl

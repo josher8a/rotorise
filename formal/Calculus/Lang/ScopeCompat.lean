@@ -305,7 +305,7 @@ theorem heldIn_dom {N : Nat} (d : GSys τ N) (t : Graph S.sig N) :
       · obtain rfl := heq _ _ hs
         rw [bne, hs, Bool.not_true, Bool.false_or] at h'
         exact ih false x h'.1
-    | prim _ | opaq | never | set | list _ _ _ | refine _ _ | legacy _ | obj _ _ _ | union _ =>
+    | prim _ | opaq | never | set | list _ _ _ | refine _ _ | legacy | obj _ _ _ | union _ =>
       simpa only [heldIn] using h
 
 /-- The bottom accepts nothing. -/
@@ -315,7 +315,7 @@ theorem none_of_isNeverG {N : Nat} (d : GSys τ N) :
   | .node op _, h => by
     cases op with
     | never => exact fun _ => rfl
-    | prim _ | opaq | set | list _ _ _ | refine _ _ | held _ _ _ | legacy _ | obj _ _ _ | union _ =>
+    | prim _ | opaq | set | list _ _ _ | refine _ _ | held _ _ _ | legacy | obj _ _ _ | union _ =>
       exact nomatch h
 
 variable [Leaf S.sig] [Shapes S] [TopLaws S]
@@ -698,7 +698,7 @@ theorem post_soundC (laws : Laws S o) (hι : IdentSound (τ := τ) cL cR ι)
             simp only [famN] at h
             exact AgB.down (τ := τ) rfl rfl
               (set_agree (τ := τ) (agree_trunc (hAB _ (Or.inr ⟨(), rfl⟩) _ (hc _ _ h)))) v hv w b hx hb
-          | prim _ | opaq | never | held _ _ _ | list _ _ _ | refine _ _ | legacy _ | obj _ _ _
+          | prim _ | opaq | never | held _ _ _ | list _ _ _ | refine _ _ | legacy | obj _ _ _
           | union _ => exact nomatch h) (fun _ _ _ => rfl)
       exact ⟨hrows, rformC hR hrows fun _ _ h => nomatch h⟩
     | list n s m =>
@@ -731,7 +731,7 @@ theorem post_soundC (laws : Laws S o) (hι : IdentSound (τ := τ) cL cR ι)
                 exact List.forall₂_map_left_iff.mpr (List.forall₂_map_right_iff.mpr
                   (alignedAll_forall₂ (fun p y hy => agree_trunc
                     (hAB _ (Or.inr ⟨p, rfl⟩) _ (hc _ _ hy))) h k _ _ hT₁ hT₂))
-          | prim _ | opaq | never | held _ _ _ | set | refine _ _ | legacy _ | obj _ _ _
+          | prim _ | opaq | never | held _ _ _ | set | refine _ _ | legacy | obj _ _ _
           | union _ => exact nomatch h) (fun _ _ _ => rfl)
       exact ⟨hrows, rformC hR hrows fun _ _ h => nomatch h⟩
     | obj fs md s =>
@@ -745,7 +745,7 @@ theorem post_soundC (laws : Laws S o) (hι : IdentSound (τ := τ) cL cR ι)
               (fun t => trunc j (mng τ (Closed.toG τ cL) t)) (fun t => trunc j (mng τ (Closed.toG τ cR) t))
               a b' h (fun p u hu => agree_trunc (hAB (a p) (Or.inr ⟨p, rfl⟩) u (hc _ _ hu)))
               (fun u => agree_trunc (fun w hw y₁ z₁ h1 _ => nomatch h1))) v hv w b hx hb
-          | prim _ | opaq | never | held _ _ _ | set | refine _ _ | legacy _ | list _ _ _
+          | prim _ | opaq | never | held _ _ _ | set | refine _ _ | legacy | list _ _ _
           | union _ => exact nomatch h) (fun _ _ _ => rfl)
       exact ⟨hrows, rformC hR hrows fun _ _ h => nomatch h⟩
     | _ => exact nomatch hk
@@ -769,10 +769,10 @@ theorem post_soundC (laws : Laws S o) (hι : IdentSound (τ := τ) cL cR ι)
             cases he
             exact agree_of_agreeS (fun _ h' => agreeS_held1 h') o (hin (b' true) (hc _ _ hs'))
               v w b hx hb
-          | prim _ | opaq | never | set | list _ _ _ | refine _ _ | legacy _ | obj _ _ _ | union _ =>
+          | prim _ | opaq | never | set | list _ _ _ | refine _ _ | legacy | obj _ _ _ | union _ =>
             exact nomatch h) (fun _ _ _ => rfl)
       exact ⟨hrows, rformC hR hrows fun _ _ h => nomatch h⟩
-    | legacy _ =>
+    | legacy =>
       have hrows := guard_at (τ := τ) laws hR hx
         (fun _ _ _ _ _ _ h _ => nomatch h) (fun _ _ _ => rfl)
       exact ⟨hrows, rformC hR hrows fun _ _ h => nomatch h⟩

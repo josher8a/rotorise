@@ -2556,7 +2556,7 @@ describe('the generated pool, against the model', () => {
                     ).length,
                 }).toEqual({
                     slots: { kept: 2952, repicked: 140, lost: 249, gained: 9 },
-                    removed: 44954,
+                    removed: 44937,
                     removedNamedRows: 140,
                     removedSlices: 33,
                 })
@@ -2880,7 +2880,7 @@ describe('the generated pool, against the model', () => {
                 ),
             }).toEqual({
                 recursiveEntry: 20,
-                meetRefuse: 5,
+                meetRefuse: 4,
                 rest: 1,
                 numberTag: 1,
                 readersOfTheNumberTag: 648,

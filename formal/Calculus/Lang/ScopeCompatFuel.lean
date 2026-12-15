@@ -139,7 +139,7 @@ theorem rightC_noLeaf {restart restart' fam fam' : Graph B NR → Bool}
     | obj _ _ _ => exact hf _ h
     | opaq => exact hf _ h
     | held _ _ _ => exact hf _ h
-    | legacy _ => exact hf _ h
+    | legacy => exact hf _ h
 
 omit [Mean B] [Leaf B] in
 /-- The slot of an object of terms with no leaf has no leaf. -/
@@ -269,7 +269,7 @@ theorem goW_noLeaf (prev prev' : Tbl NL NR → Graph B NL → Graph B NR → Boo
         (congrArg (List.all _) (funext fun p => ih p (noLeaf_child hx p) y hy))
     | prim g => exact rightC_noLeaf (fun y' _ => rfl) y hy
     | opaq => exact rightC_noLeaf (fun y' _ => rfl) y hy
-    | legacy r => exact rightC_noLeaf (fun y' _ => rfl) y hy
+    | legacy => exact rightC_noLeaf (fun y' _ => rfl) y hy
     | held s k₀ ks =>
       exact rightC_noLeaf (fun y' hy' => congrArg (fun t => cbaseG sL sR o _ y' || t)
         (famN_congr o (.held s k₀ ks) a hk y' hy')) y hy
@@ -365,7 +365,7 @@ theorem rowNever_C (ρL : Fin NL → Nat) : RowNever ρL (rowSpecC sL sR o ι) :
     | obj _ _ _ => rfl
     | opaq => rfl
     | held _ _ _ => rfl
-    | legacy _ => rfl
+    | legacy => rfl
 
 
 variable (ρL : Fin NL → Nat) (ρR : Fin NR → Nat)
@@ -443,7 +443,7 @@ theorem rowMono_C (F : Fueled sL sR ρL ρR) (hgL : ∀ i, Good (sL i)) (hgR : �
         rcases Bool.or_eq_true_iff.mp hfam with hc | hm
         · exact Bool.or_eq_true_iff.mpr (Or.inl hc)
         · exact nomatch hm
-      | legacy r =>
+      | legacy =>
         refine rightC_mono_u sR Good hU (fun y' _ _ hfam => ?_) y hy hgy hr h
         rcases Bool.or_eq_true_iff.mp hfam with hc | hm
         · exact Bool.or_eq_true_iff.mpr (Or.inl hc)

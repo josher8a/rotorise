@@ -529,7 +529,7 @@ describe('terms', () => {
         ])
         expect(module).toContain('(κ : Callers)')
         expect(module).toContain(
-            '(Scoped.Term.legacyFrom (Scoped.Graph.Term.string) ((Scoped.Graph.Term.held false (Scoped.Graph.Term.binary) (Scoped.Graph.Term.opaq) (.caller 0, false) [])) none)',
+            '(Scoped.Term.legacyFrom (Scoped.Graph.Term.string) ((Scoped.Graph.Term.held false (Scoped.Graph.Term.binary) (Scoped.Graph.Term.opaq) (.caller 0, false) [])))',
         )
         expect(refusal(() => leanClosedOf(migrated)).reason).toContain(
             'no evaluation vector',

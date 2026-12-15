@@ -78,8 +78,8 @@ def noLeafB {N : Nat} (t : Graph B N) : Bool := (List.finRange N).all fun j => !
 
 /-- **One operation beside a node**, at the test `f` of each position: the same operation, and
     each position passes `f` against the position of the node. Two primitives are one where the
-    order puts each below the other. A refinement, a `legacy` with a reader, a list and an object
-    have no test, because the signature decides no equality of a predicate or of a reader. -/
+    order puts each below the other. A refinement, a list and an object have no test, because the
+    signature decides no equality of a predicate. -/
 def sameN [LeafLe B] {NR : Nat} : (op : TOp B) → (op.Pos → Graph B NR → Bool) → Graph B NR → Bool
   | .prim g, _, .node (.prim g') _ => LeafLe.primLe g g' && LeafLe.primLe g' g
   | .opaq, _, .node .opaq _ => true
@@ -90,7 +90,7 @@ def sameN [LeafLe B] {NR : Nat} : (op : TOp B) → (op.Pos → Graph B NR → Bo
   | .held s k₀ ks, f, .node (.held s' k₀' ks') b =>
       decide ((⟨s, k₀ :: ks⟩ : (s : Bool) × List (B.G s × Bool)) = ⟨s', k₀' :: ks'⟩) &&
         f true (b true) && f false (b false)
-  | .legacy none, f, .node (.legacy none) b => f true (b true) && f false (b false)
+  | .legacy, f, .node (.legacy) b => f true (b true) && f false (b false)
   | _, _, _ => false
 
 /-- **One term in two scopes**, at a fuel: a leaf unfolds to its entry, and two nodes have the same
@@ -127,7 +127,7 @@ def rightS (restart fam : Graph B NR → Bool) : Graph B NR → Bool
   | .node .never _ => false
   | .node (.union m) a => fam (.node (.union m) a) ||
       (List.finRange m).any fun p => rightS restart fam (a p)
-  | .node (.legacy r) a => fam (.node (.legacy r) a) || rightS (fun _ => false) fam (a false)
+  | .node (.legacy) a => fam (.node (.legacy) a) || rightS (fun _ => false) fam (a false)
   | y => fam y
 
 /-- The family of the top: an `opaq` on the right accepts each datum. -/
@@ -197,7 +197,7 @@ def famSameS [LeafLe B] (x : Graph B NL) (y : Graph B NR) : Bool :=
 
 /-- The current and the stored term of a right `legacy`. -/
 def legacyKids : Graph B NR → Option (Graph B NR × Graph B NR)
-  | .node (.legacy _) b => some (b false, b true)
+  | .node (.legacy) b => some (b false, b true)
   | _ => none
 
 /-- **The family of a left `legacy`**: the same term; or a right term below which the current term
@@ -206,9 +206,9 @@ def legacyKids : Graph B NR → Option (Graph B NR × Graph B NR)
     term, and it reads where the current term reads or where the stored term reads. The fit of the
     host is the order of the meet, which reads the pairs of the stored term, so each rule asks for
     the stored term too. Each term holds no leaf, because each term is behind a wall. -/
-def famLegacyS [LeafLe B] (o : Orient) {r : Option B.R} (a : (TOp.legacy r (B := B)).Pos → Graph B NL)
-    (kid : (TOp.legacy r (B := B)).Pos → Graph B NR → Bool) (y : Graph B NR) : Bool :=
-  famSameS sL sR (.node (.legacy r) a) y ||
+def famLegacyS [LeafLe B] (o : Orient) (a : (TOp.legacy (B := B)).Pos → Graph B NL)
+    (kid : (TOp.legacy (B := B)).Pos → Graph B NR → Bool) (y : Graph B NR) : Bool :=
+  famSameS sL sR (.node (.legacy) a) y ||
     (noLeafB (a false) && noLeafB (a true) && kid false y && kid true y) ||
     (!o.c && noLeafB (a false) && noLeafB (a true) &&
       (legacyKids y).any fun t => kid false t.1 && kid true t.2)
@@ -238,7 +238,7 @@ def optsR : Nat → Graph B NR → List (Graph B NR)
   | 0, _ => []
   | n + 1, .leaf j => optsR n (sR j)
   | n + 1, .node (.union m) b => (List.finRange m).flatMap fun p => optsR n (b p)
-  | n + 1, .node (.legacy r) b => .node (.legacy r) b :: optsR n (b false)
+  | n + 1, .node (.legacy) b => .node (.legacy) b :: optsR n (b false)
   | _ + 1, y => [y]
 
 def unionOf (l : List (Graph B NR)) : Graph B NR := .node (.union l.length) fun p => l.get p
@@ -329,8 +329,8 @@ def rowSpecS [LeafLe B] (o : Orient) : Row sL sR where
         decompListS (NL := NL) sR kid y
     | .held s k₀ ks, a, _, kid =>
       rightS sR (rs (.node (.held s k₀ ks) a)) (famHeldS sL sR o a kid) y
-    | .legacy r, a, _, kid =>
-      rightS sR (rs (.node (.legacy r) a)) (famLegacyS sL sR o a kid) y
+    | .legacy, a, _, kid =>
+      rightS sR (rs (.node (.legacy) a)) (famLegacyS sL sR o a kid) y
     | op, a, _, _ => rightS sR (rs (.node op a)) famTop y
 
 /-- **The walk at a fuel**, the walk of the row of containment at the orientation. -/
@@ -466,14 +466,14 @@ theorem extendRead_acc {V M : Type} (c : Codec V M) (r : V → Option V) :
 
 /-- **A `legacy` accepts where one of its terms accepts**: it writes as its current term, and it
     reads where the current term reads or where the stored term reads. -/
-theorem legacy_acc_split (r : Option S.sig.R) (a : Bool → Mean.C S.sig) (v : Mean.V (B := S.sig))
-    (h : ((TOp.run τ (.legacy r) a).f o v).isSome = true) :
+theorem legacy_acc_split (a : Bool → Mean.C S.sig) (v : Mean.V (B := S.sig))
+    (h : ((TOp.run τ (.legacy) a).f o v).isSome = true) :
     ((a false).f o v).isSome = true ∨ (o.c = true ∧ ((a true).f o v).isSome = true) := by
   obtain ⟨⟨c, s⟩, hcs⟩ := o
   cases c <;> cases s
   · exact absurd rfl hcs
   · exact Or.inl h
-  · have h' : ((TOp.run τ (.legacy r) a).f Orient.dual v).isSome = true := h
+  · have h' : ((TOp.run τ (.legacy) a).f Orient.dual v).isSome = true := h
     simp only [TOp.run, Codec.extendRead, Codec.ofEP] at h'
     cases hp : (a false).p v with
     | some _ => exact Or.inl (by show ((a false).p v).isSome = true; rw [hp]; rfl)
@@ -513,7 +513,7 @@ theorem rightS_acc {NR : Nat} (dR : GSys τ NR) {restart fam : Graph S.sig NR �
       · exact hfam _ h
       · exact union_of_acc dR a p
           (ih p n hres (fun k hk => hn k (Flat.ulv_node_iff.mpr ⟨rfl, p, hk⟩)) hp)
-    | legacy r =>
+    | legacy =>
       simp only [rightS, Bool.or_eq_true] at h
       rcases h with h | h
       · exact hfam _ h
@@ -528,7 +528,7 @@ theorem famTop_acc {N : Nat} (d : GSys τ N) :
   | .node .opaq _, _ => by rw [mng_of_eval d Eval.opaq]; rfl
   | .leaf _, h => nomatch h
   | .node (.prim _) _, h | .node .never _, h | .node .set _, h | .node (.list _ _ _) _, h
-  | .node (.refine _ _) _, h | .node (.held _ _ _) _, h | .node (.legacy _) _, h
+  | .node (.refine _ _) _, h | .node (.held _ _ _) _, h | .node (.legacy) _, h
   | .node (.obj _ _ _) _, h | .node (.union _) _, h => nomatch h
 
 /-- **A right `legacy` accepts what its current term accepts**, at each orientation. -/
@@ -540,7 +540,7 @@ theorem legacyKids_acc {N : Nat} (d : GSys τ N) :
   | leaf _ => exact nomatch h
   | node op b =>
     cases op with
-    | legacy r =>
+    | legacy =>
       simp only [legacyKids, Option.some.injEq] at h
       subst h
       exact extendRead_acc _ _ o u hu
@@ -764,7 +764,7 @@ theorem optsR_acc {N : Nat} (d : GSys τ N) (w : Mean.V (B := S.sig)) :
       have h' : t ∈ (List.finRange m).flatMap fun p => optsR d.sys n (b p) := h
       obtain ⟨p, _, hp⟩ := List.mem_flatMap.mp h'
       exact union_of_acc d b p (optsR_acc d w n _ t hp ht)
-    | legacy r =>
+    | legacy =>
       simp only [optsR, List.mem_cons] at h
       rcases h with rfl | hp
       · exact ht
@@ -1182,7 +1182,7 @@ theorem rightS_of_fam {NR : Nat} (sR : Fin NR → Graph S.sig NR) (restart fam :
     cases op with
     | never => rw [hnev] at h; exact nomatch h
     | union m => simp [rightS, h]
-    | legacy r => simp [rightS, h]
+    | legacy => simp [rightS, h]
     | prim _ | opaq | set | list _ _ _ | refine _ _ | held _ _ _ | obj _ _ _ => exact h
 
 omit [Sem S] in
@@ -1227,7 +1227,7 @@ theorem run_f_congr {op : TOp S.sig} {a b : op.Pos → Mean.C S.sig} (h : ∀ p,
   | prim _ | opaq | never | refine _ _ | union _ => exact hkeep rfl
   | set | list _ _ _ | obj _ _ _ => exact hdown rfl
   | held s k₀ ks => simp only [TOp.run, held1, refine2, adapt2, Codec.e, Codec.p, h true, h false]
-  | legacy r =>
+  | legacy =>
     simp only [TOp.run, Codec.extendRead, Codec.ofEP, Codec.e, Codec.p, h true, h false]
 
 /-- **One term has one map in two systems**: where `sameG` admits two terms, a leaf unfolds to its
@@ -1257,22 +1257,22 @@ theorem sameG_f (laws : SLaws S o) {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ
     | prim g' =>
       simp only [sameG, sameN, Bool.and_eq_true] at h
       exact congrArg Codec.f (laws.primEq g g' h.1 h.2)
-    | opaq | never | set | list _ _ _ | refine _ _ | held _ _ _ | legacy _ | obj _ _ _
+    | opaq | never | set | list _ _ _ | refine _ _ | held _ _ _ | legacy | obj _ _ _
     | union _ => exact nomatch h
   | opaq =>
     cases op' with
     | opaq => rfl
-    | prim _ | never | set | list _ _ _ | refine _ _ | held _ _ _ | legacy _ | obj _ _ _
+    | prim _ | never | set | list _ _ _ | refine _ _ | held _ _ _ | legacy | obj _ _ _
     | union _ => exact nomatch h
   | never =>
     cases op' with
     | never => rfl
-    | prim _ | opaq | set | list _ _ _ | refine _ _ | held _ _ _ | legacy _ | obj _ _ _
+    | prim _ | opaq | set | list _ _ _ | refine _ _ | held _ _ _ | legacy | obj _ _ _
     | union _ => exact nomatch h
   | set =>
     cases op' with
     | set => exact hrun .set a b fun _ => ih (a ()) (b ()) h
-    | prim _ | opaq | never | list _ _ _ | refine _ _ | held _ _ _ | legacy _ | obj _ _ _
+    | prim _ | opaq | never | list _ _ _ | refine _ _ | held _ _ _ | legacy | obj _ _ _
     | union _ => exact nomatch h
   | union m =>
     cases op' with
@@ -1284,7 +1284,7 @@ theorem sameG_f (laws : SLaws S o) {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ
         exact hrun (.union m) a b fun p =>
           ih (a p) (b p) (List.all_eq_true.mp h p (List.mem_finRange p))
       · exact nomatch h
-    | prim _ | opaq | never | set | list _ _ _ | refine _ _ | held _ _ _ | legacy _
+    | prim _ | opaq | never | set | list _ _ _ | refine _ _ | held _ _ _ | legacy
     | obj _ _ _ => exact nomatch h
   | held s k₀ ks =>
     cases op' with
@@ -1295,23 +1295,17 @@ theorem sameG_f (laws : SLaws S o) {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ
       exact hrun (.held s k₀ ks) a b fun
         | true => ih (a true) (b true) h1
         | false => ih (a false) (b false) h2
-    | prim _ | opaq | never | set | list _ _ _ | refine _ _ | legacy _ | obj _ _ _
+    | prim _ | opaq | never | set | list _ _ _ | refine _ _ | legacy | obj _ _ _
     | union _ => exact nomatch h
-  | legacy r =>
-    cases r with
-    | some _ => exact nomatch h
-    | none =>
-      cases op' with
-      | legacy r' =>
-        cases r' with
-        | some _ => exact nomatch h
-        | none =>
-          simp only [sameG, sameN, Bool.and_eq_true] at h
-          exact hrun (.legacy none) a b fun
-            | true => ih (a true) (b true) h.1
-            | false => ih (a false) (b false) h.2
-      | prim _ | opaq | never | set | list _ _ _ | refine _ _ | held _ _ _ | obj _ _ _
-      | union _ => exact nomatch h
+  | legacy =>
+    cases op' with
+    | legacy =>
+      simp only [sameG, sameN, Bool.and_eq_true] at h
+      exact hrun (.legacy) a b fun
+        | true => ih (a true) (b true) h.1
+        | false => ih (a false) (b false) h.2
+    | prim _ | opaq | never | set | list _ _ _ | refine _ _ | held _ _ _ | obj _ _ _
+    | union _ => exact nomatch h
   | list _ _ _ | refine _ _ | obj _ _ _ => exact nomatch h
 
 /-- The family of a primitive that accepts the datum accepts the datum: the law of the order, or
@@ -1323,7 +1317,7 @@ theorem famPrimS_acc (laws : SLaws S o) {N : Nat} (d : GSys τ N) {g : S.sig.Gro
   | .node .opaq _, _ => by rw [mng_of_eval d Eval.opaq]; rfl
   | .leaf _, h => nomatch h
   | .node .never _, h | .node .set _, h | .node (.list _ _ _) _, h
-  | .node (.refine _ _) _, h | .node (.held _ _ _) _, h | .node (.legacy _) _, h
+  | .node (.refine _ _) _, h | .node (.held _ _ _) _, h | .node (.legacy) _, h
   | .node (.obj _ _ _) _, h | .node (.union _) _, h => nomatch h
 
 variable {NL NR : Nat} {cL : Closed S.sig NL} {cR : Closed S.sig NR}
@@ -1525,7 +1519,7 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
             (op := .set) (op' := .set) rfl rfl
             (set_below (τ := τ) hsub (hchild () (b ()) (hc _ _ h.2)))
             v (by omega) (Option.isSome_iff_exists.mpr ⟨w, hx⟩)
-        | prim _ | never | list _ _ _ | obj _ _ _ | refine _ _ | held _ _ _ | legacy _ | union _ =>
+        | prim _ | never | list _ _ _ | obj _ _ _ | refine _ _ | held _ _ _ | legacy | union _ =>
           exact nomatch h
     | list n s m =>
       have hlist : ∀ (a' : (TOp.list n s m).Pos → Graph S.sig NL)
@@ -1556,7 +1550,7 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
                 (by rw [hT₂]; rfl), ?_⟩
             exact List.forall₂_map_left_iff.mpr (List.forall₂_map_right_iff.mpr
               (hF.imp fun p t hpt => hp p t hpt))
-          | prim _ | never | set | obj _ _ _ | refine _ _ | held _ _ _ | legacy _ | union _ =>
+          | prim _ | never | set | obj _ _ _ | refine _ _ | held _ _ _ | legacy | union _ =>
             exact nomatch h
       have hv : ((mng τ (Closed.toG τ cL) (.node (.list n s m) a)).f o v).isSome = true :=
         Option.isSome_iff_exists.mpr ⟨w, hx⟩
@@ -1606,9 +1600,9 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
               (c' := mng τ (Closed.toG τ cR) (b true)) (P := mng τ (Closed.toG τ cL) (a false))
               (P' := mng τ (Closed.toG τ cR) (b false)) (w := (τ s).word (k₀ :: ks)) hs
               (hin true hn₁ hk₁) (hin false hn₂ hk₂) v (Option.isSome_iff_exists.mpr ⟨w, hx⟩)
-        | prim _ | never | set | list _ _ _ | obj _ _ _ | refine _ _ | legacy _ | union _ =>
+        | prim _ | never | set | list _ _ _ | obj _ _ _ | refine _ _ | legacy | union _ =>
           exact nomatch h
-    | legacy r =>
+    | legacy =>
       refine node_at hR (fam := fun Rc => famLegacyS cL.graph cR.graph o a fun p => Rc (a p))
         (fun Rc hc y h => ?_) fun _ _ _ => rfl
       simp only [famLegacyS, famSameS, Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true',
@@ -1619,7 +1613,7 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
         intro p t hn hr u hu
         obtain ⟨w', hw'⟩ := Option.isSome_iff_exists.mp hu
         exact (ih p (noLeaf_of_noLeafB hn) o u rfl w' hw').2 t (hc _ _ hr)
-      have hsplit := legacy_acc_split (τ := τ) (o := o) r
+      have hsplit := legacy_acc_split (τ := τ) (o := o)
         (fun p => mng τ (Closed.toG τ cL) (a p)) v (Option.isSome_iff_exists.mpr ⟨w, hx⟩)
       rcases h with ((h | h) | ⟨⟨⟨hn, hn'⟩, hk⟩, hk'⟩) | ⟨⟨⟨hoc, hn⟩, _⟩, t, ht, hk, _⟩
       · exact famTop_acc _ y h

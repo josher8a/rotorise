@@ -167,7 +167,6 @@ abbrev dynSig : Alg.Sig where
   decG
     | false => inferInstanceAs (DecidableEq DynGen)
     | true => inferInstanceAs (DecidableEq Empty)
-  R := Attr → Option Value
   K := Value
   decK := inferInstanceAs (DecidableEq Value)
 
@@ -199,7 +198,6 @@ abbrev dynSyn : Alg.Syn := ⟨dynSig, .host⟩
   list := some dList
   map := some dMap
   set := some dSet
-  read := id
   const := id
 
 /-- **The one stored table of DynamoDB**: the store names no generator. -/

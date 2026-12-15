@@ -112,7 +112,6 @@ top reads every datum and sends each datum to itself.
 | the primitives and their codecs | `Sig.Ground`, `Mean.ground`, `Mean.lawful_ground` | `Ground`, `groundCodec` | `JMember`, `ground` |
 | the predicates | `Sig.P`, `Mean.eval`, and the truth `Mean.truth`, at each absolute side | `Pred`, `Pred.eval`; the stored side names the truth `()` alone | a function on `Json` |
 | the generators of the adapters | `Sig.G`, `Sig.decG`, at each absolute side | `DynGen` | `Empty` |
-| the older readers | `Sig.R`, `Mean.read` | `Attr → Option Value`, read as itself | `Json → Option Json`, read as itself |
 | the constants of a fill slot | `Sig.K`, `Mean.const` | `Value`, read as itself | `Json`, read as itself |
 | the depth | `Mean.d`, one function of the carrier | `Attr.depth` | a constant |
 | the list and map formers | `Mean.list` as a `ListA`, `Mean.map` as a `MapA`: one prism of the carrier | `dList`, `dMap` | none |
@@ -758,17 +757,14 @@ give up. The denotation of a numeric literal **is** the literal codec by reducti
 that asks is the domain of the read half exactly.
 
 An alternate reader is `Term.legacyFrom`, and its codec is `Codec.extendRead`. The term holds a
-current term, a stored term, and a read map from a value of the stored term to a value of the
-current term. `Codec.extendRead` tries the current reader first, then the stored term and the read
-map, and it passes only what the current codec writes. The read view of `legacy` is the union of
-the views of its two terms, so an option of a union beside a `legacy` is decided against both terms.
-A bare older codec is a stored term with the identity map, and `Term.legacy` is the case where the
-stored term is `opaq`. The host builds each `legacy` with the identity map: an older form of
-another type is a `held` of a caller in the stored term, and the read map of the caller pair
-migrates the value. A `legacy` is built only where its declaration shows one pipe at each stored
-attribute: the stored term reads no attribute that the current term reads, or the map is the
-identity and the two terms read one value at each attribute that both read. The current term
-answers first, so a map that is not the identity never runs at a shared attribute.
+current term and a stored term, and the stored term reads its attribute as the value of the
+current term. `Codec.extendRead` tries the current reader first, then the stored term, and it
+passes only what the current codec writes. The read view of `legacy` is the union of the views of
+its two terms, so an option of a union beside a `legacy` is decided against both terms. An older
+form of another type is a `held` of a caller in the stored term, and the read map of the caller
+pair migrates the value. A `legacy` is built only where its declaration shows one pipe at each
+stored attribute: the stored term reads no attribute that the current term reads, or the two
+terms read one value at each attribute that both read.
 `Closed.legacyOk` decides the rule, and `Closed.legacyOk_sound` states what the rule guarantees.
 
 **An alternate reader is a retraction, and no partial isomorphism.** `Lawful` is the inverse law at

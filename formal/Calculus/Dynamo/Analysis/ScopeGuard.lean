@@ -87,7 +87,7 @@ def memAt (k : Fin N → Option Member) : Alg.Scoped.Graph dynSig N → Option M
   | .node (.prim (.literal g _)) _ => some g.member
   | .node (.held s _ _) a => bif s then memAt k (a false) else memAt k (a true)
   | .node (.refine _ _) a => memAt k (a ())
-  | .node (.legacy _) a => oneMember [memAt k (a true), memAt k (a false)]
+  | .node (.legacy) a => oneMember [memAt k (a true), memAt k (a false)]
   | .node (.union _) a => oneMember (List.ofFn fun p => memAt k (a p))
   | .node (.obj _ _ _) _ => some .M
   | .node (.list _ _ _) _ => some .L
@@ -102,7 +102,7 @@ def bitsAt (km : Fin N → Option Member) (kv : Fin N → List Seg → Test → 
   | .node .never _, _, _ => (false, false)
   | .node (.held s _ _) a, π, t => bif s then bitsAt km kv (a false) π t else bitsAt km kv (a true) π t
   | .node (.refine _ _) a, π, t => bitsAt km kv (a ()) π t
-  | .node (.legacy _) a, π, t => bitsJoin (bitsAt km kv (a true) π t) (bitsAt km kv (a false) π t)
+  | .node (.legacy) a, π, t => bitsJoin (bitsAt km kv (a true) π t) (bitsAt km kv (a false) π t)
   | .node (.union _) a, π, t =>
       (List.ofFn fun p => bitsAt km kv (a p) π t).foldr bitsJoin (false, false)
   | .node (.obj fs md s) a, .name n :: π, t =>
@@ -158,7 +158,7 @@ def membersAt : Nat → Alg.Scoped.Graph dynSig N → List (Alg.Scoped.Graph dyn
   | 0, t => [t]
   | n + 1, .leaf j => membersAt n (sys j)
   | n + 1, .node (.held s _ _) a => bif s then membersAt n (a false) else membersAt n (a true)
-  | n + 1, .node (.legacy _) a => membersAt n (a true) ++ membersAt n (a false)
+  | n + 1, .node (.legacy) a => membersAt n (a true) ++ membersAt n (a false)
   | n + 1, .node (.union _) a => (List.ofFn fun p => membersAt n (a p)).flatten
   | _ + 1, .node .never _ => []
   | _ + 1, t => [t]
@@ -315,7 +315,7 @@ theorem memAt_sound {km : Fin N → Option Member}
   | .node (.held true _ _) a, _, h, A, hA => memAt_sound hk (a false) h A hA
   | .node (.refine p pA) a, m, h, A, hA =>
       memAt_sound hk (a ()) h A (storedAt_refine α sys e hA)
-  | .node (.legacy r) a, m, h, A, hA => by
+  | .node (.legacy) a, m, h, A, hA => by
       have hu := storedAt_union α sys e 2 (fun (p : Fin 2) => a (decide (p = 0))) A
       have hA' : ((storedAt α sys e (.node (.union 2) fun (p : Fin 2) => a (decide (p = 0)))).p A).isSome = true := hA
       rw [hu, List.any_eq_true] at hA'
@@ -561,7 +561,7 @@ theorem bitsAt_sound {km : Fin N → Option Member} {kv : Fin N → List Seg →
   | .node (.held true _ _) a, π, t, A, hA => bitsAt_sound hkm hkv (a false) π t A hA
   | .node (.refine _ _) a, π, t, A, hA =>
       bitsAt_sound hkm hkv (a ()) π t A (storedAt_refine α sys e hA)
-  | .node (.legacy r) a, π, t, A, hA => by
+  | .node (.legacy) a, π, t, A, hA => by
       have hu := storedAt_union α sys e 2 (fun (p : Fin 2) => a (decide (p = 0))) A
       have hA' : ((storedAt α sys e (.node (.union 2) fun (p : Fin 2) => a (decide (p = 0)))).p A).isSome = true := hA
       rw [hu, List.any_eq_true] at hA'
@@ -707,7 +707,7 @@ theorem membersAt_cover : ∀ (n : Nat) (t : Alg.Scoped.Graph dynSig N) (A : Att
       membersAt_cover n (sys j) A ((storedAt_leaf α sys e hfix j A).symm.trans hA)
   | n + 1, .node (.held false _ _) a, A, hA => membersAt_cover n (a true) A hA
   | n + 1, .node (.held true _ _) a, A, hA => membersAt_cover n (a false) A hA
-  | n + 1, .node (.legacy r) a, A, hA => by
+  | n + 1, .node (.legacy) a, A, hA => by
       have hu := storedAt_union α sys e 2 (fun (p : Fin 2) => a (decide (p = 0))) A
       have hA' : ((storedAt α sys e (.node (.union 2) fun (p : Fin 2) => a (decide (p = 0)))).p A).isSome = true := hA
       rw [hu, List.any_eq_true] at hA'

@@ -70,7 +70,7 @@ private def tagOf {N : Nat} : Alg.Scoped.Graph dynSig N → Nat
   | .node (.list _ _ _) _ => 5
   | .node (.refine _ _) _ => 6
   | .node (.held _ _ _) _ => 7
-  | .node (.legacy _) _ => 8
+  | .node (.legacy) _ => 8
   | .node (.obj _ _ _) _ => 9
   | .node (.union _) _ => 10
 

@@ -190,7 +190,7 @@ theorem rightC_wit {NR : Nat} (dR : GSys τ NR) (P : Mean.V (B := S.sig) → Pro
     | obj _ _ _ => exact hf _ hF rfl h
     | opaq => exact nomatch hF
     | held _ _ _ => exact nomatch hF
-    | legacy _ => exact nomatch hF
+    | legacy => exact nomatch hF
 
 
 omit [Leaf S.sig] in
@@ -552,7 +552,7 @@ theorem row_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (wl : WLaws S 
     | refine _ _ => exact nomatch hx
     | opaq => exact nomatch hx
     | held _ _ _ => exact nomatch hx
-    | legacy _ => exact nomatch hx
+    | legacy => exact nomatch hx
     | union m =>
       simp_rowG at h
       simp only [Frag] at hx

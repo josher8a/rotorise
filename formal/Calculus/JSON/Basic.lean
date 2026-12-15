@@ -101,7 +101,6 @@ abbrev jsonSig : Alg.Sig where
   P _ := Json → Bool
   G _ := Empty
   decG _ := inferInstance
-  R := Json → Option Json
   K := Json
   decK := inferInstanceAs (DecidableEq Json)
 
@@ -130,7 +129,6 @@ instance jsonSem : Alg.Mean jsonSig where
   list := none
   map := none
   set := none
-  read := id
   const := id
 
 /-- **The one table of JSON**: the universe names no generator, so it has no `held`. -/

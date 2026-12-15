@@ -180,33 +180,30 @@ decoded|refuse|14b76f2a1d|at(narrow(at(C.p14b76f2a1d_w, ["r", "b"]), union([obje
 decoded|refuse|14b76f2a1d|at(narrow(at(C.p14b76f2a1d_w, ["r", "b"]), union([object({ x: string("p") }), object({ y: string("x") })])), []) foreign 1
 decoded|refuse|14b76f2a1d|at(narrow(at(C.p14b76f2a1d_w, ["r", "b"]), union([object({ y: string("a") }), object({ y: string("p") })])), []) foreign 1
 decoded|refuse|b3aa5bd4bf|Decoded of the codec = { a: "x", c: "y" }
+drop|refuse|0472e2eb70|drop({ y: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|0a9afa9e26|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|0a9afa9e26|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|0b31367e7b|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|12e84a2b0e|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
-drop|refuse|18b05d4b19|drop({ petIds: list(string) }) member 1
-drop|refuse|18b05d4b19|drop({ petIds: list(string, spread(string)) }) member 0
-drop|refuse|18b05d4b19|drop({ petIds: list(string, spread(string)) }) member 1
 drop|refuse|1c08f9717b|drop({ y: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|1d2354fee9|drop({ b: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|1d2354fee9|drop({ b: binary(new Uint8Array([1, 2])) }) member 2
-drop|refuse|22c5630b8b|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
+drop|refuse|1f24a89ba3|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|23f685b5e3|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|27051d14cf|drop({ y: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|295f4fd07f|drop({ y: binary(new Uint8Array([1, 2])) }) member 2
-drop|refuse|30cbe716c2|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
-drop|refuse|387fd1f2db|drop({ x: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|3aaa9e5a7f|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|3d92ff3eff|drop({ herd: array(object({ kind: string("cat") })) }) member 0
 drop|refuse|3d92ff3eff|drop({ herd: array(object({ kind: string("cat") })) }) member 1
 drop|refuse|3d92ff3eff|drop({ herd: array(object({ kind: string("dog") })) }) member 0
 drop|refuse|3d92ff3eff|drop({ herd: array(object({ kind: string("dog") })) }) member 1
-drop|refuse|3f7e7a7af0|drop({ x: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|475f646cfc|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|495a113202|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|4d6c15d88e|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|4d6c15d88e|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
+drop|refuse|4f77c44de3|drop({ a: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|517a256cfc|drop({ a: binary(new Uint8Array([1, 2])) }) member 0
+drop|refuse|5af2417eda|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|6186394781|drop({ n: decimal("1") }) member 1
 drop|refuse|6186394781|drop({ n: decimal("2.5") }) member 1
 drop|refuse|6186394781|drop({ n: string("A") }) member 1
@@ -217,19 +214,17 @@ drop|refuse|6186394781|drop({ n: string("p") }) member 1
 drop|refuse|6186394781|drop({ n: string("q") }) member 1
 drop|refuse|6186394781|drop({ n: string("x") }) member 1
 drop|refuse|6186394781|drop({ n: string("y") }) member 1
+drop|refuse|636916fade|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
+drop|refuse|63bd3f1eb8|drop({ x: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|6b66abcf53|drop({ a: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|7472f19e62|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|76445e87e4|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
-drop|refuse|785dc6334b|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|7d2b56f8f1|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|7d2b56f8f1|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|7e2be6907d|drop({ a: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|8170c59f63|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
-drop|refuse|8501173af6|drop({ a: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|86a481146c|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|878048694a|drop({ a: binary(new Uint8Array([1, 2])) }) member 0
-drop|refuse|8a8a7f445b|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
-drop|refuse|8a8a7f445b|drop({ x: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|9d5d0ab80a|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|9ee85304d3|drop({ y: binary(new Uint8Array([1, 2])) }) member 4
 drop|refuse|a0fc99aa07|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
@@ -243,8 +238,8 @@ drop|refuse|a4f32d62c8|drop({ n: string("p") }) member 1
 drop|refuse|a4f32d62c8|drop({ n: string("q") }) member 1
 drop|refuse|a4f32d62c8|drop({ n: string("x") }) member 1
 drop|refuse|a4f32d62c8|drop({ n: string("y") }) member 1
+drop|refuse|a7c8312ed0|drop({ x: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|bd18a379f8|drop({ b: binary(new Uint8Array([1, 2])) }) member 1
-drop|refuse|c610406cfc|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|c6a73c69dd|drop({ y: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|c6a73c69dd|drop({ y: binary(new Uint8Array([1, 2])) }) member 5
 drop|refuse|cc16a3791b|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
@@ -252,10 +247,16 @@ drop|refuse|d3bcc39ef9|drop({ a: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|d66184750c|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|e02a4bbbc5|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|e02a4bbbc5|drop({ y: binary(new Uint8Array([1, 2])) }) member 3
-drop|refuse|ee8c54d4c0|drop({ y: binary(new Uint8Array([1, 2])) }) member 2
+drop|refuse|ecbcd916f7|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
+drop|refuse|ecbcd916f7|drop({ x: binary(new Uint8Array([1, 2])) }) member 2
 drop|refuse|f39471d765|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
 drop|refuse|f7d193df2d|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
 drop|refuse|f7d193df2d|drop({ y: binary(new Uint8Array([1, 2])) }) member 1
+drop|refuse|fe07081bef|drop({ petIds: list(string) }) member 1
+drop|refuse|fe07081bef|drop({ petIds: list(string, spread(string)) }) member 0
+drop|refuse|fe07081bef|drop({ petIds: list(string, spread(string)) }) member 1
+drop|refuse|ffb8898e4f|drop({ x: binary(new Uint8Array([1, 2])) }) member 0
+exclude|refuse|0472e2eb70|exclude({ y: binary(new Uint8Array([1, 2])) }) member 2
 exclude|refuse|0a9afa9e26|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|0b31367e7b|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|12e84a2b0e|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
@@ -270,14 +271,14 @@ exclude|refuse|475f646cfc|exclude({ y: binary(new Uint8Array([1, 2])) }) member 
 exclude|refuse|495a113202|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|4d6c15d88e|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|4d6c15d88e|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
+exclude|refuse|4f77c44de3|exclude({ a: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|51086640d5|exclude({ tree: object({ kind: string("branch"), kids: object({ kind: string("leaf") }) }) }) member 0
+exclude|refuse|5af2417eda|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|6b66abcf53|exclude({ a: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|7472f19e62|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|76445e87e4|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
-exclude|refuse|785dc6334b|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|7d2b56f8f1|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|7d2b56f8f1|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
-exclude|refuse|8501173af6|exclude({ a: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|86a481146c|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|9d5d0ab80a|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|9ee85304d3|exclude({ y: binary(new Uint8Array([1, 2])) }) member 4
@@ -288,22 +289,16 @@ exclude|refuse|c6a73c69dd|exclude({ y: binary(new Uint8Array([1, 2])) }) member 
 exclude|refuse|d66184750c|exclude({ x: binary(new Uint8Array([1, 2])) }) member 0
 exclude|refuse|e02a4bbbc5|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|e02a4bbbc5|exclude({ y: binary(new Uint8Array([1, 2])) }) member 3
-exclude|refuse|ee8c54d4c0|exclude({ y: binary(new Uint8Array([1, 2])) }) member 2
 exclude|refuse|f39471d765|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 exclude|refuse|f7d193df2d|exclude({ y: binary(new Uint8Array([1, 2])) }) member 1
 keyUpdates|accept|79493f2f|T_dotted_dottedList.keyUpdates(chGhost).call
 keyUpdates|accept|79493f2f|T_dotted_dottedList.keyUpdates(chStr).call
 key|accept|b869b9a6|T_plain_list2_sep.key(SK,sLit,narrow).result
 key|accept|f1510f52|T_plain_list2.key(SK,sLit,narrow).result
-meetvalue|accept|059bb993c7|meet(m059bb993c7_l, m059bb993c7_r) { k: "p", s: "y", y: orThrow(DynamoNumber.from("1")), m: false }
-meetvalue|accept|059bb993c7|meet(m059bb993c7_l, m059bb993c7_r) { k: "p", s: "y", y: orThrow(DynamoNumber.from("1")), m: {  } }
-meetvalue|accept|059bb993c7|meet(m059bb993c7_l, m059bb993c7_r) { k: "p", s: "y", y: orThrow(DynamoNumber.from("2.5")), m: true }
+meet|accept|0182aed9b9|meet(m0182aed9b9_l, m0182aed9b9_r)
 meet|accept|02cf7302f5|meet(m02cf7302f5_l, m02cf7302f5_r)
-meet|accept|05db46a23e|meet(m05db46a23e_l, m05db46a23e_r)
-meet|accept|068f15ce07|meet(m068f15ce07_l, m068f15ce07_r)
 meet|accept|06d77e7849|meet(m06d77e7849_l, m06d77e7849_r)
-meet|accept|07e66c1734|meet(m07e66c1734_l, m07e66c1734_r)
-meet|refuse|09ff6a8a2b|meet(m09ff6a8a2b_l, m09ff6a8a2b_r)
+meet|accept|08792b8e8c|meet(m08792b8e8c_l, m08792b8e8c_r)
 meet|refuse|26fd3c2238|meet(m26fd3c2238_l, m26fd3c2238_r)
 path|accept|8726a2d013|at(C.p8726a2d013_w, ["r", "a", "b"])
 path|accept|8726a2d013|at(narrow(at(C.p8726a2d013_w, ["r", "a"]), object({ b: string("a") })), ["b"])

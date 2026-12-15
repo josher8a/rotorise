@@ -38,7 +38,7 @@ def TOp.rule : (o : TOp B) → (o.Pos → Mean.C B) → (o.Pos → Mean.V (B := 
   | .held s k₀ ks, cod, T, μ => some (fun v =>
       T true ((PairAt.one s ((τ s).word (k₀ :: ks)) false).1 v) ∧
         (false != s || ((cod false).e v).isSome), μ true)
-  | .legacy _, _, _, _ => none
+  | .legacy, _, _, _ => none
   | .obj fs md s, _, T, _ =>
       if (keyPos fs).all (fun x => !(md x).isFill) then
         (Mean.map (B := B)).map fun F =>
@@ -129,7 +129,7 @@ theorem TOp.lawful {o : TOp B} {a : o.Pos → Mean.C B} {a' : o.Pos → Mean.C B
       · intro c hc; obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact ha _
   | refine p pA => exact (ha ()).refine2 _ _
   | held s k₀ ks => exact (ha true).held1 _ hob
-  | legacy r => exact nomatch hr
+  | legacy => exact nomatch hr
   | obj fs md s =>
     simp only [TOp.rule] at hr
     split at hr
@@ -233,12 +233,12 @@ theorem Closed.meaning_lawful {N : Nat} (d : Closed B N) (hty : Closed.Typed τ 
 
 /-! ## No rule for a `legacy` or a `fill` -/
 
-/-- A closed codec of one entry: a `legacy` reader over the identity. -/
-def legacyClosed (r : B.R) : Closed B 1 :=
-  fun i => Term.legacy (w := 1) (k := i) (.node .opaq Empty.elim) r
+/-- A closed codec of one entry: a `legacy` over the identity. -/
+def legacyClosed : Closed B 1 :=
+  fun i => Term.legacyFrom (w := 1) (k := i) (.node .opaq nofun) (.node .opaq nofun)
 
 /-- **A closed codec with a `legacy` is not typed**: the rule of `legacy` answers `none`. -/
-theorem legacyClosed_untyped (r : B.R) : ¬ Closed.Typed τ (legacyClosed r) := fun h => by
+theorem legacyClosed_untyped : ¬ Closed.Typed τ (legacyClosed (B := B)) := fun h => by
   unfold legacyClosed Closed.Typed at h
   obtain ⟨T, μ, ht⟩ := h 0
   cases ht with

@@ -796,7 +796,7 @@ const leanTermCore = (t: Term, at: string, scope: Cursor): string => {
                   )
         case 'legacy':
             // the older term holds the current type, which the model writes as the reader `none`
-            return `(${pre(scope)}Term.legacyFrom (${leanTermOfTerm(t.inner, at, below(scope, t))}) (${leanTermOfTerm(t.from, at, below(scope, t))}) none)`
+            return `(${pre(scope)}Term.legacyFrom (${leanTermOfTerm(t.inner, at, below(scope, t))}) (${leanTermOfTerm(t.from, at, below(scope, t))}))`
     }
 }
 
@@ -3160,7 +3160,7 @@ const evaluationForms = {
         ok: 'admitsOk',
     },
     legacyOk: {
-        type: '(Closed × Closed × Option (Attr → Option Value) × Bool)',
+        type: '(Closed × Closed × Bool)',
         ok: 'legacyOkOk',
     },
     setElem: {
@@ -3385,7 +3385,7 @@ export const legacyReadRows = (
             return {
                 name: leanIdent(`lc_${one.name}`),
                 form: 'legacyOk' as const,
-                row: `(${l}, ${r}, none, ${one.built})`,
+                row: `(${l}, ${r}, ${one.built})`,
             }
         }),
         ...reads.map((one) => {

@@ -60,7 +60,7 @@ def isNeverG : Alg.Scoped.Graph dynSig N → Bool
 def pinOfG : Alg.Scoped.Graph dynSig N → Option Pin
   | .node (.refine _ _) a => pinOfG (a ())
   | .node (.held false k₀ ks) a => (altsOfG (a true)).map ((k₀ :: ks), ·)
-  | .node (.legacy _) a => if isNeverG (a true) then pinOfG (a false)
+  | .node (.legacy) a => if isNeverG (a true) then pinOfG (a false)
       else pinJoin (pinOfG (a false)) (pinOfG (a true))
   | t => (altsOfG t).map ([], ·)
 
@@ -320,7 +320,7 @@ theorem inL_of_litsAtG {k : GroundKind} {o : Alg.Orient} {u : Value} :
   | .node (.list _ _ _) _ :: _, _, h, _, _, _ => by simp [litsAtG] at h
   | .node (.refine _ _) _ :: _, _, h, _, _, _ => by simp [litsAtG] at h
   | .node (.held _ _ _) _ :: _, _, h, _, _, _ => by simp [litsAtG] at h
-  | .node (.legacy _) _ :: _, _, h, _, _, _ => by simp [litsAtG] at h
+  | .node (.legacy) _ :: _, _, h, _, _, _ => by simp [litsAtG] at h
   | .node (.obj _ _ _) _ :: _, _, h, _, _, _ => by simp [litsAtG] at h
   | .node (.union _) _ :: _, _, h, _, _, _ => by simp [litsAtG] at h
 
@@ -370,7 +370,7 @@ theorem inLs_of_pinOfG_dual {u : Value} {t : Alg.Scoped.Graph dynSig N} :
       · obtain ⟨al', ha, he⟩ := Option.map_eq_some_iff.mp h
         cases he
         exact inLs_of_altsOfG ha hu
-    case legacy r =>
+    case legacy =>
       rw [Alg.Scoped.mng_of_eval G (Alg.Scoped.Eval.wall rfl fun p _ o' x =>
         Alg.Scoped.eval_of_mng G (a p) o' x)] at hu
       simp only [Alg.Scoped.TOp.run] at hu
@@ -423,7 +423,7 @@ theorem inLs_of_pinOfG_host {u : Value} {t : Alg.Scoped.Graph dynSig N} :
       · obtain ⟨al', ha, he⟩ := Option.map_eq_some_iff.mp h
         cases he
         exact inLs_of_altsOfG ha hu
-    case legacy r =>
+    case legacy =>
       have hc : ((Alg.Scoped.mng _ G (a false)).f .host u).isSome = true := by
         rw [Alg.Scoped.mng_of_eval G (Alg.Scoped.Eval.wall rfl fun p _ o' x =>
           Alg.Scoped.eval_of_mng G (a p) o' x)] at hu
