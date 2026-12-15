@@ -118,9 +118,9 @@ ids, measured 2026-11-10.
 
 ## Known: the type of meet builds two caller adapters of one type
 
-**Observation.** The run time refuses a `held` part or an older reading where the two parts are
-apart in neither view and neither side fits the other, because an opaque function decides which
-common rows relate one value. The type states the refusal at the top node of each factor: the fit
+**Observation.** The run time refuses a `held` part where the two parts are apart in neither view
+and neither side fits the other, because an opaque function decides which common rows relate one
+value. The type states the refusal at the top node of each factor: the fit
 is false in both orders, the stored views are not apart, and the decoded views overlap. One call
 builds in the type and throws at run time. Measured 2026-11-01 with `npx vitest --run` and
 `tsc --noEmit`:
@@ -139,25 +139,24 @@ holds 1 id of the group meet, for the pair of two adapters of one type.
 
 ---
 
-## Known: the type of meet builds a `held` or `legacy` part inside a union option
+## Known: the type of meet builds the meet of an older reading below the top node, where the run time refuses the meet
 
-**Observation.** The run time meets the options of a union one pair at a time, and refuses a
-`held` or `legacy` part of an option that fits neither side, where the two parts are apart in
-neither view. The type states that refusal at the top node of each factor only, so a part inside a
-union option passes the type. Measured 2026-12-14 with `npx vitest --run` and `npm run check`:
+**Observation.** The run time meets an older reading where each value that both sides write goes to
+one attribute, and refuses otherwise, because a pair that both sides read then holds a value that no
+common pair writes. The type states the refusal at the top node of each factor only. So a factor
+that holds the older reading below a field or inside a union option passes the type. Measured
+2026-12-15 with `npx vitest --run` and `npm run check`, where widened is
+`legacy({ current: string, older: decimal })`:
 
-    meet(union([nullValue, legacy({ current: string('a', 'b'), older: binary })]), string)
-      runtime: refuses, a `legacy` part that fits neither side
-      type: builds
+    meet(object({ x: widened }), object({ x: decimal }))                     type: builds   runtime: refuses
+    meet(union([nullValue, widened]), union([nullValue, decimal]))           type: builds   runtime: refuses
+    meet(widened, decimal)                                                   type: refuses  runtime: refuses
 
-The gap holds at HEAD for a `legacy` with an older codec of the current type, and for a `legacy`
-over a caller `held`.
+**Effect.** The call builds in the type and throws at run time.
 
-**Effect.** The call builds in the type and throws at run time. Where the run time builds the meet
-of such a union, the decoded type of the meet can hold a value that the run time does not give.
-
-**Pin.** The baseline of the type bridge, formal/scripts/type_bridge_baseline.txt, holds 1 id of
-the group meet and 3 ids of the group meetvalue for this gap, measured 2026-12-14.
+**Pin.** `src/codec/spec/slice/meet-type.spec.ts`, "builds in the type the meet of an older reading
+below the top node, and the run time refuses the meet", pins both forms. The type bridge holds no id
+for the gap: its meet sample reaches no such pair.
 
 ---
 
@@ -227,8 +226,11 @@ and a refinement built in every order.
 **Effect.** The caller who lists three factors of one meet gets a refusal or a codec by the order of
 the list.
 
-**Pin.** `src/codec/lean/lean.pool.spec.ts` lists the triple of the pool that is refused in one
-order only. A change of the pool moves the index, and the list needs the same review as the pool.
+Measured 2026-12-15 with `npx vitest --run`: the pool draws 380 triples, and none refuses in one
+order only. The triple above is not rebuilt, so no probe disproves the mechanism.
+
+**Pin.** `src/codec/lean/lean.pool.spec.ts` pins that no triple of the pool refuses in one order
+only. No test pins the triple above.
 
 ---
 
@@ -505,11 +507,11 @@ the former builds, so a term that the formers built is judged at each node. A sl
 opening builds a term directly. For such a term, the function in `src/codec/capabilities.ts` that
 gives the codec of a term judges the top node. In `src/codec/denote.ts`, the `union` row judges each
 option, and the `set` row judges the element. No row judges a field of an object, the open block,
-an element of a list, or the inner term of `held`, `refine` or `legacy`. Measured 2026-11-10 with
+an element of a list, or the inner term of `held`, `refine` or `legacy`. Measured 2026-12-15 with
 `npx vitest --run`, where `u` is a union of two adapters over `string`, which the judgment refuses,
-and `b` is the term of `binary`. A `legacy` with a reader needs a stored term that shares no attribute
-with its inner term, so the `legacy` row below names `b` as the stored term. With `opaque` as the
-stored term, the `legacy` throws by its own rule:
+and `b` is the term of `binary`. A `legacy` whose two terms read a common attribute needs the read
+agreement, so the `legacy` row below names `b` as the stored term. With `string` as the stored
+term, the `legacy` throws by its own rule:
 
     codecOfTerm(u)                                                                    throws, not shown compatible
     codecOfTerm({ kind: 'union', options: [u] })                                      throws
@@ -520,7 +522,7 @@ stored term, the `legacy` throws by its own rule:
     codecOfTerm({ kind: 'list', pre: [], spread: u, suf: [] })                        builds
     codecOfTerm({ kind: 'held', inner: u, outer, f, g })                              builds
     codecOfTerm({ kind: 'refine', inner: u, q })                                      builds
-    codecOfTerm({ kind: 'legacy', inner: u, from: b, r })                             builds
+    codecOfTerm({ kind: 'legacy', inner: u, from: b, judged })                        builds
 
 **Effect.** Not established. The seven terms that build are written by hand, and no call of `src/`
 is shown to build such a term. An opening reaches the `union` row: `lean.pool.spec.ts` opens a

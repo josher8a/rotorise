@@ -18,6 +18,7 @@ import {
     list,
     meet,
     never,
+    nullValue,
     number,
     object,
     opaque,
@@ -333,9 +334,25 @@ describe('the type of a meet reads the values that the run time keeps', () => {
     })
 
     /**
+     * **The meet of an older reading below the top node is no refusal of the type.** The type reads
+     * the top node of each factor. Below a field or inside an option, both sides read `N 1` to "1",
+     * and the two sides write "1" to two attributes, so the run time refuses the meet that the type
+     * builds.
+     */
+    it('builds in the type the meet of an older reading below the top node, and the run time refuses the meet', () => {
+        const widened = legacy({ current: string, older: decimal })
+        expect(() =>
+            meet(object({ x: widened }), object({ x: decimal })),
+        ).toThrow(/`legacy` part/)
+        expect(() =>
+            meet(union([nullValue, widened]), union([nullValue, decimal])),
+        ).toThrow(/`legacy` part/)
+    })
+
+    /**
      * **An older reading that neither side fits, apart in neither view, is refused at the call**, as
-     * the run time refuses it. The older reader is a function of any attribute, so the stored views
-     * are not apart, and the decoded types share a value.
+     * the run time refuses it. Both sides read `N 1` to "1", and the two sides write "1" to two
+     * attributes, so a pair that both read holds a value that no common pair writes.
      */
     it('refuses at the call an older reading against a held literal', () => {
         const widened = legacy({ current: string, older: decimal })
