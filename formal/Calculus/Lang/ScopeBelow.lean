@@ -200,16 +200,15 @@ def legacyKids : Graph B NR → Option (Graph B NR × Graph B NR)
   | .node (.legacy) b => some (b false, b true)
   | _ => none
 
-/-- **The family of a left `legacy`**: the same term; or a right term below which the current term
-    and the stored term of the `legacy` are; or, at the host, a right `legacy` whose current term
+/-- **The family of a left `legacy`**: a right term below which the current term and the stored
+    term of the `legacy` are; or, at the host, a right `legacy` whose current term
     and stored term are above the two terms of the left `legacy`. A `legacy` writes as its current
     term, and it reads where the current term reads or where the stored term reads. The fit of the
     host is the order of the meet, which reads the pairs of the stored term, so each rule asks for
     the stored term too. Each term holds no leaf, because each term is behind a wall. -/
-def famLegacyS [LeafLe B] (o : Orient) (a : (TOp.legacy (B := B)).Pos → Graph B NL)
+def famLegacyS (o : Orient) (a : (TOp.legacy (B := B)).Pos → Graph B NL)
     (kid : (TOp.legacy (B := B)).Pos → Graph B NR → Bool) (y : Graph B NR) : Bool :=
-  famSameS sL sR (.node (.legacy) a) y ||
-    (noLeafB (a false) && noLeafB (a true) && kid false y && kid true y) ||
+  (noLeafB (a false) && noLeafB (a true) && kid false y && kid true y) ||
     (!o.c && noLeafB (a false) && noLeafB (a true) &&
       (legacyKids y).any fun t => kid false t.1 && kid true t.2)
 
@@ -330,7 +329,7 @@ def rowSpecS [LeafLe B] (o : Orient) : Row sL sR where
     | .held s k₀ ks, a, _, kid =>
       rightS sR (rs (.node (.held s k₀ ks) a)) (famHeldS sL sR o a kid) y
     | .legacy, a, _, kid =>
-      rightS sR (rs (.node (.legacy) a)) (famLegacyS sL sR o a kid) y
+      rightS sR (rs (.node (.legacy) a)) (famLegacyS o a kid) y
     | op, a, _, _ => rightS sR (rs (.node op a)) famTop y
 
 /-- **The walk at a fuel**, the walk of the row of containment at the orientation. -/
@@ -1603,9 +1602,9 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
         | prim _ | never | set | list _ _ _ | obj _ _ _ | refine _ _ | legacy | union _ =>
           exact nomatch h
     | legacy =>
-      refine node_at hR (fam := fun Rc => famLegacyS cL.graph cR.graph o a fun p => Rc (a p))
+      refine node_at hR (fam := fun Rc => famLegacyS o a fun p => Rc (a p))
         (fun Rc hc y h => ?_) fun _ _ _ => rfl
-      simp only [famLegacyS, famSameS, Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true',
+      simp only [famLegacyS, Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true',
         Option.any_eq_true] at h
       have hin : ∀ p t, noLeafB (a p) = true → Rc (a p) t = true → ∀ u,
           ((mng τ (Closed.toG τ cL) (a p)).f o u).isSome = true →
@@ -1615,10 +1614,7 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
         exact (ih p (noLeaf_of_noLeafB hn) o u rfl w' hw').2 t (hc _ _ hr)
       have hsplit := legacy_acc_split (τ := τ) (o := o)
         (fun p => mng τ (Closed.toG τ cL) (a p)) v (Option.isSome_iff_exists.mpr ⟨w, hx⟩)
-      rcases h with ((h | h) | ⟨⟨⟨hn, hn'⟩, hk⟩, hk'⟩) | ⟨⟨⟨hoc, hn⟩, _⟩, t, ht, hk, _⟩
-      · exact famTop_acc _ y h
-      · exact Option.isSome_iff_exists.mpr ⟨w, (congrFun (congrFun
-          (sameG_f laws (Closed.toG τ cL) (Closed.toG τ cR) _ _ _ h) o) v).symm.trans hx⟩
+      rcases h with ⟨⟨⟨hn, hn'⟩, hk⟩, hk'⟩ | ⟨⟨⟨hoc, hn⟩, _⟩, t, ht, hk, _⟩
       · rcases hsplit with hv | ⟨_, hv⟩
         · exact hin false y hn hk v hv
         · exact hin true y hn' hk' v hv
