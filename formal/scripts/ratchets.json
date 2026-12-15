@@ -21,7 +21,7 @@
     "Calculus/Bridge/ItemRows.lean": 18,
     "Calculus/Bridge/KeyRows.lean": 27,
     "Calculus/Bridge/Kinds.lean": 10,
-    "Calculus/Bridge/Rows.lean": 10,
+    "Calculus/Bridge/Rows.lean": 11,
     "Calculus/Bridge/ScopePaths.lean": 120,
     "Calculus/Bridge/UpdateRows.lean": 15,
     "Calculus/Bridge/Vectors.lean": 0,

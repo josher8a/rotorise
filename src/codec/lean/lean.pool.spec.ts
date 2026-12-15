@@ -17,6 +17,7 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import type { AttributeValue } from '../attribute'
 import { DynamoNumber, isNumeral, isStoredNumeral } from '../attribute'
@@ -70,6 +71,7 @@ import {
     componentsOf,
     holdsNoValue,
     kindName,
+    mapChildren,
     nodeOf,
     openRefusal,
     optionsOf,
@@ -1879,9 +1881,16 @@ const absentUndefined = (value: unknown): unknown =>
             )
           : value
 
+/** The older form of a term: each `legacy` gives its older term. A `legacy` behind a `ref` stays. */
+const olderForm = (t: Term): Term =>
+    t.kind === 'legacy' ? olderForm(t.from) : mapChildren(t, olderForm)
+
 /**
  * **The meet rows of the pool**: each pair in both orders, with the meet that `src/` builds, and
- * each value that a draw from a factor writes. A draw from the meet states nothing: the meet holds
+ * each value that a draw from a factor writes. A read row takes each attribute that a draw from a
+ * factor or from its older form writes, where both factors decode the attribute to one value. A
+ * `legacy` behind a `ref` stays in its current form, so the read rows reach no older pair below a
+ * `ref`. A draw from the meet states nothing: the meet holds
  * the pair, so the row holds wherever each check settles. The draw also reads the spelling of the
  * term, and the meet of a pair of thunks is another spelling of one term. A meet that `src/`
  * refuses states no row. A term with a refinement states no row: the host meets a refinement by its
@@ -1889,7 +1898,9 @@ const absentUndefined = (value: unknown): unknown =>
  * ships, so the refinement is the stated limit of the meet. A term with a cycle states its rows. A
  * term or a pair that the emitter refuses drops by reason.
  */
-const meetCoversOf = (pairs: readonly PoolPair[]): MeetCover[] => {
+const meetCoversOf = (
+    pairs: readonly Pick<PoolPair, 'name' | 'left' | 'right'>[],
+): MeetCover[] => {
     const merge = meet as (a: AnyCodec, b: AnyCodec) => unknown
     const covers: MeetCover[] = []
     const seen = new Set<string>()
@@ -1938,7 +1949,40 @@ const meetCoversOf = (pairs: readonly PoolPair[]): MeetCover[] => {
                 )
             )
                 continue
-            for (const from of [left, right])
+            const push = (
+                leg: MeetCover['leg'],
+                value: unknown,
+                attribute: AttributeValue,
+            ) => {
+                let row = ''
+                if (
+                    !emits(() => {
+                        row = `${leanValueOf(value)} ${leanAttrOf(attribute)}`
+                    })
+                )
+                    return
+                // a write row keeps the key that it had before the read rows existed
+                const key = `${printed.join('|')}|${leg === 'write' ? '' : 'read|'}${row}`
+                if (seen.has(key)) return
+                seen.add(key)
+                covers.push({
+                    name: `${name}_${tag(key)}`,
+                    leg,
+                    left,
+                    right,
+                    meet: met,
+                    value,
+                    attribute,
+                })
+            }
+            const writers: AnyCodec[] = [left, right]
+            for (const from of [left, right]) {
+                // an older form that the judgment refuses has no draw, and states no read row
+                try {
+                    writers.push(erase(codecOfTerm(olderForm(from.def))))
+                } catch {}
+            }
+            for (const [at, from] of writers.entries())
                 for (let k = 1; k <= MEET_SAMPLES; k++) {
                     let value: unknown
                     try {
@@ -1950,24 +1994,18 @@ const meetCoversOf = (pairs: readonly PoolPair[]): MeetCover[] => {
                     }
                     const attribute = from.encode(value as never)
                     if (failed(attribute)) continue
-                    let row = ''
-                    if (
-                        !emits(() => {
-                            row = `${leanValueOf(value)} ${leanAttrOf(attribute as AttributeValue)}`
-                        })
+                    if (at < 2)
+                        push('write', value, attribute as AttributeValue)
+                    const [l, r] = [left, right].map((c) =>
+                        c.decode(attribute as never),
                     )
+                    if (failed(l) || failed(r) || !isDeepStrictEqual(l, r))
                         continue
-                    const key = `${printed.join('|')}|${row}`
-                    if (seen.has(key)) continue
-                    seen.add(key)
-                    covers.push({
-                        name: `${name}_${tag(key)}`,
-                        left,
-                        right,
-                        meet: met,
-                        value,
-                        attribute: attribute as AttributeValue,
-                    })
+                    push(
+                        'read',
+                        absentUndefined(l),
+                        attribute as AttributeValue,
+                    )
                 }
         }
     }
@@ -2112,6 +2150,34 @@ const fitRowsOf = (
     return { fits: rows, walks }
 }
 
+/**
+ * **The meets of two older readings, at the top and below a field.** The pool draws an older form
+ * as a `held` of `binary` with a constant answer, so two factors seldom read one older pair to one
+ * value. Here both factors read `N 1` to "1", which both current forms write, so the read rows
+ * reach an older pair. The pairs reach the meet rows only.
+ */
+const olderMeets: readonly Pick<PoolPair, 'name' | 'left' | 'right'>[] =
+    (() => {
+        const aged = (current: AnyCodec): AnyCodec =>
+            erase(
+                (
+                    legacy as (o: {
+                        current: AnyCodec
+                        older: AnyCodec
+                    }) => AnyCodec
+                )({ current, older: decimal('1') as AnyCodec }),
+            )
+        const [x, y] = [aged(string('1', 'x')), aged(string('1', 'y'))]
+        return [
+            { name: 'older_two', left: x, right: y },
+            {
+                name: 'older_field',
+                left: erase(object({ r: x })),
+                right: erase(object({ r: y })),
+            },
+        ]
+    })()
+
 /** The files that the gate elaborates, by name, from one build of the pool. */
 const poolModules = (
     perSeed: ReturnType<typeof buildPool>,
@@ -2153,7 +2219,12 @@ const poolModules = (
     ],
     [
         '.pool.meets.lean',
-        leanMeetCoverModule(meetCoversOf(perSeed.flatMap((one) => one.pairs))),
+        leanMeetCoverModule(
+            meetCoversOf([
+                ...perSeed.flatMap((one) => one.pairs),
+                ...olderMeets,
+            ]),
+        ),
     ],
 ]
 
@@ -2556,7 +2627,7 @@ describe('the generated pool, against the model', () => {
                     ).length,
                 }).toEqual({
                     slots: { kept: 2952, repicked: 140, lost: 249, gained: 9 },
-                    removed: 44937,
+                    removed: 44978,
                     removedNamedRows: 140,
                     removedSlices: 33,
                 })

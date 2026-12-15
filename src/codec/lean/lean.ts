@@ -1537,6 +1537,8 @@ of each row.`,
 
 export type MeetCover = {
     readonly name: string
+    /** The leg of the row: the write from the value, or the read of the attribute. */
+    readonly leg: 'write' | 'read'
     readonly left: AnyCodec
     readonly right: AnyCodec
     readonly meet: AnyCodec
@@ -1546,11 +1548,15 @@ export type MeetCover = {
 
 const meetCoverRows = (
     covers: readonly MeetCover[],
-): RowFile<'meetCovers'> => ({
+): RowFile<'meetCovers' | 'meetReads'> => ({
     forms: {
         meetCovers: {
             type: '(Nat × Closed × Closed × Closed × Value × Attr)',
             ok: 'meetCoversOk',
+        },
+        meetReads: {
+            type: '(Nat × Closed × Closed × Closed × Value × Attr)',
+            ok: 'meetReadsOk',
         },
     },
     rows: (shapes) =>
@@ -1560,7 +1566,7 @@ const meetCoverRows = (
             )
             return {
                 name: leanIdent(one.name),
-                form: 'meetCovers',
+                form: one.leg === 'write' ? 'meetCovers' : 'meetReads',
                 row: `(${fuelFor(one.attribute)}, ${l}, ${r}, ${m}, ${leanValueOf(one.value, one.name)}, ${leanAttrOf(one.attribute, one.name)})`,
             }
         }),
@@ -1573,22 +1579,27 @@ export const leanMeetCoverModule = (
 ): string =>
     leanRowModule({
         title: `The meets of the ${subject}, covered in the model`,
-        states: `One row per sampled pair of a meet of two ${subject} terms: the fuel,
-the two closed factors, the closed codec of \`src/\`'s \`meet\` of the two, a value, and the attribute
-that one factor writes from the value. The checker of a list states that the model's meaning
-of the meet writes the attribute from the value wherever the meanings of both factors do, and each
-check settles. \`meetCovers_of_rows\` lifts the checker to the cover of \`Codec.meet\` of the two
-meanings at each row. A row reads each factor as written, and \`src/\` reads each factor open, so
-the row states the cover and not the equation.`,
+        states: `One row per sampled pair of a meet of two ${subject} terms, at each leg: the
+fuel, the two closed factors, the closed codec of \`src/\`'s \`meet\` of the two, a value, and an
+attribute. A write row holds an attribute that one factor writes from the value. A read row holds
+an attribute that a current or an older form of one factor writes, and the value that both factors
+read from it. The checker of a list states that the model's meaning of the meet writes the attribute
+from the value, or reads the value from the attribute, wherever the meanings of both factors do, and
+each check settles. \`meetCovers_of_rows\` and \`meetReads_of_rows\` lift the checker to the cover of
+\`Codec.meet\` of the two meanings at each row. A row reads each factor as written, and \`src/\` reads
+each factor open, so the row states the cover and not the equation.`,
         subject,
         file: meetCoverRows(covers),
-        lift: ({ name }) => [
-            `theorem ${name}_covers [DecidableEq Attr] ${rowBinders} :`,
-            `    ∀ x n A B M v s, (x, n, A, B, M, v, s) ∈ ${name} κ π →`,
-            '      (Alg.Codec.meet (A.meaning (libTable noCallers)) (B.meaning (libTable noCallers))).e v =',
-            '        some s → (M.meaning (libTable noCallers)).e v = some s :=',
-            `  meetCovers_of_rows (${name}_check κ π)`,
-        ],
+        lift: ({ form, name }) => {
+            const write = form === 'meetCovers'
+            return [
+                `theorem ${name}_${write ? 'covers' : 'reads'} [DecidableEq Attr] ${rowBinders} :`,
+                `    ∀ x n A B M v s, (x, n, A, B, M, v, s) ∈ ${name} κ π →`,
+                `      (Alg.Codec.meet (A.meaning (libTable noCallers)) (B.meaning (libTable noCallers))).${write ? 'e v' : 'p s'} =`,
+                `        some ${write ? 's' : 'v'} → (M.meaning (libTable noCallers)).${write ? 'e v = some s' : 'p s = some v'} :=`,
+                `  ${write ? 'meetCovers_of_rows' : 'meetReads_of_rows'} (${name}_check κ π)`,
+            ]
+        },
     })
 
 export type FitRow = {

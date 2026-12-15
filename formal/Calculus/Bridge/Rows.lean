@@ -227,6 +227,37 @@ theorem meetCovers_of_rows [DecidableEq Attr]
     let ⟨hA, hB⟩ := Alg.Codec.meet_f.mp hm
     meetCoversOk_sound (ok_of_failing h _ hp) hA hB
 
+/-- A row of a meet read: `src/`'s meet `M` of `A` and `B` reads the value `v` from the attribute
+    `s` wherever the model's `A` and `B` both read `v` from `s`. -/
+def meetReadsOk : Nat × Closed × Closed × Closed × Value × Attr → Bool
+  | (n, A, B, M, v, s) =>
+    let mem := fun t : Closed => vcheck n ((t.meaning (libTable noCallers)).p s) (some v)
+    covers (mem A) (mem B) (mem M)
+
+/-- The law of `meetReadsOk`: where the model's `A` and `B` read `v` from `s`, the model's `M`
+    reads `v` from `s`. -/
+theorem meetReadsOk_sound {n : Nat} {A B M : Closed} {v : Value} {s : Attr}
+    (h : meetReadsOk (n, A, B, M, v, s) = true)
+    (hA : (A.meaning (libTable noCallers)).p s = some v)
+    (hB : (B.meaning (libTable noCallers)).p s = some v) :
+    (M.meaning (libTable noCallers)).p s = some v :=
+  have read : ∀ {t : Closed}, (t.meaning (libTable noCallers)).p s = some v →
+      vcheck n ((t.meaning (libTable noCallers)).p s) (some v) ≠ .differ :=
+    fun ht hd => (veq_sound n v v).2 (by rw [ht] at hd; exact hd) rfl
+  vcheck_same (covers_same h (read hA) (read hB))
+
+/-- **A meet row covers the read of the meet of the two meanings, at each row.** A pair of
+    `Codec.meet` of the meanings of `A` and `B` at the read is a pair of the meaning of `M`. -/
+theorem meetReads_of_rows [DecidableEq Attr]
+    {rows : List (String × Nat × Closed × Closed × Closed × Value × Attr)}
+    (h : failing meetReadsOk rows = []) :
+    ∀ x n A B M v s, (x, n, A, B, M, v, s) ∈ rows →
+      (Alg.Codec.meet (A.meaning (libTable noCallers)) (B.meaning (libTable noCallers))).p s =
+        some v → (M.meaning (libTable noCallers)).p s = some v :=
+  fun _ _ _ _ _ _ _ hp hm =>
+    let ⟨hA, hB⟩ := Alg.Codec.meet_f.mp hm
+    meetReadsOk_sound (ok_of_failing h _ hp) hA hB
+
 /-! ## Fits -/
 
 /-- A row of a fit: the model's `A` writes the attribute `s` from the value `v`, the model's `P`
