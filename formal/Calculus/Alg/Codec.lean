@@ -219,6 +219,65 @@ theorem Lawful.defined {c : Codec V M} (h : Lawful member c) {a t} (hp : c.p a =
 theorem Lawful.core {c : Codec V M} (h : Lawful member c) : LawfulCore member c :=
   ⟨h.retract, h.defined, h.writes⟩
 
+/-! ### The migration
+
+A codec with the core laws is a partial isomorphism `e` and a read `p` that retracts it. The
+composite `e ∘ p` on attributes is the migration. The retraction alone makes the migration an
+idempotent onto the canonical set, and the read factors through it. `Lawful` is the case where the
+migration is the identity on the read domain. -/
+
+/-- **The migration** `e ∘ p`: a read attribute goes to the attribute that the write sends for
+    the value that the read gives. -/
+def Codec.mig (c : Codec V M) (a : V) : Option V := (c.p a).bind c.e
+
+/-- What the migration sends: the write of a read value. -/
+theorem Codec.mig_eq_some {c : Codec V M} {a b : V} :
+    c.mig a = some b ↔ ∃ t, c.p a = some t ∧ c.e t = some b :=
+  Option.bind_eq_some_iff
+
+/-- A read and a write of one value give a step of the migration. -/
+theorem Codec.mig_of {c : Codec V M} {a t b : V} (hp : c.p a = some t) (he : c.e t = some b) :
+    c.mig a = some b :=
+  Codec.mig_eq_some.mpr ⟨t, hp, he⟩
+
+/-- The migration lands in the canonical set. -/
+theorem Codec.mig_can {c : Codec V M} {a b : V} (hm : c.mig a = some b) : Can c b :=
+  let ⟨t, _, he⟩ := Codec.mig_eq_some.mp hm; ⟨t, he⟩
+
+/-- **The migration fixes each canonical attribute**, from the retraction alone. -/
+theorem LawfulCore.mig_fix {c : Codec V M} (h : LawfulCore member c) {a : V} (ha : Can c a) :
+    c.mig a = some a :=
+  let ⟨_, he⟩ := ha; Codec.mig_of (h.retract he) he
+
+/-- **The migration is idempotent**, from the retraction alone. -/
+theorem LawfulCore.mig_idem {c : Codec V M} (h : LawfulCore member c) {a b : V}
+    (hm : c.mig a = some b) : c.mig b = some b :=
+  h.mig_fix (Codec.mig_can hm)
+
+/-- **The migration is defined on the read domain**: each read value is writable. -/
+theorem LawfulCore.mig_isSome {c : Codec V M} (h : LawfulCore member c) {a t : V}
+    (hp : c.p a = some t) : (c.mig a).isSome := by
+  obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (h.canon hp)
+  exact Option.isSome_iff_exists.mpr ⟨b, Codec.mig_of hp hb⟩
+
+/-- **The read factors through the migration**: `p = p ∘ (e ∘ p)` on the read domain. -/
+theorem LawfulCore.p_mig {c : Codec V M} (h : LawfulCore member c) {a b t : V}
+    (hp : c.p a = some t) (hm : c.mig a = some b) : c.p b = some t := by
+  obtain ⟨t', hp', he⟩ := Codec.mig_eq_some.mp hm
+  rw [hp] at hp'
+  cases hp'
+  exact h.retract he
+
+/-- **`Lawful` is the core laws with the identity migration** on the read domain. -/
+theorem lawful_iff_core {c : Codec V M} :
+    Lawful member c ↔ LawfulCore member c ∧ ∀ {a t : V}, c.p a = some t → c.mig a = some a := by
+  refine ⟨fun h => ⟨h.core, fun hp => Codec.mig_of hp (h.canon hp)⟩, fun ⟨h, hid⟩ =>
+    .ofRC h.retract (fun {a t} hp => ?_) h.writes⟩
+  obtain ⟨t', hp', he⟩ := Codec.mig_eq_some.mp (hid hp)
+  rw [hp] at hp'
+  cases hp'
+  exact he
+
 /-- Corollary of the codec laws (Q — stability): `∀ a ∈ dom(p). e(p(a)) ≈c a`. Retraction asked at values a
     *table* returned rather than an arbitrary produced; what it adds to (R) is (C). -/
 theorem Lawful.stable {c : Codec V M} (h : Lawful member c) {a t a'}

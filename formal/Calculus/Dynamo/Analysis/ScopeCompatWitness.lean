@@ -365,7 +365,7 @@ theorem Closed.obligationsCore_shoutField : shoutField.ObligationsCore swTable :
       cases p
       · exact ⟨fun q => q.elim, trivial⟩
       · exact ⟨fun p => by cases p <;> exact ⟨fun q => q.elim, trivial⟩,
-          ⟨Closed.iso_shout, trivial⟩, fun _ _ _ => rfl⟩, trivial⟩
+          ⟨Closed.iso_shout, trivial⟩, fun _ _ => rfl⟩, trivial⟩
 
 /-- **An older reading below a field keeps the core laws**: `Closed.soundCore` reaches a `legacy`
     below the top of the codec. -/

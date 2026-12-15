@@ -150,7 +150,8 @@ theorem set_canon_keeps {c : Codec} (h : LawfulCore c)
   rw [setCodec_wire_f]
   exact setAt_isSome_of (SetKind.wire_member k S) (vinj := k'.elem.into)
     (fun y hy => let ⟨_, _, hxy⟩ := hT y hy; h.canon hxy)
-    (fun y hy a' ha' => let ⟨x, _, hxy⟩ := hT y hy; hk _ (SetKind.member_into k x) hxy ha')
+    (fun y hy a' ha' => let ⟨x, _, hxy⟩ := hT y hy;
+      hk _ (SetKind.member_into k x) (Alg.Codec.mig_of hxy ha'))
 
 /-- **`set` keeps the core laws where the migration of the element keeps the member.** A lawful
     element meets the premise, and so does an older reading whose two forms store one member. -/

@@ -364,7 +364,7 @@ the host, canon at the dual) and writes, for every typed closed codec whose obli
 `legacy`, the obligation is that the stored reader adds no pair. `Scoped.Closed.soundCore` proves
 `LawfulCore` for every typed closed codec whose core obligations hold, with a `legacy` at any
 depth. A `legacy` owes no core obligation. A constructor that reads an observation of the stored
-value owes the obligation that the migration `e ∘ p` keeps that observation (`MigKeeps`): the
+value owes the obligation that the migration `Codec.mig` keeps that observation (`MigKeeps`): the
 predicate of a `refine`, the member of a set element, and the outer domain of a `held` at the
 stored side. A lawful child meets each one (`Lawful.migKeeps`). `refine2_breaks_core` shows that
 the premise of `refine` is needed. `LawfulCore` is not self-dual: at the dual orientation its
@@ -784,8 +784,11 @@ An alternate reader meets `LawfulCore` (`Closed.extendRead_lawfulCore`). The inv
 dual breaks at each attribute that the stored term reads and the current term does not write: the
 current term writes that value as another attribute, so two attributes read as one value. The
 read halves of the two terms join, and the write half is the write half of the current term. The
-composite `e ∘ p` on attributes is the migration: it sends an older attribute to the current
-attribute, and it fixes each current attribute. The retraction makes the migration idempotent.
+composite `e ∘ p` on attributes is the migration (`Codec.mig`): it sends an older attribute to the
+current attribute, and it fixes each canonical attribute (`LawfulCore.mig_fix`). The retraction
+alone makes the migration idempotent (`LawfulCore.mig_idem`), and the read factors through it
+(`LawfulCore.p_mig`). `Lawful` is the core laws with the identity migration on the read domain
+(`lawful_iff_core`).
 `LawfulCore` asks no more of the migration, so the migration need not be injective: a `held` of a
 caller can read two older literals as one value, and the migration sends both to one current
 attribute. The function of the caller decides that loss, and construction does not judge it.
