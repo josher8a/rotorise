@@ -78,6 +78,18 @@ theorem readsNothingOk_iff (p : Callers × Closed × Attr) :
     readsNothingOk p = true ↔ (p.2.1.meaning (libTable p.1)).p p.2.2 = none :=
   Option.isNone_iff_eq_none
 
+/-- A row of a migration: under the caller table of the row, the model's migration of the attribute
+    is the attribute that `src/` wrote again from the value that `src/` read, or nothing where
+    `src/` refused the write. -/
+def migratesOk (p : Callers × Nat × Closed × Attr × Option Attr) : Bool :=
+  check p.2.1 ((p.2.2.1.meaning (libTable p.1)).mig p.2.2.2.1) p.2.2.2.2 == Verdict.same
+
+/-- **A migration row states the migration, at each row.** -/
+theorem migrates_of_rows {rows : List (String × (Callers × Nat × Closed × Attr × Option Attr))}
+    (h : failing migratesOk rows = []) :
+    ∀ p ∈ rows, (p.2.2.2.1.meaning (libTable p.2.1)).mig p.2.2.2.2.1 = p.2.2.2.2.2 :=
+  fun p hp => check_same (beq_iff_eq.mp (ok_of_failing h p hp))
+
 /-- A row of a guard: the graph guard on the graph gives the answer of `src/`. -/
 def guardsOk (p : Graph × Bool) : Bool := p.1.guarded == p.2
 

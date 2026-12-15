@@ -1705,24 +1705,31 @@ that the walk decides that the option is below the opened pattern at the host, a
 const callerKey = (t: TermNode<'held'>): unknown =>
     namesOnePair(t.via) ? t.via : t.f
 
+/** What a caller was asked and what it answered, for each half of its pair. */
+type CallerLog = {
+    readonly encode: [unknown, unknown][]
+    readonly decode: [unknown, unknown][]
+}
+
 /**
- * A `ref` copies to one `ref`, so a cycle stays a cycle. Each `decode` of a caller logs what it was
- * asked and what it answered, before the held side checks the answer, as the model's pair does.
+ * A `ref` copies to one `ref`, so a cycle stays a cycle. Each `encode` and each `decode` of a caller
+ * logs what it was asked and what it answered, before the held side checks the answer, as the
+ * model's pair does.
  */
-const recording = (t: Term, log: Map<unknown, [unknown, unknown][]>): Term =>
+const recording = (t: Term, log: Map<unknown, CallerLog>): Term =>
     throughRefs((t, copy): Term => {
         if (t.kind !== 'held' || t.via === 'decimalText')
             return mapChildren(t, copy)
-        const answers = log.get(callerKey(t)) ?? []
+        const answers = log.get(callerKey(t)) ?? { encode: [], decode: [] }
         log.set(callerKey(t), answers)
         const logged =
-            (decode: (read: never) => unknown) =>
-            (read: never): unknown => {
+            (half: keyof CallerLog, run: (x: never) => unknown) =>
+            (x: never): unknown => {
                 const out = caught(
-                    () => decode(read),
-                    'the decode of the caller threw',
+                    () => run(x),
+                    `the ${half} of the caller threw`,
                 )
-                answers.push([read, out])
+                answers[half].push([x, out])
                 return out
             }
         const { adapt } = t
@@ -1732,12 +1739,16 @@ const recording = (t: Term, log: Map<unknown, [unknown, unknown][]>): Term =>
                 ...t,
                 inner: copy(t.inner),
                 outer: copy(t.outer),
-                g: logged(t.g),
+                g: logged('decode', t.g),
             }
         return heldTerm(
             copy(t.inner),
             t.outer.kind === 'opaq' ? undefined : codecOfTerm(copy(t.outer)),
-            { ...adapt, decode: logged(adapt.decode) },
+            {
+                ...adapt,
+                encode: logged('encode', adapt.encode),
+                decode: logged('decode', adapt.decode),
+            },
         )
     })(t)
 
@@ -1770,6 +1781,7 @@ export const legacyReadOf = (
     one: LegacyRead,
 ): {
     readonly read: unknown
+    readonly written: AttributeValue | CodecError | undefined
     readonly table: string
     readonly term: string
 } => {
@@ -1781,12 +1793,22 @@ export const legacyReadOf = (
             'a *field*, not a term — `optional`/`fill` denote `Field`, and no `Term` position accepts one',
         )
     }
-    const log = new Map<unknown, [unknown, unknown][]>()
+    const log = new Map<unknown, CallerLog>()
+    const recorded = codecOfTerm(recording(def, log))
     let read: unknown
     try {
-        read = codecOfTerm(recording(def, log)).decode(attribute)
+        read = recorded.decode(attribute)
     } catch (thrown) {
         read = new CodecError(String(thrown))
+    }
+    // the migration: the host writes again the value that it read
+    let written: AttributeValue | CodecError | undefined
+    if (!failed(read)) {
+        try {
+            written = recorded.encode(read)
+        } catch (thrown) {
+            written = new CodecError(String(thrown))
+        }
     }
     const bound: Bound = { closures: new Map(), adapters: new Map() }
     const term = leanClosedOf(codec, name, bound)
@@ -1796,19 +1818,23 @@ export const legacyReadOf = (
             "a caller's predicate: the read binds the caller tables alone",
         )
     }
+    const pin = ([value, answer]: [unknown, unknown]) =>
+        `if veq ${fuelForValue(value)} x (${leanValueOf(value, name)}) = .same then (${leanValueOf(answer, name)}) else `
+    // a caller pair of the model is a total `Value → Value`: a refused `decode` refuses the row, and
+    // a refused `encode` leaves the migration of the row unstated
+    let unstated = false
     const pins = [...bound.adapters].flatMap(([key, index]) => {
-        const log_ = log.get(key) ?? []
-        if (log_.length === 0) return []
-        const asked = log_.map(([value, answer]) => {
-            if (failed(answer))
-                return refuse(
-                    name,
-                    "the `decode` of a caller refuses a value, and a caller pair of the model is a total `Value → Value`, so the model's read cannot refuse there",
-                )
-            return `if veq ${fuelForValue(value)} x (${leanValueOf(value, name)}) = .same then (${leanValueOf(answer, name)}) else `
-        })
+        const log_ = log.get(key) ?? { encode: [], decode: [] }
+        if (log_.encode.length + log_.decode.length === 0) return []
+        if (log_.decode.some(([, answer]) => failed(answer)))
+            return refuse(
+                name,
+                "the `decode` of a caller refuses a value, and a caller pair of the model is a total `Value → Value`, so the model's read cannot refuse there",
+            )
+        if (log_.encode.some(([, answer]) => failed(answer))) unstated = true
+        const encode = unstated ? [] : log_.encode.map(pin)
         return [
-            `if n = ${index} then ((κ ${index}).1, fun x => ${asked.join('')}(κ ${index}).2 x) else `,
+            `if n = ${index} then (fun x => ${encode.join('')}(κ ${index}).1 x, fun x => ${log_.decode.map(pin).join('')}(κ ${index}).2 x) else `,
         ]
     })
     // a term with no caller reads under `noCallers`, and a caller that the host never asked is `κ` itself
@@ -1818,7 +1844,7 @@ export const legacyReadOf = (
             : pins.length === 0
               ? 'κ'
               : `(fun n => ${pins.join('')}κ n)`
-    return { read, table, term }
+    return { read, written: unstated ? undefined : written, table, term }
 }
 
 export type Sliceable = AnyCodec & {
@@ -3178,6 +3204,10 @@ const evaluationForms = {
         type: '(Closed × Bool)',
         ok: 'setElemOk',
     },
+    migrates: {
+        type: '(Callers × Nat × Closed × Attr × Option Attr)',
+        ok: 'migratesOk',
+    },
 } as const satisfies Record<string, RowForm>
 
 const rowChecks = `The checker of a list states \`failing ok rows = []\`, which \`ok_of_failing\` makes the
@@ -3373,10 +3403,11 @@ export const legacyReadRows = (
     reads: readonly LegacyRead[],
     constructions: readonly LegacyConstruction[] = [],
     setConstructions: readonly SetConstruction[] = [],
-): RowFile<'reads' | 'readsNothing' | 'legacyOk' | 'setElem'> => ({
+): RowFile<'reads' | 'readsNothing' | 'migrates' | 'legacyOk' | 'setElem'> => ({
     forms: {
         reads: evaluationForms.reads,
         readsNothing: evaluationForms.readsNothing,
+        migrates: evaluationForms.migrates,
         legacyOk: evaluationForms.legacyOk,
         setElem: evaluationForms.setElem,
     },
@@ -3399,22 +3430,41 @@ export const legacyReadRows = (
                 row: `(${l}, ${r}, ${one.built})`,
             }
         }),
-        ...reads.map((one) => {
-            const { read, table } = legacyReadOf(one)
-            const t = shapes.row(undefined, 'closed')(one.codec, one.name)
-            const a = leanAttrOf(one.attribute, one.name)
-            return failed(read)
-                ? {
-                      name: leanIdent(one.name),
-                      form: 'readsNothing' as const,
-                      row: `(${table}, ${t}, ${a})`,
-                  }
-                : {
-                      name: leanIdent(one.name),
-                      form: 'reads' as const,
-                      row: `(${table}, ${fuelForValue(read)}, ${t}, ${a}, ${leanValueOf(read, one.name)})`,
-                  }
-        }),
+        ...reads.flatMap(
+            (one): Row<'reads' | 'readsNothing' | 'migrates'>[] => {
+                const { read, written, table } = legacyReadOf(one)
+                const t = shapes.row(undefined, 'closed')(one.codec, one.name)
+                const a = leanAttrOf(one.attribute, one.name)
+                if (failed(read))
+                    return [
+                        {
+                            name: leanIdent(one.name),
+                            form: 'readsNothing' as const,
+                            row: `(${table}, ${t}, ${a})`,
+                        },
+                    ]
+                const migration =
+                    written === undefined
+                        ? []
+                        : [
+                              {
+                                  name: leanIdent(`mg_${one.name}`),
+                                  form: 'migrates' as const,
+                                  row: failed(written)
+                                      ? `(${table}, 1, ${t}, ${a}, none)`
+                                      : `(${table}, ${fuelFor(written)}, ${t}, ${a}, some (${leanAttrOf(written, one.name)}))`,
+                              },
+                          ]
+                return [
+                    {
+                        name: leanIdent(one.name),
+                        form: 'reads' as const,
+                        row: `(${table}, ${fuelForValue(read)}, ${t}, ${a}, ${leanValueOf(read, one.name)})`,
+                    },
+                    ...migration,
+                ]
+            },
+        ),
     ],
 })
 
@@ -3430,7 +3480,10 @@ export const leanLegacyReadRowModule = (
 another type is a \`held\` of a caller, whose \`decode\` is \`(κ n).2\` in the table of the row, pinned
 at each value that \`src/\` asked it. \`veq_pin\` proves that a map with those answers equals its own
 pin, so the row at \`κ := κ₀\` states the read at each such \`κ₀\`. The model reads the older answer
-only where the current term writes the answer, and \`src/\` checks the same. One row per
+only where the current term writes the answer, and \`src/\` checks the same. One migration row
+per read that \`src/\` answered: \`src/\` writes again the value that it read, and the model's
+\`Codec.mig\` gives the same attribute, or nothing where \`src/\` refused the write. A row whose
+caller refused an \`encode\` states no migration. One row per
 construction of a \`legacy\`, ${constructions.length} in all: the two terms, and whether \`src/\` builds the
 declaration. \`Closed.legacyOk\` gives the same answer.
 One row per construction of a \`set\` over an element, ${setConstructions.length} in all: the element,

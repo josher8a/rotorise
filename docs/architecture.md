@@ -1177,7 +1177,9 @@ the write maps at each table.
 **A read row asserts a decoded value.** A read vector states that the model's `p`, at the
 attribute that the library wrote, gives the value that `decode(...)` read back, by `vcheck`. The
 read rows of the resolutions and of the legacy read gate state the same by `readsOk`, under the
-caller table of the row. The read
+caller table of the row. Beside each read that the library answered, a migration row of the legacy
+read gate states that the model's `Codec.mig` at the attribute gives the attribute that `encode(...)`
+wrote from the value that `decode(...)` read, by `check` (`migrates_of_rows`). The read
 verdicts compare a decision: `Closed.AdmA` against whether `decode(...)` accepted the attribute. Each
 row states one value. A law over every value, such as the retract, is a theorem of the model, and
 no row states a law.
@@ -1186,10 +1188,11 @@ no row states a law.
 variable, and a caller's adapter as a generator `caller n` of the caller table `κ`. The theorem
 quantifies each predicate and `κ`. Where a row needs the answer of a caller's function, the emitter
 pins the function at the answers that the host recorded: a predicate at the value that it tested,
-and the read map of a caller pair, `(κ n).2`, at each value that the host handed it. `veq_pin`
+and each map of a caller pair, `(κ n).1` and `(κ n).2`, at each value that the host handed it. `veq_pin`
 proves that each function with those answers equals its own pin, so the row states the former
 theorem at each such function. A caller pair of the model is a total `Value → Value`, so a read
-where the read map of a caller refuses states no row. An evaluation vector other than a legacy read
+where the read map of a caller refuses states no row, and a read where the write map of a caller
+refuses states no migration row. An evaluation vector other than a legacy read
 reads `libTable noCallers`, so the emitter refuses a caller's adapter there: the vector would have
 to run the adapter, and the model has no name for a caller's closure. A shipped
 predicate over an inner term that writes a value other than a string is refused too, because

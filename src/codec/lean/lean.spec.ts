@@ -2454,6 +2454,33 @@ describe('the legacy read gate, against the model', () => {
         expect(decided('lr_literal_A__raw_S_A').table).toBe('κ')
     })
 
+    /**
+     * **A codec writes each value that it reads**, so a stored attribute migrates to the attribute
+     * that the current codec writes. The migration row states the write after the read, and the
+     * model's `Codec.mig` must give the same attribute. A refused write after an answered read
+     * breaks the canon law of `LawfulCore`.
+     */
+    it('migrates an older attribute to the attribute that the current codec writes', () => {
+        const reads = legacyReads().map(legacyReadOf)
+        const answered = reads.filter((one) => !failed(one.read))
+        expect(answered.length).toBeGreaterThan(0)
+        expect(answered.filter((one) => one.written === undefined)).toEqual([])
+        expect(answered.filter((one) => failed(one.written))).toEqual([])
+        const byName = new Map(
+            legacyReads().map((one) => [one.name, one] as const),
+        )
+        const written = (name: string) =>
+            legacyReadOf(byName.get(name) as LegacyRead).written
+        // an older number migrates to the current string that the pair answers
+        expect(written('lr_migrated_string__raw_N_1')).toEqual({ S: 'older' })
+        // an older binary migrates to the current string through the caller's decode
+        expect(written('lr_older_o_union_of_two__scalar_binary')).toEqual({
+            S: 'o',
+        })
+        // a current attribute migrates to itself
+        expect(written('lr_literal_A__raw_S_A')).toEqual({ S: 'A' })
+    })
+
     it('states no read where the decode of a caller refuses, because a caller pair of the model is total', () => {
         const refusing = erase(
             legacy({
