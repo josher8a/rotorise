@@ -81,6 +81,25 @@ theorem lawful_of_approx {c : Codec V M}
     have he' : c'.e t = some a := (ha.f Orient.host t le_rfl).symm.trans he
     exact hl.writes (hμ m hm) he'
 
+/-- **A codec that core codecs approximate at every depth keeps the core laws**, where each
+    approximant keeps the member of the codec. -/
+theorem lawfulCore_of_approx {c : Codec V M}
+    (h : ∀ d, ∃ c', LawfulCore member c' ∧ AgreeLe depth d c c' ∧
+      ∀ m, c.μ = some m → c'.μ = some m) :
+    LawfulCore member c where
+  retract {t a} he := by
+    obtain ⟨c', hl, ha, -⟩ := h (max (depth t) (depth a))
+    have he' : c'.e t = some a := (ha.f Orient.host t (Nat.le_max_left _ _)).symm.trans he
+    exact (ha.f Orient.dual a (Nat.le_max_right _ _)).trans (hl.retract he')
+  canon {a t} hp := by
+    obtain ⟨c', hl, ha, -⟩ := h (max (depth a) (depth t))
+    have hq : c'.p a = some t := (ha.f Orient.dual a (Nat.le_max_left _ _)).symm.trans hp
+    exact (congrArg Option.isSome (ha.f Orient.host t (Nat.le_max_right _ _))).trans (hl.canon hq)
+  writes {m} hm {t a} he := by
+    obtain ⟨c', hl, ha, hμ⟩ := h (depth t)
+    have he' : c'.e t = some a := (ha.f Orient.host t le_rfl).symm.trans he
+    exact hl.writes (hμ m hm) he'
+
 /-! ## The combinators keep agreement -/
 
 /-- First-match resolution reads each option at the input only. -/

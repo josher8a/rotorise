@@ -138,6 +138,21 @@ theorem cM_core : LawfulCore cM := ⟨cM_R, cM_C, cM_W⟩
 theorem cM_notCanon : ¬ (∀ {a t}, cM.p a = some t → cM.e t = some a) := by
   intro h; have := @h (.bool true) (.str "z") rfl; simp [cM] at this
 
+/-- **A restriction of the attributes breaks the core law** where the predicate is not closed under
+    the migration: `cM` reads `BOOL true` as `"z"`, and writes `"z"` to `S "z"`, which the
+    predicate refuses. So the read value is not writable. -/
+theorem refine2_breaks_core :
+    ¬ LawfulCore (Alg.refine2 cM (fun _ => true) fun a => match a with | .bool _ => true | _ => false) := by
+  intro h
+  have hp : (Alg.refine2 cM (fun _ => true)
+      fun a => match a with | .bool _ => true | _ => false).p (.bool true) = some (.str "z") :=
+    Alg.refine2_f.mpr ⟨rfl, rfl, rfl⟩
+  obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (h.canon hp)
+  obtain ⟨-, he, hq⟩ := Alg.refine2_f.mp hb
+  have hbz : b = .s "z" := by simp [cM] at he; exact he.symm
+  subst hbz
+  exact nomatch hq
+
 /-! ## `legacy(c, r)` breaks canonical reads, and `e ∘ p ≢ id`
 
 Two rows, one witness. A migration reads an attribute that the codec does not write, so the

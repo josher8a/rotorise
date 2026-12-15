@@ -202,6 +202,13 @@ theorem Lawful.held1 {member : V → M} {M₁ : Type} {c : Codec V M} (hc : Lawf
       all_goals first | exact h.1 | exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩)
     (by cases s; exacts [fun _ _ _ _ _ => rfl, h.2])).refine2 _ _
 
+/-- **The host `held` keeps the core laws**, from its one obligation: `through`, restricted at the
+    caller side only. -/
+theorem LawfulCore.held1_host {member : V → M} {M₁ : Type} {c : Codec V M}
+    (hc : LawfulCore member c) (P : Codec V M₁) {w : PairAt V} (h : Obl1 member c false w) :
+    LawfulCore member (held1 false c P w) :=
+  Alg.held1_host c P w ▸ (hc.through h.1).refine2 _ _ fun _ _ _ _ _ _ => rfl
+
 /-- The adapter is on its carrier when the inner codec is, and the pair of the side `false`
     cancels on the written values. -/
 theorem carrier_adapt2 {member : V → M} {c : Codec V M} (hc : Carrier c)

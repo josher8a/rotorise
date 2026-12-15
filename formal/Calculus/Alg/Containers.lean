@@ -46,6 +46,19 @@ theorem lawful_listCodec
   rw [alignL_of_slotsL hs hn]
   exact zip_canonS ds as vs (slotsL_all hpre hsp hsuf hs) hlen htr
 
+/-- A list keeps the core laws of its positions: each read position is writable. -/
+theorem lawfulCore_listCodec
+    (hpre : ∀ c ∈ pre, LawfulCore member c) (hsp : ∀ c ∈ sp, LawfulCore member c)
+    (hsuf : ∀ c ∈ suf, LawfulCore member c) : LawfulCore member (listCodec sL pre sp suf) := by
+  refine lawfulCore_carried (list_retract hpre hsp hsuf) ?_
+  intro as vs hD
+  obtain ⟨ps, hal, htr⟩ := Option.bind_eq_some_iff.mp hD
+  obtain ⟨ds, hs, hlen, rfl⟩ := alignL_eq_some.mp hal
+  have hn : vs.length = as.length := by
+    rw [← traverse_length _ _ htr, List.length_zip, hlen, Nat.min_self]
+  rw [alignL_of_slotsL hs hn]
+  exact zip_canon ds as vs (slotsL_all hpre hsp hsuf hs) htr
+
 /-- Writing and reading a `list` puts every position on its own carrier. -/
 theorem carrier_listCodec (hpre : ∀ c ∈ pre, Carrier c) (hsp : ∀ c ∈ sp, Carrier c)
     (hsuf : ∀ c ∈ suf, Carrier c) : Carrier (listCodec sL pre sp suf) := by
@@ -108,25 +121,37 @@ theorem objP_eq {o p q} :
     · simp only [hk, if_false]
       exact (MapOf.at_none fun h' => hk (hsub h')).symm
 
-/-- **The inverse law of the product**, from each slot's: a name outside `F` keeps absence. -/
-theorem objP_inv (hL : ∀ k o x y, L k o x = some y → L k o.op y = some x)
-    (hA : ∀ k o, k ∉ F → L k o none = some none) :
-    ∀ o p q, objP L F o p = some q → objP L F o.op q = some p := by
-  intro o p q h
+/-- **The back law of the product** from `o` to `o'`, from each slot's: a name outside `F`
+    keeps absence at `o'`. -/
+theorem objP_back {o o' : Orient} (hL : ∀ k x y, L k o x = some y → L k o' y = some x)
+    (hA : ∀ k, k ∉ F → L k o' none = some none) :
+    ∀ p q, objP L F o p = some q → objP L F o' q = some p := by
+  intro p q h
   obtain ⟨hq, hsub⟩ := objP_eq.mp h
-  have back : ∀ k, L k o.op (q.at k) = some (p.at k) := by
+  have back : ∀ k, L k o' (q.at k) = some (p.at k) := by
     intro k
     rcases Decidable.em (k ∈ F ∪ p.keys) with hk | hk
-    · exact hL k o _ _ (hq k hk)
+    · exact hL k _ _ (hq k hk)
     · rw [MapOf.at_none fun h' => hk (hsub h'),
         MapOf.at_none fun h' => hk (Finset.mem_union.mpr (Or.inr h'))]
-      exact hA k o.op fun h' => hk (Finset.mem_union.mpr (Or.inl h'))
+      exact hA k fun h' => hk (Finset.mem_union.mpr (Or.inl h'))
   refine objP_eq.mpr ⟨fun k _ => back k, fun k hk => ?_⟩
   refine Finset.mem_union.mpr (Decidable.byContradiction fun hn => ?_)
   have hqk : q.at k = none := MapOf.at_none fun h' => hn (Or.inr h')
   have := back k
-  rw [hqk, hA k o.op fun h' => hn (Or.inl h'), MapOf.at_of_mem ⟨k, hk⟩] at this
+  rw [hqk, hA k fun h' => hn (Or.inl h'), MapOf.at_of_mem ⟨k, hk⟩] at this
   exact nomatch this
+
+/-- **The inverse law of the product**, from each slot's: a name outside `F` keeps absence. -/
+theorem objP_inv (hL : ∀ k o x y, L k o x = some y → L k o.op y = some x)
+    (hA : ∀ k o, k ∉ F → L k o none = some none) :
+    ∀ o p q, objP L F o p = some q → objP L F o.op q = some p :=
+  fun o => objP_back (hL · o) fun k => hA k o.op
+
+/-- The product sends at `o` where each slot of the names sends. -/
+theorem objP_isSome {o p} (h : ∀ k ∈ F ∪ p.keys, (L k o (p.at k)).isSome) :
+    (objP L F o p).isSome := by
+  unfold objP; rw [if_pos h]; rfl
 
 /-- Two products whose slots agree on the names send one map alike. -/
 theorem objP_congr {L₁ L₂ : String → Orient → Option V → Option (Option V)} {o p}
@@ -452,6 +477,38 @@ theorem lawful_objectCodec {rest : RestSem V M} (hnf : noFill sems = true)
     (hrest : ∀ c, rest = .codec c → Lawful member c) :
     Lawful member (objectCodec sM sems rest) :=
   lawful_carried (object_inv hnf hf (rcOf_forall hrest))
+
+/-- **The keyed product keeps the core laws** of its fields and its rest codec, for a table with
+    no fill. A slot that is not a fill acts alike at absence at both orientations. -/
+theorem lawfulCore_objectCodec {rest : RestSem V M} (hnf : noFill sems = true)
+    (hf : ∀ k, LawfulCore member (sems.2 k).codec)
+    (hrest : ∀ c, rest = .codec c → LawfulCore member c) :
+    LawfulCore member (objectCodec sM sems rest) := by
+  have hrc := rcOf_forall hrest
+  refine lawfulCore_carried (objP_back (fun k x y h => ?_) fun k hk => liftTable_absent hk .dual)
+    fun q p h => objP_isSome fun k _ => ?_
+  · cases x with
+    | none =>
+      obtain rfl := liftTable_none (noFill_at hnf k) h
+      simp only [liftTable] at h ⊢
+      rwa [absentOf_of_notFill (o' := .host) (noFill_at hnf k)]
+    | some v =>
+      simp only [liftTable, Option.map_eq_some_iff] at h
+      obtain ⟨w, hw, rfl⟩ := h
+      obtain ⟨c, hc, hcw⟩ := Option.bind_eq_some_iff.mp hw
+      simp only [liftTable, hc, Option.bind_some, (entryCodec_of hf hrc hc).retract hcw,
+        Option.map_some]
+  · have hk := objAt_at h k
+    rcases (q.at k).eq_none_or_eq_some with hx | ⟨a, hx⟩ <;> rw [hx] at hk
+    · rw [liftTable_none (noFill_at hnf k) hk]
+      simp only [liftTable] at hk ⊢
+      rw [absentOf_of_notFill (o' := .dual) (noFill_at hnf k), hk]; rfl
+    · simp only [liftTable, Option.map_eq_some_iff] at hk
+      obtain ⟨w, hw, hpw⟩ := hk
+      obtain ⟨c, hc, hcw⟩ := Option.bind_eq_some_iff.mp hw
+      rw [← hpw]
+      simp only [liftTable, hc, Option.bind_some, Option.isSome_map]
+      exact (entryCodec_of hf hrc hc).canon hcw
 
 end Object
 

@@ -213,6 +213,24 @@ theorem lawful_carried
     obtain ⟨_, y, _, _, rfl⟩ := carried_e.mp he
     exact (s.hμ y).trans (Option.some.inj hμ')
 
+/-- **The core laws of a carried codec are the payload map's**: the read map inverts the write
+    map, and the write map accepts each payload that the read map gives. -/
+theorem lawfulCore_carried
+    (hret : ∀ x y, F .host x = some y → F .dual y = some x)
+    (hcan : ∀ y x, F .dual y = some x → (F .host x).isSome) :
+    LawfulCore member (carriedCodec s P F) where
+  retract he := by
+    obtain ⟨x, y, hv, hx, rfl⟩ := carried_e.mp he
+    exact carried_p.mpr ⟨y, x, s.p.out_into y, hret x y hx, s.p.into_out hv⟩
+  canon hp := by
+    obtain ⟨y, x, _, hx, rfl⟩ := carried_p.mp hp
+    obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp (hcan y x hx)
+    exact Option.isSome_iff_exists.mpr ⟨s.p.into z, carried_e.mpr ⟨x, z, s.p.out_into x, hz, rfl⟩⟩
+  writes := by
+    intro μ hμ' t a he
+    obtain ⟨_, y, _, _, rfl⟩ := carried_e.mp he
+    exact (s.hμ y).trans (Option.some.inj hμ')
+
 /-- `e : T ⇀ 𝔸` and `p : 𝔸 ⇀ T`: the held set's condition has to hold of whatever
     payload either half of the pair accepts. -/
 theorem carrier_carried

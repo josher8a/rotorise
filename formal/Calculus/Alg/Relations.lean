@@ -355,6 +355,28 @@ theorem lawful_altCodec {os : List (Codec V M)} {μA : Option M}
     altCodec_of_mem h hC hc _ ((h c hc).inv hcy)
   writes hμ _ _ he := let ⟨c, hc, _, hce⟩ := altCodec_admits he; hW _ hμ c hc _ _ hce
 
+/-- **A union keeps the core laws** over options with the core laws, pairwise `Compat`. The write
+    reads back through the first reader, which `Compat` makes agree, and the first writer writes
+    each value that an option reads. No option needs canonical reads. -/
+theorem lawfulCore_altCodec {os : List (Codec V M)} {μA : Option M}
+    (h : ∀ o ∈ os, LawfulCore member o)
+    (hC : ∀ o ∈ os, ∀ o' ∈ os, Compat o o')
+    (hW : ∀ m, μA = some m → ∀ o ∈ os, ∀ t a, o.e t = some a → member a = m) :
+    LawfulCore member (altCodec os μA) where
+  retract {v a} he := by
+    obtain ⟨c, hc, _, hce⟩ := altCodec_admits he
+    have hcp : c.p a = some v := (h c hc).retract hce
+    obtain ⟨r, hf⟩ := find?_attempt .dual hc hcp
+    exact altCodec_f.mpr ⟨r, hf, hC c hc r (List.mem_of_find?_eq_some hf) a v hcp
+      (Or.inl (acts_of_find? .dual hf))⟩
+  canon hp := by
+    obtain ⟨c, hc, _, hcp⟩ := altCodec_admits hp
+    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp ((h c hc).canon hcp)
+    obtain ⟨w, hf⟩ := find?_attempt .host hc hb
+    obtain ⟨b', hb'⟩ := Option.isSome_iff_exists.mp (acts_of_find? .host hf)
+    exact Option.isSome_iff_exists.mpr ⟨b', altCodec_f.mpr ⟨w, hf, hb'⟩⟩
+  writes hμ _ _ he := let ⟨c, hc, _, hce⟩ := altCodec_admits he; hW _ hμ c hc _ _ hce
+
 /-- **The cross half**: `d` reads back from the attribute of `c` a value that both write. -/
 theorem Compat.cross {c d : Codec V M} (hc : Lawful member c) (h : Compat c d) {v a}
     (he : c.e v = some a) (hd : (d.e v).isSome = true) : d.p a = some v :=
