@@ -5,7 +5,7 @@
     "Calculus/Alg/Codec.lean": 32,
     "Calculus/Alg/Combinators.lean": 84,
     "Calculus/Alg/Containers.lean": 91,
-    "Calculus/Alg/Converse.lean": 58,
+    "Calculus/Alg/Converse.lean": 56,
     "Calculus/Alg/Derive.lean": 6,
     "Calculus/Alg/Inverse.lean": 141,
     "Calculus/Alg/Lists.lean": 44,

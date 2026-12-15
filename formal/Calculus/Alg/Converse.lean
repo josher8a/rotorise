@@ -172,36 +172,6 @@ def KeepsMemberAt (member : V → M) (c : Codec V M) :
 def Obl1 (member : V → M) (c : Codec V M) (s : Bool) (w : PairAt V) : Prop :=
   IsoCancelsAt (Orient.at s) c w.1 w.2 ∧ KeepsMemberAt member c s w.2
 
-/-- **The adapter keeps the laws**, from the cancellation of the pair at each side and the member
-    fact of the exit function at the side `true`. -/
-theorem Lawful.adapt2 {member : V → M} {c : Codec V M} (hc : Lawful member c)
-    {π : Bool → PairAt V} (h : ∀ s, IsoCancelsAt (Orient.at s) c (π s).1 (π s).2)
-    (hm : KeepsMember member c (π true).2) : Lawful member (adapt2 c π) := by
-  obtain ⟨hV1, hV2⟩ := h false
-  obtain ⟨hA1, hA2⟩ := h true
-  refine .ofRC (fun {v a'} he => ?_) (fun {a' w} hp => ?_) (fun {μ} hμ {v a'} he => ?_)
-  · obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp he
-    have hr := hc.retract ha
-    have hk : (π true).1 ((π true).2 a) = a := hA2 a (Option.isSome_iff_exists.mpr ⟨_, hr⟩)
-    simp only [adapt2_f, hk, hr, Option.map_some, hV1 v (Option.isSome_iff_exists.mpr ⟨_, ha⟩)]
-  · obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp hp
-    have hcu := hc.canon hu
-    have hfg : (π false).1 ((π false).2 u) = u := hV2 u (Option.isSome_iff_exists.mpr ⟨_, hcu⟩)
-    simp only [adapt2_f, hfg, hcu, Option.map_some, hA1 a' (Option.isSome_iff_exists.mpr ⟨_, hu⟩)]
-  · obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp he
-    rw [hm μ hμ ((π false).1 v) a ha]
-    exact hc.writes hμ ha
-
-/-- **The one-sided `held` keeps the laws**, from its one obligation. The other side holds the
-    identity, which cancels and keeps every member. -/
-theorem Lawful.held1 {member : V → M} {M₁ : Type} {c : Codec V M} (hc : Lawful member c)
-    {s : Bool} (P : Codec V M₁) {w : PairAt V} (h : Obl1 member c s w) :
-    Lawful member (held1 s c P w) :=
-  (hc.adapt2 (fun t => by
-      cases s <;> cases t
-      all_goals first | exact h.1 | exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩)
-    (by cases s; exacts [fun _ _ _ _ _ => rfl, h.2])).refine2 _ _
-
 /-- **The adapter keeps the core laws**, from the cancellation of the pair at each side and the
     member fact of the exit function at the side `true`. -/
 theorem LawfulCore.adapt2 {member : V → M} {c : Codec V M} (hc : LawfulCore member c)
@@ -224,6 +194,31 @@ theorem LawfulCore.adapt2 {member : V → M} {c : Codec V M} (hc : LawfulCore me
     obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.mp he
     rw [hm μ hμ ((π false).1 v) a ha]
     exact hc.writes hμ ha
+
+/-- **The adapter keeps the laws**: the core laws, and canonical reads through the pair at each
+    side. -/
+theorem Lawful.adapt2 {member : V → M} {c : Codec V M} (hc : Lawful member c)
+    {π : Bool → PairAt V} (h : ∀ s, IsoCancelsAt (Orient.at s) c (π s).1 (π s).2)
+    (hm : KeepsMember member c (π true).2) : Lawful member (adapt2 c π) :=
+  have hk := hc.core.adapt2 h hm
+  .ofRC hk.retract (fun {a' _} hp => by
+    obtain ⟨-, hV2⟩ := h false
+    obtain ⟨hA1, -⟩ := h true
+    obtain ⟨u, hu, rfl⟩ := Option.map_eq_some_iff.mp hp
+    have hcu := hc.canon hu
+    have hfg : (π false).1 ((π false).2 u) = u := hV2 u (Option.isSome_iff_exists.mpr ⟨_, hcu⟩)
+    simp only [adapt2_f, hfg, hcu, Option.map_some, hA1 a' (Option.isSome_iff_exists.mpr ⟨_, hu⟩)])
+    hk.writes
+
+/-- **The one-sided `held` keeps the laws**, from its one obligation. The other side holds the
+    identity, which cancels and keeps every member. -/
+theorem Lawful.held1 {member : V → M} {M₁ : Type} {c : Codec V M} (hc : Lawful member c)
+    {s : Bool} (P : Codec V M₁) {w : PairAt V} (h : Obl1 member c s w) :
+    Lawful member (held1 s c P w) :=
+  (hc.adapt2 (fun t => by
+      cases s <;> cases t
+      all_goals first | exact h.1 | exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩)
+    (by cases s; exacts [fun _ _ _ _ _ => rfl, h.2])).refine2 _ _
 
 /-- **The one-sided `held` keeps the core laws**, from its one obligation, where the migration of
     the adapter keeps the restriction at the side `true`. At the side `false` that restriction is
