@@ -86,7 +86,7 @@ meaning: the carrier of each side, the member of the stored side, the codec of e
 evaluation of a predicate at each side, the depths, the formers and the top. A universe `Syn` is a
 signature and an orientation `Orient`, a pair of two different sides. The readings in the namespace
 `Syn` read the predicates and the depths at the orientation. A meaning has one carrier at both
-sides: a codec is a partial bijection of that carrier, and the dual orientation is its inverse. The codecs and the member are the meaning itself at every orientation,
+sides: a lawful codec is a partial bijection of that carrier, and the dual orientation is its inverse. A codec that holds an older reading keeps the retraction only. The codecs and the member are the meaning itself at every orientation,
 and an analysis reads a codec at its orientation. The dual universe `Syn.op` keeps the signature and
 swaps the orientation, so the dual term type is the term type, and the converse of a term is the
 term. The compiled code of a function over `Term S`
@@ -777,8 +777,9 @@ current term writes that value as another attribute, so two attributes read as o
 read halves of the two terms join, and the write half is the write half of the current term. The
 composite `e ∘ p` on attributes is the migration: it sends an older attribute to the current
 attribute, and it fixes each current attribute. The retraction makes the migration idempotent.
-Where the stored term is a literal, or a union of literals, construction refuses an alias that reads
-two stored literals as one value, because that migration loses one of them.
+`LawfulCore` asks no more of the migration, so the migration need not be injective: a `held` of a
+caller can read two older literals as one value, and the migration sends both to one current
+attribute. The function of the caller decides that loss, and construction does not judge it.
 
 **The store holds both forms until a write moves each row.** No operation migrates the table. A
 write of the whole attribute stores the current form, and that write migrates one row. An operation
@@ -921,7 +922,7 @@ is the discharger stated on what `select` actually decides by.
 The union obligation is compatibility, and the certificate is sufficient for it.
 `Closed.viewsDisjoint` certifies a pair where the two closed codecs are orthogonal.
 
-**The certificate is orthogonality.** A term denotes a partial isomorphism. The caller view,
+**The certificate is orthogonality.** A term that holds no older reading denotes a partial isomorphism. The caller view,
 `viewG` at the host, states its domain. The stored view, `viewG` at the dual, states its range. In an inverse semigroup, two elements are
 orthogonal where the product of their domain idempotents is zero and the product of their range
 idempotents is zero (Lawson, *Primer on inverse semigroups I*, Lemma 2.16). `Closed.viewsDisjoint` asks
