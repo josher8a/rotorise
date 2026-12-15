@@ -33,7 +33,7 @@ import {
     restated,
     setOwn,
 } from './result'
-import { agrees, agreesRead, guardAt, sideOf, storedApart } from './scoped'
+import { agrees, agreesRead, guardAt, sideOf } from './scoped'
 import type {
     Alternatives,
     Body,
@@ -1576,7 +1576,6 @@ export const judgeLegacy = (
     from: Term,
 ): CodecError | undefined => {
     if (unboundRefs([inner, from]).size > 0) return undefined
-    if (storedApart(inner, from)) return undefined
     if (agreesRead(inner, from)) return undefined
     // a `held` stores what its inner term stores, so the text names the stored term
     const stored = from.kind === 'held' ? from.inner : from

@@ -438,12 +438,6 @@ def viewsDisjoint [Mean B] [Leaf B] {NL NR : Nat} (dL : Closed B NL) (rL : Fin N
     decG (viewSys dL.graph .dual) (viewSys dR.graph .dual) (fuel NL NR) []
       (.leaf rL) (.leaf rR)
 
-/-- **Whether the stored views are disjoint**: the dual half of `viewsDisjoint` alone. The stored
-    views of two closed codecs share no attribute, whatever the caller views share. -/
-def storedDisjoint [Mean B] [Leaf B] {NL NR : Nat} (dL : Closed B NL) (rL : Fin NL) (dR : Closed B NR)
-    (rR : Fin NR) : Bool :=
-  decG (viewSys dL.graph .dual) (viewSys dR.graph .dual) (fuel NL NR) [] (.leaf rL) (.leaf rR)
-
 end Calculus.Alg.Scoped
 
 namespace Calculus.Alg.Scoped

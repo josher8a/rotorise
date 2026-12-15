@@ -763,8 +763,9 @@ passes only what the current codec writes. The read view of `legacy` is the unio
 its two terms, so an option of a union beside a `legacy` is decided against both terms. An older
 form of another type is a `held` of a caller in the stored term, and the read map of the caller
 pair migrates the value. A `legacy` is built only where its declaration shows one pipe at each
-stored attribute: the stored term reads no attribute that the current term reads, or the two
-terms read one value at each attribute that both read.
+stored attribute: the two terms read one value at each attribute that both read. The agreement at
+the stored side decides it, and its root row holds the walk of disjointness over the stored views,
+so two terms that share no stored attribute pass with no second test.
 `Closed.legacyOk` decides the rule, and `Closed.legacyOk_sound` states what the rule guarantees.
 
 **An alternate reader is a retraction, and no partial isomorphism.** `Lawful` is the inverse law at
