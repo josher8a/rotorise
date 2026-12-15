@@ -487,6 +487,16 @@ theorem LawfulCore.through {c : Codec V M} (h : LawfulCore member c) {f g : V �
     exact h.canon hw
   writes := by intro μ hμ t a he; exact h.writes hμ (through_e.mp he)
 
+/-- **The square of `through`**: `through` keeps the migration of its codec, where the pair
+    cancels. -/
+theorem mig_through {c : Codec V M} (hc : LawfulCore member c) {f g : V → V}
+    (hiso : IsoCancels c f g) (a : V) : (c.through f g).mig a = c.mig a := by
+  rcases (c.p a).eq_none_or_eq_some with hp | ⟨w, hp⟩
+  · simp [Codec.mig, Codec.through, hp]
+  · have hq : (c.through f g).p a = some (g w) := through_p.mpr ⟨w, hp, rfl⟩
+    simp only [Codec.mig, hp, hq, Option.bind_some]
+    exact congrArg c.e (hiso.2 w (hc.canon hp))
+
 /-- `held` preserves the laws: the core lemma, plus canonical reads through the iso. -/
 theorem Lawful.through {c : Codec V M} (h : Lawful member c) {f g : V → V}
     (hiso : IsoCancels c f g) :
@@ -534,6 +544,17 @@ theorem LawfulCore.refine2 {c : Codec V M} (hc : LawfulCore member c) (qV qA : V
     exact Option.isSome_iff_exists.mpr ⟨b, refine2_f.mpr ⟨ht, hb, hq ha (Codec.mig_of hct hb)⟩⟩
   writes hμ _ _ he := hc.writes hμ (refine2_f.mp he).2.1
 
+/-- **The square of the restriction**: the restriction migrates inside its codec. -/
+theorem mig_refine2 {c : Codec V M} {qV qA : V → Bool} {a b : V}
+    (hm : (refine2 c qV qA).mig a = some b) : c.mig a = some b :=
+  let ⟨_, hp, he⟩ := Codec.mig_eq_some.mp hm
+  Codec.mig_of (refine2_f.mp hp).2.1 (refine2_f.mp he).2.1
+
+/-- A predicate that the migration of a codec keeps, the migration of its restriction keeps. -/
+theorem MigKeeps.refine2 {c : Codec V M} {q : V → Prop} (h : MigKeeps c q) (qV qA : V → Bool) :
+    MigKeeps (refine2 c qV qA) q :=
+  fun hq hm => h hq (mig_refine2 hm)
+
 theorem Lawful.restrict {c : Codec V M} (h : Lawful member c) (q : V → Bool) :
     Lawful member (c.restrict q) :=
   h.refine2 q _
@@ -543,5 +564,15 @@ theorem LawfulCore.extendRead {c : Codec V M} (h : LawfulCore member c) {r : V �
   retract he := extendRead_p.mpr (.inl (h.retract (extendRead_e.mp he)))
   canon hp := (extendRead_p.mp hp).elim h.canon fun ⟨_, _, hw⟩ => hw
   writes := by intro μ hμ t a he; exact h.writes hμ (extendRead_e.mp he)
+
+/-- An older reading keeps a predicate that its codec keeps, where each older pair that the codec
+    can write keeps the predicate too. -/
+theorem MigKeeps.extendRead {c : Codec V M} {r : V → Option V} {q : V → Prop} (h : MigKeeps c q)
+    (hr : ∀ {a t b}, q a → r a = some t → c.e t = some b → q b) : MigKeeps (c.extendRead r) q :=
+  fun hq hm => by
+    obtain ⟨t, hp, he⟩ := Codec.mig_eq_some.mp hm
+    rcases extendRead_p.mp hp with hp' | ⟨-, hrt, -⟩
+    · exact h hq (Codec.mig_of hp' (extendRead_e.mp he))
+    · exact hr hq hrt (extendRead_e.mp he)
 
 end Calculus.Alg

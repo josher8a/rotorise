@@ -363,13 +363,25 @@ the member that its two terms agree on. Two inductions read the one rule table.
 the host, canon at the dual) and writes, for every typed closed codec whose obligations hold. At a
 `legacy`, the obligation is that the stored reader adds no pair. `Scoped.Closed.soundCore` proves
 `LawfulCore` for every typed closed codec whose core obligations hold, with a `legacy` at any
-depth. A `legacy` owes no core obligation. A constructor that reads an observation of the stored
+depth. A `legacy` owes no core obligation. A union owes `Compat` and the agreement of its writes
+(`Agree .host`), as the host's `union` asks. A lawful pair that is `Compat` agrees on its writes
+(`compat_iff_agree`), and a pair with the core laws need not (`altCodec_order`). A constructor that reads an observation of the stored
 value owes the obligation that the migration `Codec.mig` keeps that observation (`MigKeeps`): the
 predicate of a `refine`, the member of a set element, and the outer domain of a `held` at the
 stored side. A lawful child meets each one (`Lawful.migKeeps`). `refine2_breaks_core` shows that
 the premise of `refine` is needed. `LawfulCore` is not self-dual: at the dual orientation its
 retract is the strong canon. So `soundCore` holds at the host orientation, and the converse of a
-term with a `legacy` can break the core laws. An alternate reader is `Codec.extendRead` at the codec layer. Its read passes only what the current
+term with a `legacy` can break the core laws.
+
+**Each constructor carries the migration of its children.** The migration of `through` is the
+migration of its codec (`mig_through`). The adapter conjugates the migration of its codec by the
+pair at the stored side (`mig_adapt2`). A restriction migrates inside its codec (`mig_refine2`). A
+union migrates as each option that reads the attribute (`mig_altCodec`), under write agreement. So
+`MigKeeps` passes from the children to the constructor (`MigKeeps.refine2`, `MigKeeps.altCodec`,
+`MigKeeps.extendRead`), and a carried codec keeps the member with no premise
+(`MigKeeps.carried_member`).
+
+An alternate reader is `Codec.extendRead` at the codec layer. Its read passes only what the current
 codec writes, so `Closed.extendRead_lawfulCore` proves `LawfulCore` for it over a typed closed
 codec that meets its obligations, with no premise. `ReadsCoherently` is the coherence of the alternate reader:
 where both readers read an attribute, and the current codec can write the older answer, the two
@@ -985,7 +997,9 @@ exactly where some option does (`IsJoin`). The join is defined where the options
 orientation, and the first admitter is how the host computes the join (`altCodec_eq_join`). So
 over pairwise agreeing options a permutation of the options denotes the same codec
 (`altCodec_perm`), and a value that two options admit has no owner. The law reads no
-lawfulness.
+lawfulness. `Compat` gives the agreement of the reads. Over lawful options it gives the agreement
+of the writes too (`compat_iff_agree`), and over options with the core laws it does not: the union
+of `wrOne` and `wrTwo` migrates by its order (`altCodec_order`).
 
 **The decision is the specification of the library's declaration-time guard, and a checked one.**
 The `union` combinator in `src/` accepts a pair where `agrees(x, y)` holds, which is the model's

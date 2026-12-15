@@ -1,14 +1,14 @@
 {
   "_comment": "Per-file ratchet baselines. See scripts/ratchet.py \u2014 a rise fails the build; move a number only with --accept.",
   "branches": {
-    "Calculus/Alg/Agree.lean": 30,
+    "Calculus/Alg/Agree.lean": 46,
     "Calculus/Alg/Codec.lean": 32,
-    "Calculus/Alg/Combinators.lean": 84,
+    "Calculus/Alg/Combinators.lean": 87,
     "Calculus/Alg/Containers.lean": 91,
-    "Calculus/Alg/Converse.lean": 56,
+    "Calculus/Alg/Converse.lean": 57,
     "Calculus/Alg/Derive.lean": 6,
     "Calculus/Alg/Inverse.lean": 141,
-    "Calculus/Alg/Lists.lean": 44,
+    "Calculus/Alg/Lists.lean": 47,
     "Calculus/Alg/Maps.lean": 55,
     "Calculus/Alg/Positions.lean": 109,
     "Calculus/Alg/Recursion.lean": 26,

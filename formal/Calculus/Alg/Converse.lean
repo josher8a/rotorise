@@ -220,6 +220,18 @@ theorem Lawful.held1 {member : V → M} {M₁ : Type} {c : Codec V M} (hc : Lawf
       all_goals first | exact h.1 | exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩)
     (by cases s; exacts [fun _ _ _ _ _ => rfl, h.2])).refine2 _ _
 
+/-- **The square of the adapter**: the adapter migrates as its codec, conjugated by the pair at
+    the side `true`. -/
+theorem mig_adapt2 {member : V → M} {c : Codec V M} (hc : LawfulCore member c) {π : Bool → PairAt V}
+    (hV : ∀ x, (c.e x).isSome → (π false).1 ((π false).2 x) = x) (a : V) :
+    (adapt2 c π).mig a = (c.mig ((π true).1 a)).map (π true).2 := by
+  rcases (c.p ((π true).1 a)).eq_none_or_eq_some with hp | ⟨u, hp⟩
+  · simp [Codec.mig, adapt2_f, hp]
+  · have he : (adapt2 c π).e ((π false).2 u) = (c.e u).map (π true).2 := by
+      simp only [adapt2_f, hV u (hc.canon hp)]
+    have hq : (adapt2 c π).p a = some ((π false).2 u) := congrArg (Option.map (π false).2) hp
+    simp only [Codec.mig, hq, hp, Option.bind_some, he]
+
 /-- **The one-sided `held` keeps the core laws**, from its one obligation, where the migration of
     the adapter keeps the restriction at the side `true`. At the side `false` that restriction is
     the constant `true`. -/

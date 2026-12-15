@@ -88,13 +88,14 @@ def TOp.obl : (o : TOp B) → (o.Pos → Mean.C B) → Prop
   | _, _ => True
 
 /-- **The obligation of an operation for the core laws**: the cancellation of a `held`, the
-    compatibility of a union, and a migration that keeps the observation that the operation reads.
-    A `legacy` owes nothing. -/
+    compatibility of a union and the agreement of its writes, and a migration that keeps the
+    observation that the operation reads. A `legacy` owes nothing. Without write agreement the
+    migration of a union depends on the order of its options (`altCodec_order`). -/
 def TOp.oblCore : (o : TOp B) → (o.Pos → Mean.C B) → Prop
   | .held s k₀ ks, a => Obl1 Mean.mem (a true) s ((τ s).word (k₀ :: ks)) ∧
       MigKeeps (adapt2 (a true) (PairAt.one s ((τ s).word (k₀ :: ks))))
         fun x => (true != s || ((a false).p x).isSome) = true
-  | .union _, a => ∀ p q, Compat (a p) (a q)
+  | .union _, a => ∀ p q, Compat (a p) (a q) ∧ Agree .host (a p) (a q)
   | .refine _ pA, a => MigKeeps (a ()) (Mean.eval true pA · = true)
   | .set, a => ∀ m, MigKeeps (a ()) (Mean.mem · = m)
   | _, _ => True
@@ -251,7 +252,7 @@ theorem TOp.lawfulCore {o : TOp B} {a : o.Pos → Mean.C B} {a' : o.Pos → Mean
     · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact ha p
     · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
       obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hc'
-      exact hob p q
+      exact (hob p q).1
     · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
       exact (ha p).writes (unanimous_spec hm _ (List.mem_ofFn.mpr ⟨p, rfl⟩)) he
 

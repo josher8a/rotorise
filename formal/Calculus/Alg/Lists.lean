@@ -231,6 +231,15 @@ theorem lawfulCore_carried
     obtain ⟨_, y, _, _, rfl⟩ := carried_e.mp he
     exact (s.hμ y).trans (Option.some.inj hμ')
 
+/-- **A carried codec keeps the member**: it reads and writes attributes of its summand only, and
+    the summand stamps one member. -/
+theorem MigKeeps.carried_member (m : M) : MigKeeps (carriedCodec s P F) (member · = m) :=
+  fun hq hm => by
+    obtain ⟨t, hp, he⟩ := Codec.mig_eq_some.mp hm
+    obtain ⟨_, y, _, _, rfl⟩ := carried_e.mp he
+    obtain ⟨x, _, hx, _, _⟩ := carried_p.mp hp
+    exact (s.hμ y).trans ((Summand.member_of_out (by rw [hx]; rfl)).symm.trans hq)
+
 /-- `e : T ⇀ 𝔸` and `p : 𝔸 ⇀ T`: the held set's condition has to hold of whatever
     payload either half of the pair accepts. -/
 theorem carrier_carried

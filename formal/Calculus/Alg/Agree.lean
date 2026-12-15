@@ -215,6 +215,69 @@ theorem altCodec_eq_join {os : List (Codec V M)} (μ : Option M)
   Orient.both (P := fun o => ∀ x y, (altCodec os μ).f o x = some y ↔ ∃ c ∈ os, c.f o x = some y)
     (select_eq_join hh) (select_eq_join hd)
 
+/-- **The square of the union**: under write agreement, the migration of a union is the migration
+    of each option that reads the attribute. -/
+theorem mig_altCodec {os : List (Codec V M)} {μA : Option M} {member : V → M}
+    (h : ∀ o ∈ os, LawfulCore member o) (hC : ∀ o ∈ os, ∀ o' ∈ os, Compat o o')
+    (hW : ∀ o ∈ os, ∀ o' ∈ os, Agree Orient.host o o')
+    {a b : V} (hm : (altCodec os μA).mig a = some b) {o : Codec V M} (ho : o ∈ os)
+    (hr : (o.p a).isSome) : o.mig a = some b := by
+  obtain ⟨t, hp, he⟩ := Codec.mig_eq_some.mp hm
+  obtain ⟨r, hrm, _, hrp⟩ := altCodec_admits hp
+  obtain ⟨w, hwm, _, hwe⟩ := altCodec_admits he
+  have hop : o.p a = some t := hC r hrm o ho a t hrp (Or.inl hr)
+  obtain ⟨b', hb'⟩ := Option.isSome_iff_exists.mp ((h o ho).canon hop)
+  rw [hW w hwm o ho t b b' hwe hb']
+  exact Codec.mig_of hop hb'
+
+/-- A predicate that the migration of each option keeps, the migration of the union keeps. -/
+theorem MigKeeps.altCodec {os : List (Codec V M)} {μA : Option M} {member : V → M}
+    (h : ∀ o ∈ os, LawfulCore member o) (hC : ∀ o ∈ os, ∀ o' ∈ os, Compat o o')
+    (hW : ∀ o ∈ os, ∀ o' ∈ os, Agree Orient.host o o') {q : V → Prop}
+    (hq : ∀ o ∈ os, MigKeeps o q) : MigKeeps (altCodec os μA) q := fun hqa hm => by
+  obtain ⟨t, hp, _⟩ := Codec.mig_eq_some.mp hm
+  obtain ⟨r, hr, hrs, -⟩ := altCodec_admits hp
+  exact hq r hr hqa (mig_altCodec h hC hW hm hr hrs)
+
+/-- An option with the core laws that reads `1` and `2` as `0`, and writes `0` to `1`. -/
+def wrOne : Codec Nat Unit :=
+  Codec.ofEP (fun _ => True) none (fun v => if v = 0 then some 1 else none)
+    (fun a => if a = 1 ∨ a = 2 then some 0 else none)
+/-- …and one that writes `0` to `2`. -/
+def wrTwo : Codec Nat Unit :=
+  Codec.ofEP (fun _ => True) none (fun v => if v = 0 then some 2 else none)
+    (fun a => if a = 1 ∨ a = 2 then some 0 else none)
+
+/-- `wrOne` keeps the core laws. -/
+theorem wrOne_core : LawfulCore (fun _ : Nat => ()) wrOne where
+  retract {t a} he := by
+    simp only [wrOne, Codec.ofEP_e, Codec.ofEP_p] at he ⊢
+    split at he <;> simp_all
+  canon {a t} hp := by
+    simp only [wrOne, Codec.ofEP_e, Codec.ofEP_p] at hp ⊢
+    split at hp <;> simp_all
+  writes hμ := nomatch hμ
+
+/-- `wrTwo` keeps the core laws. -/
+theorem wrTwo_core : LawfulCore (fun _ : Nat => ()) wrTwo where
+  retract {t a} he := by
+    simp only [wrTwo, Codec.ofEP_e, Codec.ofEP_p] at he ⊢
+    split at he <;> simp_all
+  canon {a t} hp := by
+    simp only [wrTwo, Codec.ofEP_e, Codec.ofEP_p] at hp ⊢
+    split at hp <;> simp_all
+  writes hμ := nomatch hμ
+
+/-- `wrOne` and `wrTwo` are pairwise `Compat`. -/
+theorem compat_wr : Compat wrOne wrTwo ∧ Compat wrTwo wrOne := by
+  constructor <;> intro a t hp _ <;> simpa [wrOne, wrTwo] using hp
+
+/-- **Without write agreement, the order of a union is observable**: `wrOne` and `wrTwo` keep the
+    core laws and are pairwise `Compat`, and the union of the two migrates `1` by the order. -/
+theorem altCodec_order :
+    (altCodec [wrOne, wrTwo] none).mig 1 = some 1 ∧ (altCodec [wrTwo, wrOne] none).mig 1 = some 2 :=
+  ⟨rfl, rfl⟩
+
 /-- **The older option of a `legacy`.** The option writes nothing. The option reads through `r` at
     an attribute where `c` writes the answer. -/
 def readOnly (c : Codec V M) (r : V → Option V) : Codec V M :=
