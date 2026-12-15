@@ -99,6 +99,9 @@ former is a codec transformer over the carrier of the meaning. -/
 structure SetF (V M : Type) (member : V → M) (depth : V → Nat) where
   lift : Codec V M → Codec V M
   lawful : ∀ {c}, Lawful member c → Lawful member (lift c)
+  /-- The lift keeps the core laws where the migration of the element keeps its member. -/
+  lawfulCore : ∀ {c}, LawfulCore member c → (∀ m, MigKeeps c (member · = m)) →
+    LawfulCore member (lift c)
   agree : ∀ {d c₁ c₂}, AgreeLe depth d c₁ c₂ → AgreeLe depth (d + 1) (lift c₁) (lift c₂)
   /-- The lift keeps each half of agreement: two sets whose element codecs agree on a half agree
       on that half. -/

@@ -505,12 +505,21 @@ theorem Lawful.refine2 {c : Codec V M} (hc : Lawful member c) (qV : V → Bool)
   inv h := let ⟨hq, h', hq'⟩ := refine2_f.mp h; refine2_f.mpr ⟨hq', hc.inv h', hq⟩
   writes hμ _ _ he := hc.writes hμ (refine2_f.mp he).2.1
 
-/-- **The two-sided restriction keeps the core laws** where the attribute predicate is closed
-    under the migration `e ∘ p`. A read attribute that passes `qA` migrates to the attribute that
-    the write sends, and that attribute must pass `qA` too. `refine2_breaks_core` shows the
-    premise is needed. -/
+/-- **The migration keeps a predicate**: the migration `e ∘ p` sends each read attribute that
+    meets `q` to an attribute that meets `q`. A constructor that reads an observation of the
+    attribute keeps the core laws where the migration keeps that observation. -/
+def MigKeeps (c : Codec V M) (q : V → Prop) : Prop :=
+  ∀ {a t b}, q a → c.p a = some t → c.e t = some b → q b
+
+/-- A lawful codec migrates each attribute to itself, so its migration keeps every predicate. -/
+theorem Lawful.migKeeps {c : Codec V M} (h : Lawful member c) (q : V → Prop) : MigKeeps c q :=
+  fun hq hp he => by rw [h.canon hp] at he; cases he; exact hq
+
+/-- **The two-sided restriction keeps the core laws** where the migration keeps the attribute
+    predicate. A read attribute that passes `qA` migrates to the attribute that the write sends,
+    and that attribute must pass `qA` too. `refine2_breaks_core` shows the premise is needed. -/
 theorem LawfulCore.refine2 {c : Codec V M} (hc : LawfulCore member c) (qV qA : V → Bool)
-    (hq : ∀ a t b, qA a = true → c.p a = some t → c.e t = some b → qA b = true) :
+    (hq : MigKeeps c (qA · = true)) :
     LawfulCore member (refine2 c qV qA) where
   retract he := by
     obtain ⟨hv, hca, ha⟩ := refine2_f.mp he
@@ -518,7 +527,7 @@ theorem LawfulCore.refine2 {c : Codec V M} (hc : LawfulCore member c) (qV qA : V
   canon {a t} hp := by
     obtain ⟨ha, hct, ht⟩ := refine2_f.mp hp
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (hc.canon hct)
-    exact Option.isSome_iff_exists.mpr ⟨b, refine2_f.mpr ⟨ht, hb, hq a t b ha hct hb⟩⟩
+    exact Option.isSome_iff_exists.mpr ⟨b, refine2_f.mpr ⟨ht, hb, hq ha hct hb⟩⟩
   writes hμ _ _ he := hc.writes hμ (refine2_f.mp he).2.1
 
 theorem Lawful.restrict {c : Codec V M} (h : Lawful member c) (q : V → Bool) :

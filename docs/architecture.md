@@ -354,13 +354,22 @@ premises only.
 | --- | --- | --- |
 | decidable from the term | `Scoped.Typed` | the judgement itself |
 | about what a codec does: its write half, its read half, an iso, a resolution | `Scoped.Obligations`, as the compatibility of a union and `IsoCancels` are (`TOp.obl`) | `Scoped.Closed.sound`, and `Closed.extendRead_lawfulCore` through `Closed.sound` |
+| about what a migration keeps: the predicate of a `refine`, the member of a set element, the outer domain of a stored `held` | `Scoped.ObligationsCore`, as `MigKeeps` (`TOp.oblCore`) | `Scoped.Closed.soundCore` |
 | a rule of one universe on a set element | the `elem` field of the universe's `SetF`, which `Scoped.Obligations` does not carry | no law: soundness does not read it |
 
-`TOp.rule` answers `none` for the alternate reader (`legacy`), so a typed closed codec holds none.
-Therefore `Scoped.Closed.sound` proves `Lawful`, which is one inverse law over
-the orientation (retract at the host, canon at the dual) and writes, for every typed closed codec
-whose obligations hold. The induction proves `Lawful` alone.
-`Lawful.core` gives `LawfulCore` from it. An alternate reader is `Codec.extendRead` at the codec layer. Its read passes only what the current
+`TOp.rule` has a rule for the alternate reader (`legacy`): the held set of the current term, and
+the member that its two terms agree on. Two inductions read the one rule table.
+`Scoped.Closed.sound` proves `Lawful`, which is one inverse law over the orientation (retract at
+the host, canon at the dual) and writes, for every typed closed codec whose obligations hold. At a
+`legacy`, the obligation is that the stored reader adds no pair. `Scoped.Closed.soundCore` proves
+`LawfulCore` for every typed closed codec whose core obligations hold, with a `legacy` at any
+depth. A `legacy` owes no core obligation. A constructor that reads an observation of the stored
+value owes the obligation that the migration `e ∘ p` keeps that observation (`MigKeeps`): the
+predicate of a `refine`, the member of a set element, and the outer domain of a `held` at the
+stored side. A lawful child meets each one (`Lawful.migKeeps`). `refine2_breaks_core` shows that
+the premise of `refine` is needed. `LawfulCore` is not self-dual: at the dual orientation its
+retract is the strong canon. So `soundCore` holds at the host orientation, and the converse of a
+term with a `legacy` can break the core laws. An alternate reader is `Codec.extendRead` at the codec layer. Its read passes only what the current
 codec writes, so `Closed.extendRead_lawfulCore` proves `LawfulCore` for it over a typed closed
 codec that meets its obligations, with no premise. `ReadsCoherently` is the coherence of the alternate reader:
 where both readers read an attribute, and the current codec can write the older answer, the two

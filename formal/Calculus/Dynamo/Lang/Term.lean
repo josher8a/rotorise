@@ -119,6 +119,7 @@ theorem setAt_agree {α : Type} {o : Alg.Orient} {c d : Codec} {inj : α → Att
 abbrev dSet : Alg.SetF Value Member Attr.member Attr.depth where
   lift := setCodec
   lawful h := lawful_setCodec h
+  lawfulCore h hk := lawfulCore_setCodec_keeps h hk
   agree h := agreeLe_setCodec h
   agreeS {side c d} h := by
     cases side

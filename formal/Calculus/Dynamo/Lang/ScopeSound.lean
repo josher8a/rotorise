@@ -28,6 +28,17 @@ theorem Closed.sound {α : Table} {t : Closed} (hty : t.Typed α) (hob : t.Oblig
     Lawful (t.meaning α) :=
   Alg.Scoped.Closed.meaning_lawful _ t.scope hty hob t.root
 
+/-- **The core obligations of a closed codec** at DynamoDB: each entry meets them at each stage
+    after a stage with the core laws. -/
+def Closed.ObligationsCore (α : Table) (t : Closed) : Prop :=
+  Alg.Scoped.Closed.ObligationsCore (Alg.tables dynSyn.o α dynTableA) t.scope
+
+/-- **Core soundness at DynamoDB**: a typed closed codec that meets its core obligations keeps the
+    core laws, with a `legacy` at any depth. -/
+theorem Closed.soundCore {α : Table} {t : Closed} (hty : t.Typed α) (hob : t.ObligationsCore α) :
+    LawfulCore (t.meaning α) :=
+  Alg.Scoped.Closed.soundCore _ t.scope hty hob t.root
+
 /-- **A typed closed codec is on its carrier**: it writes and reads only values of its held set. -/
 theorem Closed.carrier {α : Table} {t : Closed} (hty : t.Typed α) (hob : t.Obligations α) :
     Carrier (t.meaning α) := by

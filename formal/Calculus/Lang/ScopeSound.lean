@@ -4,9 +4,11 @@ import Calculus.Lang.ScopeDisjoint
 # Soundness of a closed codec
 
 The judgement `Typed` types a term of a scope. Each operation has one rule, `TOp.rule`, and the
-rule answers `none` for a `legacy`, for an object with a `fill`, and for a container without its
-former. `Obligations` holds the semantic premises: the cancellation of a `held`, and the pairwise
-compatibility of the options of a union.
+rule answers `none` for an object with a `fill`, and for a container without its former.
+`Obligations` holds the semantic premises of the inverse law: the cancellation of a `held`, the
+pairwise compatibility of the options of a union, and a `legacy` whose stored reader adds no pair.
+`ObligationsCore` holds the premises of the core laws: the cancellation of a `held`, the
+compatibility of a union, and a migration that keeps what a constructor reads.
 
 A closed codec owes the obligations of its scope at each stage of the normal form of the scope,
 given that the stage before is lawful. `Closed.sound` proves that a typed closed codec that meets
@@ -38,7 +40,7 @@ def TOp.rule : (o : TOp B) → (o.Pos → Mean.C B) → (o.Pos → Mean.V (B := 
   | .held s k₀ ks, cod, T, μ => some (fun v =>
       T true ((PairAt.one s ((τ s).word (k₀ :: ks)) false).1 v) ∧
         (false != s || ((cod false).e v).isSome), μ true)
-  | .legacy, _, _, _ => none
+  | .legacy, _, T, μ => some (T false, unanimous [μ false, μ true])
   | .obj fs md s, _, T, _ =>
       if (keyPos fs).all (fun x => !(md x).isFill) then
         (Mean.map (B := B)).map fun F =>
@@ -82,6 +84,19 @@ inductive Typed {w k : Nat} (ρw : Fin w → Mean.C B) (ρk : Fin k → Mean.C B
 def TOp.obl : (o : TOp B) → (o.Pos → Mean.C B) → Prop
   | .held s k₀ ks, a => Obl1 Mean.mem (a true) s ((τ s).word (k₀ :: ks))
   | .union _, a => ∀ p q, Compat (a p) (a q)
+  | .legacy, a => ∀ x t, (a true).p x = some t → ((a false).e t).isSome → (a false).e t = some x
+  | _, _ => True
+
+/-- **The obligation of an operation for the core laws**: the cancellation of a `held`, the
+    compatibility of a union, and a migration that keeps the observation that the operation reads.
+    A `legacy` owes nothing. -/
+def TOp.oblCore : (o : TOp B) → (o.Pos → Mean.C B) → Prop
+  | .held s k₀ ks, a => Obl1 Mean.mem (a true) s ((τ s).word (k₀ :: ks)) ∧
+      MigKeeps (adapt2 (a true) (PairAt.one s ((τ s).word (k₀ :: ks))))
+        fun x => (true != s || ((a false).p x).isSome) = true
+  | .union _, a => ∀ p q, Compat (a p) (a q)
+  | .refine _ pA, a => MigKeeps (a ()) (Mean.eval true pA · = true)
+  | .set, a => ∀ m, MigKeeps (a ()) (Mean.mem · = m)
   | _, _ => True
 
 /-- **The obligations of a closed graph term**: the obligation of each operation. -/
@@ -98,6 +113,21 @@ def Obligations {w k : Nat} (ρw : Fin w → Mean.C B) (ρk : Fin k → Mean.C B
   | .down o _ args => TOp.obl τ o fun p => ρw (args p)
   | .wall o _ args => (∀ p, ObligationsC τ (args p)) ∧
       TOp.obl τ o fun p => (args p).interp (TStep τ) Fin.elim0
+
+/-- **The core obligations of a closed graph term**: the core obligation of each operation. -/
+def ObligationsCoreC : Graph B 0 → Prop
+  | .leaf _ => True
+  | .node o args => (∀ p, ObligationsCoreC (args p)) ∧
+      TOp.oblCore τ o fun p => (args p).interp (TStep τ) Fin.elim0
+
+/-- **The core obligations of a scope term**: the core obligation of each operation. -/
+def ObligationsCore {w k : Nat} (ρw : Fin w → Mean.C B) (ρk : Fin k → Mean.C B) : Term B w k → Prop
+  | .leaf _ => True
+  | .node o _ args => (∀ p, ObligationsCore ρw ρk (args p)) ∧
+      TOp.oblCore τ o fun p => SFlat.interp (TStep τ) (args p) ρw ρk
+  | .down o _ args => TOp.oblCore τ o fun p => ρw (args p)
+  | .wall o _ args => (∀ p, ObligationsCoreC τ (args p)) ∧
+      TOp.oblCore τ o fun p => (args p).interp (TStep τ) Fin.elim0
 
 /-! ## The law of each operation -/
 
@@ -129,7 +159,13 @@ theorem TOp.lawful {o : TOp B} {a : o.Pos → Mean.C B} {a' : o.Pos → Mean.C B
       · intro c hc; obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact ha _
   | refine p pA => exact (ha ()).refine2 _ _
   | held s k₀ ks => exact (ha true).held1 _ hob
-  | legacy => exact nomatch hr
+  | legacy =>
+    refine .ofRC (fun he => extendRead_p.mpr (.inl ((ha false).retract he))) (fun hp => ?_)
+      fun hμ _ _ he => (ha false).writes
+        (unanimous_spec ((TOp.run_legacy_μ τ a).symm.trans hμ) _ List.mem_cons_self) he
+    rcases extendRead_p.mp hp with h | ⟨-, hr', hs⟩
+    · exact (ha false).canon h
+    · exact hob _ _ hr' hs
   | obj fs md s =>
     simp only [TOp.rule] at hr
     split at hr
@@ -151,6 +187,67 @@ theorem TOp.lawful {o : TOp B} {a : o.Pos → Mean.C B} {a' : o.Pos → Mean.C B
     · exact nomatch hr
   | union m =>
     refine lawful_altCodec (fun c hc => ?_) (fun c hc c' hc' => ?_) fun m' hm c hc t v he => ?_
+    · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact ha p
+    · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
+      obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hc'
+      exact hob p q
+    · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
+      exact (ha p).writes (unanimous_spec hm _ (List.mem_ofFn.mpr ⟨p, rfl⟩)) he
+
+/-- **An operation with a rule keeps the core laws**, from positions with the core laws and its
+    core obligation. -/
+theorem TOp.lawfulCore {o : TOp B} {a : o.Pos → Mean.C B} {a' : o.Pos → Mean.C B}
+    {T : o.Pos → Mean.V (B := B) → Prop} {μ : o.Pos → Option (Mean.Mem (B := B))} {r}
+    (hr : TOp.rule τ o a' T μ = some r) (ha : ∀ p, LawfulCore Mean.mem (a p))
+    (hob : TOp.oblCore τ o a) : LawfulCore Mean.mem (TOp.run τ o a) := by
+  cases o with
+  | prim g => exact (Mean.lawful_ground g).core
+  | opaq => exact lawful_idCodec.core
+  | never => exact Lawful.empty.core
+  | set =>
+    simp only [TOp.run]
+    cases Mean.set (B := B) with
+    | none => exact Lawful.empty.core
+    | some L => exact L.lawfulCore (ha ()) hob
+  | list n s m =>
+    simp only [TOp.run]
+    cases Mean.list (B := B) with
+    | none => exact Lawful.empty.core
+    | some L =>
+      refine lawfulCore_listCodec ?_ ?_ ?_
+      · intro c hc; obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact ha _
+      · intro c hc
+        match s with
+        | ⟨0, _⟩ => exact nomatch hc
+        | ⟨1, _⟩ => obtain rfl := Option.some.inj (Option.mem_def.mp hc); exact ha _
+      · intro c hc; obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact ha _
+  | refine p pA => exact (ha ()).refine2 _ _ hob
+  | held s k₀ ks => exact (ha true).held1 _ hob.1 hob.2
+  | legacy =>
+    have h := (ha false).extendRead (r := (a true).p)
+    exact ⟨h.retract, h.canon, fun hμ _ _ he => (ha false).writes
+      (unanimous_spec ((TOp.run_legacy_μ τ a).symm.trans hμ) _ List.mem_cons_self) he⟩
+  | obj fs md s =>
+    simp only [TOp.rule] at hr
+    split at hr
+    · next hall =>
+      simp only [TOp.run]
+      cases Mean.map (B := B) with
+      | none => exact Lawful.empty.core
+      | some F =>
+        refine lawfulCore_objectCodec (decide_eq_true fun k => ?_) (fun k => ?_) fun c hc => ?_
+        · have h := List.all_eq_true.mp hall k (keyPos_complete fs k)
+          show (mkField (md k) _).isFill = false
+          cases hm : md k <;> simp only [hm, SlotMode.isFill, Bool.not_true] at h <;>
+            first | rfl | exact nomatch h
+        · show LawfulCore _ (mkField (md k) _).codec
+          cases md k <;> exact ha _
+        · match s with
+          | ⟨0, _⟩ => exact nomatch hc
+          | ⟨1, _⟩ => cases hc; exact ha _
+    · exact nomatch hr
+  | union m =>
+    refine lawfulCore_altCodec (fun c hc => ?_) (fun c hc c' hc' => ?_) fun m' hm c hc t v he => ?_
     · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact ha p
     · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
       obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hc'
@@ -180,6 +277,29 @@ theorem sound_term {w k : Nat} {ρw' : Fin w → Mean.C B}
     exact TOp.lawful τ hr (fun p => ih p hw hk (hob.1 p)) hob.2
   | down hr => exact fun hw _ hob => TOp.lawful τ hr (fun p => hw _) hob
   | wall hc hr => exact fun _ _ hob => TOp.lawful τ hr (fun p => sound_termC τ (hc p) (hob.1 p)) hob.2
+
+/-- **Core soundness of a closed graph term**: a typed closed term that meets its core obligations
+    keeps the core laws. -/
+theorem sound_termCoreC {t : Graph B 0} {T μ} (h : TypedC τ t T μ) :
+    ObligationsCoreC τ t → LawfulCore Mean.mem (t.interp (TStep τ) Fin.elim0) := by
+  induction h with
+  | node _ hr ih => exact fun hob => TOp.lawfulCore τ hr (fun p => ih p (hob.1 p)) hob.2
+
+/-- **Core soundness of a scope term**: a typed term that meets its core obligations at codecs with
+    the core laws keeps the core laws. -/
+theorem sound_termCore {w k : Nat} {ρw' : Fin w → Mean.C B}
+    {ρk' : Fin k → Mean.C B} {t : Term B w k} {T μ} (h : Typed τ ρw' ρk' t T μ) :
+    ∀ {ρw : Fin w → Mean.C B} {ρk : Fin k → Mean.C B}, (∀ j, LawfulCore Mean.mem (ρw j)) →
+      (∀ j, LawfulCore Mean.mem (ρk j)) → ObligationsCore τ ρw ρk t →
+      LawfulCore Mean.mem (SFlat.interp (TStep τ) t ρw ρk) := by
+  induction h with
+  | ref i => exact fun _ hk _ => hk i
+  | node _ hr ih =>
+    intro ρw ρk hw hk hob
+    exact TOp.lawfulCore τ hr (fun p => ih p hw hk (hob.1 p)) hob.2
+  | down hr => exact fun hw _ hob => TOp.lawfulCore τ hr (fun p => hw _) hob
+  | wall hc hr =>
+    exact fun _ _ hob => TOp.lawfulCore τ hr (fun p => sound_termCoreC τ (hc p) (hob.1 p)) hob.2
 
 end Term
 
@@ -231,18 +351,37 @@ theorem Closed.meaning_lawful {N : Nat} (d : Closed B N) (hty : Closed.Typed τ 
     (hob : Closed.Obligations τ d) (root : Fin N) : Lawful Mean.mem (Closed.meaning τ d root) :=
   Closed.sound τ d hty hob root
 
-/-! ## No rule for a `legacy` or a `fill` -/
+/-! ## The core laws of a closed codec -/
 
-/-- A closed codec of one entry: a `legacy` over the identity. -/
-def legacyClosed : Closed B 1 :=
-  fun i => Term.legacyFrom (w := 1) (k := i) (.node .opaq nofun) (.node .opaq nofun)
+/-- **The core obligations of a closed codec**: each entry meets them at each stage after a stage
+    with the core laws. -/
+def Closed.ObligationsCore {N : Nat} (d : Closed B N) : Prop :=
+  ∀ k, (∀ j, LawfulCore Mean.mem (Closed.stage τ d k j)) →
+    ∀ i, Scoped.ObligationsCore τ (Closed.stage τ d k)
+      (fun j => Closed.stage τ d (k + 1) (Fin.castLE (Nat.le_of_lt i.isLt) j)) (d i)
 
-/-- **A closed codec with a `legacy` is not typed**: the rule of `legacy` answers `none`. -/
-theorem legacyClosed_untyped : ¬ Closed.Typed τ (legacyClosed (B := B)) := fun h => by
-  unfold legacyClosed Closed.Typed at h
-  obtain ⟨T, μ, ht⟩ := h 0
-  cases ht with
-  | wall _ hr => exact nomatch hr
+/-- **The stages of a typed closed codec keep the core laws**, where its core obligations hold. -/
+theorem Closed.stage_lawfulCore {N : Nat} (d : Closed B N) (hty : Closed.Typed τ d)
+    (hob : Closed.ObligationsCore τ d) : ∀ k i, LawfulCore Mean.mem (Closed.stage τ d k i) := by
+  intro k
+  induction k with
+  | zero => exact fun _ => Lawful.empty.core
+  | succ k ih =>
+    intro ⟨i, hi⟩
+    induction i using Nat.strong_induction_on with
+    | _ i ihi =>
+      obtain ⟨T, μ, ht⟩ := hty ⟨i, hi⟩
+      have e := interp_nf (R := TStep τ) d (Closed.stage τ d k) ⟨i, hi⟩
+      exact (congrArg (LawfulCore Mean.mem) e).mpr <|
+        sound_termCore τ ht ih (fun j => ihi j.val j.isLt _) (hob k ih ⟨i, hi⟩)
+
+/-- **Core soundness of a closed codec**: a typed closed codec that meets its core obligations
+    keeps the core laws at each entry. A `legacy` at any depth meets them. -/
+theorem Closed.soundCore {N : Nat} (d : Closed B N) (hty : Closed.Typed τ d)
+    (hob : Closed.ObligationsCore τ d) : ∀ i, LawfulCore Mean.mem (d.sol (TStep τ) Mean.d i) :=
+  lawfulCore_strat Mean.d_pos (TStep_lawful τ) d (Closed.stage_lawfulCore τ d hty hob)
+
+/-! ## No rule for a `fill` -/
 
 /-- A closed codec of one entry: an object with one `fill` slot. -/
 def fillClosed (v : B.K) : Closed B 1 :=

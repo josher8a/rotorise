@@ -13,6 +13,10 @@ bound, so they are compatible, and the certificate refuses them.
 The adapter of each witness cancels over the codec of the inner term, and `Closed.sound` carries
 that cancellation to the lawfulness of the closed codec. `Closed.compatPair` decides each pair at
 the term, with no oracle.
+
+An older reading of `shoutClosed` below the field of an object (`shoutField`) is typed, and
+`Closed.soundCore` proves its core laws. Its migration moves the stored `"X"` to the current `"x"`,
+so it is not lawful.
 -/
 
 namespace Calculus
@@ -313,6 +317,84 @@ example : (Closed.two (.object (Scoped.Body.mk {"a"} (fun _ => .optional 1) none
 /-- **The decision refuses the two incompatible witnesses.** -/
 example : shoutClosed.compatPair litXClosed = false ∧
     (Closed.one .boolean).compatPair flipBoolClosed = false := by decide
+
+/-! ## An older reading below a field -/
+
+/-- The entry of an older reading: the literal `"x"`, which reads the older `"X"` through `swX`. -/
+def shoutOlderBody : Scoped.Term 2 1 :=
+  Scoped.Term.legacyFrom (Scoped.Graph.Term.literal .string "x")
+    (Scoped.Graph.Term.held false (.literal .string "X") (.literal .string "x") (.caller 0, false) [])
+
+/-- The root entry: an object whose one required field `a` is the older reading. -/
+def shoutFieldBody : Scoped.Term 2 0 :=
+  Scoped.Term.object ⟨{"a"}, fun _ => Alg.Scoped.ObjectSlot.req 1, none⟩
+
+/-- A closed codec with an older reading below a field. -/
+def shoutField : Closed := Closed.two shoutFieldBody shoutOlderBody
+
+/-- The entry of the older reading is typed: `legacy` has a rule. -/
+theorem typed_shoutOlderBody (τ : (s : Bool) → Alg.TableAt dynSig s)
+    (ρw : Fin 2 → Codec) (ρk : Fin 1 → Codec) :
+    ∃ T μ, Alg.Scoped.Typed τ ρw ρk shoutOlderBody T μ := by
+  obtain ⟨Tx, μx, hx⟩ : ∃ T μ, Alg.Scoped.TypedC τ (Scoped.Graph.Term.literal .string "x") T μ :=
+    ⟨_, _, Alg.Scoped.TypedC.node (B := dynSig) (o := .prim (Ground.literal .string "x"))
+      (T := Empty.elim) (μ := Empty.elim) (fun p => p.elim) rfl⟩
+  obtain ⟨TX, μX, hX⟩ : ∃ T μ, Alg.Scoped.TypedC τ (Scoped.Graph.Term.literal .string "X") T μ :=
+    ⟨_, _, Alg.Scoped.TypedC.node (B := dynSig) (o := .prim (Ground.literal .string "X"))
+      (T := Empty.elim) (μ := Empty.elim) (fun p => p.elim) rfl⟩
+  obtain ⟨Th, μh, hh⟩ : ∃ T μ, Alg.Scoped.TypedC τ
+      (Scoped.Graph.Term.held false (.literal .string "X") (.literal .string "x") (.caller 0, false) []) T μ :=
+    ⟨_, _, Alg.Scoped.TypedC.node (B := dynSig) (o := .held false (.caller 0, false) [])
+      (T := fun | true => TX | false => Tx) (μ := fun | true => μX | false => μx)
+      (fun | true => hX | false => hx) rfl⟩
+  exact ⟨_, _, Alg.Scoped.Typed.wall (B := dynSig) (o := .legacy)
+    (T := fun | true => Th | false => Tx) (μ := fun | true => μh | false => μx)
+    (fun | true => hh | false => hx) rfl⟩
+
+/-- `shoutField` is typed at every table. -/
+theorem Closed.typed_shoutField {α : Table} : shoutField.Typed α := fun i => match i with
+  | ⟨0, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) (o := .obj _ _ 0) rfl⟩
+  | ⟨1, _⟩ => typed_shoutOlderBody _ _ _
+
+/-- `shoutField` meets its core obligations: the adapter of the stored `held` cancels over the
+    literal, and a `legacy` and an object owe nothing. -/
+theorem Closed.obligationsCore_shoutField : shoutField.ObligationsCore swTable :=
+  fun _ _ i => match i with
+  | ⟨0, _⟩ => trivial
+  | ⟨1, _⟩ => ⟨fun p => by
+      cases p
+      · exact ⟨fun q => q.elim, trivial⟩
+      · exact ⟨fun p => by cases p <;> exact ⟨fun q => q.elim, trivial⟩,
+          ⟨Closed.iso_shout, trivial⟩, fun _ _ _ => rfl⟩, trivial⟩
+
+/-- **An older reading below a field keeps the core laws**: `Closed.soundCore` reaches a `legacy`
+    below the top of the codec. -/
+theorem Closed.lawfulCore_shoutField : LawfulCore (shoutField.meaning swTable) :=
+  Closed.soundCore Closed.typed_shoutField Closed.obligationsCore_shoutField
+
+/-- The stored map whose field `a` holds the older `"X"`. -/
+def olderX : Value := .m {"a"} fun _ => .s "X"
+
+/-- The field `a` of a map. -/
+def fieldA : Value → Option Value
+  | .m ks f => if h : "a" ∈ ks then some (f ⟨"a", h⟩) else none
+  | _ => none
+
+/-- **The migration of `shoutField` moves the field**: the read of `olderX` writes the field `a`
+    as the current `"x"`. -/
+theorem Closed.shoutField_migrates :
+    (((shoutField.meaning swTable).p olderX).bind (shoutField.meaning swTable).e).bind fieldA =
+      some (.s "x") := rfl
+
+/-- **`shoutField` is not lawful**: it reads `olderX`, and writes the value that it reads to
+    another map. So the core judgement covers a codec that `Closed.sound` cannot. -/
+theorem Closed.shoutField_not_lawful : ¬ Lawful (shoutField.meaning swTable) := by
+  intro h
+  obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp
+    (show ((shoutField.meaning swTable).p olderX).isSome = true from rfl)
+  have hm := Closed.shoutField_migrates
+  rw [ht, Option.bind_some, h.canon ht] at hm
+  exact absurd (Attr.s.inj (Option.some.inj hm)) (by decide)
 
 /-- **Two restrictions of one adapter**: the decision accepts them, because the two `held`s carry
     one adapter and their inner terms agree. -/
