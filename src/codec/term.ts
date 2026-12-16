@@ -455,8 +455,8 @@ export const occV = (term: Term): readonly SetSlot[] => {
         case 'prim':
             return [t.base]
         // An element slot with no family answers every family, not none, so the answer stays an
-        // over-approximation where the occupancy of the element is wider than the member of its
-        // values, as at a `ref` before a scope binds it.
+        // over-approximation. `set` refuses an element whose occupancy is not one of `string`,
+        // `number` or `binary`, so no set that a former builds reaches this answer.
         case 'set':
             return [
                 ...new Set(
