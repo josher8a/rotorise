@@ -383,8 +383,11 @@ union migrates as each option that reads the attribute (`mig_altCodec`), under w
 conjugated by the prism (`mig_carried`). So a list migrates position by position
 (`mig_listCodec`), and an object migrates slot by slot, at each name of its table and each present
 name (`mig_objectCodecCore`). The square of the object has no premise, because an undeclared name
-keeps absence. The migration of a set is the image of its elements, so two elements can migrate to
-one, and the model states no square for the set.
+keeps absence. A set migrates as the image of the migration of its elements, into the kind of
+the stored set (`mig_setCodec`), so two elements can migrate to one. The square of the set needs
+the migration of the element to keep its member, and the read of the set to succeed. The read
+needs one kind for the values of all elements, and an element can read two kinds from one stored
+member, so the set refuses a stored set whose elements each migrate (`set_mixedElem_refuses`).
 
 An alternate reader is `Codec.extendRead` at the codec layer. Its read passes only what the current
 codec writes, so `Closed.extendRead_lawfulCore` proves `LawfulCore` for it over a typed closed

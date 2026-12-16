@@ -153,6 +153,95 @@ theorem refine2_breaks_core :
   subst hbz
   exact nomatch hq
 
+/-! ## The set square needs its read
+
+A set reads its stored set into one kind of value. An element can read two kinds from one stored
+member, so the set refuses a stored set that each element migrates. -/
+
+/-- The numeral `1` of the mixed element. -/
+def mixedOne : WFNumeral := WFNumeral.of "1"
+/-- The numeral `2` of the mixed element. -/
+def mixedTwo : WFNumeral := WFNumeral.of "2"
+
+/-- **An element that reads two kinds of value.** The element stores numbers, reads `1` as a number
+    and `2` as a string, as the library's `union([number(1), decimal('2')])` does. -/
+def mixedElem : Codec :=
+  Alg.Codec.ofEP (fun _ => True) (some .N)
+    (fun v => match v with
+      | .n d => if d = mixedOne then some (.n mixedOne) else none
+      | .s t => if t = "2" then some (.n mixedTwo) else none
+      | _ => none)
+    (fun a => match a with
+      | .n d => if d = mixedOne then some (.n mixedOne) else if d = mixedTwo then some (.s "2") else none
+      | _ => none)
+
+/-- The two numerals differ. -/
+theorem mixedOne_ne_mixedTwo : mixedOne ≠ mixedTwo := by decide
+
+/-- `mixedElem` keeps the core laws. -/
+theorem lawfulCore_mixedElem : LawfulCore mixedElem where
+  retract {t a} he := by
+    simp only [mixedElem, Alg.Codec.ofEP_e, Alg.Codec.ofEP_p] at he ⊢
+    split at he
+    · split at he
+      · cases he; subst_vars; simp
+      · exact nomatch he
+    · split at he
+      · cases he; subst_vars; simp [mixedOne_ne_mixedTwo.symm]
+      · exact nomatch he
+    · exact nomatch he
+  canon {a t} hp := by
+    simp only [mixedElem, Alg.Codec.ofEP_e, Alg.Codec.ofEP_p] at hp ⊢
+    split at hp
+    · split at hp
+      · cases hp; simp
+      · split at hp
+        · cases hp; simp
+        · exact nomatch hp
+    · exact nomatch hp
+  writes {m} hμ {t a} he := by
+    obtain rfl : m = .N := (Option.some.inj hμ).symm
+    simp only [mixedElem, Alg.Codec.ofEP_e] at he
+    split at he
+    · split at he
+      · cases he; rfl
+      · exact nomatch he
+    · split at he
+      · cases he; rfl
+      · exact nomatch he
+    · exact nomatch he
+
+/-- The migration of `mixedElem` keeps the member: it reads numbers only and writes numbers. -/
+theorem mixedElem_keeps (m : Member) : Alg.MigKeeps mixedElem fun a : Attr => a.member = m :=
+  fun {a b} hq hm => by
+    obtain ⟨t, hp, he⟩ := Alg.Codec.mig_eq_some.mp hm
+    simp only [mixedElem, Alg.Codec.ofEP_e, Alg.Codec.ofEP_p] at hp he
+    have ha : a.member = .N := by
+      split at hp
+      · rfl
+      · exact nomatch hp
+    have hb : b.member = .N := by
+      split at he
+      · split at he
+        · cases he; rfl
+        · exact nomatch he
+      · split at he
+        · cases he; rfl
+        · exact nomatch he
+      · exact nomatch he
+    rw [hb, ← ha]; exact hq
+
+/-- **The set square needs its read**: the set of `mixedElem` refuses to read the stored set
+    `{1, 2}`, because no kind holds the two values that the elements read. The library reads the
+    same attribute as a JavaScript set of a number and a string. -/
+theorem set_mixedElem_refuses :
+    ((setCodec mixedElem).p (.ns (NEFinset.of mixedOne {mixedTwo}))).isNone = true := by rfl
+
+/-- …and each element of `{1, 2}` migrates, so the image of the migration is defined. -/
+theorem mixedElem_image :
+    (neSetImage (fun x => (mixedElem.mig (SetKind.number.elem.into x)).bind SetKind.number.elem.out)
+      (NEFinset.of mixedOne {mixedTwo})).isSome = true := by rfl
+
 /-! ## `legacy(c, r)` breaks canonical reads, and `e ∘ p ≢ id`
 
 Two rows, one witness. A migration reads an attribute that the codec does not write, so the

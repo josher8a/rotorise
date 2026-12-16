@@ -185,6 +185,34 @@ theorem setImage_congr {α β : Type} [DecidableEq β] {f g : α → Option β} 
   · next hf =>
     rw [dif_neg (fun hg => hf (hiff.mpr hg))]
 
+/-- **Two images compose element by element**: the image of an image is the image of the
+    composite map. -/
+theorem setImage_bind {α β γ : Type} [DecidableEq β] [DecidableEq γ] {f : α → Option β}
+    {g : β → Option γ} {S : Finset α} {T : Finset β} (hf : setImage f S = some T) :
+    setImage g T = setImage (fun x => (f x).bind g) S := by
+  have back : ∀ y ∈ T, ∃ x ∈ S, f x = some y := fun y hy => (mem_setImage hf y).mp hy
+  rcases (setImage (fun x => (f x).bind g) S).eq_none_or_eq_some with hW | ⟨W, hW⟩
+  · rcases (setImage g T).eq_none_or_eq_some with hU | ⟨U, hU⟩
+    · rw [hU, hW]
+    · have hs := setImage_isSome_of (f := fun x => (f x).bind g) (S := S) fun x hx => by
+        obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (setImage_some hf x hx)
+        rw [hy, Option.bind_some]
+        exact setImage_some hU y ((mem_setImage hf y).mpr ⟨x, hx, hy⟩)
+      rw [hW] at hs; exact nomatch hs
+  · rw [hW]
+    refine setImage_eq (fun y hy => ?_) fun z => ?_
+    · obtain ⟨x, hx, hxy⟩ := back y hy
+      have := setImage_some hW x hx
+      rwa [hxy, Option.bind_some] at this
+    · rw [mem_setImage hW z]
+      constructor
+      · rintro ⟨x, hx, hxz⟩
+        obtain ⟨y, hy, hyz⟩ := Option.bind_eq_some_iff.mp hxz
+        exact ⟨y, (mem_setImage hf y).mpr ⟨x, hx, hy⟩, hyz⟩
+      · rintro ⟨y, hy, hyz⟩
+        obtain ⟨x, hx, hxy⟩ := back y hy
+        exact ⟨x, hx, by rw [hxy, Option.bind_some, hyz]⟩
+
 end SetImage
 
 /-! ## The fields of an object
