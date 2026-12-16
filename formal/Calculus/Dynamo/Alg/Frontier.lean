@@ -231,6 +231,59 @@ theorem mig_setCodec {c : Codec} (h : LawfulCore c)
     refine setAt_of (k := k) (setAtK_eq.mpr ⟨U, ?_, rfl⟩) hmiss
     exact neSetImage_eq_setImage.mpr (hcomp.trans (neSetImage_eq_setImage.mp hU))
 
+/-- **The set reads where each element reads**, where the element reads values of one member of a
+    set kind: each read value falls in one kind, so the read picks that kind. -/
+theorem set_read_of_member {c : Codec} {mv μS : Member} (hsm : setMember mv = some μS)
+    (hv : ∀ {a v}, c.p a = some v → v.member = mv) {k : SetKind} {S : NEFinset k.Carrier}
+    (hall : ∀ x ∈ S.1, (c.p (k.elem.into x)).isSome) :
+    ((setCodec c).p (k.wire S)).isSome := by
+  obtain ⟨kv, rfl⟩ := SetKind.of_setMember hsm
+  have hb : ∀ x ∈ S.1, ((c.p (k.elem.into x)).bind kv.elem.out).isSome = true := by
+    intro x hx
+    obtain ⟨v, hv'⟩ := Option.isSome_iff_exists.mp (hall x hx)
+    obtain ⟨y, hy⟩ := SetKind.out_of_member (hv hv')
+    rw [hv']; exact Option.isSome_iff_exists.mpr ⟨y, hy⟩
+  obtain ⟨T, hT⟩ := Option.isSome_iff_exists.mp (setImage_isSome_of hb)
+  have hK : setAtK .dual c k.elem.into S kv = some (kv.wire ⟨T, setImage_nonempty hT S.2⟩) :=
+    setAtK_eq.mpr ⟨_, (neSetImage_eq_setImage (T := ⟨T, setImage_nonempty hT S.2⟩)).mpr hT, rfl⟩
+  have hmiss : ∀ k', k' ≠ kv → setAtK .dual c k.elem.into S k' = none := fun k' hne => by
+    obtain ⟨x₀, hx₀⟩ := S.2
+    obtain ⟨v, hv'⟩ := Option.isSome_iff_exists.mp (hall x₀ hx₀)
+    have hn : (c.p (k.elem.into x₀)).bind k'.elem.out = none := by
+      rw [hv', Option.bind_some]
+      rcases (k'.elem.out v).eq_none_or_eq_some with hz | ⟨z, hz⟩
+      · exact hz
+      · exact absurd (SetKind.member_inj ((SetKind.member_of_out hz).symm.trans (hv hv'))) hne
+    unfold setAtK
+    rw [neSetImage_none (setImage_none_of hx₀ hn)]; rfl
+  have e : (setCodec c).f .dual (k.wire S) = some _ :=
+    (setCodec_wire_f (c := c) (o := .dual) (S := S)).trans (setAt_of hK hmiss)
+  exact Option.isSome_iff_exists.mpr ⟨_, e⟩
+
+/-- **The square of the set, as an equation of partial maps**: where the element reads values of
+    one member of `S`, `N` or `B`, the set migrates as the image of the migration of its elements,
+    and refuses where an element refuses. This is the set obligation at the read: `SetElem` asks
+    the same of the write. -/
+theorem mig_setCodec_natural {c : Codec} (h : LawfulCore c)
+    (hk : ∀ m, Alg.MigKeeps c fun a : Attr => a.member = m)
+    {mv μS : Member} (hsm : setMember mv = some μS) (hv : ∀ {a v}, c.p a = some v → v.member = mv)
+    {k : SetKind} (S : NEFinset k.Carrier) :
+    (setCodec c).mig (k.wire S) =
+      (neSetImage (fun x => (c.mig (k.elem.into x)).bind k.elem.out) S).map k.wire := by
+  rcases ((setCodec c).p (k.wire S)).eq_none_or_eq_some with hr | ⟨t, hr⟩
+  · rw [Alg.Codec.mig, hr, Option.bind_none]
+    rcases (neSetImage (fun x => (c.mig (k.elem.into x)).bind k.elem.out) S).eq_none_or_eq_some
+      with hU | ⟨U, hU⟩
+    · rw [hU]; rfl
+    · have hall : ∀ x ∈ S.1, (c.p (k.elem.into x)).isSome := fun x hx => by
+        have hs := setImage_some (neSetImage_eq_setImage.mp hU) x hx
+        obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (Option.isSome_of_isSome_bind hs)
+        obtain ⟨t', hp, -⟩ := Alg.Codec.mig_eq_some.mp hw
+        rw [hp]; rfl
+      have := set_read_of_member hsm hv hall
+      rw [hr] at this; exact nomatch this
+  · exact mig_setCodec h hk (by rw [hr]; rfl)
+
 /-- **`set` keeps the retraction.** A set of a `LawfulCore` element is `LawfulCore`, under the
     store's set obligation. An alternate reader is such an element: a set of a `legacy` reads a set
     that holds both forms, and the write stores the current form. -/

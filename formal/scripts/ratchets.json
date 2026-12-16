@@ -31,7 +31,7 @@
     "Calculus/Dynamo/Alg/Continuity.lean": 2,
     "Calculus/Dynamo/Alg/DerivedItem.lean": 55,
     "Calculus/Dynamo/Alg/DerivedKey.lean": 168,
-    "Calculus/Dynamo/Alg/Frontier.lean": 44,
+    "Calculus/Dynamo/Alg/Frontier.lean": 55,
     "Calculus/Dynamo/Alg/KeyCondition.lean": 13,
     "Calculus/Dynamo/Alg/KeyItem.lean": 30,
     "Calculus/Dynamo/Alg/KeyMatch.lean": 96,
