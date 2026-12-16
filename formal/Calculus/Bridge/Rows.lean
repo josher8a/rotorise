@@ -153,23 +153,36 @@ theorem setElemOk_iff (p : Closed × Bool) :
         ((Alg.Scoped.νG (S := dynSyn) (p.1.scope.graph p.1.root)).bind setMember).isSome) = p.2 :=
   beq_iff_eq
 
-/-- **A row that states `true` certifies the square of the set.** The element reads values of one
-    member of `S`, `N` or `B` (`νG`), so where the element keeps the core laws, the set migrates as
-    the image of the migration of its elements. -/
-theorem setElemOk_natural {c : Closed} (hok : setElemOk (c, true) = true) (α : Table)
-    (h : LawfulCore (c.meaning α)) (hk : ∀ m, Alg.MigKeeps (c.meaning α) fun a : Attr => a.member = m)
-    {k : SetKind} (S : NEFinset k.Carrier) :
-    (setCodec (c.meaning α)).mig (k.wire S) =
-      (neSetImage (fun x => ((c.meaning α).mig (k.elem.into x)).bind k.elem.out) S).map k.wire := by
-  have hν : ((Alg.Scoped.νG (S := dynSyn) (c.scope.graph c.root)).bind setMember).isSome = true := by
+/-- **A row that states `true` certifies the square of the set.** Where a typed closed codec meets
+    its core obligations and its root is a set over the element of the row, the set migrates as the
+    image of the migration of its elements. The judgment gives the core laws of the element and keeps
+    its members (`Closed.migKeeps_set`); the row gives the member of its values (`νG`). -/
+theorem setElemOk_natural {α : Table} {t : Closed} (hty : t.Typed α) (hob : t.ObligationsCore α)
+    {hk} {args} (hd : t.scope t.root = Alg.SFlat.down Alg.Scoped.TOp.set hk args)
+    (hok : setElemOk (⟨t.N, t.scope, args ()⟩, true) = true) {k : SetKind} (S : NEFinset k.Carrier) :
+    (t.meaning α).mig (k.wire S) =
+      (neSetImage (fun x => ((Closed.meaning α ⟨t.N, t.scope, args ()⟩).mig (k.elem.into x)).bind
+        k.elem.out) S).map k.wire := by
+  let τ := Alg.tables dynSyn.o α dynTableA
+  let c := Closed.meaning α ⟨t.N, t.scope, args ()⟩
+  have hf : (t.meaning α).f = (setCodec c).f := by
+    have hg : t.scope.graph t.root =
+        Alg.Flat.node Alg.Scoped.TOp.set fun p => Alg.Flat.leaf (args p) := by
+      simp only [Alg.SSys.graph, hd, Alg.SFlat.inl]; rfl
+    refine (Alg.Scoped.Closed.meaning_f (τ := τ) t.scope t.root).trans ?_
+    rw [hg]; rfl
+  have hm : (t.meaning α).mig (k.wire S) = (setCodec c).mig (k.wire S) := by
+    simp only [Alg.Codec.mig, Alg.Codec.p, Alg.Codec.e, hf]
+  rw [hm]
+  have hν : ((Alg.Scoped.νG (S := dynSyn) (t.scope.graph (args ()))).bind setMember).isSome = true := by
     have := (setElemOk_iff _).mp hok
     simp only [Bool.and_eq_true] at this
     exact this.2
   obtain ⟨μS, hμS⟩ := Option.isSome_iff_exists.mp hν
   obtain ⟨mv, hmv, hsm⟩ := Option.bind_eq_some_iff.mp hμS
-  exact mig_setCodec_natural h hk hsm
-    (fun hp => Alg.Scoped.Closed.νG_meaning (τ := Alg.tables dynSyn.o α dynTableA) c.scope c.root hmv
-      (h.canon hp)) S
+  have h : LawfulCore c := Alg.Scoped.Closed.soundCore τ t.scope hty hob (args ())
+  exact mig_setCodec_natural h (fun m => Alg.Scoped.Closed.migKeeps_set τ t.scope hty hob hd m) hsm
+    (fun hp => Alg.Scoped.Closed.νG_meaning (τ := τ) t.scope (args ()) hmv (h.canon hp)) S
 
 /-! ## Separations -/
 

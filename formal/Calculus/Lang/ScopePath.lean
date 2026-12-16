@@ -560,15 +560,18 @@ theorem νG_sound (e : Fin N → Mean.C S.sig) :
       exact νG_sound e (a p) (unanimous_spec h _ (List.mem_ofFn.mpr ⟨p, rfl⟩)) v he
   | .node .opaq _, _, h, _, _ | .node .never _, _, h, _, _ => nomatch h
 
-/-- **A closed codec writes values of the member that `νG` gives at its root.** The solution is a
-    fixed point at the maps, so its write is the write of the root graph at the solution. -/
+/-- **The meaning of a closed codec is its root graph at the solution**, at the maps: the solution
+    is a fixed point of the graph. -/
+theorem Closed.meaning_f (d : Closed S.sig N) (root : Fin N) :
+    (Closed.meaning τ d root).f = ((d.graph root).interp (TStep τ) (d.sol (TStep τ) Mean.d)).f :=
+  (scope_solution Mean.d_pos (TStep_lawful τ) d).1 root
+
+/-- **A closed codec writes values of the member that `νG` gives at its root.** -/
 theorem Closed.νG_meaning (d : Closed S.sig N) (root : Fin N) {m : Mean.Mem (B := S.sig)}
     (h : νG (d.graph root) = some m) {v : Mean.V (B := S.sig)}
-    (hv : ((Closed.meaning τ d root).e v).isSome = true) : Mean.mem v = m := by
-  have hfix := (scope_solution Mean.d_pos (TStep_lawful τ) d).1 root
-  change ((d.sol (TStep τ) Mean.d root).f Orient.host v).isSome = true at hv
-  rw [hfix] at hv
-  exact νG_sound (d.sol (TStep τ) Mean.d) (d.graph root) h v hv
+    (hv : ((Closed.meaning τ d root).e v).isSome = true) : Mean.mem v = m :=
+  νG_sound (d.sol (TStep τ) Mean.d) (d.graph root) h v (by
+    simpa only [Codec.e, congrFun (congrFun (Closed.meaning_f (τ := τ) d root) .host) v] using hv)
 
 /-- The term at a child of a container has the map of the child. -/
 theorem mng_bodyAt (d : GSys τ N) : ∀ t, (mng τ d (bodyAt d.sys t)).f = (mng τ d t).f

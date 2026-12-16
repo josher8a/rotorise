@@ -397,8 +397,10 @@ written value, so the member also holds at the read. The law rests on two fields
 primitive writes values of its own member (`mem_ground`), and a set writes values of the set member
 of its element's values (`mem_lift`). A `held` with no codec for its held side has no such member, and a set of
 values that are not strings, numbers or binary has no set value, so `set` refuses both. A bridge row
-of a set construction that states `true` therefore certifies the square of that set, where the
-element keeps the core laws (`setElemOk_natural`).
+of a set construction that states `true` therefore certifies the square of that set, where the set
+is typed and meets its core obligations (`setElemOk_natural`). The judgment gives the rest: the
+element is an entry, so it keeps the core laws at the solution, and the obligation of the set holds
+at each stage, so the element keeps each member at the solution (`Closed.migKeeps_set`).
 
 An alternate reader is `Codec.extendRead` at the codec layer. Its read passes only what the current
 codec writes, so `Closed.extendRead_lawfulCore` proves `LawfulCore` for it over a typed closed

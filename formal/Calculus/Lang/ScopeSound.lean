@@ -382,6 +382,18 @@ theorem Closed.soundCore {N : Nat} (d : Closed B N) (hty : Closed.Typed τ d)
     (hob : Closed.ObligationsCore τ d) : ∀ i, LawfulCore Mean.mem (d.sol (TStep τ) Mean.d i) :=
   lawfulCore_strat Mean.d_pos (TStep_lawful τ) d (Closed.stage_lawfulCore τ d hty hob)
 
+/-- **The element of a set entry keeps each member at the solution.** The obligation of the set
+    holds at each stage, and the solution agrees with stage `k` below `k`. -/
+theorem Closed.migKeeps_set {N : Nat} (d : Closed B N) (hty : Closed.Typed τ d)
+    (hob : Closed.ObligationsCore τ d) {i : Fin N} {hk} {args}
+    (hd : d i = SFlat.down TOp.set hk args) (m : Mean.Mem (B := B)) :
+    MigKeeps (d.sol (TStep τ) Mean.d (args ())) (Mean.mem · = m) := by
+  refine @migKeeps_of_approx _ _ Mean.d _ (Mean.mem · = m) fun k => ⟨Closed.stage τ d k (args ()),
+    solve_agree Mean.d_pos (nf_contractive (TStep_lawful τ) d) k _, ?_⟩
+  have h := hob k (Closed.stage_lawfulCore τ d hty hob k) i
+  rw [hd] at h
+  exact @h m
+
 /-! ## No rule for a `fill` -/
 
 /-- A closed codec of one entry: an object with one `fill` slot. -/

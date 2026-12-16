@@ -1615,6 +1615,16 @@ theorem compat_of_approx {V M : Type} {depth : V → Nat} {c d : Codec V M}
   rw [e2, e3] at hor
   exact hC a t hp hor
 
+/-- `MigKeeps` reads two inputs, so codecs that approximate at every depth carry it to the limit. -/
+theorem migKeeps_of_approx {V M : Type} {depth : V → Nat} {c : Codec V M} {q : V → Prop}
+    (h : ∀ k, ∃ c', AgreeLe depth k c c' ∧ MigKeeps c' q) : MigKeeps c q := by
+  intro a b ha hm
+  obtain ⟨t, hp, he⟩ := Codec.mig_eq_some.mp hm
+  obtain ⟨c', hc, hk⟩ := h (max (depth a) (depth t))
+  have e1 : c.p a = c'.p a := hc.f .dual a (le_max_left _ _)
+  have e2 : c.e t = c'.e t := hc.f .host t (le_max_right _ _)
+  exact hk ha (Codec.mig_eq_some.mpr ⟨t, e1 ▸ hp, e2 ▸ he⟩)
+
 /-- **`Compat` reaches the solution**: options with no leaf under a wall that are pairwise
     compatible at every stage of the normal form are pairwise compatible at the solution. -/
 theorem compat_strat (hd : ∀ v, 0 < depth v) (hS : R.Lawful depth) (sys : SSys S n)
