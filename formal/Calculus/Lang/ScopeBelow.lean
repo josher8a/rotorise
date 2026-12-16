@@ -190,11 +190,6 @@ def famHeldS [LeafLe B] (o : Orient) {s : Bool} {k₀ : B.G s × Bool} {ks : Lis
   | .node .opaq _ => true
   | _ => false
 
-/-- **The family of the same term**: a right term that `sameG` reads as the left term `x`, or an
-    `opaq`. -/
-def famSameS [LeafLe B] (x : Graph B NL) (y : Graph B NR) : Bool :=
-  famTop y || sameG sL sR (fuel NL NR) x y
-
 /-- The current and the stored term of a right `legacy`. -/
 def legacyKids : Graph B NR → Option (Graph B NR × Graph B NR)
   | .node (.legacy) b => some (b false, b true)

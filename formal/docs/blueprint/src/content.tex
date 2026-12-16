@@ -1217,8 +1217,8 @@ decide a question about attributes.
 Every derivable \texttt{⊢\ c\ :\ T\ ⇝\ μ}, and every \texttt{⊢\ f\ :\ T\ ⊗\ π\ ⇝\ μ}, whose obligations hold, denotes a pair
 satisfying \rulelink{cond:R}{\textbf{(R)}}, \rulelink{cond:C}{\textbf{(C)}} and \rulelink{cond:W}{\textbf{(W)}}. The obligations are each
 \rulelink{rule:held}{\texttt{(held)}}'s iso premise and each \rulelink{rule:union}{\texttt{(union)}}'s \rulelink{cond:compat}{\textbf{(Compat)}}. Each
-\rulelink{rule:set}{\texttt{(set)}} also carries the universe's own obligation on a set element (\texttt{SetF.elem}), which is
-\texttt{SetElem} at DynamoDB, and soundness does not read it. The
+\rulelink{rule:set}{\texttt{(set)}} owes no obligation of its own here. At DynamoDB the bridge row \texttt{setElemOk} reads the rule on a
+set element from the syntax, and a row that states \texttt{true} gives the square of the set (\texttt{setElemOk\_natural}). The
 dischargers of this section settle \rulelink{cond:compat}{\textbf{(Compat)}} at the declaration wherever they decide
 a pair, \rulelink{rule:dunion}{\texttt{(dunion)}} and \texttt{opaque} outright. A \rulelink{rule:scope}{\texttt{(scope)}} is a closed codec, and each
 entry owes the obligations of its scope at each stage, given that the stage before is lawful. The host's recursive schema for JSON is derived and lawful through it (\texttt{lawful\_json}).

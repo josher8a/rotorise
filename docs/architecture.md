@@ -116,7 +116,7 @@ top reads every datum and sends each datum to itself.
 | the depth | `Mean.d`, one function of the carrier | `Attr.depth` | a constant |
 | the list and map formers | `Mean.list` as a `ListA`, `Mean.map` as a `MapA`: one prism of the carrier | `dList`, `dMap` | none |
 | the set former | `Mean.set` as a `SetF` over the carrier of the meaning: a lift, its laws, and the member of a set from the member of its element (`SetF.member`, with `SetF.lift_μ`) | `dSet`, over `setCodec` | none |
-| the obligation on a set element | `SetF.elem`, which soundness does not read | `SetElem` | none |
+| the obligation on a set element | none: the bridge row `setElemOk` reads it from the syntax, at `μG` and `νG` | `SetElem` | none |
 | the top laws: each primitive, and the set lift, below the top, and the set lift over a restriction of the top acts where its element acts | `TopLaws`, a class with one instance for each universe | `Ω_topLaws` | `id_topLaws` |
 | the admission row of a primitive, and its exactness | `PrimAdm` | `inBase` and `inL` (`dynPrimAdm`), and each primitive is self-dual (`ground_selfdual`) | the kind test (`jsonPrimAdm`) |
 | the leaf: two primitives apart | `Leaf` | `dynLeaf`: `Ground.apart` | `jsonLeaf`: one kind |
@@ -355,7 +355,7 @@ premises only.
 | decidable from the term | `Scoped.Typed` | the judgement itself |
 | about what a codec does: its write half, its read half, an iso, a resolution | `Scoped.Obligations`, as the compatibility of a union and `IsoCancels` are (`TOp.obl`) | `Scoped.Closed.sound`, and `Closed.extendRead_lawfulCore` through `Closed.sound` |
 | about what a migration keeps: the predicate of a `refine`, the member of a set element, the outer domain of a stored `held` | `Scoped.ObligationsCore`, as `MigKeeps` (`TOp.oblCore`) | `Scoped.Closed.soundCore` |
-| a rule of one universe on a set element | the `elem` field of the universe's `SetF`, which `Scoped.Obligations` does not carry | no law: soundness does not read it |
+| a rule of one universe on a set element | the bridge row `setElemOk`, which reads `μG` and `νG` from the syntax | `setElemOk_natural`: a row that states `true` gives the square of the set |
 
 `TOp.rule` has a rule for the alternate reader (`legacy`): the held set of the current term, and
 the member that its two terms agree on. Two inductions read the one rule table.
@@ -1407,8 +1407,8 @@ write never merges two elements, because the retraction makes the write injectiv
 a stored set are DynamoDB facts and not rules of the algebra. The element types `S`, `N` and `B` and the
 absent empty set live in the carrier: `Value.strSet`, `numSet` and `binSet` over `NEFinset`. That
 the element writes one member of `S`, `N` or `B` is a rule of DynamoDB, `SetElem`, which the
-obligations of a closed codec do not carry. `SetElem` is the `elem` field of the DynamoDB set
-former `dSet`, and soundness does not read it. The carrier holds no set of `Value`, for two reasons. The kernel rejects a
+obligations of a closed codec do not carry. The bridge row `setElemOk` decides the rule from the
+syntax, and `setElemOk_natural` states what a row that states `true` guarantees. The carrier holds no set of `Value`, for two reasons. The kernel rejects a
 nested `Finset`, `Multiset` or `Quot` of the datatype being declared. A list carrier needs a
 canonical spelling that every set codec enforces by refusal.
 

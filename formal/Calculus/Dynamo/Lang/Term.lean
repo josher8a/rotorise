@@ -142,7 +142,6 @@ abbrev dSet : Alg.SetF Value Member Attr.member Attr.depth where
       cases a <;> first | exact setAt_agree h ht hw | exact nomatch ht
     · intro v a b ha hb
       cases v <;> first | exact setAt_agree h ha hb | exact nomatch ha
-  elem := SetElem
   held := HSet
   member := setMember
   lift_μ _ := rfl

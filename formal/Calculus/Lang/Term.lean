@@ -106,8 +106,6 @@ structure SetF (V M : Type) (mem : V → M) (depth : V → Nat) where
   /-- The lift keeps each half of agreement: two sets whose element codecs agree on a half agree
       on that half. -/
   agreeS : ∀ {side : Bool} {c d : Codec V M}, AgreeS side c d → AgreeS side (lift c) (lift d)
-  /-- The universe's own obligation on an element. Soundness does not read this field. -/
-  elem : Codec V M → Prop
   /-- The held set of a set, from the held set of its element. -/
   held : (V → Prop) → V → Prop
   /-- The member of a set, from the member of its element. -/
