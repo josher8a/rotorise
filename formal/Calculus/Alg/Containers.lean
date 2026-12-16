@@ -46,6 +46,28 @@ theorem lawful_listCodec
   rw [alignL_of_slotsL hs hn]
   exact zip_canonS ds as vs (slotsL_all hpre hsp hsuf hs) hlen htr
 
+/-- **The square of the list**: a list migrates position by position, each position through its
+    own codec. -/
+theorem mig_listCodec (a : V) :
+    (listCodec sL pre sp suf).mig a =
+      ((sL.p.out a).bind fun vs => (alignL pre sp suf vs).bind
+        (traverse fun cv => cv.1.mig cv.2)).map sL.p.into := by
+  rw [mig_carried]
+  refine congrArg (Option.map _) (congrArg (Option.bind _) (funext fun vs => ?_))
+  simp only [alignL, Option.bind_map]
+  rcases (slotsL pre sp suf vs.length).eq_none_or_eq_some with hd | ⟨ds, hd⟩
+  · simp [hd]
+  · have hl := slotsL_length pre sp suf _ ds hd
+    simp only [hd, Option.bind_some, Function.comp_def]
+    refine Eq.trans ?_
+      (traverse_zip_bind (fun c v => c.f .dual v) (fun c v => c.f .host v) ds vs hl)
+    rcases (traverse (fun cv => cv.1.f Orient.dual cv.2) (ds.zip vs)).eq_none_or_eq_some
+      with ht | ⟨ws, ht⟩
+    · simp [ht]
+    · have hw : ws.length = vs.length :=
+        ((traverse_length _ _ ht).symm.trans (by simp [hl])).trans rfl
+      simp [ht, hw, hd]
+
 /-- A list keeps the core laws of its positions: each read position is writable. -/
 theorem lawfulCore_listCodec
     (hpre : ∀ c ∈ pre, LawfulCore member c) (hsp : ∀ c ∈ sp, LawfulCore member c)
@@ -147,6 +169,48 @@ theorem objP_inv (hL : ∀ k o x y, L k o x = some y → L k o.op y = some x)
     (hA : ∀ k o, k ∉ F → L k o none = some none) :
     ∀ o p q, objP L F o p = some q → objP L F o.op q = some p :=
   fun o => objP_back (hL · o) fun k => hA k o.op
+
+/-- **Two products over one set of names compose slot by slot**, where a name outside the names
+    keeps absence at the second orientation. -/
+theorem objP_comp {o o' : Orient} (hA : ∀ k, k ∉ F → L k o' none = some none) (p : MapOf V) :
+    (objP L F o p).bind (objP L F o') = objP (fun k _ x => (L k o x).bind (L k o')) F o p := by
+  refine Option.ext fun r => ?_
+  rw [Option.bind_eq_some_iff, objP_eq]
+  constructor
+  · rintro ⟨q, hq, hr⟩
+    obtain ⟨hq, hqs⟩ := objP_eq.mp hq
+    obtain ⟨hr, hrs⟩ := objP_eq.mp hr
+    refine ⟨fun k hk => ?_, fun k hk => ?_⟩
+    · rw [hq k hk, Option.bind_some]
+      rcases Decidable.em (k ∈ F ∪ q.keys) with hk' | hk'
+      · exact hr k hk'
+      · have hF : k ∉ F := fun h => hk' (Finset.mem_union.mpr (Or.inl h))
+        rw [MapOf.at_none fun h => hk' (Finset.mem_union.mpr (Or.inr h)), hA k hF,
+          MapOf.at_none fun h => hk' (hrs h)]
+    · rcases Finset.mem_union.mp (hrs hk) with h | h
+      · exact Finset.mem_union.mpr (Or.inl h)
+      · exact hqs h
+  · rintro ⟨hr, hrs⟩
+    have hsome : ∀ k ∈ F ∪ p.keys, (L k o (p.at k)).isSome := fun k hk => by
+      rcases (L k o (p.at k)).eq_none_or_eq_some with h | ⟨_, h⟩
+      · have := hr k hk; rw [h] at this; exact nomatch this
+      · rw [h]; rfl
+    obtain ⟨q, hq⟩ : ∃ q, objP L F o p = some q := by
+      unfold objP; rw [if_pos hsome]; exact ⟨_, rfl⟩
+    obtain ⟨hq', hqs⟩ := objP_eq.mp hq
+    refine ⟨q, hq, objP_eq.mpr ⟨fun k hk => ?_, fun k hk => ?_⟩⟩
+    · have hk' : k ∈ F ∪ p.keys := by
+        rcases Finset.mem_union.mp hk with h | h
+        · exact Finset.mem_union.mpr (Or.inl h)
+        · exact hqs h
+      have := hr k hk'; rwa [hq' k hk', Option.bind_some] at this
+    · refine Finset.mem_union.mpr (Decidable.byContradiction fun hn => ?_)
+      have hF : k ∉ F := fun h => hn (Or.inl h)
+      have hk' := hrs hk
+      have := hr k hk'
+      rw [hq' k hk', Option.bind_some, MapOf.at_none fun h => hn (Or.inr h), hA k hF,
+        MapOf.at_of_mem ⟨k, hk⟩] at this
+      exact nomatch this
 
 /-- The product sends at `o` where each slot of the names sends. -/
 theorem objP_isSome {o p} (h : ∀ k ∈ F ∪ p.keys, (L k o (p.at k)).isSome) :
@@ -477,6 +541,16 @@ theorem lawful_objectCodec {rest : RestSem V M} (hnf : noFill sems = true)
     (hrest : ∀ c, rest = .codec c → Lawful member c) :
     Lawful member (objectCodec sM sems rest) :=
   lawful_carried (object_inv hnf hf (rcOf_forall hrest))
+
+/-- **The square of the object**: an object migrates slot by slot, at each name of its table and
+    each present name. An undeclared name keeps absence, so the square has no premise. -/
+theorem mig_objectCodecCore (a : V) :
+    (objectCodecCore sM sems rc?).mig a =
+      ((sM.p.out a).bind (objP (fun k _ x => (liftTable sems rc? k .dual x).bind
+        (liftTable sems rc? k .host)) sems.keys .dual)).map sM.p.into := by
+  rw [mig_carried]
+  refine congrArg (Option.map _) (congrArg (Option.bind _) (funext fun p => ?_))
+  exact objP_comp (fun k hk => liftTable_absent hk .host) p
 
 /-- **The keyed product keeps the core laws** of its fields and its rest codec, for a table with
     no fill. A slot that is not a fill acts alike at absence at both orientations. -/

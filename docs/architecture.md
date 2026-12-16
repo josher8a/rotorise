@@ -379,7 +379,12 @@ pair at the stored side (`mig_adapt2`). A restriction migrates inside its codec 
 union migrates as each option that reads the attribute (`mig_altCodec`), under write agreement. So
 `MigKeeps` passes from the children to the constructor (`MigKeeps.refine2`, `MigKeeps.altCodec`,
 `MigKeeps.extendRead`), and a carried codec keeps the member with no premise
-(`MigKeeps.carried_member`).
+(`MigKeeps.carried_member`). A carried codec migrates as its payload map, read then written,
+conjugated by the prism (`mig_carried`). So a list migrates position by position
+(`mig_listCodec`), and an object migrates slot by slot, at each name of its table and each present
+name (`mig_objectCodecCore`). The square of the object has no premise, because an undeclared name
+keeps absence. The migration of a set is the image of its elements, so two elements can migrate to
+one, and the model states no square for the set.
 
 An alternate reader is `Codec.extendRead` at the codec layer. Its read passes only what the current
 codec writes, so `Closed.extendRead_lawfulCore` proves `LawfulCore` for it over a typed closed

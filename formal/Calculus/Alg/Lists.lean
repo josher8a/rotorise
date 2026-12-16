@@ -89,6 +89,28 @@ theorem traverse_eq_some {xs : List α} {ys : List β} :
     | nil => simp [traverse_cons, Option.bind_eq_some_iff, ih]
     | cons y ys => simp [traverse_cons, Option.bind_eq_some_iff, ih, List.forall₂_cons]
 
+/-- **Two traversals of one zip compose position by position**: the second traversal reads the
+    output of the first at the same positions. -/
+theorem traverse_zip_bind {C α : Type} (f g : C → α → Option α) :
+    ∀ (ds : List C) (vs : List α), ds.length = vs.length →
+      ((traverse (fun cv => f cv.1 cv.2) (ds.zip vs)).bind fun ws =>
+          traverse (fun cv => g cv.1 cv.2) (ds.zip ws)) =
+        traverse (fun cv => (f cv.1 cv.2).bind (g cv.1)) (ds.zip vs)
+  | [], _, _ => by simp
+  | _ :: _, [], h => nomatch h
+  | d :: ds, v :: vs, h => by
+    have ih := traverse_zip_bind f g ds vs (Nat.succ.inj h)
+    simp only [List.zip_cons_cons, traverse_cons]
+    cases f d v with
+    | none => rfl
+    | some w =>
+      simp only [Option.bind_some]
+      rcases (traverse (fun cv => f cv.1 cv.2) (ds.zip vs)).eq_none_or_eq_some with ht | ⟨ws, ht⟩
+      · rw [ht] at ih ⊢; simp only [Option.bind_none] at ih
+        rw [← ih]; cases g d w <;> rfl
+      · rw [ht] at ih ⊢; simp only [Option.bind_some] at ih
+        simp only [Option.map_some, Option.bind_some, List.zip_cons_cons, traverse_cons, ← ih]
+
 /-- Lemma (traversal): "lengths survive both directions". This is one of them; the
     other is this applied to `traverse_roundTrip`'s conclusion. -/
 theorem traverse_length :
@@ -230,6 +252,18 @@ theorem lawfulCore_carried
     intro μ hμ' t a he
     obtain ⟨_, y, _, _, rfl⟩ := carried_e.mp he
     exact (s.hμ y).trans (Option.some.inj hμ')
+
+/-- **The square of a carried codec**: a carried codec migrates as its payload map, read then
+    written, conjugated by the prism. -/
+theorem mig_carried (a : V) :
+    (carriedCodec s P F).mig a =
+      ((s.p.out a).bind fun y => (F .dual y).bind (F .host)).map s.p.into := by
+  simp only [Codec.mig, Codec.p, Codec.e, carriedCodec]
+  cases s.p.out a with
+  | none => rfl
+  | some y =>
+    simp only [Option.bind_some]
+    cases F .dual y <;> simp [s.p.out_into]
 
 /-- **A carried codec keeps the member**: it reads and writes attributes of its summand only, and
     the summand stamps one member. -/
