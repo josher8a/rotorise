@@ -1179,7 +1179,9 @@ attribute that the library wrote, gives the value that `decode(...)` read back, 
 read rows of the resolutions and of the legacy read gate state the same by `readsOk`, under the
 caller table of the row. Beside each read that the library answered, a migration row of the legacy
 read gate states that the model's `Codec.mig` at the attribute gives the attribute that `encode(...)`
-wrote from the value that `decode(...)` read, by `check` (`migrates_of_rows`). The read
+wrote from the value that `decode(...)` read, by `check` (`migrates_of_rows`). A second migration
+row migrates that write again, so the rows state at the library the idempotence that
+`LawfulCore.mig_idem` proves in the model. The read
 verdicts compare a decision: `Closed.AdmA` against whether `decode(...)` accepted the attribute. Each
 row states one value. A law over every value, such as the retract, is a theorem of the model, and
 no row states a law.

@@ -1782,6 +1782,7 @@ export const legacyReadOf = (
 ): {
     readonly read: unknown
     readonly written: AttributeValue | CodecError | undefined
+    readonly again: AttributeValue | CodecError | undefined
     readonly table: string
     readonly term: string
 } => {
@@ -1808,6 +1809,16 @@ export const legacyReadOf = (
             written = recorded.encode(read)
         } catch (thrown) {
             written = new CodecError(String(thrown))
+        }
+    }
+    // the second migration: the host reads its own write, and writes the value again
+    let again: AttributeValue | CodecError | undefined
+    if (written !== undefined && !failed(written)) {
+        try {
+            const reread = recorded.decode(written)
+            again = failed(reread) ? reread : recorded.encode(reread)
+        } catch (thrown) {
+            again = new CodecError(String(thrown))
         }
     }
     const bound: Bound = { closures: new Map(), adapters: new Map() }
@@ -1844,7 +1855,13 @@ export const legacyReadOf = (
             : pins.length === 0
               ? 'κ'
               : `(fun n => ${pins.join('')}κ n)`
-    return { read, written: unstated ? undefined : written, table, term }
+    return {
+        read,
+        written: unstated ? undefined : written,
+        again: unstated ? undefined : again,
+        table,
+        term,
+    }
 }
 
 export type Sliceable = AnyCodec & {
@@ -3432,7 +3449,7 @@ export const legacyReadRows = (
         }),
         ...reads.flatMap(
             (one): Row<'reads' | 'readsNothing' | 'migrates'>[] => {
-                const { read, written, table } = legacyReadOf(one)
+                const { read, written, again, table } = legacyReadOf(one)
                 const t = shapes.row(undefined, 'closed')(one.codec, one.name)
                 const a = leanAttrOf(one.attribute, one.name)
                 if (failed(read))
@@ -3443,18 +3460,33 @@ export const legacyReadRows = (
                             row: `(${table}, ${t}, ${a})`,
                         },
                     ]
-                const migration =
-                    written === undefined
+                const migrates = (
+                    name: string,
+                    from: string,
+                    to: AttributeValue | CodecError | undefined,
+                ): Row<'migrates'>[] =>
+                    to === undefined
                         ? []
                         : [
                               {
-                                  name: leanIdent(`mg_${one.name}`),
+                                  name: leanIdent(name),
                                   form: 'migrates' as const,
-                                  row: failed(written)
-                                      ? `(${table}, 1, ${t}, ${a}, none)`
-                                      : `(${table}, ${fuelFor(written)}, ${t}, ${a}, some (${leanAttrOf(written, one.name)}))`,
+                                  row: failed(to)
+                                      ? `(${table}, 1, ${t}, ${from}, none)`
+                                      : `(${table}, ${fuelFor(to)}, ${t}, ${from}, some (${leanAttrOf(to, one.name)}))`,
                               },
                           ]
+                // the second row migrates the first write: the model's migration is idempotent
+                const migration = [
+                    ...migrates(`mg_${one.name}`, a, written),
+                    ...(written === undefined || failed(written)
+                        ? []
+                        : migrates(
+                              `mg2_${one.name}`,
+                              leanAttrOf(written, one.name),
+                              again,
+                          )),
+                ]
                 return [
                     {
                         name: leanIdent(one.name),
@@ -3482,8 +3514,9 @@ at each value that \`src/\` asked it. \`veq_pin\` proves that a map with those a
 pin, so the row at \`κ := κ₀\` states the read at each such \`κ₀\`. The model reads the older answer
 only where the current term writes the answer, and \`src/\` checks the same. One migration row
 per read that \`src/\` answered: \`src/\` writes again the value that it read, and the model's
-\`Codec.mig\` gives the same attribute, or nothing where \`src/\` refused the write. A row whose
-caller refused an \`encode\` states no migration. One row per
+\`Codec.mig\` gives the same attribute, or nothing where \`src/\` refused the write. A second
+migration row migrates that write again, so the rows state the idempotence of the migration at the
+host. A row whose caller refused an \`encode\` states no migration. One row per
 construction of a \`legacy\`, ${constructions.length} in all: the two terms, and whether \`src/\` builds the
 declaration. \`Closed.legacyOk\` gives the same answer.
 One row per construction of a \`set\` over an element, ${setConstructions.length} in all: the element,

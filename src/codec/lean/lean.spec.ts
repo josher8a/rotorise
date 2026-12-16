@@ -28,6 +28,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import type { AttributeValue } from '../attribute'
 import { DynamoNumber, isNumeral, isStoredNumeral } from '../attribute'
@@ -2466,6 +2467,12 @@ describe('the legacy read gate, against the model', () => {
         expect(answered.length).toBeGreaterThan(0)
         expect(answered.filter((one) => one.written === undefined)).toEqual([])
         expect(answered.filter((one) => failed(one.written))).toEqual([])
+        // a second migration changes nothing: the host reads its own write and writes it again
+        expect(
+            answered.filter(
+                (one) => !isDeepStrictEqual(one.again, one.written),
+            ),
+        ).toEqual([])
         const byName = new Map(
             legacyReads().map((one) => [one.name, one] as const),
         )
