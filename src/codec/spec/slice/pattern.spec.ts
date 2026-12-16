@@ -654,6 +654,7 @@ describe('a pattern that the host cannot read is refused', () => {
         const split = () =>
             extract(
                 byKind,
+                // @ts-expect-error the type refuses a pattern that changes a member of a dissection, as the run time does
                 object({
                     pet: extract(pet, object({ status: string('AVAILABLE') })),
                 }),

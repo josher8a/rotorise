@@ -1051,6 +1051,7 @@ describe('a dissection keeps its members whole', () => {
                 }),
             ]),
         })
+        // @ts-expect-error the type refuses a pattern that changes a member of a dissection, as the run time does
         const slice = () => extract(byKind, part)
         expect(slice).toThrow(/keeps its members whole/)
     })

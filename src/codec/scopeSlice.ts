@@ -221,19 +221,21 @@ type SlicePresence<
     PK,
     Leaf extends Fit,
     Nested extends readonly unknown[],
-> = SlotSlice<Marks<S[K]>, PK> extends infer Out
+    Splits extends boolean,
+> = SlotSlice<Marks<S[K]>, PK, Splits> extends infer Out
     ? Out extends { fit: 't' }
         ? SliceKeys<
               S,
               R,
               PS,
               Leaf,
-              [...Nested, NestedKey<K, [WholeField], [], [WholeField], S[K]>]
+              [...Nested, NestedKey<K, [WholeField], [], [WholeField], S[K]>],
+              Splits
           >
         : Out extends { fit: 'f' }
           ? // a slot of objects splits at run time, and no part of it fits: the present part is rejected whole
             [FieldSpecList<Marks<S[K]>>] extends [never]
-              ? SliceKeys<S, R, PS, Leaf | 'f', Nested>
+              ? SliceKeys<S, R, PS, Leaf | 'f', Nested, Splits>
               : SliceKeys<
                     S,
                     R,
@@ -248,10 +250,11 @@ type SlicePresence<
                             FieldSpecList<Marks<S[K]>>,
                             S[K]
                         >,
-                    ]
+                    ],
+                    Splits
                 >
           : Out extends { fit: infer F extends Fit }
-            ? SliceKeys<S, R, PS, Leaf | F, Nested>
+            ? SliceKeys<S, R, PS, Leaf | F, Nested, Splits>
             : Out extends {
                     keep: infer Kp extends readonly unknown[]
                     rest: infer Rs extends readonly unknown[]
@@ -264,7 +267,8 @@ type SlicePresence<
                     [
                         ...Nested,
                         NestedKey<K, Kp, Rs, FieldSpecList<Marks<S[K]>>, S[K]>,
-                    ]
+                    ],
+                    Splits
                 >
               : never
     : never
@@ -273,6 +277,7 @@ type SlicePresence<
 type SliceSummands<
     Summands extends readonly unknown[],
     PK extends readonly unknown[],
+    Splits extends boolean,
     Keep extends readonly unknown[] = [],
     Rest extends readonly unknown[] = [],
 > = Summands extends readonly [
@@ -280,14 +285,14 @@ type SliceSummands<
     ...infer Tail extends readonly unknown[],
 ]
     ? EveryFits<Head, PK[number]> extends 't'
-        ? SliceSummands<Tail, PK, [...Keep, Head], Rest>
+        ? SliceSummands<Tail, PK, Splits, [...Keep, Head], Rest>
         : EveryFits<Head, PK[number]> extends 'u'
-          ? SliceSummands<Tail, PK, [...Keep, Head], [...Rest, Head]>
-          : CoverSummand<Head, PK> extends {
+          ? SliceSummands<Tail, PK, Splits, [...Keep, Head], [...Rest, Head]>
+          : CoverSummand<Head, PK, Splits> extends {
                   keep: infer K extends readonly unknown[]
                   rest: infer R extends readonly unknown[]
               }
-            ? SliceSummands<Tail, PK, [...Keep, ...K], [...Rest, ...R]>
+            ? SliceSummands<Tail, PK, Splits, [...Keep, ...K], [...Rest, ...R]>
             : never
     : { keep: Keep; rest: Rest }
 
@@ -295,30 +300,32 @@ type SliceSummands<
 type CoverSummand<
     Head,
     Members extends readonly unknown[],
+    Splits extends boolean,
     Keep extends readonly unknown[] = [],
     Rest extends readonly unknown[] = [Head],
 > = Members extends readonly [infer M, ...infer Tail extends readonly unknown[]]
-    ? CoverPieces<Rest, M> extends {
+    ? CoverPieces<Rest, M, Splits> extends {
           keep: infer K extends readonly unknown[]
           rest: infer R extends readonly unknown[]
       }
-        ? CoverSummand<Head, Tail, [...Keep, ...K], R>
+        ? CoverSummand<Head, Tail, Splits, [...Keep, ...K], R>
         : never
     : { keep: Keep; rest: Rest }
 type CoverPieces<
     Pieces extends readonly unknown[],
     M,
+    Splits extends boolean,
     Keep extends readonly unknown[] = [],
     Rest extends readonly unknown[] = [],
 > = Pieces extends readonly [
     infer First,
     ...infer Tail extends readonly unknown[],
 ]
-    ? SliceSpecOf<First, M> extends {
+    ? SliceSpecOf<First, M, Splits> extends {
           keep: infer K extends readonly unknown[]
           rest: infer R extends readonly unknown[]
       }
-        ? CoverPieces<Tail, M, [...Keep, ...K], [...Rest, ...R]>
+        ? CoverPieces<Tail, M, Splits, [...Keep, ...K], [...Rest, ...R]>
         : never
     : { keep: Keep; rest: Rest }
 
@@ -328,16 +335,20 @@ type SliceKeys<
     PS,
     Leaf extends Fit,
     Nested extends readonly unknown[],
+    Splits extends boolean,
 > = Keys extends readonly [infer K, ...infer R extends readonly unknown[]]
     ? K extends keyof PS
         ? K extends keyof S
             ? SplitsAtPresence<S[K], PS[K]> extends true
-                ? SlicePresence<S, K, R, PS, PS[K], Leaf, Nested>
+                ? Splits extends true
+                    ? SlicePresence<S, K, R, PS, PS[K], Leaf, Nested, Splits>
+                    : // a dissection splits no field at presence, so the member does not fit whole
+                      SliceKeys<S, R, PS, Leaf | 'f', Nested, Splits>
                 : FitsCodec<S[K], PS[K]> extends 't'
-                  ? SliceKeys<S, R, PS, Leaf, Nested>
+                  ? SliceKeys<S, R, PS, Leaf, Nested, Splits>
                   : // the run time splits a declared mark other than `req` at presence alone
                     SlotOf<S[K]>[0] extends 'fill' | 'optional' | 'undefinable'
-                    ? SliceKeys<S, R, PS, Leaf | 'f', Nested>
+                    ? SliceKeys<S, R, PS, Leaf | 'f', Nested, Splits>
                     : HasFixed<S[K], PS[K]> extends true
                       ? FixedElements<S[K]>['length'] extends FixedElements<
                             PS[K]
@@ -350,16 +361,18 @@ type SliceKeys<
                                 FixedElements<S[K]>,
                                 FixedElements<PS[K]>,
                                 Leaf,
-                                Nested
+                                Nested,
+                                Splits
                             >
-                          : SliceKeys<S, R, PS, Leaf | 'f', Nested>
+                          : SliceKeys<S, R, PS, Leaf | 'f', Nested, Splits>
                       : [FieldSpecList<S[K]>] extends [never]
                         ? SliceKeys<
                               S,
                               R,
                               PS,
                               Leaf | LeafFit<S[K], PS[K]>,
-                              Nested
+                              Nested,
+                              Splits
                           >
                         : [FieldSpecList<Marks<PS[K]>>] extends [never]
                           ? SliceKeys<
@@ -367,11 +380,13 @@ type SliceKeys<
                                 R,
                                 PS,
                                 Leaf | FitsCodec<S[K], PS[K]>,
-                                Nested
+                                Nested,
+                                Splits
                             >
                           : SliceSummands<
                                   FieldSpecList<S[K]>,
-                                  FieldSpecList<Marks<PS[K]>>
+                                  FieldSpecList<Marks<PS[K]>>,
+                                  Splits
                               > extends {
                                   keep: infer Kp extends readonly unknown[]
                                   rest: infer Rs extends readonly unknown[]
@@ -384,13 +399,14 @@ type SliceKeys<
                                   [
                                       ...Nested,
                                       NestedKey<K, Kp, Rs, FieldSpecList<S[K]>>,
-                                  ]
+                                  ],
+                                  Splits
                               >
                             : never
             : AbsentBelow<'optional', SlotMarkOf<PS[K]>> extends 't'
-              ? SliceKeys<S, R, PS, Leaf, Nested>
-              : SliceKeys<S, R, PS, Leaf | 'f', Nested>
-        : SliceKeys<S, R, PS, Leaf, Nested>
+              ? SliceKeys<S, R, PS, Leaf, Nested, Splits>
+              : SliceKeys<S, R, PS, Leaf | 'f', Nested, Splits>
+        : SliceKeys<S, R, PS, Leaf, Nested, Splits>
     : { leaf: AllOf<Leaf>; nested: Nested }
 
 /** A position that the pattern does not hold whole is one more split slot, keyed `[K, index]`. */
@@ -403,10 +419,11 @@ type SlicePositions<
     PE extends readonly unknown[],
     Leaf extends Fit,
     Nested extends readonly unknown[],
+    Splits extends boolean,
     I extends readonly unknown[] = [],
 > = I['length'] extends AE['length']
-    ? SliceKeys<S, R, PS, Leaf, Nested>
-    : SlotSlice<AE[I['length']], PE[I['length']]> extends infer Out
+    ? SliceKeys<S, R, PS, Leaf, Nested, Splits>
+    : SlotSlice<AE[I['length']], PE[I['length']], Splits> extends infer Out
       ? Out extends {
             keep: infer Kp extends readonly unknown[]
             rest: infer Rs extends readonly unknown[]
@@ -428,19 +445,31 @@ type SlicePositions<
                         FieldSpecList<AE[I['length']]>
                     >,
                 ],
+                Splits,
                 [...I, 0]
             >
           : Out extends { fit: infer F extends Fit }
-            ? SlicePositions<S, R, PS, K, AE, PE, Leaf | F, Nested, [...I, 0]>
+            ? SlicePositions<
+                  S,
+                  R,
+                  PS,
+                  K,
+                  AE,
+                  PE,
+                  Leaf | F,
+                  Nested,
+                  Splits,
+                  [...I, 0]
+              >
             : never
       : never
-type SlotSlice<A, P> = FitsCodec<A, P> extends 't'
+type SlotSlice<A, P, Splits extends boolean> = FitsCodec<A, P> extends 't'
     ? { fit: 't' }
     : [FieldSpecList<A>] extends [never]
       ? { fit: LeafFit<A, P> }
       : [FieldSpecList<Marks<P>>] extends [never]
         ? { fit: FitsCodec<A, P> }
-        : SliceSummands<FieldSpecList<A>, FieldSpecList<Marks<P>>>
+        : SliceSummands<FieldSpecList<A>, FieldSpecList<Marks<P>>, Splits>
 /**
  * The fit of a slot that carries no spec. The run time splits a slot whose summands are all objects,
  * through each `ref`, and an object summand of the pattern keeps a part. The type reads no summand
@@ -616,12 +645,13 @@ type RestOf<
       ]
     : []
 
-type SliceSpecOf<S, PS> = SliceKeys<
+type SliceSpecOf<S, PS, Splits extends boolean> = SliceKeys<
     S,
     KeyTuple<keyof PS>,
     PS,
     't',
-    []
+    [],
+    Splits
 > extends infer Info extends SliceInfo
     ? { keep: KeptSpecs<S, Info>; rest: RestSpecs<S, Info> }
     : never
@@ -731,11 +761,14 @@ type KeptCompact<
                     ? Keep extends true
                         ? [Head]
                         : []
-                    : SliceSpecOf<Sp, PatternSpecs<P>> extends infer Sl extends
-                            {
-                                keep: readonly unknown[]
-                                rest: readonly unknown[]
-                            }
+                    : SliceSpecOf<
+                            Sp,
+                            PatternSpecs<P>,
+                            true
+                        > extends infer Sl extends {
+                            keep: readonly unknown[]
+                            rest: readonly unknown[]
+                        }
                       ? SameSpecOrObject<
                             Keep extends true ? Sl['keep'] : Sl['rest'],
                             Sp,
@@ -799,52 +832,74 @@ type ValidatePattern<P> = [BadPatternKey<PatternSpecs<P>>] extends [never]
     : ErrorMessage<`[extract] the pattern at '${BadPatternKey<PatternSpecs<P>> & string}' holds a refinement, and the host cannot decide whether a member lies inside a predicate`>
 
 /**
- * Rejects a pattern that changes a member with an open key entry on the side that the call keeps, as
- * the run time rejects it. A located codec slices at its place, and the check reads no place.
+ * Rejects a pattern that changes a member on the side that the call keeps, as the run time rejects it.
+ * A dissection keeps its members whole, so the check refuses each change there. Another union refuses
+ * a change only where the member has an open key entry. A located codec slices at its place, and the
+ * check reads no place.
  */
 type ValidateSplit<C, P, Keep extends boolean> = HasPlace<C> extends true
     ? unknown
-    : true extends ChangesOpen<SliceOptions<C>, P, Keep>
-      ? ErrorMessage<`[${Keep extends true ? 'extract' : 'exclude'}] a member has an open key entry, and a pattern splits declared names only`>
-      : unknown
-type SliceOptions<C> = C extends OptionsMark<
-    infer Options extends readonly unknown[]
-> &
-    IndexMark<UnionIx>
-    ? Options
-    : LiteralOptions<C>
-/** A member opens the check where it has an open key entry and the pattern does not hold it whole. */
-type ChangesOpen<
+    : C extends OptionsMark<infer Options extends readonly unknown[]> &
+            IndexMark<infer Ix extends UnionIx>
+      ? Ix extends 'none'
+          ? SplitRefusal<Options, P, Keep, true>
+          : SplitRefusal<Options, P, Keep, false>
+      : SplitRefusal<LiteralOptions<C>, P, Keep, true>
+type SplitRefusal<
     Options extends readonly unknown[],
     P,
     Keep extends boolean,
+    Splits extends boolean,
+> = true extends ChangesRefused<Options, P, Keep, Splits>
+    ? ErrorMessage<`[${Keep extends true ? 'extract' : 'exclude'}] ${Splits extends true
+          ? 'a member has an open key entry, and a pattern splits declared names only'
+          : 'a dissection keeps its members whole, and this pattern changes a member at a field that holds a union of objects. Slice the field first, or take the pattern from a union'}`>
+    : unknown
+/**
+ * A member opens the check where the pattern does not hold the member whole. Where the union splits,
+ * the member also needs an open key entry.
+ */
+type ChangesRefused<
+    Options extends readonly unknown[],
+    P,
+    Keep extends boolean,
+    Splits extends boolean,
 > = Options extends readonly [
     infer Head,
     ...infer Rest extends readonly unknown[],
 ]
     ? Head extends Declares<infer Sp> & { readonly rest: infer R }
-        ? [R] extends [undefined]
-            ? ChangesOpen<Rest, P, Keep>
+        ? [Splits, R] extends [true, undefined]
+            ? ChangesRefused<Rest, P, Keep, Splits>
             : Sp extends readonly unknown[]
-              ? ChangesOpen<Rest, P, Keep>
+              ? ChangesRefused<Rest, P, Keep, Splits>
               : FitsCodec<Head, P> extends 'f'
-                ? ChangesMember<Sp, PatternSpecs<P>, Keep> extends true
+                ? ChangesMember<Sp, PatternSpecs<P>, Keep, Splits> extends true
                     ? true
-                    : ChangesOpen<Rest, P, Keep>
-                : ChangesOpen<Rest, P, Keep>
-        : ChangesOpen<Rest, P, Keep>
+                    : ChangesRefused<Rest, P, Keep, Splits>
+                : ChangesRefused<Rest, P, Keep, Splits>
+        : ChangesRefused<Rest, P, Keep, Splits>
     : false
 /**
  * Whether the run time rebuilds the member on the side `Keep` against one object of the pattern. A
  * union pattern with more objects covers in turn, and the check answers `false` there. The run time
- * rebuilds a part where a replaced field may be absent, or holds a list other than its own.
+ * rebuilds a part where a replaced field may be absent, or holds a list other than its own. `Splits` is
+ * the `splits` argument of the run time: `false` for a dissection, which splits no field at presence.
  */
-type ChangesMember<S, PS, Keep extends boolean> = [PS] extends [never]
+type ChangesMember<S, PS, Keep extends boolean, Splits extends boolean> = [
+    PS,
+] extends [never]
     ? false
     : IsUnion<PS> extends true
       ? false
-      : SliceKeys<S, KeyTuple<keyof PS>, PS, 't', []> extends infer Info extends
-              SliceInfo
+      : SliceKeys<
+              S,
+              KeyTuple<keyof PS>,
+              PS,
+              't',
+              [],
+              Splits
+          > extends infer Info extends SliceInfo
         ? Info['leaf'] extends 't'
             ? Keep extends true
                 ? NonEmptyAll<Lists<Info['nested'], 'keep'>> extends true

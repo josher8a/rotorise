@@ -186,6 +186,7 @@ describe('drop', () => {
         ])
         const onlyA = drop(byKind, object({ k: string('B') }))
         expect(() =>
+            // @ts-expect-error the type refuses a pattern that changes a member of a dissection, as the run time does
             extract(onlyA, object({ y: object({ u: string('p') }) })),
         ).toThrow(/keeps its members whole/)
     })
