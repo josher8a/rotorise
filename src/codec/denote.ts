@@ -57,7 +57,6 @@ import {
     literalAlternatives,
     literalForm,
     nodeAs,
-    nodeOf,
     occV,
     openRefusal,
     pairSlot,
@@ -1518,7 +1517,8 @@ export const judgeList = (t: TermNode<'list'>): CodecError | undefined => {
  * element that reaches a `legacy` through an adapter is refused. No check shows that such an adapter
  * keeps a merge lawful.
  *
- * The element must also read values of one member of `S`, `N` or `B`. A set value holds one kind:
+ * The element must also read values of one kind, strings, numbers or binary, as its occupancy
+ * (`occV`) states: the occupancy of a `held` is that of its held side. A set value holds one kind:
  * the read of a stored set picks that kind for all the values of the elements. An element that reads
  * two kinds from one stored member, such as `union([number(1), decimal('2')])`, makes a stored set
  * that has no set value. Then the migration of the set is not the image of the migration of its
@@ -1532,10 +1532,14 @@ export const judgeSet = (t: TermNode<'set'>): CodecError | undefined => {
                 ? `a set holds elements of one carrier, and the current term and the older term of this \`legacy\` element do not read one member of \`S\`, \`N\` or \`B\`${member ? ` (they read '${member}')` : ''}. Put the \`legacy\` around the whole set`
                 : `a set holds strings, numbers or binary, and this element writes ${member ? `'${member}'` : 'no single member'}`,
         )
-    const read = termMember(t.elem, nodeOf, 'outer')
-    if (read !== 'S' && read !== 'N' && read !== 'B')
+    const read = occV(t.elem)
+    const [kind] = read
+    if (
+        read.length !== 1 ||
+        (kind !== 'string' && kind !== 'number' && kind !== 'binary')
+    )
         return new CodecError(
-            `a set value holds strings, numbers or binary, and this element reads ${read ? `'${read}'` : 'values of no single member'}. Give each option of a union one kind of value, and give a \`held\` element the codec of its held side. Use \`array(...)\` for values of another kind`,
+            `a set value holds strings, numbers or binary, and this element reads ${read.length === 1 ? `'${kind}'` : 'values of no single kind'}. Give each option of a union one kind of value, and give a \`held\` element the codec of its held side. Use \`array(...)\` for values of another kind`,
         )
     if (widensRead(t.elem) && !isLegacyElement(t.elem))
         return new CodecError(

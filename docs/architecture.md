@@ -390,8 +390,8 @@ reads values of one member of `S`, `N` or `B` (`mig_setCodec_natural`): this is 
 at the read, as `SetElem` is the set obligation at the write. An element that reads two kinds from
 one stored member breaks the square: the set refuses a stored set whose elements each migrate
 (`set_mixedElem_refuses`). So `set` refuses such an element at construction. The library reads the
-member of the values of a term as it reads the stored member, except that a `held` reads its held
-side (`νG` in the model). A `held` with no codec for its held side has no such member, and a set of
+kinds of value that the element writes, its occupancy, where a `held` reads its held side; the model
+reads `νG`, the stored member read with the same rule at a `held`. A `held` with no codec for its held side has no such member, and a set of
 values that are not strings, numbers or binary has no set value, so `set` refuses both.
 
 An alternate reader is `Codec.extendRead` at the codec layer. Its read passes only what the current
