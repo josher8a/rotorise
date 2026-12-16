@@ -306,9 +306,19 @@ type SetElement<C> = [SetAttribute<AttributeOf<C>>] extends [never]
       ? IsLegacyElement<TermOf<C>> extends true
           ? StoredMember<TermOf<C>> extends 'none'
               ? ErrorMessage<'[set] the current term and the older term of the `legacy` element read two members, or none. A set holds elements of one carrier, as a set over a union does. Put `legacy` around the whole set'>
-              : unknown
+              : SetElementRead<C>
           : ErrorMessage<'[set] the element reaches a `legacy` and is not one: a merge through the adapter of a `held` cannot be told from an adapter that breaks `IsoCancels`. Make the element the `legacy` itself, or put `legacy` around the whole set'>
-      : unknown
+      : SetElementRead<C>
+
+/**
+ * The element reads values of one member of `S`, `N` or `B`, because a set value holds one kind.
+ * Where the type reads no stored member (a `ref`), the run time decides.
+ */
+type SetElementRead<C> = StoredMember<TermOf<C>> extends 'none'
+    ? unknown
+    : StoredMember<TermOf<C>, [], 'outer'> extends 'S' | 'N' | 'B'
+      ? unknown
+      : ErrorMessage<'[set] the element reads values of no single member of `S`, `N` or `B`, and a set value holds one kind. Give each option of a union one kind of value, and give a `held` element the codec of its held side'>
 
 /**
  * Both directions sort. DynamoDB chooses the order of a set, so `decode ∘ encode` is the identity

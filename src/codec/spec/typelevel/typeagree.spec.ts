@@ -91,7 +91,7 @@ describe('a set of a refinement of a legacy element builds, at the type as at ru
     it('takes refine over a legacy that reads one carrier', () => {
         const narrowed = legacy({
             current: string('new', 'b'),
-            older: held(string('old', 'c'), {
+            older: held(string('old', 'c'), string('new', 'b'), {
                 encode: () => 'old' as const,
                 decode: (old: 'old' | 'c') =>
                     old === 'old' ? ('new' as const) : ('b' as const),

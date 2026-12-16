@@ -377,6 +377,11 @@ export const unanimous = (
  * term does not determine the member: `opaq` writes any member, and a union answers it where its
  * options disagree. A set stores the wire set of its element's member.
  *
+ * `side` names the side of each `held` that the read follows. `'inner'` gives the stored member.
+ * `'outer'` gives the member of the values that the term reads, because the held side of a `held`
+ * restricts the values. A `held` with no codec for its held side records `opaq` there, so its values
+ * have no member.
+ *
  * The chart sets the level of the read. Every read of a node goes through the chart. The read ends,
  * because `scope` refuses each cycle with no list or object on it.
  *
@@ -386,31 +391,36 @@ export const unanimous = (
 export const member = (
     t: Term,
     chart: (t: Term) => Term = nodeOf,
+    side: 'inner' | 'outer' = 'inner',
 ): AttributeName | undefined => {
     const at = chart(t)
     switch (at.kind) {
         case 'prim':
             return ground[at.base].member
         case 'set':
-            return setMemberOf(member(at.elem, chart))
+            return setMemberOf(member(at.elem, chart, side))
         case 'list':
             return 'L'
         case 'object':
             return 'M'
         // a wrapper preserves the member, which is what keeps a key's attribute type stable
         case 'held':
+            return member(at[side], chart, side)
         case 'refine':
-            return member(at.inner, chart)
+            return member(at.inner, chart, side)
         // a `legacy` reads the stored term too, so its member is the one both terms agree on
         case 'legacy':
-            return unanimous([member(at.inner, chart), member(at.from, chart)])
+            return unanimous([
+                member(at.inner, chart, side),
+                member(at.from, chart, side),
+            ])
         // a `ref` here is free, because the chart ends a chain at a free name or at an entry
         case 'ref':
         case 'opaq':
         case 'never':
             return undefined
         case 'union':
-            return unanimous(at.options.map((one) => member(one, chart)))
+            return unanimous(at.options.map((one) => member(one, chart, side)))
         // an arm left out would answer `undefined` with no error. This arm makes that a build error
         default:
             return at satisfies never
@@ -454,9 +464,9 @@ export const occV = (term: Term): readonly SetSlot[] => {
     switch (t.kind) {
         case 'prim':
             return [t.base]
-        // An element slot with no family answers every family, not none. A host set such as
-        // `Set<boolean>` has no family, so its occupancy keeps the slot. Two such sets overlap,
-        // and `union` refuses the pair.
+        // An element slot with no family answers every family, not none, so the answer stays an
+        // over-approximation where the occupancy of the element is wider than the member of its
+        // values, as at a `ref` before a scope binds it.
         case 'set':
             return [
                 ...new Set(

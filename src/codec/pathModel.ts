@@ -16,44 +16,56 @@ type SetMember<M> = M extends keyof typeof setMember
 /**
  * `'M'` is a named member, `'L'` a list position, and `'none'` no known member. An entry that reaches
  * its own name is a cycle and has no member. The emitter prints any other entry as its definition.
+ *
+ * `S` names the side of each `held` that the read follows, as `member` (term.ts) does. `'inner'`
+ * gives the stored member. `'outer'` gives the member of the values that the term reads.
  */
-export type StoredMember<T, Env = []> = T extends ['scope', infer D, infer K]
-    ? StoredMemberEntry<D, K>
+export type StoredMember<
+    T,
+    Env = [],
+    S extends 'inner' | 'outer' = 'inner',
+> = T extends ['scope', infer D, infer K]
+    ? StoredMemberEntry<D, K, S>
     : T extends ['ref', infer N]
       ? Lookup<Env, N> extends ['some', unknown, [['scope', infer D]]]
-          ? StoredMemberEntry<D, N>
+          ? StoredMemberEntry<D, N, S>
           : 'none'
       : T extends ['prim', ['base', infer K]]
         ? KindMember<K>
         : T extends ['prim', ['literal', infer K, unknown]]
           ? KindMember<K>
           : T extends ['set', infer E]
-            ? StoredMember<E, Env> extends 'none'
+            ? StoredMember<E, Env, S> extends 'none'
                 ? 'none'
-                : SetMember<StoredMember<E, Env>>
+                : SetMember<StoredMember<E, Env, S>>
             : T extends ['list', unknown, unknown, unknown]
               ? 'L'
-              : T extends ['held', unknown, infer I, unknown, unknown, unknown]
-                ? StoredMember<I, Env>
+              : T extends ['held', unknown, infer I, infer O, unknown, unknown]
+                ? StoredMember<S extends 'inner' ? I : O, Env, S>
                 : T extends ['refine', infer I, ...unknown[]]
-                  ? StoredMember<I, Env>
+                  ? StoredMember<I, Env, S>
                   : T extends ['legacy', infer I, infer F]
-                    ? Unanimous<[StoredMember<I, Env>, StoredMember<F, Env>]>
+                    ? Unanimous<
+                          [StoredMember<I, Env, S>, StoredMember<F, Env, S>]
+                      >
                     : T extends ['object', unknown]
                       ? 'M'
                       : T extends ['union', infer Os]
-                        ? Unanimous<StoredMemberList<Os, Env>>
+                        ? Unanimous<StoredMemberList<Os, Env, S>>
                         : 'none'
-type StoredMemberList<Os, Env> = Os extends [infer H, ...infer R]
-    ? [StoredMember<H, Env>, ...StoredMemberList<R, Env>]
+type StoredMemberList<Os, Env, S extends 'inner' | 'outer'> = Os extends [
+    infer H,
+    ...infer R,
+]
+    ? [StoredMember<H, Env, S>, ...StoredMemberList<R, Env, S>]
     : []
-type StoredMemberEntry<D, K> = K extends Reached<
+type StoredMemberEntry<D, K, S extends 'inner' | 'outer'> = K extends Reached<
     D,
     VarsOf<D[K & keyof D]>,
     never
 >
     ? 'none'
-    : StoredMember<D[K & keyof D], [['scope', D]]>
+    : StoredMember<D[K & keyof D], [['scope', D]], S>
 type VarsOf<T> = T extends ['ref', infer N]
     ? N
     : T extends ['scope', unknown, unknown]

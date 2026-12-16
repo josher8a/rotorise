@@ -503,11 +503,11 @@ describe('terms', () => {
      */
     it('binds each caller function of a declaration verdict as a variable, and refuses it elsewhere', () => {
         const module = leanSeparationRowModule([
-            { name: 'flags', left: textFlags, right: numberFlags },
+            { name: 'numbers', left: textNumbers, right: decimalNumbers },
         ])
         expect(module).toContain('(q0 : Value → Bool) : Closed :=')
         expect(module).toContain('(Pred.closure q0)')
-        expect(refusal(() => leanClosedOf(textFlags)).reason).toContain(
+        expect(refusal(() => leanClosedOf(textNumbers)).reason).toContain(
             'Value → Bool',
         )
     })
@@ -1001,19 +1001,19 @@ const fullGuards = [
  * guard reads it as the root of the option, and the emitter states that reading for the guard.
  */
 const undeclared = erase(ref('Undeclared'))
-/** A caller's type guard over every boolean, and two caller adapters to a boolean. */
-const anyBoolean = (value: boolean): value is boolean => value || !value
-const textFlag = held(string, boolean, {
-    encode: (value: boolean) => (value ? 'y' : 'n'),
-    decode: (text: string) => text === 'y',
+/** A caller's type guard over every number, and two caller adapters to a number. */
+const anyNumber = (value: number): value is number => typeof value === 'number'
+const textNumber = held(string, number, {
+    encode: (value: number) => String(value),
+    decode: (text: string) => Number(text),
 })
-const numberFlag = held(decimal, boolean, {
-    encode: (value: boolean) => (value ? '1' : '0'),
-    decode: (text: string) => text === '1',
+const decimalNumber = held(decimal, number, {
+    encode: (value: number) => String(value),
+    decode: (text: string) => Number(text),
 })
 /** A set of a caller's adapter: the caller side of a set needs a refinement to have a set. */
-const textFlags = set(refine(textFlag, anyBoolean))
-const numberFlags = set(refine(numberFlag, anyBoolean))
+const textNumbers = set(refine(textNumber, anyNumber))
+const decimalNumbers = set(refine(decimalNumber, anyNumber))
 /** A caller's type guard over text, which the model names by no predicate. */
 const nonEmpty = (value: string): value is string => value.length > 0
 /** A caller's type guard that asks the shipped `isNumeral`, and is itself the caller's closure. */
@@ -1631,22 +1631,22 @@ const separationPairs = (): readonly Separation[] => {
         left: refine(string, nonEmpty),
         right: decimal,
     })
-    // a set of a caller's adapter beside three sets: the model's caller carrier has no set of
-    // booleans, so the caller sides of two such sets meet at the booleans
+    // a set of a caller's adapter beside three sets: the caller sides of two such sets meet at
+    // the sets of numbers
     out.push(
         {
-            name: 'text_flags__vs__number_flags',
-            left: textFlags,
-            right: numberFlags,
+            name: 'text_numbers__vs__decimal_numbers',
+            left: textNumbers,
+            right: decimalNumbers,
         },
         {
-            name: 'text_flags__vs__decimal_set',
-            left: textFlags,
+            name: 'text_numbers__vs__decimal_set',
+            left: textNumbers,
             right: set(decimal),
         },
         {
-            name: 'text_flags__vs__string_set',
-            left: textFlags,
+            name: 'text_numbers__vs__string_set',
+            left: textNumbers,
             right: set(string),
         },
     )
@@ -2251,7 +2251,7 @@ const legacyCodecs = (): readonly (readonly [string, AnyCodec])[] => {
                 set(
                     legacy({
                         current: string('new', 'b'),
-                        older: held(string('old', 'c'), {
+                        older: held(string('old', 'c'), string('new', 'b'), {
                             encode: (now: 'new' | 'b') =>
                                 now === 'new'
                                     ? ('old' as const)
@@ -2389,6 +2389,30 @@ const legacySetConstructions = (): readonly SetConstruction[] =>
             return [{ name: `set_${cn}_over_${fn}`, element, built }]
         }),
     )
+
+/**
+ * Each `set` over a union whose options store one member, as the host answers it. The model builds
+ * the set where the element also reads values of one member of `S`, `N` or `B` (`νG`), and the
+ * value member of a union is unanimous over its options. A `number` and a `decimal` both store `N`,
+ * and read a number and a string, so a set over their union is a refusal on both sides.
+ */
+const valueSetConstructions = (): readonly SetConstruction[] =>
+    (
+        [
+            ['number_or_decimal', union([number(1), decimal('2')])],
+            ['decimal_or_decimal', union([decimal('1'), decimal('2')])],
+            ['number_or_number', union([number(1), number(2)])],
+        ] as const
+    ).map(([name, element]) => {
+        let built = true
+        try {
+            set(element as never)
+        } catch (error) {
+            if (!(error instanceof CodecError)) throw error
+            built = false
+        }
+        return { name: `set_${name}`, element: erase(element), built }
+    })
 
 const legacyConstructions = (): readonly LegacyConstruction[] => {
     const terms = legacyTerms
@@ -2530,17 +2554,25 @@ describe('the legacy read gate, against the model', () => {
         expect(built.get('set_decimal_over_decimal')).toBe(true)
     })
 
+    it('a set over a union whose options read two kinds of value is refused, as the value member of the model is unanimous over the options', () => {
+        const built = new Map(
+            valueSetConstructions().map((one) => [one.name, one.built]),
+        )
+        expect(built.get('set_number_or_decimal')).toBe(false)
+        expect(built.get('set_decimal_or_decimal')).toBe(true)
+        expect(built.get('set_number_or_number')).toBe(true)
+    })
+
     it('the emitter drops none of the 2596 legacy reads, so the gate elaborates each', () => {
         const reads = legacyReads()
         expect(reads.length).toBe(2596)
         if (process.env.EMIT_LEAN_REFUSALS) {
             writeFileSync(
                 join(process.cwd(), 'formal', '.legacyreads.lean'),
-                leanLegacyReadRowModule(
-                    reads,
-                    legacyConstructions(),
-                    legacySetConstructions(),
-                ),
+                leanLegacyReadRowModule(reads, legacyConstructions(), [
+                    ...legacySetConstructions(),
+                    ...valueSetConstructions(),
+                ]),
             )
         }
     })

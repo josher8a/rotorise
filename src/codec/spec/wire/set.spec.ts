@@ -72,6 +72,7 @@ const isText = (value: unknown): value is string => typeof value === 'string'
 
 const isTexts = (value: unknown): value is readonly string[] =>
     Array.isArray(value)
+const isNumbers = (value: number): value is number => typeof value === 'number'
 
 const amount = refine(decimal, isAmount, {
     describe: 'a non-negative amount',
@@ -455,18 +456,47 @@ describe('what a set cannot be built from', () => {
      * is a set of an adapter.
      */
     it('takes an adapter, mapping the conversion over the wire set', () => {
+        const asNumber = held(string, number, {
+            encode: (value: number) => String(value),
+            decode: (stored: string) => Number(stored),
+        })
+        const adapted = refine(asNumber, isNumbers)
+        expect(set(adapted).unsafeEncode(new Set([1, 23]))).toEqual({
+            SS: ['1', '23'],
+        })
+        expect(set(adapted).unsafeDecode({ SS: ['1', '23'] })).toEqual(
+            new Set([1, 23]),
+        )
+    })
+
+    /**
+     * **A set value holds strings, numbers or binary, of one kind.** The read of a stored set takes
+     * one kind for the values of all its elements, so the migration of a set is the image of the
+     * migration of its elements. An element that reads another kind, or two kinds from one stored
+     * member, makes a stored set that has no set value.
+     */
+    it('refuses an element whose values are not strings, numbers or binary of one kind, because a set value holds one kind', () => {
         const asArray = held(string, array(string), {
             encode: (value: readonly string[]) => value.join(','),
             decode: (stored: string) => stored.split(','),
         })
-        const adapted = refine(asArray, isTexts)
-        expect(set(adapted).unsafeEncode(new Set([['a', 'b'], ['c']]))).toEqual(
-            { SS: ['a,b', 'c'] },
+        // @ts-expect-error the element reads lists, and a set value holds strings, numbers or binary
+        expect(() => set(refine(asArray, isTexts))).toThrow(
+            /a set value holds strings, numbers or binary/,
         )
-        expect([...set(adapted).unsafeDecode({ SS: ['a,b', 'c'] })]).toEqual([
-            ['a', 'b'],
-            ['c'],
-        ])
+        // @ts-expect-error the element stores `N` and reads numbers and strings
+        expect(() => set(union([number(1), decimal('2')]))).toThrow(
+            /a set value holds strings, numbers or binary/,
+        )
+        const unnamed = held(string, {
+            encode: (value: string) => value,
+            decode: (stored: string) => stored,
+        })
+        // @ts-expect-error the held side of the element has no codec, so its values have no member
+        expect(() => set(unnamed)).toThrow(
+            /a set value holds strings, numbers or binary/,
+        )
+        expect(() => set(union([decimal('1'), decimal('2')]))).not.toThrow()
     })
 
     /**
@@ -521,7 +551,7 @@ describe('what a set cannot be built from', () => {
 describe('a set of a legacy element reads the alias at the element', () => {
     const element = legacy({
         current: string('new', 'b'),
-        older: held(string('old', 'c'), {
+        older: held(string('old', 'c'), string('new', 'b'), {
             encode: () => 'old' as const,
             decode: (old: 'old' | 'c') =>
                 old === 'old' ? ('new' as const) : ('b' as const),

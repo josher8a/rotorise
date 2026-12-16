@@ -96,7 +96,7 @@
     "Calculus/Lang/ScopeExact.lean": 210,
     "Calculus/Lang/ScopeFuel.lean": 168,
     "Calculus/Lang/ScopeHeldFree.lean": 0,
-    "Calculus/Lang/ScopePath.lean": 270,
+    "Calculus/Lang/ScopePath.lean": 284,
     "Calculus/Lang/ScopeSound.lean": 147,
     "Calculus/Lang/Term.lean": 27,
     "Calculus/Lang/Universe.lean": 43

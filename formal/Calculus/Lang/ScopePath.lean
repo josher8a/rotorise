@@ -45,6 +45,26 @@ def μG : Graph S.sig N → Option (Mean.Mem (B := S.sig))
   | .node (.obj _ _ _) _ => (Mean.map (B := S.sig)).map (·.μ)
   | .node (.union _) a => unanimous (List.ofFn fun p => μG (a p))
 
+/-- **The member of the values that a node reads**: `μG`, where a `held` reads its held side, the
+    child `false`, and not its stored side. A `held` with no codec for its held side has `opaq` there,
+    so its values have no member. The set obligation at the read asks this member to be `S`, `N` or
+    `B`, as `SetElem` asks it of the stored member. -/
+def νG : Graph S.sig N → Option (Mean.Mem (B := S.sig))
+  | .leaf _ => none
+  | .node (.prim g) _ => (Mean.ground (B := S.sig) g).μ
+  | .node .set a =>
+      match Mean.set (B := S.sig) with
+      | some L => (νG (a ())).bind L.member
+      | none => none
+  | .node (.list _ _ _) _ => (Mean.list (B := S.sig)).map (·.μ)
+  | .node (.held _ _ _) a => νG (a false)
+  | .node (.refine _ _) a => νG (a ())
+  | .node (.legacy) a => unanimous [νG (a false), νG (a true)]
+  | .node .opaq _ => none
+  | .node .never _ => none
+  | .node (.obj _ _ _) _ => (Mean.map (B := S.sig)).map (·.μ)
+  | .node (.union _) a => unanimous (List.ofFn fun p => νG (a p))
+
 /-- **The term at a child of a container**: the body of the entry, where the child is an entry. -/
 def bodyAt (sys : Fin N → Graph S.sig N) : Graph S.sig N → Graph S.sig N
   | .leaf j => sys j

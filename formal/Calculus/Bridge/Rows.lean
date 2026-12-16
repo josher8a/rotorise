@@ -137,16 +137,20 @@ theorem legacyOkOk_iff (p : Closed × Closed × Bool) :
 /-! ## Set construction -/
 
 /-- A row of a set construction: the element, and the answer of `src/`: whether the set builds. The
-    model builds the set where the element stores one member of `S`, `N` or `B`: the obligation
-    `SetElem`, read at the member that the syntax of the element states (`μG`). A `legacy` stores the
-    member that its two terms agree on, so a row of a `legacy` over two members states `false`. -/
+    model builds the set where the element stores one member of `S`, `N` or `B` (the obligation
+    `SetElem`, read at the member that the syntax states, `μG`), and reads values of one such member
+    (`νG`). A `legacy` takes the member that its two terms agree on, so a row of a `legacy` over two
+    members states `false`. A union of a `number` and a `decimal` stores `N` and reads numbers and
+    strings, so its row states `false`. -/
 def setElemOk (p : Closed × Bool) : Bool :=
-  ((Alg.Scoped.μG (S := dynSyn) (p.1.scope.graph p.1.root)).bind setMember).isSome == p.2
+  (((Alg.Scoped.μG (S := dynSyn) (p.1.scope.graph p.1.root)).bind setMember).isSome &&
+    ((Alg.Scoped.νG (S := dynSyn) (p.1.scope.graph p.1.root)).bind setMember).isSome) == p.2
 
-/-- The law of `setElemOk`: the member of the syntax decides the set as `src/` decided it. -/
+/-- The law of `setElemOk`: the two members of the syntax decide the set as `src/` decided it. -/
 theorem setElemOk_iff (p : Closed × Bool) :
     setElemOk p = true ↔
-      ((Alg.Scoped.μG (S := dynSyn) (p.1.scope.graph p.1.root)).bind setMember).isSome = p.2 :=
+      (((Alg.Scoped.μG (S := dynSyn) (p.1.scope.graph p.1.root)).bind setMember).isSome &&
+        ((Alg.Scoped.νG (S := dynSyn) (p.1.scope.graph p.1.root)).bind setMember).isSome) = p.2 :=
   beq_iff_eq
 
 /-! ## Separations -/

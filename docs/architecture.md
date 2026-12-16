@@ -389,7 +389,10 @@ kind for the values of all elements. So the square is an equation of partial map
 reads values of one member of `S`, `N` or `B` (`mig_setCodec_natural`): this is the set obligation
 at the read, as `SetElem` is the set obligation at the write. An element that reads two kinds from
 one stored member breaks the square: the set refuses a stored set whose elements each migrate
-(`set_mixedElem_refuses`).
+(`set_mixedElem_refuses`). So `set` refuses such an element at construction. The library reads the
+member of the values of a term as it reads the stored member, except that a `held` reads its held
+side (`νG` in the model). A `held` with no codec for its held side has no such member, and a set of
+values that are not strings, numbers or binary has no set value, so `set` refuses both.
 
 An alternate reader is `Codec.extendRead` at the codec layer. Its read passes only what the current
 codec writes, so `Closed.extendRead_lawfulCore` proves `LawfulCore` for it over a typed closed
