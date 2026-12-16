@@ -45,9 +45,11 @@ def μG : Graph S.sig N → Option (Mean.Mem (B := S.sig))
   | .node (.obj _ _ _) _ => (Mean.map (B := S.sig)).map (·.μ)
   | .node (.union _) a => unanimous (List.ofFn fun p => μG (a p))
 
-/-- **The member of the values that a node reads**: `μG`, where a `held` reads its held side, the
-    child `false`, and not its stored side. A `held` with no codec for its held side has `opaq` there,
-    so its values have no member. The set obligation at the read asks this member to be `S`, `N` or
+/-- **The member of the values that a node reads**: `μG`, where a `held` reads the child that holds
+    its values, the child of its side `s`. At side `false` the held side restricts the values to the
+    write domain of the outer (`held1_host`); at side `true` the pair maps the stored side, and the values
+    are those of the stored child. A `held` with no codec for its held side has `opaq` there, so its
+    values have no member. The set obligation at the read asks this member to be `S`, `N` or
     `B`, as `SetElem` asks it of the stored member. -/
 def νG : Graph S.sig N → Option (Mean.Mem (B := S.sig))
   | .leaf _ => none
@@ -57,7 +59,7 @@ def νG : Graph S.sig N → Option (Mean.Mem (B := S.sig))
       | some L => (νG (a ())).bind L.member
       | none => none
   | .node (.list _ _ _) _ => (Mean.list (B := S.sig)).map (·.μ)
-  | .node (.held _ _ _) a => νG (a false)
+  | .node (.held s _ _) a => νG (a s)
   | .node (.refine _ _) a => νG (a ())
   | .node (.legacy) a => unanimous [νG (a false), νG (a true)]
   | .node .opaq _ => none
