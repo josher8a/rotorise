@@ -117,6 +117,9 @@ instance jsonSem : Alg.Mean jsonSig where
   ground := ground
   lawful_ground := lawful_ground
   carrier_ground _ := Alg.carrier_fiberCodec
+  mem_ground _ v h := by
+    simp only [Alg.Codec.e, ground, Alg.fiberCodec_isSome, decide_eq_true_eq] at h
+    exact congrArg some h.symm
   eval
     | false, q => q
     | true, q => q

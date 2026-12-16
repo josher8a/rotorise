@@ -391,7 +391,11 @@ at the read, as `SetElem` is the set obligation at the write. An element that re
 one stored member breaks the square: the set refuses a stored set whose elements each migrate
 (`set_mixedElem_refuses`). So `set` refuses such an element at construction. The library reads the
 kinds of value that the element writes, its occupancy, where a `held` reads its held side; the model
-reads `νG`, the stored member read with the same rule at a `held`. A `held` with no codec for its held side has no such member, and a set of
+reads `νG`, the stored member where a `held` reads the child that holds its values. Each value that
+a node writes has the member that `νG` gives (`νG_sound`), and a read value of a core codec is a
+written value, so the member also holds at the read. The law rests on two fields of the meaning: a
+primitive writes values of its own member (`mem_ground`), and a set writes values of the set member
+of its element's values (`mem_lift`). A `held` with no codec for its held side has no such member, and a set of
 values that are not strings, numbers or binary has no set value, so `set` refuses both.
 
 An alternate reader is `Codec.extendRead` at the codec layer. Its read passes only what the current

@@ -224,6 +224,18 @@ theorem setCodec_T_wire {c : Codec} {k : SetKind} {S : NEFinset k.Carrier} :
     (setCodec c).T (k.wire S) ↔ ∀ x ∈ S.1, c.T (k.elem.into x) := by
   cases k <;> exact Iff.rfl
 
+/-- **A set writes values of the set member of its element's values**: the member of the values
+    that the element writes fixes the kind of the wire set. -/
+theorem setCodec_e_mem {c : Codec} {m mS : Member} (hs : setMember m = some mS)
+    (hc : ∀ v, (c.e v).isSome = true → Attr.member v = m) {v : Attr}
+    (hv : ((setCodec c).e v).isSome = true) : Attr.member v = mS := by
+  obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hv
+  obtain ⟨k, S, rfl, hE⟩ := setCodec_f_eq.mp ha
+  obtain ⟨x₀, hx₀⟩ := S.2
+  have hm : m = k.member := (hc _ (setAt_elem hE x₀ hx₀)).symm.trans (k.ground.summand.hμ x₀)
+  subst hm
+  exact (Option.some.inj (hs.symm.trans (k.wire_member S))).symm
+
 /-- The rule `(array)`: the list former with a spread and no fixed positions. -/
 abbrev arrayCodec (c : Codec) : Codec := Alg.listCodec lS [] (some c) []
 

@@ -88,6 +88,21 @@ theorem lawful_groundCodec : ∀ g, Lawful (groundCodec g)
   | .base k => lawful_baseCodec k
   | .literal k v => lawful_literalCodec k v
 
+/-- **A primitive writes values of its own member only**: each primitive is the identity on one
+    member, or a restriction of that identity. -/
+theorem groundCodec_e_mem (g : Ground) (v : Value) (h : ((groundCodec g).e v).isSome = true) :
+    (groundCodec g).μ = some (Attr.member v) := by
+  have base : ∀ k, ((baseCodec k).e v).isSome = true → (baseCodec k).μ = some (Attr.member v) := by
+    intro k hk
+    simp only [baseCodec, Alg.Codec.e, Alg.fiberCodec_isSome, decide_eq_true_eq] at hk
+    exact congrArg some hk.symm
+  cases g with
+  | base k => exact base k h
+  | literal k x =>
+    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp h
+    obtain ⟨-, hf, -⟩ := Alg.refine2_f.mp ha
+    exact base k (Option.isSome_iff_exists.mpr ⟨a, hf⟩)
+
 /-! ### The held sets that the signature names -/
 
 /-- `℘⁺fin(T)` — the nonempty finite subsets of `T` (the rule `(set)`). -/
@@ -131,6 +146,7 @@ abbrev dSet : Alg.SetF Value Member Attr.member Attr.depth where
   held := HSet
   member := setMember
   lift_μ _ := rfl
+  mem_lift hs hc _ hv := setCodec_e_mem hs hc hv
   carrier h := carrier_setCodec h
   held_of {c T} ih v hv := by
     cases v <;> first
@@ -182,6 +198,7 @@ abbrev dynSyn : Alg.Syn := ⟨dynSig, .host⟩
   decM := inferInstance
   ground := groundCodec
   lawful_ground := lawful_groundCodec
+  mem_ground := groundCodec_e_mem
   carrier_ground
     | .base k => carrier_baseCodec k
     | .literal k v => carrier_literalCodec k v

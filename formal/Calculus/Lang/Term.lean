@@ -96,12 +96,12 @@ former is a codec transformer over the carrier of the meaning. -/
 
 /-- The set former of a universe: the lift, its law, its agreement one layer down, and each half
     of agreement. -/
-structure SetF (V M : Type) (member : V → M) (depth : V → Nat) where
+structure SetF (V M : Type) (mem : V → M) (depth : V → Nat) where
   lift : Codec V M → Codec V M
-  lawful : ∀ {c}, Lawful member c → Lawful member (lift c)
+  lawful : ∀ {c}, Lawful mem c → Lawful mem (lift c)
   /-- The lift keeps the core laws where the migration of the element keeps its member. -/
-  lawfulCore : ∀ {c}, LawfulCore member c → (∀ m, MigKeeps c (member · = m)) →
-    LawfulCore member (lift c)
+  lawfulCore : ∀ {c}, LawfulCore mem c → (∀ m, MigKeeps c (mem · = m)) →
+    LawfulCore mem (lift c)
   agree : ∀ {d c₁ c₂}, AgreeLe depth d c₁ c₂ → AgreeLe depth (d + 1) (lift c₁) (lift c₂)
   /-- The lift keeps each half of agreement: two sets whose element codecs agree on a half agree
       on that half. -/
@@ -116,6 +116,10 @@ structure SetF (V M : Type) (member : V → M) (depth : V → Nat) where
       member, so the lift must stamp the same member, or the `⇝` index of the judgement says
       nothing about the codec. -/
   lift_μ : ∀ c, (lift c).μ = c.μ.bind member
+  /-- **The lift writes values of the set member of its element's values.** Where the element
+      writes values of the member `m` only, the lift writes values of `member m` only. -/
+  mem_lift : ∀ {c : Codec V M} {m mS : M}, member m = some mS →
+    (∀ v, (c.e v).isSome = true → mem v = m) → ∀ v, ((lift c).e v).isSome = true → mem v = mS
   /-- The lift of a codec on its carrier is on its carrier. -/
   carrier : ∀ {c : Codec V M}, Carrier c → Carrier (lift c)
   /-- The lift's held set is inside `held` of any bound on the element's held set. -/
@@ -143,6 +147,8 @@ class Mean (B : Sig) where
   ground : B.Ground → Codec V Mem
   lawful_ground : ∀ g, Lawful mem (ground g)
   carrier_ground : ∀ g, Carrier (ground g)
+  /-- A ground writes values of its own member only. -/
+  mem_ground : ∀ g v, ((ground g).e v).isSome = true → (ground g).μ = some (mem v)
   eval : (s : Bool) → B.P s → V → Bool
   /-- The predicate at each side that admits every element. -/
   truth : (s : Bool) → B.P s

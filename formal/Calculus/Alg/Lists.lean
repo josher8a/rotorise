@@ -287,6 +287,15 @@ theorem carrier_carried
     obtain ⟨y, x, _, hy, rfl⟩ := carried_p.mp hp
     exact ⟨x, rfl, hran hy⟩
 
+/-- **A carried codec writes values of its summand's member only**: it writes only a value that
+    the prism of the summand matches. -/
+theorem carriedCodec_e_member {v : V} (h : ((carriedCodec s P F).e v).isSome = true) :
+    member v = s.μ := by
+  apply Summand.member_of_out
+  rcases (s.p.out v).eq_none_or_eq_some with hn | ⟨y, hy⟩
+  · simp [carriedCodec, Codec.e, hn] at h
+  · rw [hy]; rfl
+
 end Carried
 
 /-! ### The entrywise product, named once

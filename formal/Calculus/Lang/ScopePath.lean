@@ -511,6 +511,55 @@ theorem μG_sound (e : Fin N → Mean.C S.sig) :
       rw [e1]; exact h
   | .node .opaq _, _, h | .node .never _, _, h => nomatch h
 
+/-- **A node writes values of the member that `νG` gives**, at every assignment of the entries. A
+    read value of a core codec is a written value (`LawfulCore.canon`), so the node also reads values
+    of that member. The set obligation at the read rests on this law. -/
+theorem νG_sound (e : Fin N → Mean.C S.sig) :
+    ∀ (t : Graph S.sig N) {m : Mean.Mem (B := S.sig)}, νG t = some m →
+      ∀ v, ((t.interp (TStep τ) e).e v).isSome = true → Mean.mem v = m
+  | .leaf _, _, h, _, _ => nomatch h
+  | .node (.prim g) _, _, h, v, hv => Option.some.inj ((Mean.mem_ground g v hv).symm.trans h)
+  | .node .set a, m, h, v, hv => by
+      simp only [νG] at h
+      change ((TOp.run τ .set fun p => (a p).interp (TStep τ) e).e v).isSome = true at hv
+      simp only [TOp.run] at hv
+      revert h hv
+      cases Mean.set (B := S.sig) with
+      | none => intro h; exact nomatch h
+      | some L =>
+        intro h hv
+        obtain ⟨m', hm', h'⟩ := Option.bind_eq_some_iff.mp h
+        exact L.mem_lift h' (νG_sound e (a ()) hm') v hv
+  | .node (.list _ _ _) a, m, h, v, hv => by
+      simp only [νG] at h
+      change ((TOp.run τ (.list _ _ _) fun p => (a p).interp (TStep τ) e).e v).isSome = true at hv
+      simp only [TOp.run] at hv
+      revert h hv
+      cases Mean.list (B := S.sig) with
+      | none => intro h; exact nomatch h
+      | some L => intro h hv; cases h; exact carriedCodec_e_member hv
+  | .node (.obj _ _ _) a, m, h, v, hv => by
+      simp only [νG] at h
+      change ((TOp.run τ (.obj _ _ _) fun p => (a p).interp (TStep τ) e).e v).isSome = true at hv
+      simp only [TOp.run] at hv
+      revert h hv
+      cases Mean.map (B := S.sig) with
+      | none => intro h; exact nomatch h
+      | some F => intro h hv; cases h; exact carriedCodec_e_member hv
+  | .node (.held false _ _) a, _, h, v, hv => νG_sound e (a false) h v (held1_false_e hv)
+  | .node (.held true _ _) a, _, h, v, hv => νG_sound e (a true) h v (held1_true_e hv)
+  | .node (.refine _ _) a, _, h, v, hv => by
+      obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp hv
+      obtain ⟨-, hf, -⟩ := refine2_f.mp hy
+      exact νG_sound e (a ()) h v (Option.isSome_iff_exists.mpr ⟨y, hf⟩)
+  | .node (.legacy) a, _, h, v, hv =>
+      νG_sound e (a false) (unanimous_spec h _ (by simp)) v hv
+  | .node (.union _) a, _, h, v, hv => by
+      obtain ⟨o, ho, he⟩ := (select_isSome_attempt _ _ v).mp hv
+      obtain ⟨p, rfl⟩ := List.mem_ofFn.mp ho
+      exact νG_sound e (a p) (unanimous_spec h _ (List.mem_ofFn.mpr ⟨p, rfl⟩)) v he
+  | .node .opaq _, _, h, _, _ | .node .never _, _, h, _, _ => nomatch h
+
 /-- The term at a child of a container has the map of the child. -/
 theorem mng_bodyAt (d : GSys τ N) : ∀ t, (mng τ d (bodyAt d.sys t)).f = (mng τ d t).f
   | .leaf j => (mng_leaf d j).symm

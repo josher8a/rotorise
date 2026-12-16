@@ -66,6 +66,24 @@ theorem held1_host {M₁ : Type} (c : Codec V M) (P : Codec V M₁) (w : PairAt 
     held1 false c P w = (c.through w.1 w.2).restrict fun v => (P.e v).isSome := by
   rw [held1, adapt2_host]; rfl
 
+/-- **A `held` at the side `false` writes only a value that its outer writes**: the outer restricts
+    the values. -/
+theorem held1_false_e {M₁ : Type} {c : Codec V M} {P : Codec V M₁} {w : PairAt V} {v : V}
+    (h : ((held1 false c P w).e v).isSome = true) : (P.e v).isSome = true := by
+  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp h
+  obtain ⟨hq, -, -⟩ := refine2_f.mp hy
+  simpa [Side.elim, Orient.host] using hq
+
+/-- **A `held` at the side `true` writes only a value that its inner writes**: the pair acts at the
+    stored side, and the values are those of the inner. -/
+theorem held1_true_e {M₁ : Type} {c : Codec V M} {P : Codec V M₁} {w : PairAt V} {v : V}
+    (h : ((held1 true c P w).e v).isSome = true) : (c.e v).isSome = true := by
+  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp h
+  obtain ⟨-, hf, -⟩ := refine2_f.mp hy
+  rw [adapt2_f] at hf
+  obtain ⟨z, hz, -⟩ := Option.map_eq_some_iff.mp hf
+  exact Option.isSome_iff_exists.mpr ⟨z, hz⟩
+
 /-- **A two-sided adapter is two nested one-sided ones**: the side `false` inside, and the side
     `true` outside. The pairs of the two sides and the two outers stay apart. -/
 theorem held1_nest {M₁ M₂ : Type} (c : Codec V M) (oV : Codec V M₁) (oA : Codec V M₂)
