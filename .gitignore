@@ -38,3 +38,4 @@ tsconfig.tsbuildinfo
 /scripts/consumer/node_modules
 # the stored results of the gate steps
 /formal/.gate-cache/
+.DS_Store
