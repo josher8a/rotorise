@@ -153,6 +153,24 @@ theorem setElemOk_iff (p : Closed × Bool) :
         ((Alg.Scoped.νG (S := dynSyn) (p.1.scope.graph p.1.root)).bind setMember).isSome) = p.2 :=
   beq_iff_eq
 
+/-- **A row that states `true` certifies the square of the set.** The element reads values of one
+    member of `S`, `N` or `B` (`νG`), so where the element keeps the core laws, the set migrates as
+    the image of the migration of its elements. -/
+theorem setElemOk_natural {c : Closed} (hok : setElemOk (c, true) = true) (α : Table)
+    (h : LawfulCore (c.meaning α)) (hk : ∀ m, Alg.MigKeeps (c.meaning α) fun a : Attr => a.member = m)
+    {k : SetKind} (S : NEFinset k.Carrier) :
+    (setCodec (c.meaning α)).mig (k.wire S) =
+      (neSetImage (fun x => ((c.meaning α).mig (k.elem.into x)).bind k.elem.out) S).map k.wire := by
+  have hν : ((Alg.Scoped.νG (S := dynSyn) (c.scope.graph c.root)).bind setMember).isSome = true := by
+    have := (setElemOk_iff _).mp hok
+    simp only [Bool.and_eq_true] at this
+    exact this.2
+  obtain ⟨μS, hμS⟩ := Option.isSome_iff_exists.mp hν
+  obtain ⟨mv, hmv, hsm⟩ := Option.bind_eq_some_iff.mp hμS
+  exact mig_setCodec_natural h hk hsm
+    (fun hp => Alg.Scoped.Closed.νG_meaning (τ := Alg.tables dynSyn.o α dynTableA) c.scope c.root hmv
+      (h.canon hp)) S
+
 /-! ## Separations -/
 
 /-- An accepted pair: the decision accepts the two closed codecs. -/

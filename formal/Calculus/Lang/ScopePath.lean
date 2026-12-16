@@ -560,6 +560,16 @@ theorem νG_sound (e : Fin N → Mean.C S.sig) :
       exact νG_sound e (a p) (unanimous_spec h _ (List.mem_ofFn.mpr ⟨p, rfl⟩)) v he
   | .node .opaq _, _, h, _, _ | .node .never _, _, h, _, _ => nomatch h
 
+/-- **A closed codec writes values of the member that `νG` gives at its root.** The solution is a
+    fixed point at the maps, so its write is the write of the root graph at the solution. -/
+theorem Closed.νG_meaning (d : Closed S.sig N) (root : Fin N) {m : Mean.Mem (B := S.sig)}
+    (h : νG (d.graph root) = some m) {v : Mean.V (B := S.sig)}
+    (hv : ((Closed.meaning τ d root).e v).isSome = true) : Mean.mem v = m := by
+  have hfix := (scope_solution Mean.d_pos (TStep_lawful τ) d).1 root
+  change ((d.sol (TStep τ) Mean.d root).f Orient.host v).isSome = true at hv
+  rw [hfix] at hv
+  exact νG_sound (d.sol (TStep τ) Mean.d) (d.graph root) h v hv
+
 /-- The term at a child of a container has the map of the child. -/
 theorem mng_bodyAt (d : GSys τ N) : ∀ t, (mng τ d (bodyAt d.sys t)).f = (mng τ d t).f
   | .leaf j => (mng_leaf d j).symm
