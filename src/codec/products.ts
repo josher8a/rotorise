@@ -318,7 +318,7 @@ type SetElementRead<C> = StoredMember<TermOf<C>> extends 'none'
     ? unknown
     : StoredMember<TermOf<C>, [], 'outer'> extends 'S' | 'N' | 'B'
       ? unknown
-      : ErrorMessage<'[set] the element reads values of no single member of `S`, `N` or `B`, and a set value holds one kind. Give each option of a union one kind of value, and give a `held` element the codec of its held side'>
+      : ErrorMessage<'[set] the element reads values of no single member of `S`, `N` or `B`, and a set value holds one kind. Give each option of a union one kind of value, and give a `held` element the codec of its held side. Use `array(...)` for values of another kind'>
 
 /**
  * Both directions sort. DynamoDB chooses the order of a set, so `decode ∘ encode` is the identity

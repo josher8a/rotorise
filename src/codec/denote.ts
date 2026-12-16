@@ -1535,7 +1535,7 @@ export const judgeSet = (t: TermNode<'set'>): CodecError | undefined => {
     const read = termMember(t.elem, nodeOf, 'outer')
     if (read !== 'S' && read !== 'N' && read !== 'B')
         return new CodecError(
-            `a set value holds strings, numbers or binary, and this element reads ${read ? `'${read}'` : 'values of no single member'}. Give each option of a union one kind of value, and give a \`held\` element the codec of its held side`,
+            `a set value holds strings, numbers or binary, and this element reads ${read ? `'${read}'` : 'values of no single member'}. Give each option of a union one kind of value, and give a \`held\` element the codec of its held side. Use \`array(...)\` for values of another kind`,
         )
     if (widensRead(t.elem) && !isLegacyElement(t.elem))
         return new CodecError(
