@@ -169,6 +169,92 @@ describe('a selection at a place', () => {
             { not: { segments: ['u', 'a'], in: [{ S: 'x' }] } },
         ])
     })
+
+    describe('a place refuses each split that the run time refuses, as a bare codec does', () => {
+        const Kinds = item(
+            object({
+                u: discriminatedUnion('k', [
+                    object({
+                        k: string('A'),
+                        y: union([
+                            object({ v: string('p') }),
+                            object({ v: string('q') }),
+                        ]),
+                    }),
+                    object({ k: string('B'), x: string }),
+                ]),
+            }),
+        )
+        const changes = object({ y: object({ v: string('p') }) })
+
+        it('refuses a pattern that changes a member of a dissection at a place', () => {
+            // @ts-expect-error the type refuses a pattern that changes a member of a dissection, as the run time does
+            expect(() => extract(at(Kinds, ['u']), changes)).toThrow(
+                /keeps its members whole/,
+            )
+            // @ts-expect-error the type refuses a pattern that changes a member of a dissection, as the run time does
+            expect(() => exclude(at(Kinds, ['u']), changes)).toThrow(
+                /keeps its members whole/,
+            )
+        })
+
+        it('refuses after an extraction, because the extraction keeps the members of the place', () => {
+            const each = extract(at(Kinds, ['u']), object({ k: string }))
+            // @ts-expect-error the type refuses a pattern that changes a member of a dissection, as the run time does
+            expect(() => extract(each, changes)).toThrow(
+                /keeps its members whole/,
+            )
+        })
+
+        it('splits a closed member of a union with no tag at a place, as on a bare codec', () => {
+            const Plain = item(
+                object({
+                    u: union([
+                        object({
+                            k: string('A'),
+                            y: union([
+                                object({ v: string('p') }),
+                                object({ v: string('q') }),
+                            ]),
+                        }),
+                        object({ k: string('B'), x: string }),
+                    ]),
+                }),
+            )
+            const kept = extract(at(Plain, ['u']), changes)
+            expect(kept.encode({ k: 'A', y: { v: 'p' } })).toEqual({
+                M: { k: { S: 'A' }, y: { M: { v: { S: 'p' } } } },
+            })
+            // @ts-expect-error the extraction keeps the part of A whose `y` holds `p`
+            expect(kept.encode({ k: 'A', y: { v: 'q' } })).toBeInstanceOf(
+                CodecError,
+            )
+        })
+
+        it('refuses the split of a member with an open key entry at a place', () => {
+            const Open = item(
+                object({
+                    u: union([
+                        object(
+                            {
+                                k: string('A'),
+                                y: union([
+                                    object({ v: string('p') }),
+                                    object({ v: string('q') }),
+                                ]),
+                            },
+                            [string, optional(string)],
+                        ),
+                        object({ k: string('B'), x: string }),
+                    ]),
+                }),
+            )
+            // @ts-expect-error the type refuses the split of a member with an open key entry, as the run time does
+            expect(() => extract(at(Open, ['u']), changes)).toThrow(
+                'a member has an open key entry, and a pattern splits declared names only',
+            )
+        })
+    })
 })
 
 describe('a hand-typed codec selects by the decoded types', () => {

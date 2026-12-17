@@ -115,6 +115,7 @@ const OPS = {
     exclude: { run: 'exclude(c, p)', fn: 'typeof exclude<typeof c{i}, typeof p{i}>', args: '[typeof c{i}, typeof p{i}]' },
     narrow: { run: 'narrow(l, p)', fn: 'typeof narrow<typeof l{i}, typeof p{i}>', args: '[typeof l{i}, typeof p{i}]' },
     extractAt: { run: 'extract(l, p)', fn: 'typeof extract<typeof l{i}, typeof p{i}>', args: '[typeof l{i}, typeof p{i}]' },
+    excludeAt: { run: 'exclude(l, p)', fn: 'typeof exclude<typeof l{i}, typeof p{i}>', args: '[typeof l{i}, typeof p{i}]' },
     drop: { run: 'drop(l, p)', fn: 'typeof drop<typeof l{i}, typeof p{i}>', args: '[typeof l{i}, typeof p{i}]' },
     // a codec type with no term (hand-typed) takes the path route, and the decoded types decide. The docstrings
     // of `NarrowedBy`, `Selected` and `drop` state that this route is coarser, so a value that the type keeps and the run

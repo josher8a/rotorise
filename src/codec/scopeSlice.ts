@@ -834,11 +834,12 @@ type ValidatePattern<P> = [BadPatternKey<PatternSpecs<P>>] extends [never]
 /**
  * Rejects a pattern that changes a member on the side that the call keeps, as the run time rejects it.
  * A dissection keeps its members whole, so the check refuses each change there. Another union refuses
- * a change only where the member has an open key entry. A located codec slices at its place, and the
- * check reads no place.
+ * a change only where the member has an open key entry. A located codec slices each codec at its place
+ * alone, so the check reads each member of the place, and `whole` marks a member of a dissection. A
+ * place with no members holds no term, as a codec typed by hand, and the check reads nothing there.
  */
 type ValidateSplit<C, P, Keep extends boolean> = HasPlace<C> extends true
-    ? unknown
+    ? PlaceRefusal<PlaceRefused<MembersAt<StartOf<C>>, P, Keep>, Keep>
     : C extends OptionsMark<infer Options extends readonly unknown[]> &
             IndexMark<infer Ix extends UnionIx>
       ? Ix extends 'none'
@@ -851,10 +852,37 @@ type SplitRefusal<
     Keep extends boolean,
     Splits extends boolean,
 > = true extends ChangesRefused<Options, P, Keep, Splits>
-    ? ErrorMessage<`[${Keep extends true ? 'extract' : 'exclude'}] ${Splits extends true
-          ? 'a member has an open key entry, and a pattern splits declared names only'
-          : 'a dissection keeps its members whole, and this pattern changes a member at a field that holds a union of objects. Slice the field first, or take the pattern from a union'}`>
+    ? ErrorMessage<SplitText<Keep, Splits>>
     : unknown
+type SplitText<
+    Keep extends boolean,
+    Splits extends boolean,
+> = `[${Keep extends true ? 'extract' : 'exclude'}] ${Splits extends true
+    ? 'a member has an open key entry, and a pattern splits declared names only'
+    : 'a dissection keeps its members whole, and this pattern changes a member at a field that holds a union of objects. Slice the field first, or take the pattern from a union'}`
+/** The members of a place, in the two forms of a place. A later selection gives the `path` form. */
+type MembersAt<H> = H extends ['term', unknown, unknown, infer F, unknown]
+    ? F
+    : H extends ['path', unknown, infer F]
+      ? F
+      : unknown
+/** The split flag of each member of a place that the run time refuses: `false` for a dissection. */
+type PlaceRefused<F, P, Keep extends boolean> = F extends {
+    readonly spec: infer S extends Record<string, ObjectSlot>
+    readonly rest: infer R extends AnyCodec | undefined
+}
+    ? F extends { readonly whole: true }
+        ? ChangesRefused<[ObjectCodec<S, R>], P, Keep, false> extends true
+            ? false
+            : never
+        : ChangesRefused<[ObjectCodec<S, R>], P, Keep, true> extends true
+          ? true
+          : never
+    : never
+/** The run time throws at the first member that it refuses, and the dissection text names the rule. */
+type PlaceRefusal<Refused, Keep extends boolean> = [Refused] extends [never]
+    ? unknown
+    : ErrorMessage<SplitText<Keep, false extends Refused ? false : true>>
 /**
  * A member opens the check where the pattern does not hold the member whole. Where the union splits,
  * the member also needs an open key entry.
