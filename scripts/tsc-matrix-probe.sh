@@ -13,7 +13,7 @@ mkdir -p "$WORK/tree/scripts/consumer" "$WORK/tree/dist" "$WORK/bin"
 cp "$HERE/tsc-matrix.sh" "$HERE/ts-versions.sh" "$WORK/tree/scripts/"
 touch "$WORK/tree/dist/Rotorise.d.ts" "$WORK/tree/dist/Rotorise.d.cts"
 touch "$WORK/tree/scripts/consumer/identity.mjs" "$WORK/tree/scripts/consumer/identity.cjs"
-printf 'VERSIONS=(5.4.5 7.1.0-beta)\n' > "$WORK/tree/scripts/ts-versions.sh"
+printf 'VERSIONS=(5.4.5 7.1.2)\n' > "$WORK/tree/scripts/ts-versions.sh"
 # The tarball is no part of this contract: a stub of `pack_into` replaces the pack.
 printf 'pack_into() { mkdir -p "$1/node_modules/rotorise"; }\n' > "$WORK/tree/scripts/packed.sh"
 
@@ -23,7 +23,7 @@ cat > "$WORK/bin/npx" <<'STUB'
 for arg in "$@"; do
   case "$arg" in typescript@*) requested="${arg#typescript@}" ;; esac
 done
-if [ -n "${STUB_RAN:-}" ] && [ "$requested" = "${STUB_AT:-7.1.0-beta}" ]; then requested="$STUB_RAN"; fi
+if [ -n "${STUB_RAN:-}" ] && [ "$requested" = "${STUB_AT:-7.1.2}" ]; then requested="$STUB_RAN"; fi
 if [ -n "${STUB_NOTICE:-}" ]; then echo "npm notice New minor version of npm available"; fi
 echo "Version $requested"
 STUB
@@ -50,15 +50,15 @@ probe() {
   fi
 }
 
-probe 'a line whose compiler prints the requested version passes' 0 'PASS  typescript@7.1.0-beta' ''
-probe 'a line whose compiler prints another version fails' 1 'printed version `6.0.3`, and the request was for `7.1.0-beta`' 6.0.3
-probe 'a notice of npx before the version does not fail the line' 0 'PASS  typescript@7.1.0-beta' '' notice
+probe 'a line whose compiler prints the requested version passes' 0 'PASS  typescript@7.1.2' ''
+probe 'a line whose compiler prints another version fails' 1 'printed version `6.0.3`, and the request was for `7.1.2`' 6.0.3
+probe 'a notice of npx before the version does not fail the line' 0 'PASS  typescript@7.1.2' '' notice
 # The first compiler of the list fails. With the option, the run stops there. Without it, each line prints.
-STUB_AT=5.4.5 probe 'with no option, a failing compiler leaves the later compilers to run' 1 'PASS  typescript@7.1.0-beta' 6.0.3
-STUB_AT=5.4.5 TSC_MATRIX_FAIL_FAST=1 ABSENT='typescript@7.1.0-beta' probe 'with TSC_MATRIX_FAIL_FAST a failing compiler stops the run' 1 'FAIL  typescript@5.4.5' 6.0.3
+STUB_AT=5.4.5 probe 'with no option, a failing compiler leaves the later compilers to run' 1 'PASS  typescript@7.1.2' 6.0.3
+STUB_AT=5.4.5 TSC_MATRIX_FAIL_FAST=1 ABSENT='typescript@7.1.2' probe 'with TSC_MATRIX_FAIL_FAST a failing compiler stops the run' 1 'FAIL  typescript@5.4.5' 6.0.3
 STUB_AT=5.4.5 TSC_MATRIX_FAIL_FAST=1 ABSENT='PASS  stub' probe 'with TSC_MATRIX_FAIL_FAST the identity scripts do not run after a failure' 1 'FAIL  typescript@5.4.5' 6.0.3
-TSC_MATRIX_FAIL_FAST=1 probe 'with TSC_MATRIX_FAIL_FAST a run with no failure prints each line' 0 'PASS  typescript@7.1.0-beta' ''
+TSC_MATRIX_FAIL_FAST=1 probe 'with TSC_MATRIX_FAIL_FAST a run with no failure prints each line' 0 'PASS  typescript@7.1.2' ''
 # The option keeps the one compiler of the list, and refuses a version that the list does not hold.
-TSC_MATRIX_ONLY=7.1.0-beta ABSENT='typescript@5.4.5' probe 'with TSC_MATRIX_ONLY only the named compiler runs' 0 'PASS  typescript@7.1.0-beta' ''
+TSC_MATRIX_ONLY=7.1.2 ABSENT='typescript@5.4.5' probe 'with TSC_MATRIX_ONLY only the named compiler runs' 0 'PASS  typescript@7.1.2' ''
 TSC_MATRIX_ONLY=6.0.3 ABSENT='PASS' probe 'with TSC_MATRIX_ONLY a version outside the list exits 2' 2 'is not in the list' ''
 exit "$failed"

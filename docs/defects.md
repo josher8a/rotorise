@@ -638,15 +638,14 @@ Brushless. The measurement is on DynamoDB Local, and not on the DynamoDB service
 each type that the declaration prints. The decoded type of a cyclic `scope` has a name where the
 cycle goes through an object. A cycle that goes through a list and a union only has no name for
 the decoded type of the union. Measured 2026-11-11 with `bash scripts/emit-check.sh --build`, with
-one constant more in `scripts/emit-check/index.mts`:
+one constant more in `scripts/emit-check/index.mts`, and on 6.0.3 and 7.1.2 on 2026-12-17 in a
+consumer that emits the declaration of the constant alone:
 
     export const Cyclic = scope({ Nest: array(ref('Tags')), Tags: union([string('PUPPY'), ref('Nest')]) })
-      TypeScript 5.4.5, 5.9.3, 6.0.3: no error, and the declaration holds 2 lines with the type `any`
-      TypeScript 7.1.0-beta:          refused, TS5088, the inferred type references a type with a
-                                      cyclic structure
+      TypeScript 5.4.5, 5.9.3, 6.0.3, 7.1.2: no error, and the declaration holds 2 lines with the
+                                             type `any`
 
-**Effect.** On three compilers the reader of that declaration gets `any` in silence. On
-TypeScript 7 the constant needs a type annotation.
+**Effect.** On each of the four compilers the reader of that declaration gets `any` in silence.
 
 **Pin.** None for the form: the constant is not in the project of the check. `scripts/emit-check.sh`
 counts each line of a declaration that holds `any` as a failure, and a comment of
@@ -659,7 +658,8 @@ each type that the declaration prints. An entry that the consumer exports whole 
 declaration, and so has the result of each method. Three methods that the consumer exports alone
 have none on three compilers, and the function that `tableEntry<T>()` returns has none on each
 compiler. Measured 2026-11-11 with `bash scripts/emit-check.sh --build`, with two constants more in
-`scripts/emit-check/index.mts`:
+`scripts/emit-check/index.mts`. The lines of TypeScript 7.1.2 and of `forPets` are measured
+2026-12-17:
 
     export const { key, toEntry, keys, keyCondition, keyUpdates, toItem, fromItem, path: entryPath } = CodedPets
       TypeScript 5.4.5, 5.9.3: refused at key, toEntry and keyUpdates, TS2742, the inferred type
@@ -669,12 +669,12 @@ compiler. Measured 2026-11-11 with `bash scripts/emit-check.sh --build`, with tw
                                that the entry does not publish
       TypeScript 6.0.3:        refused at the same three methods, with TS2883 in place of TS2742.
                                Each TS2883 line names one type that the entry does not publish
-      TypeScript 7.1.0-beta:   no error
+      TypeScript 7.1.2:        no error at key and keyUpdates
       keys, keyCondition, toItem, fromItem and path: no error on each of the four compilers
     export const forPets = R.tableEntry<PetRow>()
-      each of the four compilers: refused, TS5088, the inferred type references a type with a
-                               cyclic structure. Also TS2742 on TypeScript 5, TS2883 on
-                               TypeScript 6 and 7, and TS7056 on each compiler but TypeScript 6.0.3
+      each of the four compilers: refused, TS4023 for a marker type that the entry does not
+                               publish, and TS7056. Also TS2527 and TS2742 on TypeScript 5,
+                               TS2527 and TS2883 on TypeScript 6, and TS2883 on TypeScript 7
 
 **Effect.** The build of the consumer fails, so the consumer publishes no wrong declaration. The
 consumer exports the entry whole and calls the method on the entry, or writes a type annotation
@@ -1055,7 +1055,7 @@ the packed tarball, in a consumer project with `skipLibCheck: true`, where loose
 `TableEntryDefinition<{ id: string; n: number }, S, '#'>`:
 
     const held: TableEntryDefinition<{ id: string; n: number | string }, S, '#'> = loose
-      TypeScript 7.1.0-beta:   TS2322, then TS5114 and TS5115, instantiations of 'OptimizedBuiltKey'
+      TypeScript 7.1.2:        TS2322, then TS5114 and TS5115, instantiations of 'OptimizedBuiltKey'
                                and 'ProcessKey' appear infinitely circular
       TypeScript 6.0.3:        TS2322, then TS2589
 
@@ -1067,7 +1067,7 @@ fixes them to their defaults on one side only.
 **Effect.** A refusal carries errors that name no cause. The walk also changes a type in another
 file. With `const held: TableEntryDefinition<Toy, Spec, '#'> = loose` in `src/Rotorise.spec.ts`,
 where loose has the type `TableEntryDefinition<Toy, Spec, string>`, `tsc --noEmit` on TypeScript
-7.1.0-beta also refuses `src/codec/spec/key/path.spec.ts`: the key of
+7.1.2 also refuses `src/codec/spec/key/path.spec.ts`: the key of
 `Notes.unsafeKey('SK', { meta: { grams: 255 } })` types as the literal `255` where the spec expects
 `string`. The line under `@ts-expect-error` gives the same result. The same compare in a conditional
 type leaves the other file clean. The trigger is a line that the checker refuses, so a program that
