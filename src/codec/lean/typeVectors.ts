@@ -1334,30 +1334,12 @@ const checksHeader = [
     'const encodes = <A extends AttributeValue>(_at: { readonly unsafeEncode: (value: never) => A }, _key: Category<A>): void => {}',
 ]
 
-/** The slice checks go to ten programs, cut at the boundary of a root, to bound the peak memory. */
-const SLICE_PROGRAMS = [
-    ['slices0.ts', 'tsconfig.slices0.json'],
-    ['slices1.ts', 'tsconfig.slices1.json'],
-    ['slices2.ts', 'tsconfig.slices2.json'],
-    ['slices3.ts', 'tsconfig.slices3.json'],
-    ['slices4.ts', 'tsconfig.slices4.json'],
-    ['slices5.ts', 'tsconfig.slices5.json'],
-    ['slices6.ts', 'tsconfig.slices6.json'],
-    ['slices7.ts', 'tsconfig.slices7.json'],
-    ['slices8.ts', 'tsconfig.slices8.json'],
-    ['slices9.ts', 'tsconfig.slices9.json'],
-] as const
-const SLICE_FILES = SLICE_PROGRAMS.map(([file]) => file)
-
-/** The path checks go to three programs, cut at the boundary of a root. A narrowing at a recursive union costs the checker the most. */
-const PATH_FILES = [
-    ['paths0.ts', 'tsconfig.paths0.json'],
-    ['paths1.ts', 'tsconfig.paths1.json'],
-    ['paths2.ts', 'tsconfig.paths2.json'],
-] as const
-
-/** The meet checks go to their own programs, cut at the boundary of a root. */
-const MEET_FILES = [['meets0.ts', 'tsconfig.meets0.json']] as const
+/**
+ * The checker gets programs of about this many lines. Its time grows faster than the size of one
+ * program: a program twice as long costs about three times as much, and its memory grows with it. So
+ * each kind of check goes to as many programs as its lines need, cut at the boundary of a root.
+ */
+export const PROGRAM_LINES = 6000
 
 /**
  * The meets that the bridge sends to the checker: the pairs whose hash starts with a byte under this
@@ -1367,6 +1349,27 @@ const MEET_FILES = [['meets0.ts', 'tsconfig.meets0.json']] as const
 const MEET_SHARE = 10
 const meetShared = (root: string): boolean =>
     Number.parseInt(root.slice(0, 2), 16) < MEET_SHARE
+
+/** The programs of one kind of check: `<kind>0.ts`, `<kind>1.ts` and on, each with its configuration. */
+const programsOf = (
+    kind: string,
+    blocks: readonly {
+        readonly lines: readonly string[]
+        readonly checks: readonly Check[]
+    }[],
+) => {
+    const lines = blocks.reduce((n, b) => n + b.lines.length, 0)
+    return split(blocks, Math.max(1, Math.ceil(lines / PROGRAM_LINES)))
+        .filter((part) => part.length > 0)
+        .map((part, i) => {
+            const file = `${kind}${i}.ts`
+            return {
+                file,
+                config: `tsconfig.${kind}${i}.json`,
+                ...placed(file, checksHeader, part),
+            }
+        })
+}
 
 const placed = (
     file: string,
@@ -1537,36 +1540,21 @@ export const typeVectorFiles = ({
             }),
         ),
     )
-    const parts = split(
-        sliceRoots.map((r) => r.checks),
-        SLICE_FILES.length,
-    )
-    const sliceFiles = SLICE_FILES.map((file, i) => ({
-        file,
-        ...placed(file, checksHeader, parts[i] ?? []),
-    }))
-    const pathParts = split(
-        pathRoots.map((r) => r.checks),
-        PATH_FILES.length,
-    )
-    const pathFiles = PATH_FILES.map(([file], i) => ({
-        file,
-        ...placed(file, checksHeader, pathParts[i] ?? []),
-    }))
-    const meetParts = split(
-        [...meetRoots, ...foreignRoots].map((r) => r.checks),
-        MEET_FILES.length,
-    )
-    const meetFiles = MEET_FILES.map(([file], i) => ({
-        file,
-        ...placed(file, checksHeader, meetParts[i] ?? []),
-    }))
-    const rows = [
-        ...codecs.rows,
-        ...sliceFiles.flatMap((f) => f.rows),
-        ...pathFiles.flatMap((f) => f.rows),
-        ...meetFiles.flatMap((f) => f.rows),
+    const programs = [
+        ...programsOf(
+            'slices',
+            sliceRoots.map((r) => r.checks),
+        ),
+        ...programsOf(
+            'paths',
+            pathRoots.map((r) => r.checks),
+        ),
+        ...programsOf(
+            'meets',
+            [...meetRoots, ...foreignRoots].map((r) => r.checks),
+        ),
     ]
+    const rows = [...codecs.rows, ...programs.flatMap((f) => f.rows)]
     // two declarations of one content share one id; each check has an id of its own
     const checks = rows.filter((r) => !r.id.startsWith('declaration|'))
     if (new Set(checks.map((r) => r.id)).size !== checks.length)
@@ -1575,16 +1563,13 @@ export const typeVectorFiles = ({
         )
     const files: readonly (readonly [string, string])[] = [
         ['codecs.ts', codecs.text],
-        ...sliceFiles.map((f) => [f.file, f.text] as const),
-        ...pathFiles.map((f) => [f.file, f.text] as const),
-        ...meetFiles.map((f) => [f.file, f.text] as const),
+        ...programs.map((f) => [f.file, f.text] as const),
         [
             'rows.json',
             `[\n${rows.map((r) => JSON.stringify(r)).join(',\n')}\n]\n`,
         ],
-        ...[...SLICE_PROGRAMS, ...PATH_FILES, ...MEET_FILES].map(
-            ([file, config]) =>
-                [config, tsconfig(['codecs.ts', file])] as const,
+        ...programs.map(
+            (f) => [f.config, tsconfig(['codecs.ts', f.file])] as const,
         ),
     ]
     // the declarations of `codecs.ts`, each with the Lean print of the term that the line spells

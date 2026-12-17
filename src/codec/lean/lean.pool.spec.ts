@@ -15,7 +15,7 @@
  * read the open term.
  */
 import { createHash } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { describe, expect, it } from 'vitest'
@@ -134,7 +134,7 @@ import {
     unionAt,
 } from './lean'
 import type { ForeignSample, MeetPair } from './typeVectors'
-import { typeVectorFiles } from './typeVectors'
+import { PROGRAM_LINES, typeVectorFiles } from './typeVectors'
 
 /** The emitter takes the erased codec; the constructors return precise ones. */
 const erase = (codec: unknown): AnyCodec => codec as AnyCodec
@@ -2962,6 +2962,8 @@ describe('the generated pool, against the model', () => {
 
     const writeTypeFiles = (): string => {
         const types = join(process.cwd(), 'formal', '.pool.types')
+        // the count of programs follows the pool, and the bridge compiles each program it finds
+        rmSync(types, { recursive: true, force: true })
         mkdirSync(types, { recursive: true })
         for (const [file, text] of typeFiles())
             writeFileSync(join(types, file), text)
@@ -3061,38 +3063,38 @@ describe('the generated pool, against the model', () => {
             foreignRows: 7,
             pathForeignRows: 21100,
         })
-        expect(files.map(([file]) => file)).toEqual([
-            'codecs.ts',
-            'slices0.ts',
-            'slices1.ts',
-            'slices2.ts',
-            'slices3.ts',
-            'slices4.ts',
-            'slices5.ts',
-            'slices6.ts',
-            'slices7.ts',
-            'slices8.ts',
-            'slices9.ts',
-            'paths0.ts',
-            'paths1.ts',
-            'paths2.ts',
-            'meets0.ts',
-            'rows.json',
-            'tsconfig.slices0.json',
-            'tsconfig.slices1.json',
-            'tsconfig.slices2.json',
-            'tsconfig.slices3.json',
-            'tsconfig.slices4.json',
-            'tsconfig.slices5.json',
-            'tsconfig.slices6.json',
-            'tsconfig.slices7.json',
-            'tsconfig.slices8.json',
-            'tsconfig.slices9.json',
-            'tsconfig.paths0.json',
-            'tsconfig.paths1.json',
-            'tsconfig.paths2.json',
-            'tsconfig.meets0.json',
-        ])
+        // the checker's time grows faster than the size of one program, so each kind of check goes
+        // to programs of bounded size, numbered from 0, each with its configuration
+        const names = files.map(([file]) => file)
+        const programs = names.filter((f) =>
+            /^(slices|paths|meets)\d+\.ts$/.test(f),
+        )
+        const numbered = (kind: string) =>
+            programs
+                .filter((f) => f.startsWith(kind))
+                .map((f) => Number(f.slice(kind.length, -3)))
+        expect({
+            numbered: ['slices', 'paths', 'meets'].map((kind) =>
+                numbered(kind).every((n, i) => n === i),
+            ),
+            configured: programs.every((f) =>
+                names.includes(`tsconfig.${f.slice(0, -3)}.json`),
+            ),
+            others: names.filter(
+                (f) => !programs.includes(f) && !f.startsWith('tsconfig.'),
+            ),
+            oversized: files
+                .filter(([f]) => programs.includes(f))
+                .filter(
+                    ([, text]) => text.split('\n').length > 2 * PROGRAM_LINES,
+                )
+                .map(([f]) => f),
+        }).toEqual({
+            numbered: [true, true, true],
+            configured: true,
+            others: ['codecs.ts', 'rows.json'],
+            oversized: [],
+        })
     })
 })
 
