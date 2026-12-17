@@ -658,8 +658,8 @@ each type that the declaration prints. An entry that the consumer exports whole 
 declaration, and so has the result of each method. Three methods that the consumer exports alone
 have none on three compilers, and the function that `tableEntry<T>()` returns has none on each
 compiler. Measured 2026-11-11 with `bash scripts/emit-check.sh --build`, with two constants more in
-`scripts/emit-check/index.mts`. The lines of TypeScript 7.1.2 and of `forPets` are measured
-2026-12-17:
+`scripts/emit-check/index.mts`. The lines of TypeScript 7.1.2 and of the half-applied tableEntry are
+measured 2026-12-17:
 
     export const { key, toEntry, keys, keyCondition, keyUpdates, toItem, fromItem, path: entryPath } = CodedPets
       TypeScript 5.4.5, 5.9.3: refused at key, toEntry and keyUpdates, TS2742, the inferred type

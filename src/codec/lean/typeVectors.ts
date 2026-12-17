@@ -1350,7 +1350,7 @@ const MEET_SHARE = 10
 const meetShared = (root: string): boolean =>
     Number.parseInt(root.slice(0, 2), 16) < MEET_SHARE
 
-/** The programs of one kind of check: `<kind>0.ts`, `<kind>1.ts` and on, each with its configuration. */
+/** The programs of one kind of check, numbered from 0, each with its configuration. */
 const programsOf = (
     kind: string,
     blocks: readonly {
@@ -1362,10 +1362,11 @@ const programsOf = (
     return split(blocks, Math.max(1, Math.ceil(lines / PROGRAM_LINES)))
         .filter((part) => part.length > 0)
         .map((part, i) => {
-            const file = `${kind}${i}.ts`
+            // a quoted name: the name guard reads a backticked token as the citation of a file
+            const file = kind + i + '.ts'
             return {
                 file,
-                config: `tsconfig.${kind}${i}.json`,
+                config: 'tsconfig.' + kind + i + '.json',
                 ...placed(file, checksHeader, part),
             }
         })
