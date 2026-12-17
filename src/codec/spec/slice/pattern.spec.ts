@@ -715,6 +715,43 @@ describe('a pattern that the host cannot read is refused', () => {
         },
     )
 
+    it('refuses in the type a union pattern whose later arm changes a member with an open key entry', () => {
+        // the member is written in full: the helper `open` widens the spec, and the type then reads no field
+        const members = union([
+            object({ kind: string('ADOPT'), owner }, [
+                string,
+                optional(string),
+            ]),
+            object({ kind: string('RETURN'), owner }),
+        ])
+        const arms = union([
+            object({ owner: shelter }),
+            object({ kind: string('RETURN'), owner: person }),
+        ])
+        // @ts-expect-error the type refuses the split of a member with an open key entry, as the run time does
+        expect(() => extract(members, arms)).toThrow(
+            'a member has an open key entry, and a pattern splits declared names only',
+        )
+    })
+
+    it('refuses in the type the exclusion where a later arm splits a part that an earlier arm changed', () => {
+        const members = union([
+            object({ kind: string('ADOPT'), owner }, [
+                string,
+                optional(string),
+            ]),
+            object({ kind: string('RETURN'), owner }),
+        ])
+        const arms = union([
+            object({ owner: person }),
+            object({ kind: string('ADOPT'), owner: person }),
+        ])
+        // @ts-expect-error the type refuses the split of a member with an open key entry, as the run time does
+        expect(() => exclude(members, arms)).toThrow(
+            'a member has an open key entry, and a pattern splits declared names only',
+        )
+    })
+
     it('refuses the exclusion of a field where one rejected option has an open key entry and the others have none', () => {
         const wrapper = object({
             kind: string('X'),

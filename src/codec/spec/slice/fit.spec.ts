@@ -1056,6 +1056,60 @@ describe('a dissection keeps its members whole', () => {
         expect(slice).toThrow(/keeps its members whole/)
     })
 
+    describe('a union pattern covers in turn, and the type refuses each change that the run time refuses', () => {
+        const byKind = discriminatedUnion('kind', [
+            object({ kind: string('ADOPT'), pet: pets }),
+            object({ kind: string('RETURN'), pet: pets, note: string }),
+        ])
+        const note = object({ note: string })
+        const dog = object({ pet: object({ category: string('DOG') }) })
+        const bird = object({ pet: object({ category: string('BIRD') }) })
+
+        it('refuses a pattern whose later member changes a member that the earlier member rejects', () => {
+            // `note` rejects ADOPT whole, and `dog` then changes it
+            // @ts-expect-error the type refuses a pattern that changes a member of a dissection, as the run time does
+            expect(() => extract(byKind, union([note, dog]))).toThrow(
+                /keeps its members whole/,
+            )
+            // @ts-expect-error the type refuses a pattern that changes a member of a dissection, as the run time does
+            expect(() => exclude(byKind, union([note, dog]))).toThrow(
+                /keeps its members whole/,
+            )
+        })
+
+        it('refuses the exclusion where a later member of the pattern leaves a changed part rejected', () => {
+            // `dog` rejects the CAT part of each member, and `note` keeps the CAT part of RETURN only
+            // @ts-expect-error the type refuses a pattern that changes a member of a dissection, as the run time does
+            expect(() => exclude(byKind, union([dog, note]))).toThrow(
+                /keeps its members whole/,
+            )
+        })
+
+        it('refuses a pattern whose first member rejects each pet whole, and whose later member changes the member', () => {
+            // `bird` splits the field and rejects each summand, so the member stays whole for `dog`
+            // @ts-expect-error the type refuses a pattern that changes a member of a dissection, as the run time does
+            expect(() => extract(byKind, union([bird, dog]))).toThrow(
+                /keeps its members whole/,
+            )
+        })
+
+        it('refuses a later member that keeps whole a part that an earlier member changed', () => {
+            const twice = discriminatedUnion('kind', [
+                object({ kind: string('SWAP'), pet: pets, prev: pets }),
+                object({ kind: string('KEEP'), note: string }),
+            ])
+            // `first` keeps no part of SWAP, and changes each rejected part at `pet`; `dog` keeps one whole
+            const first = object({
+                pet: object({ category: string('DOG') }),
+                prev: object({ category: string('BIRD') }),
+            })
+            // @ts-expect-error the type refuses a pattern that changes a member of a dissection, as the run time does
+            expect(() => extract(twice, union([first, dog]))).toThrow(
+                /keeps its members whole/,
+            )
+        })
+    })
+
     it('keeps a member whole where the pattern covers each part of the member, though no pattern option covers the member', () => {
         const byKind = discriminatedUnion('kind', [
             object({ kind: string('ADOPT'), pet: pets }),

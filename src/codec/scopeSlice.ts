@@ -874,40 +874,126 @@ type ChangesRefused<
             : Sp extends readonly unknown[]
               ? ChangesRefused<Rest, P, Keep, Splits>
               : FitsCodec<Head, P> extends 'f'
-                ? ChangesMember<Sp, PatternSpecs<P>, Keep, Splits> extends true
+                ? ChangesMember<Sp, PatternList<P>, Keep, Splits> extends true
                     ? true
                     : ChangesRefused<Rest, P, Keep, Splits>
                 : ChangesRefused<Rest, P, Keep, Splits>
         : ChangesRefused<Rest, P, Keep, Splits>
     : false
 /**
- * Whether the run time rebuilds the member on the side `Keep` against one object of the pattern. A
- * union pattern with more objects covers in turn, and the check answers `false` there. The run time
- * rebuilds a part where a replaced field may be absent, or holds a list other than its own. `Splits` is
- * the `splits` argument of the run time: `false` for a dissection, which splits no field at presence.
+ * Whether the run time refuses the member `S` on the side `Keep`. The objects of the pattern cover in
+ * turn, as `coverOf` does, and the run time refuses each part on that side that is no longer the
+ * member. A part is a spec and a flag that says whether the part changed. A part of a changed part is
+ * changed too. An undecided fit answers `false`, so the check is never wider than the run time.
+ * `Splits` is the `splits` argument of the run time: `false` for a dissection, which splits no field
+ * at presence.
  */
-type ChangesMember<S, PS, Keep extends boolean, Splits extends boolean> = [
-    PS,
-] extends [never]
-    ? false
-    : IsUnion<PS> extends true
+type ChangesMember<
+    S,
+    Members extends readonly unknown[],
+    Keep extends boolean,
+    Splits extends boolean,
+    Parts extends readonly unknown[] = [[S, false]],
+> = Members extends readonly [infer M, ...infer Tail extends readonly unknown[]]
+    ? CoverParts<Parts, M, Keep, Splits, []> extends infer Out
+        ? Out extends readonly unknown[]
+            ? ChangesMember<S, Tail, Keep, Splits, Out>
+            : Out
+        : never
+    : Keep extends true
       ? false
-      : SliceKeys<
-              S,
-              KeyTuple<keyof PS>,
-              PS,
-              't',
-              [],
-              Splits
-          > extends infer Info extends SliceInfo
-        ? Info['leaf'] extends 't'
-            ? Keep extends true
-                ? NonEmptyAll<Lists<Info['nested'], 'keep'>> extends true
-                    ? SomeChanged<Info['nested'], 'keep'>
-                    : false
-                : RestChanged<Info['nested'], []>
-            : false
+      : true extends ChangedOf<Parts[number]>
+        ? true
         : false
+type ChangedOf<Part> = Part extends readonly [unknown, infer C] ? C : never
+/** The objects of a pattern in order. The run time covers with each object member, and skips the rest. */
+type PatternList<P> = [OptionsOfCodec<P>] extends [never]
+    ? [FieldSpecList<P>] extends [never]
+        ? []
+        : FieldSpecList<P>
+    : PatternLists<OptionsOfCodec<P>>
+type PatternLists<Os extends readonly unknown[]> = Os extends readonly [
+    infer O,
+    ...infer Rest extends readonly unknown[],
+]
+    ? [...PatternList<O>, ...PatternLists<Rest>]
+    : []
+/**
+ * One object of the pattern slices each rejected part. The answer is `true` for a refusal, `false`
+ * for an undecided fit, or the parts that stay rejected.
+ */
+type CoverParts<
+    Parts extends readonly unknown[],
+    M,
+    Keep extends boolean,
+    Splits extends boolean,
+    Acc extends readonly unknown[],
+> = Parts extends readonly [
+    infer Part extends readonly [unknown, boolean],
+    ...infer Tail extends readonly unknown[],
+]
+    ? SliceKeys<
+          Part[0],
+          KeyTuple<keyof M>,
+          M,
+          't',
+          [],
+          Splits
+      > extends infer Info extends SliceInfo
+        ? Info['leaf'] extends 'f'
+            ? CoverParts<Tail, M, Keep, Splits, [...Acc, Part]>
+            : Info['leaf'] extends 't'
+              ? [
+                    Keep,
+                    NonEmptyAll<Lists<Info['nested'], 'keep'>>,
+                    Part[1] extends true
+                        ? true
+                        : SomeChanged<Info['nested'], 'keep'>,
+                ] extends [true, true, true]
+                  ? true
+                  : CoverParts<
+                        Tail,
+                        M,
+                        Keep,
+                        Splits,
+                        [...Acc, ...RestParts<Part[0], Info['nested'], Part[1]>]
+                    >
+              : false
+        : never
+    : Acc
+/**
+ * The rejected parts of a part, each with its flag. Each split field gives one rejected part, with the
+ * fields before it kept. The walk stops at an empty kept list, which leaves no part for a later field.
+ */
+type RestParts<
+    S,
+    Nested extends readonly unknown[],
+    Changed extends boolean,
+    Before extends readonly unknown[] = [],
+> = Nested extends readonly [
+    infer N extends {
+        key: unknown
+        rest: readonly unknown[]
+        orig: readonly unknown[]
+        opt: unknown
+    },
+    ...infer Tail extends readonly unknown[],
+]
+    ? [N['rest'], N['opt']] extends [readonly [], never]
+        ? RestParts<S, Tail, Changed, [...Before, N]>
+        : NonEmptyAll<Lists<Before, 'keep'>> extends true
+          ? [
+                ...([
+                    Changed,
+                    SomeChanged<Before, 'keep'>,
+                    SomeChanged<[N], 'rest'>,
+                ] extends [false, false, false]
+                    ? [[S, false]]
+                    : [[RestOf<S, Before, N>[0], true]]),
+                ...RestParts<S, Tail, Changed, [...Before, N]>,
+            ]
+          : []
+    : []
 type SomeChanged<
     Nested extends readonly unknown[],
     Of extends 'keep' | 'rest',
@@ -923,31 +1009,6 @@ type SomeChanged<
             ? SomeChanged<Tail, Of>
             : true
         : true
-    : false
-/** Each split field gives one rejected part, with the fields before it kept. */
-type RestChanged<
-    Nested extends readonly unknown[],
-    Before extends readonly unknown[],
-> = Nested extends readonly [
-    infer N extends { opt: unknown; rest: readonly unknown[] },
-    ...infer Tail extends readonly unknown[],
-]
-    ? N['rest'] extends readonly []
-        ? [N['opt']] extends [never]
-            ? RestChanged<Tail, [...Before, N]>
-            : RestPart<Tail, Before, N>
-        : RestPart<Tail, Before, N>
-    : false
-type RestPart<
-    Tail extends readonly unknown[],
-    Before extends readonly unknown[],
-    N,
-> = NonEmptyAll<Lists<Before, 'keep'>> extends true
-    ? SomeChanged<[...Before], 'keep'> extends true
-        ? true
-        : SomeChanged<[N], 'rest'> extends true
-          ? true
-          : RestChanged<Tail, [...Before, N]>
     : false
 
 /** A pattern that no member fits is an answer: the extraction keeps nothing, and the exclusion keeps all. */
