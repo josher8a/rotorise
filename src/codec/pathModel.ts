@@ -4,7 +4,7 @@ import type {
     Carrying,
     DynamoNumber as DynamoNumberOf,
 } from './attribute'
-import type { GroundKind, ground, setMember } from './term'
+import type { GroundKind, ground, ObjectTermOf, setMember } from './term'
 
 type Some<X> = ['some', X]
 type None = ['none']
@@ -970,6 +970,20 @@ type KeptBySeparation<Hs, CT, Out extends boolean> = Hs extends [
 export type SharesValue<H, CT> = [Separates<H, CT>] extends [false]
     ? true
     : false
+
+/**
+ * The members of a place that a narrow keeps: the test of the frames, on the term of each member. An
+ * undecided member stays, as an undecided option does, so a later selection reads each member that the
+ * run time keeps.
+ */
+export type MembersKept<F, CT, Out extends boolean> = F extends {
+    readonly spec: infer S
+    readonly rest: infer R
+}
+    ? KeptBySeparation<[[ObjectTermOf<S, R>, []]], CT, Out> extends []
+        ? never
+        : F
+    : F
 
 export type NarrowFrames<
     Fs,

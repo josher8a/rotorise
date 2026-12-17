@@ -109,6 +109,9 @@ const cases = Array.from({ length: CASES }, () => {
     return { codec, pattern: rng() < 0.8 ? pattern() : `union([${pattern()}, ${pattern()}])` }
 })
 
+// The first step of a chain: a narrow that keeps the tags A and B, and a drop of the tag C.
+const NARROW = "object({ kind: string('A', 'B') })"
+const DROP = "object({ kind: string('C') })"
 // The type of each operation, as an instantiation expression, and the arguments of its call.
 const OPS = {
     extract: { run: 'extract(c, p)', fn: 'typeof extract<typeof c{i}, typeof p{i}>', args: '[typeof c{i}, typeof p{i}]' },
@@ -116,6 +119,11 @@ const OPS = {
     narrow: { run: 'narrow(l, p)', fn: 'typeof narrow<typeof l{i}, typeof p{i}>', args: '[typeof l{i}, typeof p{i}]' },
     extractAt: { run: 'extract(l, p)', fn: 'typeof extract<typeof l{i}, typeof p{i}>', args: '[typeof l{i}, typeof p{i}]' },
     excludeAt: { run: 'exclude(l, p)', fn: 'typeof exclude<typeof l{i}, typeof p{i}>', args: '[typeof l{i}, typeof p{i}]' },
+    // a selection after a narrow or a drop reads the members that the first step keeps
+    extractAfterNarrow: { run: `extract(narrow(l, ${NARROW}), p)`, fn: 'typeof extract<typeof n{i}, typeof p{i}>', args: '[typeof n{i}, typeof p{i}]' },
+    excludeAfterNarrow: { run: `exclude(narrow(l, ${NARROW}), p)`, fn: 'typeof exclude<typeof n{i}, typeof p{i}>', args: '[typeof n{i}, typeof p{i}]' },
+    extractAfterDrop: { run: `extract(drop(l, ${DROP}), p)`, fn: 'typeof extract<typeof d{i}, typeof p{i}>', args: '[typeof d{i}, typeof p{i}]' },
+    excludeAfterDrop: { run: `exclude(drop(l, ${DROP}), p)`, fn: 'typeof exclude<typeof d{i}, typeof p{i}>', args: '[typeof d{i}, typeof p{i}]' },
     drop: { run: 'drop(l, p)', fn: 'typeof drop<typeof l{i}, typeof p{i}>', args: '[typeof l{i}, typeof p{i}]' },
     // a codec type with no term (hand-typed) takes the path route, and the decoded types decide. The docstrings
     // of `NarrowedBy`, `Selected` and `drop` state that this route is coarser, so a value that the type keeps and the run
@@ -134,6 +142,8 @@ const head = [
         `export const c${i} = ${c.codec}`,
         `export const p${i} = ${c.pattern}`,
         `export const l${i} = at(c${i}, [])`,
+        `export const n${i} = narrow(l${i}, ${NARROW})`,
+        `export const d${i} = drop(l${i}, ${DROP})`,
         `export const m${i} = at(c${i} as unknown as AttributeCodec<Decoded<typeof c${i}>, AttributeOf<typeof c${i}>>, [])`,
     ]),
 ]

@@ -55,6 +55,7 @@ import {
 import type {
     HoldsFree,
     KindOfFrames,
+    MembersKept,
     NarrowFrames,
     Norm,
     OffersAt,
@@ -871,7 +872,13 @@ type NarrowAt<H, C> = H extends Wide
             ? K extends []
                 ? // a clause that keeps no option leaves the bottom, as at run time
                   ['path', never, never]
-                : ['term', K, DecodeFrames<K>, unknown, Root]
+                : [
+                      'term',
+                      K,
+                      DecodeFrames<K>,
+                      MembersKept<F, TermOf<C>, true>,
+                      Root,
+                  ]
             : never
       : H extends ['path', infer T, infer F]
         ? NarrowPath<NonNullable<T>, F, C>

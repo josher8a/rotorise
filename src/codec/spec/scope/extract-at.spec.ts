@@ -11,9 +11,11 @@ import {
     at,
     CodecError,
     discriminatedUnion,
+    drop,
     exclude,
     extract,
     item,
+    narrow,
     number,
     object,
     optional,
@@ -225,6 +227,55 @@ describe('a selection at a place', () => {
             expect(kept.encode({ k: 'A', y: { v: 'p' } })).toEqual({
                 M: { k: { S: 'A' }, y: { M: { v: { S: 'p' } } } },
             })
+            // @ts-expect-error the extraction keeps the part of A whose `y` holds `p`
+            expect(kept.encode({ k: 'A', y: { v: 'q' } })).toBeInstanceOf(
+                CodecError,
+            )
+        })
+
+        it('refuses after a narrow, because the narrow keeps the members that it keeps', () => {
+            const both = narrow(at(Kinds, ['u']), object({ k: string }))
+            // @ts-expect-error the type refuses a pattern that changes a member of a dissection, as the run time does
+            expect(() => extract(both, changes)).toThrow(
+                /keeps its members whole/,
+            )
+        })
+
+        it('refuses after a drop, because the drop keeps the members that it keeps', () => {
+            const onlyA = drop(at(Kinds, ['u']), object({ k: string('B') }))
+            // @ts-expect-error the type refuses a pattern that changes a member of a dissection, as the run time does
+            expect(() => exclude(onlyA, changes)).toThrow(
+                /keeps its members whole/,
+            )
+        })
+
+        it('accepts after a narrow that drops the member that the pattern would change', () => {
+            const onlyB = narrow(at(Kinds, ['u']), object({ k: string('B') }))
+            expect(extract(onlyB, changes).def.kind).toBe('never')
+        })
+
+        it('the type of an extraction after a narrow holds the part that the run time keeps', () => {
+            const Plain = item(
+                object({
+                    u: union([
+                        object({
+                            k: string('A'),
+                            y: union([
+                                object({ v: string('p') }),
+                                object({ v: string('q') }),
+                            ]),
+                        }),
+                        object({ k: string('B'), x: string }),
+                    ]),
+                }),
+            )
+            const kept = extract(
+                narrow(at(Plain, ['u']), object({ k: string })),
+                changes,
+            )
+            expect(kept.encode({ k: 'A', y: { v: 'p' } })).not.toBeInstanceOf(
+                CodecError,
+            )
             // @ts-expect-error the extraction keeps the part of A whose `y` holds `p`
             expect(kept.encode({ k: 'A', y: { v: 'q' } })).toBeInstanceOf(
                 CodecError,

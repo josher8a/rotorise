@@ -8,6 +8,7 @@ import type { DecodeFrames, Refused, Selection, Wide } from './frontier'
 import type {
     DecodeTerm,
     HoldsFree,
+    MembersKept,
     NarrowFrames,
     NodeOf,
     Norm,
@@ -1569,14 +1570,20 @@ type DroppedOptions<Os, CT> = Os extends readonly [
           ...DroppedOptions<R, CT>,
       ]
     : []
-type DropAt<H, P> = H extends ['term', infer Fs, unknown, unknown, infer Root]
+type DropAt<H, P> = H extends ['term', infer Fs, unknown, infer F, infer Root]
     ? HoldsFree<Fs> extends true
         ? SelectAt<H, P, false>
         : NarrowFrames<Fs, TermOf<P>, false> extends infer K
           ? K extends []
               ? // a drop that keeps no option leaves the bottom, as at run time
                 ['path', never, never]
-              : ['term', K, DecodeFrames<K>, unknown, Root]
+              : [
+                    'term',
+                    K,
+                    DecodeFrames<K>,
+                    MembersKept<F, TermOf<P>, false>,
+                    Root,
+                ]
           : never
     : SelectAt<H, P, false>
 
