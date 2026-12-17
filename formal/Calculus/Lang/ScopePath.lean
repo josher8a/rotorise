@@ -109,6 +109,20 @@ def joinAll {X : Type} : List (Option (List X)) → Option (List X)
       | some a, some b => some (a ++ b)
       | _, _ => none
 
+/-- **The join law of a path.** The frontier of a list of frames is the join of the frontier that
+    each frame reaches alone, in the order of the frames. A selection keeps a list of options, so the
+    frontier past a selection is the join of the frontiers of the kept options. -/
+theorem atG_join {F : Type} (child : Seg → F → Option (List F)) (π : List Seg) :
+    ∀ fs : List F, atG child π fs = joinAll (fs.map fun f => atG child π [f])
+  | [] => by
+      induction π with
+      | nil => rfl
+      | cons s π ih => exact ih
+  | f :: fs => by
+      rw [show f :: fs = [f] ++ fs from rfl, atG_frames_append, atG_join child π fs]
+      simp only [List.singleton_append, List.map_cons, joinAll]
+      cases atG child π [f] <;> cases joinAll (fs.map fun f => atG child π [f]) <;> rfl
+
 /-- **One segment, by structural recursion on the graph term.** `k` answers an entry. -/
 def childG (sys : Fin N → Graph S.sig N) (k : Fin N → Option (List (Graph S.sig N))) (s : Seg) :
     Graph S.sig N → Option (List (Graph S.sig N))

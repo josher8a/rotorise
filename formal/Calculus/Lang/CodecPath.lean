@@ -27,6 +27,25 @@ def atG : List Seg → List F → Option (List F)
   | [], fs => some fs
   | s :: π, fs => (fs.mapM (child s)).bind fun gss => atG π gss.flatten
 
+/-- **The composition of paths.** The frontier along `p ++ q` is the frontier along `q` from the
+    frontier along `p`. A refusal on `p` is a refusal on `p ++ q`. -/
+theorem atG_append : ∀ (p q : List Seg) (fs : List F),
+    atG child (p ++ q) fs = (atG child p fs).bind (atG child q)
+  | [], _, _ => rfl
+  | s :: p, q, fs => by
+      simp only [List.cons_append, atG]
+      cases fs.mapM (child s) <;> simp [atG_append p q]
+
+/-- **The frontier of two lists of frames.** The frontier of `fs ++ gs` is the frontier of `fs`,
+    then the frontier of `gs`. A refusal on one list is a refusal on both. -/
+theorem atG_frames_append : ∀ (π : List Seg) (fs gs : List F),
+    atG child π (fs ++ gs) = (atG child π fs).bind fun a => (atG child π gs).map (a ++ ·)
+  | [], _, _ => rfl
+  | s :: π, fs, gs => by
+      simp only [atG, List.mapM_append]
+      cases fs.mapM (child s) <;> cases gs.mapM (child s) <;>
+        simp [List.flatten_append, atG_frames_append π]
+
 /-- The write at a path, for any store. -/
 def putG : List Seg → V → V → Option V
   | [], x, _ => some x
