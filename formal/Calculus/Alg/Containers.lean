@@ -289,6 +289,14 @@ theorem objEntryT_eq {kv} :
 theorem noFill_at (h : noFill sems = true) : ∀ k fs, sems.at k = some fs → fs.isFill = false :=
   fun k _ hs => by obtain ⟨hk, rfl⟩ := MapOf.at_eq_some.mp hs; exact of_decide_eq_true h ⟨k, hk⟩
 
+/-- **The typing of a fill**: the codec of each fill slot writes the constant of the slot. -/
+def FillWrites (sems : MapOf (FieldSem V M)) : Prop :=
+  ∀ k c v, sems.at k = some (.fill c v) → (c.e v).isSome = true
+
+/-- A table with no fill meets the typing of a fill. -/
+theorem fillWrites_of_noFill (h : noFill sems = true) : FillWrites sems :=
+  fun k _ _ hs => nomatch noFill_at h k _ hs
+
 /-- An undeclared name keeps absence at every orientation. -/
 theorem liftTable_absent {k : String} (hk : k ∉ sems.keys) (o : Orient) :
     liftTable sems rc? k o none = some none := by
@@ -542,6 +550,51 @@ theorem lawful_objectCodec {rest : RestSem V M} (hnf : noFill sems = true)
     Lawful member (objectCodec sM sems rest) :=
   lawful_carried (object_inv hnf hf (rcOf_forall hrest))
 
+/-! The premise `noFill` of the full laws has one exception: a table that reads and writes no map
+meets every law, whatever its fill. A required slot of the empty codec gives such a table. -/
+
+/-- A table with a required slot of the empty codec reads and writes no map. -/
+theorem objAt_none_of_emptyReq {rest : RestSem V M} {kb : String} (hb : sems.at kb = some (.req Codec.empty))
+    (o : Orient) (q : MapOf V) : objAt sems (rcOf rest) o q = none := by
+  cases h : objAt sems (rcOf rest) o q with
+  | none => rfl
+  | some p =>
+    have hk := objAt_at h kb
+    cases hq : q.at kb with
+    | none => rw [hq] at hk; simp [liftTable, hb, absentOf] at hk
+    | some w =>
+      rw [hq] at hk
+      simp [liftTable, entryCodec, hb, FieldSem.codec, Codec.empty] at hk
+
+/-- The table of the exception: a fill at `"a"`, and a required slot of the empty codec at `"b"`. -/
+def fillEmptyTable (c : Codec V M) (v : V) : MapOf (FieldSem V M) :=
+  ⟨{"a", "b"}, fun k => if k.1 = "a" then .fill c v else .req Codec.empty⟩
+
+/-- The slot at `"b"` of the table of the exception is the required slot of the empty codec. -/
+theorem fillEmptyTable_b (c : Codec V M) (v : V) :
+    (fillEmptyTable c v).at "b" = some (.req Codec.empty) := rfl
+
+/-- **The object of the table of the exception meets the full laws**, whatever its fill. -/
+theorem lawful_fillEmptyTable (c : Codec V M) (v : V) :
+    Lawful member (objectCodec sM (fillEmptyTable c v) .refuse) :=
+  lawful_carried fun o _ _ h => by
+    rw [objAt_none_of_emptyReq (fillEmptyTable_b c v)] at h
+    cases h
+
+/-- **A fill whose object meets the full laws**: at the identity codec, the fill slot writes its
+    constant. So the full laws do not give `noFill`. -/
+theorem fillEmptyTable_id (v : V) :
+    Lawful member (objectCodec sM (fillEmptyTable idCodec v) .refuse) ∧
+      ((idCodec : Codec V M).e v).isSome = true :=
+  ⟨lawful_fillEmptyTable idCodec v, rfl⟩
+
+/-- **A fill that does not write its constant, in an object with the core laws**: at the empty
+    codec. So the core laws do not give the typing of a fill. -/
+theorem fillEmptyTable_empty (v : V) :
+    LawfulCore member (objectCodec sM (fillEmptyTable Codec.empty v) .refuse) ∧
+      ((Codec.empty : Codec V M).e v).isSome = false :=
+  ⟨(lawful_fillEmptyTable Codec.empty v).core, by simp [Codec.empty]⟩
+
 /-- **The square of the object**: an object migrates slot by slot, at each name of its table and
     each present name. An undeclared name keeps absence, so the square has no premise. -/
 theorem mig_objectCodecCore (a : V) :
@@ -552,9 +605,10 @@ theorem mig_objectCodecCore (a : V) :
   refine congrArg (Option.map _) (congrArg (Option.bind _) (funext fun p => ?_))
   exact objP_comp (fun k hk => liftTable_absent hk .host) p
 
-/-- **The keyed product keeps the core laws** of its fields and its rest codec, for a table with
-    no fill. A slot that is not a fill acts alike at absence at both orientations. -/
-theorem lawfulCore_objectCodec {rest : RestSem V M} (hnf : noFill sems = true)
+/-- **The keyed product keeps the core laws** of its fields and its rest codec, where the codec of
+    each fill slot writes the constant of the slot. A fill slot refuses absence at the write, and its
+    read sends absence to the constant, which the codec of the slot writes. -/
+theorem lawfulCore_objectCodec {rest : RestSem V M} (hW : FillWrites sems)
     (hf : ∀ k, LawfulCore member (sems.2 k).codec)
     (hrest : ∀ c, rest = .codec c → LawfulCore member c) :
     LawfulCore member (objectCodec sM sems rest) := by
@@ -563,9 +617,15 @@ theorem lawfulCore_objectCodec {rest : RestSem V M} (hnf : noFill sems = true)
     fun q p h => objP_isSome fun k _ => ?_
   · cases x with
     | none =>
-      obtain rfl := liftTable_none (noFill_at hnf k) h
-      simp only [liftTable] at h ⊢
-      rwa [absentOf_of_notFill (o' := .host) (noFill_at hnf k)]
+      simp only [liftTable] at h
+      cases hs : sems.at k with
+      | none => rw [hs] at h; cases h; simp [liftTable, hs, absentOf]
+      | some fs =>
+        rw [hs] at h
+        cases fs with
+        | req c => simp [absentOf] at h
+        | opt c => simp only [absentOf, Option.some.injEq] at h; subst h; simp [liftTable, hs, absentOf]
+        | fill c v => exact nomatch (h : (none : Option (Option V)) = some y)
     | some v =>
       simp only [liftTable, Option.map_eq_some_iff] at h
       obtain ⟨w, hw, rfl⟩ := h
@@ -574,9 +634,22 @@ theorem lawfulCore_objectCodec {rest : RestSem V M} (hnf : noFill sems = true)
         Option.map_some]
   · have hk := objAt_at h k
     rcases (q.at k).eq_none_or_eq_some with hx | ⟨a, hx⟩ <;> rw [hx] at hk
-    · rw [liftTable_none (noFill_at hnf k) hk]
-      simp only [liftTable] at hk ⊢
-      rw [absentOf_of_notFill (o' := .dual) (noFill_at hnf k), hk]; rfl
+    · simp only [liftTable] at hk
+      cases hs : sems.at k with
+      | none =>
+        rw [hs] at hk; simp only [absentOf, Option.some.injEq] at hk; rw [← hk]
+        simp [liftTable, hs, absentOf]
+      | some fs =>
+        rw [hs] at hk
+        cases fs with
+        | req c => simp [absentOf] at hk
+        | opt c =>
+          simp only [absentOf, Option.some.injEq] at hk; rw [← hk]; simp [liftTable, hs, absentOf]
+        | fill c v =>
+          have hk' : some v = p.at k := Option.some.inj (hk : some (some v) = some (p.at k))
+          rw [← hk']
+          simp only [liftTable, entryCodec, hs, FieldSem.codec, Option.bind_some, Option.isSome_map]
+          exact hW k c v hs
     · simp only [liftTable, Option.map_eq_some_iff] at hk
       obtain ⟨w, hw, hpw⟩ := hk
       obtain ⟨c, hc, hcw⟩ := Option.bind_eq_some_iff.mp hw

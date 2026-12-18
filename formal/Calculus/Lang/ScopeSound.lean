@@ -242,7 +242,8 @@ theorem TOp.lawfulCore {o : TOp B} {a : o.Pos → Mean.C B} {a' : o.Pos → Mean
       cases Mean.map (B := B) with
       | none => exact Lawful.empty.core
       | some F =>
-        refine lawfulCore_objectCodec (decide_eq_true fun k => ?_) (fun k => ?_) fun c hc => ?_
+        refine lawfulCore_objectCodec (fillWrites_of_noFill (decide_eq_true fun k => ?_)) (fun k => ?_)
+          fun c hc => ?_
         · have h := List.all_eq_true.mp hall k (keyPos_complete fs k)
           show (mkField (md k) _).isFill = false
           cases hm : md k <;> simp only [hm, SlotMode.isFill, Bool.not_true] at h <;>

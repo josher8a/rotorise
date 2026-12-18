@@ -873,7 +873,9 @@ takes the slot's behavior at the orientation (`absentOf`). The product runs over
 and the present names (`objP`), and its inverse law is the inverse law of each slot (`objP_inv`).
 The payload map `objAt` is that product, for every table. A fill reads an absent name as its
 constant and the write sends the constant to a present name, so a fill is not an inverse: the
-inverse law holds for a table with no fill (`noFill`).
+inverse law holds for a table with no fill (`noFill`). The core laws hold for a table whose fill
+slots write their constants (`FillWrites`). A table that reads and writes no map meets every law
+whatever its fill, so neither premise is necessary (`lawful_fillEmptyTable`).
 
 **A product of two closed objects reads each name through the factor that declares the name.** A
 closed object refuses a name that it does not declare. So where two closed objects declare disjoint

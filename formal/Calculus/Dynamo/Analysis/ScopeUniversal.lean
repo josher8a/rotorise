@@ -23,14 +23,6 @@ where one option acts (`Scoped.interp_union_isSome`).
 
 namespace Calculus
 
-/-- A union acts where one of its options acts. -/
-theorem select_isSome_of_mem {V M X Y : Type} {os : List (Alg.Codec V M)}
-    {run : Alg.Codec V M → X → Option Y} {x : X} {c : Alg.Codec V M} (hc : c ∈ os)
-    (h : (run c x).isSome = true) : (Alg.select os run x).isSome = true := by
-  cases hs : Alg.select os run x with
-  | none => rw [(Alg.select_eq_none run x os).mp hs c hc] at h; exact nomatch h
-  | some _ => rfl
-
 /-- **A union term acts where the option at one position acts**, at each orientation. -/
 theorem Scoped.interp_union_isSome {τ : (s : Bool) → Alg.TableAt dynSig s} {w k : Nat}
     (os : List (Scoped.Term w k)) (ρw : Fin w → Codec) (ρk : Fin k → Codec)
@@ -40,7 +32,7 @@ theorem Scoped.interp_union_isSome {τ : (s : Bool) → Alg.TableAt dynSig s} {w
     ((Alg.SFlat.interp (Alg.Scoped.TStep τ) (Scoped.Term.union os) ρw ρk).f o
       x).isSome = true := by
   rw [Alg.Scoped.Term.interp_union]
-  exact select_isSome_of_mem (List.mem_map.mpr ⟨os.get p, List.get_mem _ _, rfl⟩) h
+  exact Alg.select_isSome_of_mem (List.mem_map.mpr ⟨os.get p, List.get_mem _ _, rfl⟩) h
 
 /-- **An object that declares no name and has an open block is a record**, whatever the map of
     its empty key set. -/

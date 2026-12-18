@@ -235,4 +235,197 @@ theorem agreeLe_objectCodec {sM : Summand (MapOf V) V M member}
     · rw [MapOf.at_none hk]
       exact absentOf_rel o (mapOf_at_rel hF k)
 
+/-! ## The stage-local form
+
+A stage of a solution need not read canonically: an object reads absence at a fill as the constant,
+and an early stage need not write the constant. The stage meets the canonical read at the inputs and
+the outputs below its grade only, and that form suffices at the limit. A container moves the grade
+one layer up, as for agreement. -/
+
+/-- **The stage-local form of the canonical read**: at an input and an output of depth at most `n`,
+    the codec reads only what it writes. -/
+def SLoc (depth : V → Nat) (n : Nat) (c : Codec V M) : Prop :=
+  ∀ x t, depth x ≤ n → depth t ≤ n → c.p x = some t → (c.e t).isSome = true
+
+/-- **The stage-local form suffices at the limit**: approximants with the retraction and the
+    member law, that agree with `c` below each depth and meet the stage-local form at that depth,
+    give the core laws of `c`. -/
+theorem lawfulCore_of_slocApprox {c : Codec V M}
+    (h : ∀ d, ∃ c', AgreeLe depth d c c' ∧ SLoc depth d c' ∧
+      (∀ {t a}, c'.e t = some a → c'.p a = some t) ∧
+      ∀ {μ}, c.μ = some μ → ∀ {t a}, c'.e t = some a → member a = μ) :
+    LawfulCore member c where
+  retract {t a} he := by
+    obtain ⟨c', ha, -, hr, -⟩ := h (max (depth t) (depth a))
+    have he' : c'.e t = some a := (ha.f Orient.host t (Nat.le_max_left _ _)).symm.trans he
+    exact (ha.f Orient.dual a (Nat.le_max_right _ _)).trans (hr he')
+  canon {a t} hp := by
+    obtain ⟨c', ha, hs, -, -⟩ := h (max (depth a) (depth t))
+    have hp' : c'.p a = some t := (ha.f Orient.dual a (Nat.le_max_left _ _)).symm.trans hp
+    exact (congrArg Option.isSome (ha.f Orient.host t (Nat.le_max_right _ _))).trans
+      (hs a t (Nat.le_max_left _ _) (Nat.le_max_right _ _) hp')
+  writes {μ} hμ {t a} he := by
+    obtain ⟨c', ha, -, -, hw⟩ := h (depth t)
+    exact hw hμ ((ha.f Orient.host t le_rfl).symm.trans he)
+
+/-- **A codec with the core laws meets the stage-local form at each grade.** A wall reads a closed
+    term, so a wall node needs no grade of its children. -/
+theorem sloc_of_lawfulCore {c : Codec V M} (h : LawfulCore member c) (n : Nat) :
+    SLoc depth n c := fun _ _ _ _ hp => h.canon hp
+
+/-- **A refinement keeps the stage-local form** where the migration of the child keeps the
+    predicate of the input. -/
+theorem refine_sloc {n : Nat} {a : Codec V M} {qV qA : V → Bool}
+    (hs : SLoc depth n a) (hm : MigKeeps a (qA · = true)) :
+    SLoc depth n (refine2 a qV qA) := by
+  intro x t hx ht h
+  replace h : (if qA x = true then (a.p x).bind (fun y => if qV y = true then some y else none)
+      else none) = some t := h
+  split at h
+  · next hqx =>
+    obtain ⟨y, hy, hyt⟩ := Option.bind_eq_some_iff.mp h
+    split at hyt
+    · next hqy =>
+      cases hyt
+      obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (hs x t hx ht hy)
+      have hqw : qA w = true := hm hqx (Codec.mig_eq_some.mpr ⟨t, hy, hw⟩)
+      show (if qV t = true then (a.e t).bind (fun y => if qA y = true then some y else none)
+        else none).isSome = true
+      simp [hqy, hw, hqw]
+    · cases hyt
+  · cases h
+
+/-- A union acts where one of its options acts. -/
+theorem select_isSome_of_mem {X Y : Type} {os : List (Codec V M)} {run : Codec V M → X → Option Y}
+    {x : X} {c : Codec V M} (hc : c ∈ os) (h : (run c x).isSome = true) :
+    (select os run x).isSome = true := by
+  unfold select
+  cases hf : os.find? (fun c => (run c x).isSome) with
+  | none => exact absurd (List.find?_eq_none.mp hf c hc) (by simp [h])
+  | some c' => simpa using List.find?_some (p := fun c => (run c x).isSome) hf
+
+/-- **A union keeps the stage-local form** of its options, with no premise. -/
+theorem union_sloc {n m : Nat} {a : Fin m → Codec V M} (μ : Option M)
+    (hs : ∀ p, SLoc depth n (a p)) : SLoc depth n (altCodec (List.ofFn a) μ) := by
+  intro x t hx ht h
+  obtain ⟨o, ho, -, hot⟩ := select_admits (h : select (List.ofFn a) (·.f Orient.dual) x = some t)
+  obtain ⟨p, rfl⟩ := List.mem_ofFn.mp ho
+  exact select_isSome_of_mem (List.mem_ofFn.mpr ⟨p, rfl⟩) (hs p x t hx ht hot)
+
+/-- **The extended read keeps the stage-local form**: the stored reader is read nowhere. -/
+theorem extendRead_sloc {n : Nat} {c : Codec V M} (hs : SLoc depth n c) (r : V → Option V) :
+    SLoc depth n (c.extendRead r) := by
+  intro x t hx ht hp
+  show (c.e t).isSome = true
+  rcases extendRead_p.mp hp with h | ⟨-, -, hw⟩
+  · exact hs x t hx ht h
+  · exact hw
+
+/-- A row that positions read at depth at most `n` writes back, position by position. -/
+theorem zip_sloc {n : Nat} : ∀ (ds : List (Codec V M)) (as vs : List V),
+    (∀ c ∈ ds, SLoc depth n c) → (∀ a ∈ as, depth a ≤ n) → (∀ v ∈ vs, depth v ≤ n) →
+    traverse (fun ca : Codec V M × V => ca.1.p ca.2) (ds.zip as) = some vs →
+    (traverse (fun cv : Codec V M × V => cv.1.e cv.2) (ds.zip vs)).isSome
+  | [], _, _, _, _, _, h => by simp_all
+  | _ :: _, [], _, _, _, _, h => by simp_all
+  | d :: ds, a :: as, vs, hd, ha, hv, h => by
+    rw [List.zip_cons_cons, traverse_cons] at h
+    obtain ⟨v, hpv, hvs⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨vs', hvs', rfl⟩ := Option.map_eq_some_iff.mp hvs
+    obtain ⟨a', ha'⟩ := Option.isSome_iff_exists.mp
+      (hd d (by simp) a v (ha a (by simp)) (hv v (by simp)) hpv)
+    obtain ⟨as', has'⟩ := Option.isSome_iff_exists.mp
+      (zip_sloc ds as vs' (fun c hc => hd c (by simp [hc])) (fun x hx => ha x (by simp [hx]))
+        (fun x hx => hv x (by simp [hx])) hvs')
+    simp [List.zip_cons_cons, traverse_cons, ha', has']
+
+/-- **A `list` moves the stage-local form one layer up**: the form below `n` at each position gives
+    the form below `n + 1` at the list. The universe supplies the depth of its list prism. -/
+theorem list_sloc {sL : Summand (List V) V M member}
+    (hd : ∀ vs, ∀ x ∈ vs, depth x + 1 ≤ depth (sL.p.into vs)) {n : Nat}
+    {pre : List (Codec V M)} {sp : Option (Codec V M)} {suf : List (Codec V M)}
+    (hpre : ∀ c ∈ pre, SLoc depth n c) (hsp : ∀ c ∈ sp, SLoc depth n c)
+    (hsuf : ∀ c ∈ suf, SLoc depth n c) :
+    SLoc depth (n + 1) (listCodec sL pre sp suf) := by
+  intro X T hX hT h
+  obtain ⟨xs, ys, hxs, hF, rfl⟩ := carried_f.mp h
+  have hXe : X = sL.p.into xs := sL.p.into_out hxs
+  show ((listCodec sL pre sp suf).f Orient.host (sL.p.into ys)).isSome = true
+  simp only [listCodec, carriedCodec, sL.p.out_into, Option.bind_some, Option.isSome_map]
+  obtain ⟨ps, hal, htr⟩ := Option.bind_eq_some_iff.mp hF
+  obtain ⟨ds, hs, hlen, rfl⟩ := alignL_eq_some.mp hal
+  have hn : ys.length = xs.length := by
+    rw [← traverse_length _ _ htr, List.length_zip, hlen, Nat.min_self]
+  rw [alignL_of_slotsL hs hn, Option.bind_some]
+  exact zip_sloc ds xs ys (slotsL_all hpre hsp hsuf hs)
+    (fun a ha => by have := hd xs a ha; rw [← hXe] at this; omega)
+    (fun v hv => by have := hd ys v hv; omega) htr
+
+/-- **The typing of a fill at a grade**: the codec of each fill slot writes the constant of the
+    slot, where the constant has depth at most `k`. -/
+def FillWritesLe (depth : V → Nat) (k : Nat) (sems : MapOf (FieldSem V M)) : Prop :=
+  ∀ key c v, sems.at key = some (.fill c v) → depth v ≤ k → (c.e v).isSome = true
+
+/-- **An object moves the stage-local form one layer up**: the form below `n` at each slot, and
+    the typing of a fill below `n`, give the form below `n + 1` at the object. The universe
+    supplies the depth of its keyed-map prism. -/
+theorem object_sloc {sM : Summand (MapOf V) V M member}
+    (hd : ∀ (m : MapOf V) k, depth (m.get k) + 1 ≤ depth (sM.p.into m)) {n : Nat}
+    {sems : MapOf (FieldSem V M)} {r : RestSem V M}
+    (hF : ∀ k fs, sems.at k = some fs → SLoc depth n fs.codec)
+    (hr : ∀ c, r = .codec c → SLoc depth n c)
+    (hW : FillWritesLe depth n sems) :
+    SLoc depth (n + 1) (objectCodec sM sems r) := by
+  have hat : ∀ {m : MapOf V} {k : String} {w : V}, m.at k = some w →
+      depth w + 1 ≤ depth (sM.p.into m) := fun h => by
+    obtain ⟨hk, rfl⟩ := MapOf.at_eq_some.mp h
+    exact hd _ ⟨_, hk⟩
+  have hent : ∀ k c, entryCodec sems (rcOf r) k = some c → SLoc depth n c := by
+    intro k c h
+    cases hs : sems.at k with
+    | some fs =>
+      simp only [entryCodec, hs, Option.some.injEq] at h
+      subst h; exact hF k fs hs
+    | none =>
+      simp only [entryCodec, hs] at h
+      cases r with
+      | refuse => cases h
+      | codec b =>
+        simp only [rcOf, Option.some.injEq] at h
+        subst h; exact hr _ rfl
+  intro x t hx ht h
+  obtain ⟨q, p, hq, hE, rfl⟩ := carried_f.mp h
+  have hxq : sM.p.into q = x := (sM.p.into_out hq).symm
+  show ((objectCodec sM sems r).f Orient.host (sM.p.into p)).isSome = true
+  simp only [objectCodec, objectCodecCore, carriedCodec, sM.p.out_into, Option.bind_some,
+    Option.isSome_map]
+  refine objP_isSome fun k _ => ?_
+  have hk := objAt_at hE k
+  rcases (q.at k).eq_none_or_eq_some with hqk | ⟨a, hqk⟩ <;> rw [hqk] at hk
+  · simp only [liftTable] at hk
+    cases hs : sems.at k with
+    | none =>
+      rw [hs] at hk
+      simp only [absentOf, Option.some.injEq] at hk
+      rw [← hk]; simp [liftTable, hs, absentOf]
+    | some fs =>
+      rw [hs] at hk
+      rcases fs with c | c | ⟨c, v⟩
+      · simp [absentOf] at hk
+      · simp only [absentOf, Option.some.injEq] at hk
+        rw [← hk]; simp [liftTable, hs, absentOf]
+      · have hv : some v = p.at k := Option.some.inj (hk : some (some v) = some (p.at k))
+        have hdv := hat hv.symm
+        rw [← hv]
+        simp only [liftTable, entryCodec, hs, FieldSem.codec, Option.bind_some, Option.isSome_map]
+        exact hW k c v hs (by omega)
+  · simp only [liftTable, Option.map_eq_some_iff] at hk
+    obtain ⟨w, hw, hpw⟩ := hk
+    obtain ⟨c, hc, hcw⟩ := Option.bind_eq_some_iff.mp hw
+    have hda : depth a + 1 ≤ depth x := hxq ▸ hat hqk
+    have hdw : depth w + 1 ≤ depth (sM.p.into p) := hat hpw.symm
+    rw [← hpw]
+    simp only [liftTable, hc, Option.bind_some, Option.isSome_map]
+    exact hent k c hc a w (by omega) (by omega) hcw
+
 end Calculus.Alg
