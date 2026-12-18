@@ -22,6 +22,8 @@ orientation. The held set `T` and the member `μ` are not part of the inverse mo
   `Sub` is a preorder, and on the maps it is a partial order. Composition and the inverse keep it.
 * The lawful idempotents are the codecs below the identity, and two domains commute. The codecs below
   the identity are closed under the meet, and a union of them is their join.
+* The composite distributes over a join on each side, with no premise. So the composite of a union
+  is the union of the composites, on the maps.
 * Under `Carrier`, the domain is inside the held set. The held set can be larger than the domain.
 -/
 
@@ -520,6 +522,152 @@ theorem isJoin_of_sub_id {os : List (Codec V M)} (hs : ∀ c ∈ os, Sub c idCod
     simp only [idCodec, Option.some.injEq] at h1 h2
     exact h1.symm.trans h2
   exact altCodec_eq_join μ (agree Orient.host) (agree Orient.dual)
+
+/-! ## The composite and the join
+
+The composite distributes over a join on each side, with no premise: a join is a union of graphs,
+and the composite of graphs distributes over a union. So the composite of a union is the union of
+the composites, on the maps. -/
+
+/-- **The composite distributes over a join from the right.** -/
+theorem comp_join_right {os : List (Codec V M)} {j a : Codec V M} (h : IsJoin os j) :
+    IsJoin (os.map (·.comp a)) (j.comp a) := by
+  refine Orient.both (P := fun o => ∀ x y, (j.comp a).f o x = some y ↔
+    ∃ c ∈ os.map (·.comp a), c.f o x = some y) ?_ ?_
+  · intro x y
+    constructor
+    · intro hy
+      have hy' : (a.e x).bind j.e = some y := hy
+      obtain ⟨w, hw, hj⟩ := Option.bind_eq_some_iff.mp hy'
+      obtain ⟨c, hc, hcy⟩ := (h Orient.host w y).1 hj
+      refine ⟨c.comp a, List.mem_map.mpr ⟨c, hc, rfl⟩, ?_⟩
+      show (a.e x).bind c.e = some y
+      rw [hw]; exact hcy
+    · rintro ⟨d, hd, hy⟩
+      obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hd
+      have hy' : (a.e x).bind c.e = some y := hy
+      obtain ⟨w, hw, hcw⟩ := Option.bind_eq_some_iff.mp hy'
+      show (a.e x).bind j.e = some y
+      rw [hw]; exact (h Orient.host w y).2 ⟨c, hc, hcw⟩
+  · intro x y
+    constructor
+    · intro hy
+      have hy' : (j.p x).bind a.p = some y := hy
+      obtain ⟨w, hj, hw⟩ := Option.bind_eq_some_iff.mp hy'
+      obtain ⟨c, hc, hcy⟩ := (h Orient.dual x w).1 hj
+      refine ⟨c.comp a, List.mem_map.mpr ⟨c, hc, rfl⟩, ?_⟩
+      show (c.p x).bind a.p = some y
+      have hcy' : c.p x = some w := hcy
+      rw [hcy']; exact hw
+    · rintro ⟨d, hd, hy⟩
+      obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hd
+      have hy' : (c.p x).bind a.p = some y := hy
+      obtain ⟨w, hcw, hw⟩ := Option.bind_eq_some_iff.mp hy'
+      show (j.p x).bind a.p = some y
+      have hjw : j.p x = some w := (h Orient.dual x w).2 ⟨c, hc, hcw⟩
+      rw [hjw]; exact hw
+
+/-- **The composite distributes over a join from the left.** -/
+theorem comp_join_left {os : List (Codec V M)} {j c : Codec V M} (h : IsJoin os j) :
+    IsJoin (os.map (c.comp ·)) (c.comp j) := by
+  refine Orient.both (P := fun o => ∀ x y, (c.comp j).f o x = some y ↔
+    ∃ d ∈ os.map (c.comp ·), d.f o x = some y) ?_ ?_
+  · intro x y
+    constructor
+    · intro hy
+      have hy' : (j.e x).bind c.e = some y := hy
+      obtain ⟨w, hw, hc⟩ := Option.bind_eq_some_iff.mp hy'
+      obtain ⟨d, hd, hdw⟩ := (h Orient.host x w).1 hw
+      refine ⟨c.comp d, List.mem_map.mpr ⟨d, hd, rfl⟩, ?_⟩
+      have hdw' : d.e x = some w := hdw
+      show (d.e x).bind c.e = some y
+      rw [hdw']; exact hc
+    · rintro ⟨d', hd', hy⟩
+      obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hd'
+      have hy' : (d.e x).bind c.e = some y := hy
+      obtain ⟨w, hw, hcw⟩ := Option.bind_eq_some_iff.mp hy'
+      have hj : j.e x = some w := (h Orient.host x w).2 ⟨d, hd, hw⟩
+      show (j.e x).bind c.e = some y
+      rw [hj]; exact hcw
+  · intro x y
+    constructor
+    · intro hy
+      have hy' : (c.p x).bind j.p = some y := hy
+      obtain ⟨w, hw, hjw⟩ := Option.bind_eq_some_iff.mp hy'
+      obtain ⟨d, hd, hdw⟩ := (h Orient.dual w y).1 hjw
+      refine ⟨c.comp d, List.mem_map.mpr ⟨d, hd, rfl⟩, ?_⟩
+      show (c.p x).bind d.p = some y
+      rw [hw]; exact hdw
+    · rintro ⟨d', hd', hy⟩
+      obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hd'
+      have hy' : (c.p x).bind d.p = some y := hy
+      obtain ⟨w, hw, hdw⟩ := Option.bind_eq_some_iff.mp hy'
+      show (c.p x).bind j.p = some y
+      rw [hw]; exact (h Orient.dual w y).2 ⟨d, hd, hdw⟩
+
+/-- The left composite keeps the agreement, at each orientation. -/
+theorem agree_comp_left (c : Codec V M) {d d' : Codec V M} :
+    ∀ o, Agree o d d' → Agree o (c.comp d) (c.comp d') :=
+  Orient.both (P := fun o => Agree o d d' → Agree o (c.comp d) (c.comp d'))
+    (fun h x y z hy hz => by
+      have hy' : (d.e x).bind c.e = some y := hy
+      have hz' : (d'.e x).bind c.e = some z := hz
+      obtain ⟨w, hw, hcw⟩ := Option.bind_eq_some_iff.mp hy'
+      obtain ⟨w', hw', hcw'⟩ := Option.bind_eq_some_iff.mp hz'
+      have := h x w w' hw hw'
+      subst this
+      exact Option.some.inj (hcw.symm.trans hcw'))
+    (fun h x y z hy hz => by
+      have hy' : (c.p x).bind d.p = some y := hy
+      have hz' : (c.p x).bind d'.p = some z := hz
+      obtain ⟨w, hw, hdw⟩ := Option.bind_eq_some_iff.mp hy'
+      obtain ⟨w', hw', hdw'⟩ := Option.bind_eq_some_iff.mp hz'
+      have := Option.some.inj (hw.symm.trans hw')
+      subst this
+      exact h w y z hdw hdw')
+
+/-- The right composite keeps the agreement, at each orientation. -/
+theorem agree_comp_right (a : Codec V M) {d d' : Codec V M} :
+    ∀ o, Agree o d d' → Agree o (d.comp a) (d'.comp a) :=
+  Orient.both (P := fun o => Agree o d d' → Agree o (d.comp a) (d'.comp a))
+    (fun h x y z hy hz => by
+      have hy' : (a.e x).bind d.e = some y := hy
+      have hz' : (a.e x).bind d'.e = some z := hz
+      obtain ⟨w, hw, hdw⟩ := Option.bind_eq_some_iff.mp hy'
+      obtain ⟨w', hw', hdw'⟩ := Option.bind_eq_some_iff.mp hz'
+      have := Option.some.inj (hw.symm.trans hw')
+      subst this
+      exact h w y z hdw hdw')
+    (fun h x y z hy hz => by
+      have hy' : (d.p x).bind a.p = some y := hy
+      have hz' : (d'.p x).bind a.p = some z := hz
+      obtain ⟨w, hw, haw⟩ := Option.bind_eq_some_iff.mp hy'
+      obtain ⟨w', hw', haw'⟩ := Option.bind_eq_some_iff.mp hz'
+      have := h x w w' hw hw'
+      subst this
+      exact Option.some.inj (haw.symm.trans haw'))
+
+/-- Two joins of one family have one map. -/
+theorem isJoin_unique {os : List (Codec V M)} {j j' : Codec V M} (h : IsJoin os j)
+    (h' : IsJoin os j') : j.f = j'.f := by
+  funext o x
+  exact option_eq_of_some_iff fun y => (h o x y).trans (h' o x y).symm
+
+/-- **The composite of a union is the union of the composites**, on the maps, where the family
+    agrees at both orientations. -/
+theorem comp_altCodec_left (c : Codec V M) {os : List (Codec V M)} (μ μ' : Option M)
+    (hh : PAgree .host os) (hd : PAgree .dual os) :
+    (c.comp (altCodec os μ)).f = (altCodec (os.map (c.comp ·)) μ').f :=
+  isJoin_unique (comp_join_left (altCodec_eq_join μ hh hd))
+    (altCodec_eq_join μ'
+      (fun a ha b hb => by
+        obtain ⟨a', ha', rfl⟩ := List.mem_map.mp ha
+        obtain ⟨b', hb', rfl⟩ := List.mem_map.mp hb
+        exact agree_comp_left c .host (hh a' ha' b' hb'))
+      (fun a ha b hb => by
+        obtain ⟨a', ha', rfl⟩ := List.mem_map.mp ha
+        obtain ⟨b', hb', rfl⟩ := List.mem_map.mp hb
+        exact agree_comp_left c .dual (hd a' ha' b' hb')))
 
 /-! ## The held set against the domain -/
 
