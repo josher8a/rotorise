@@ -143,7 +143,7 @@ theorem Closed.viewsDisjoint_heldBelowMu_meets :
 variable {α : Table}
 
 /-- **A certified union is separated**, which is the premise of
-    `Closed.pairwiseCompat_of_separated` and of `Closed.admitsAtMostOne_of_separated`. -/
+    `Closed.pagree_of_separated` and of `Closed.admitsAtMostOne_of_separated`. -/
 theorem Closed.separated_of_certAllC {os : List Closed} (h : certAllC os = true) :
     Closed.Separated α os :=
   (pairwise_of_certAllC h).imp fun hxy => by

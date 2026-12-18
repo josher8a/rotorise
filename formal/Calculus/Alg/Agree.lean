@@ -7,8 +7,8 @@ import Calculus.Alg.Recursion
 Two partial bijections `s` and `t` are compatible when `s⁻¹t` and `st⁻¹` are idempotents
 (Lawson). On codecs the two conditions are two halves of agreement. **Write agreement** says
 that two writers of one value write one attribute. **Read agreement** says that two readers of
-one attribute read one value. Over two lawful codecs, `Compat` is exactly the two halves
-(`compat_iff_agree`), so `Compat` is symmetric there.
+one attribute read one value. Each half is symmetric, and the obligation of a union is the two
+halves.
 
 Each combinator keeps each half: a restriction on either side, a union option by option, one
 adapter over two agreeing stored sides, and a list or an object position by position. The soundness of the decision `Scoped.compatPair` reads these lemmas, one per row.
@@ -155,26 +155,6 @@ theorem agree_object {o : Orient} {member : V → M} {sM : Summand (MapOf V) V M
     obtain ⟨c₂, hc₂, hr₂⟩ := Option.bind_eq_some_iff.mp ha₂
     rw [← he₁, ← he₂, (h k c₁ c₂ hc₁ hc₂ : Agree o c₁ c₂) _ _ _ hr₁ hr₂]
 
-/-- **The codec lemma.** Over two lawful codecs, the tree's `Compat` is exactly agreement on
-    both halves. So `Compat` is symmetric there, and it is Lawson's compatibility of two partial
-    bijections: `s⁻¹t` and `st⁻¹` are idempotents. -/
-theorem compat_iff_agree {member : V → M} {c d : Codec V M}
-    (hc : Lawful member c) (hd : Lawful member d) :
-    Compat c d ↔ (Agree .host c d ∧ Agree .dual c d) := by
-  constructor
-  · intro h
-    refine ⟨fun v a b ha hb => (h.e_agree hc.core (fun _ _ hp => hd.canon hp) ha hb).symm,
-      fun a t w ht hw => (h.p_agree ht hw).symm⟩
-  · rintro ⟨hE, hP⟩
-    exact compat_of_agree (fun _ _ hp => hc.canon hp) hd hE (fun a t w ht hw => (hP a t w ht hw).symm)
-
-/-- …so `Compat` is symmetric over two lawful codecs. -/
-theorem compat_symm {member : V → M} {c d : Codec V M}
-    (hc : Lawful member c) (hd : Lawful member d) (h : Compat c d) : Compat d c := by
-  obtain ⟨hE, hP⟩ := (compat_iff_agree hc hd).mp h
-  exact (compat_iff_agree hd hc).mpr
-    ⟨fun v a b ha hb => (hE v b a hb ha).symm, fun a t w ht hw => (hP a w t hw ht).symm⟩
-
 /-! ### The union is the join
 
 The meaning of a union is the join of its options: the union sends `x` to `y` exactly where some
@@ -244,12 +224,14 @@ theorem wrTwo_core : LawfulCore (fun _ : Nat => ()) wrTwo where
     split at hp <;> simp_all
   writes hμ := nomatch hμ
 
-/-- `wrOne` and `wrTwo` are pairwise `Compat`. -/
-theorem compat_wr : Compat wrOne wrTwo ∧ Compat wrTwo wrOne := by
-  constructor <;> intro a t hp _ <;> simpa [wrOne, wrTwo] using hp
+/-- `wrOne` and `wrTwo` agree at the dual: the two read one value at each attribute. -/
+theorem agree_wr : Agree .dual wrOne wrTwo := by
+  intro a t w ht hw
+  simp only [Codec.f, wrOne, wrTwo, Codec.ofEP_p] at ht hw
+  split at ht <;> simp_all
 
 /-- **Without write agreement, the order of a union is observable**: `wrOne` and `wrTwo` keep the
-    core laws and are pairwise `Compat`, and the union of the two migrates `1` by the order. -/
+    core laws and agree at the dual, and the union of the two migrates `1` by the order. -/
 theorem altCodec_order :
     (altCodec [wrOne, wrTwo] none).mig 1 = some 1 ∧ (altCodec [wrTwo, wrOne] none).mig 1 = some 2 :=
   ⟨rfl, rfl⟩

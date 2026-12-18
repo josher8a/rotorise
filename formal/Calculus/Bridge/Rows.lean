@@ -198,23 +198,21 @@ def refusedOk (p : Closed × Closed) : Bool := !p.1.compatPair p.2
 /-- A pair refused at the guard: the graph guard refuses a graph. -/
 def guardRefusedOk (p : Graph × Graph) : Bool := !(p.1.guarded && p.2.guarded)
 
-/-- **An accepted pair, at each row.** At every caller table, the two meanings of two lawful
-    options are `Compat` in each order, which is the obligation of the union. -/
+/-- **An accepted pair, at each row.** At every caller table, the two meanings agree at the host
+    and at the dual, which is the obligation of the union. -/
 theorem accepted_of_rows {rows : List (String × Closed × Closed)}
     (h : failing acceptedOk rows = []) (κ : Callers) : ∀ p ∈ rows,
-    Lawful (p.2.1.meaning (libTable κ)) → Lawful (p.2.2.meaning (libTable κ)) →
-      Alg.Compat (p.2.1.meaning (libTable κ)) (p.2.2.meaning (libTable κ)) ∧
-        Alg.Compat (p.2.2.meaning (libTable κ)) (p.2.1.meaning (libTable κ)) :=
-  fun p hp => Closed.compat_of_compatPair (ok_of_failing h p hp) (libTable κ)
+    Alg.Agree .host (p.2.1.meaning (libTable κ)) (p.2.2.meaning (libTable κ)) ∧
+      Alg.Agree .dual (p.2.1.meaning (libTable κ)) (p.2.2.meaning (libTable κ)) :=
+  fun p hp => Closed.compatPair_sound (ok_of_failing h p hp) (libTable κ)
 
 /-- **An accepted pair of two options of one scope, at each row.** At every caller table, the two
-    meanings of two lawful options are `Compat` in each order, which is the obligation of the union. -/
+    meanings agree at the host and at the dual, which is the obligation of the union. -/
 theorem acceptedShared_of_rows {rows : List (String × Closed.Shared)}
     (h : failing acceptedSharedOk rows = []) (κ : Callers) : ∀ p ∈ rows,
-    Lawful (p.2.meaning (libTable κ) p.2.left) → Lawful (p.2.meaning (libTable κ) p.2.right) →
-      Alg.Compat (p.2.meaning (libTable κ) p.2.left) (p.2.meaning (libTable κ) p.2.right) ∧
-        Alg.Compat (p.2.meaning (libTable κ) p.2.right) (p.2.meaning (libTable κ) p.2.left) :=
-  fun p hp => Closed.Shared.compat_of_compatPair (ok_of_failing h p hp) (libTable κ)
+    Alg.Agree .host (p.2.meaning (libTable κ) p.2.left) (p.2.meaning (libTable κ) p.2.right) ∧
+      Alg.Agree .dual (p.2.meaning (libTable κ) p.2.left) (p.2.meaning (libTable κ) p.2.right) :=
+  fun p hp => Closed.Shared.compatPair_sound (ok_of_failing h p hp) (libTable κ)
 
 /-- **A pair refused at compatibility, at each row.** The decision refuses the pair. -/
 theorem refused_of_rows {rows : List (String × Closed × Closed)}

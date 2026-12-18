@@ -90,8 +90,10 @@ def TOp.obl : (o : TOp B) → (o.Pos → Mean.C B) → Prop
 
 /-- **The obligation of an operation for the core laws**: the cancellation of a `held`, the
     agreement of the options of a union at both orientations, and a migration that keeps the
-    observation that the operation reads. A `legacy` owes nothing. Without write agreement the
-    migration of a union depends on the order of its options (`altCodec_order`). -/
+    observation that the operation reads. A `legacy` owes nothing. The obligation of a union
+    keeps both halves of agreement, because the obligation states that the join of the options
+    exists, and the join exists exactly under agreement at both orientations. Without the write
+    half, a typed union reads the order of its options (`altCodec_order`). -/
 def TOp.oblCore : (o : TOp B) → (o.Pos → Mean.C B) → Prop
   | .held s k₀ ks, a => Obl1 Mean.mem (a true) s ((τ s).word (k₀ :: ks)) ∧
       MigKeeps (adapt2 (a true) (PairAt.one s ((τ s).word (k₀ :: ks))))

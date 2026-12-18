@@ -6,8 +6,7 @@ import Calculus.Lang.ScopeCompat
 
 `Closed.compatPair` is the scoped compatibility decision over the graph at DynamoDB. The laws that
 the decision reads hold at each orientation (`dynLaws`), so the two meanings of a pair that the
-decision accepts agree at the host and at the dual (`Closed.compatPair_sound`). Over two lawful
-meanings, the two halves are `Compat` in each order (`Closed.compat_of_compatPair`), which is the
+decision accepts agree at the host and at the dual (`Closed.compatPair_sound`), which is the
 obligation of a union of the two. Two options of one scope are two roots of one table of bodies
 (`Closed.Shared`), and the decision identifies each entry with itself.
 -/
@@ -24,18 +23,10 @@ def Closed.compatPair (x y : Closed) : Bool :=
   Alg.Scoped.compatPair Alg.Scoped.twoScopes x.scope x.root y.scope y.root
 
 /-- **The decision is sound**: the two meanings of an accepted pair agree at the host and at the
-    dual, at each caller table. -/
+    dual, at each caller table. That agreement is the obligation of a union of the two. -/
 theorem Closed.compatPair_sound {x y : Closed} (h : x.compatPair y = true) (α : Table) :
     Alg.Agree .host (x.meaning α) (y.meaning α) ∧ Alg.Agree .dual (x.meaning α) (y.meaning α) :=
   Alg.Scoped.compatPair_sound (S := dynSyn) dynLaws (Alg.Scoped.identSound_twoScopes _ _) h
-
-/-- **The decision discharges the obligation of a union** of two lawful closed options: each
-    meaning is `Compat` with the other. -/
-theorem Closed.compat_of_compatPair {x y : Closed} (h : x.compatPair y = true) (α : Table)
-    (hx : Lawful (x.meaning α)) (hy : Lawful (y.meaning α)) :
-    Alg.Compat (x.meaning α) (y.meaning α) ∧ Alg.Compat (y.meaning α) (x.meaning α) := by
-  have hxy := (Alg.compat_iff_agree hx hy).mpr (x.compatPair_sound h α)
-  exact ⟨hxy, Alg.compat_symm hx hy hxy⟩
 
 /-- **Whether a `legacy` reads one value at each attribute that its two terms read.** The current
     term answers first, and the stored term reads its attribute as itself. The decision is the
@@ -77,14 +68,11 @@ def Closed.Shared.meaning (α : Table) (x : Closed.Shared) (r : Fin x.N) : Codec
 def Closed.Shared.compatPair (x : Closed.Shared) : Bool :=
   Alg.Scoped.compatPair Alg.Scoped.oneScope x.scope x.left x.scope x.right
 
-/-- **The decision over one scope discharges the obligation of a union** of two lawful options of
-    the scope: each meaning is `Compat` with the other. -/
-theorem Closed.Shared.compat_of_compatPair {x : Closed.Shared} (h : x.compatPair = true) (α : Table)
-    (hl : Lawful (x.meaning α x.left)) (hr : Lawful (x.meaning α x.right)) :
-    Alg.Compat (x.meaning α x.left) (x.meaning α x.right) ∧
-      Alg.Compat (x.meaning α x.right) (x.meaning α x.left) := by
-  have hxy := (Alg.compat_iff_agree hl hr).mpr
-    (Alg.Scoped.compatPair_sound (S := dynSyn) dynLaws (Alg.Scoped.identSound_oneScope _) h)
-  exact ⟨hxy, Alg.compat_symm hl hr hxy⟩
+/-- **The decision over one scope is sound**: the two meanings of an accepted pair of roots agree
+    at the host and at the dual, at each caller table. -/
+theorem Closed.Shared.compatPair_sound {x : Closed.Shared} (h : x.compatPair = true) (α : Table) :
+    Alg.Agree .host (x.meaning α x.left) (x.meaning α x.right) ∧
+      Alg.Agree .dual (x.meaning α x.left) (x.meaning α x.right) :=
+  Alg.Scoped.compatPair_sound (S := dynSyn) dynLaws (Alg.Scoped.identSound_oneScope _) h
 
 end Calculus

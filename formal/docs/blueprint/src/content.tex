@@ -280,7 +280,7 @@ one \texttt{𝔸}. What removes it is one schema per store, which is a different
 better encoding.
 
 \textbf{They collapse together at \texttt{opaque} alone.} \texttt{opaque} reads every attribute of \texttt{𝔸}
-(\texttt{opaqA\_total}). Its pair is the identity of the one carrier (\texttt{canon\_idCodec}), so its
+(\texttt{opaqA\_total}). Its pair is the identity of the one carrier (\texttt{lawful\_idCodec}), so its
 \texttt{ker\ p} is equality. Its held set is every \texttt{Value}, so one \texttt{T} lives in \texttt{𝔸}, which is the
 condition the paragraph above names. \texttt{opaque} pays with \texttt{μ\ =\ ⊤}. Every term with a schema keeps one deviation at least:
 every term whose obligations hold kills the quotient and keeps partiality, and §1 is why.
@@ -843,16 +843,15 @@ asked to write and \texttt{A(c)\ ⊆\ 𝔸} for the attributes it may be asked t
 
 \begin{definition}[(Compat) compatibility]
 \label{cond:compat}
-\lean{Calculus.Alg.Compat, Calculus.Closed.PairwiseCompat}
+\lean{Calculus.Alg.Agree, Calculus.Alg.PAgree}
 \leanok
 \begin{verbatim}
-Compat(c, d)     ∀ a t.  p_c(a) = t  ∧  (a ∈ dom(p_d)  ∨  t ∈ dom(e_d))
-                                     ⟹  p_d(a) = t
-union(c₁ … cₙ)   obliges  ∀ i j.  Compat(cᵢ, cⱼ)
+Agree_host(c, d)   ∀ v a b.  e_c(v) = a  ∧  e_d(v) = b  ⟹  a = b
+Agree_dual(c, d)   ∀ a t w.  p_c(a) = t  ∧  p_d(a) = w  ⟹  t = w
+union(c₁ … cₙ)     obliges  ∀ i j.  Agree_host(cᵢ, cⱼ)  ∧  Agree_dual(cᵢ, cⱼ)
 \end{verbatim}
-Two options agree wherever they overlap. An attribute that both read, they read to one value. A
-value that one option reads from an attribute, the other writes at that attribute or leaves alone.
-The union obliges each pair in both orders, so the obligation is symmetric. It is the compatibility of inverse
+Two options agree wherever they overlap. A value that both write, they write at one attribute. An
+attribute that both read, they read to one value. Each half is symmetric. It is the compatibility of inverse
 semigroups: two partial bijections are compatible exactly when their union is a partial bijection
 \cite{inverse-semigroups}.
 \end{definition}
@@ -878,7 +877,7 @@ on the nose.
 
 \begin{theorem}[without compatibility the order is observable]
 \label{thm:join-order}
-\lean{Calculus.Closed.flip_order_observable, Calculus.Closed.not_compat_flip}
+\lean{Calculus.Closed.flip_order_observable, Calculus.Closed.not_agree_flip}
 \leanok
 \texttt{boolean} beside its negation under \texttt{held} is two lawful options that are not compatible,
 and the two orders write \texttt{true} at two different attributes.
@@ -889,8 +888,8 @@ compatibility is the condition under which it leaves. A value that two compatibl
 no owner, because no operation can observe one.
 
 A set is the rule that reads the obligations: its element writes injectively and at one member. An empty
-option is the unit of the sum: it is compatible with every option (\texttt{Closed.pairwiseCompat\_never\_left},
-\texttt{Closed.pairwiseCompat\_never\_right}).
+option is the unit of the sum: it is compatible with every option (\texttt{Closed.pagree\_never\_left},
+\texttt{Closed.pagree\_never\_right}).
 
 \begin{definition}[(union)]
 \label{rule:union}
@@ -932,7 +931,7 @@ reader who has the tag still cannot say which shape they hold without consulting
 
 The join decides real schemas, and the next example is one.
 \texttt{union(array(literal("A")),\ array(literal("B")))} has both options admitting \texttt{{[}{]}}, and both write
-\texttt{⟨L,\ {[}{]}⟩}. So the options are compatible (\texttt{pairwiseCompat\_array\_literals}), and the union writes
+\texttt{⟨L,\ {[}{]}⟩}. So the options are compatible (\texttt{pagree\_array\_literals}), and the union writes
 the empty array and reads it back.
 
 \subsection{The dischargers}\label{the-dischargers}
@@ -946,11 +945,11 @@ unions it covers:
 \toprule
 Discharger & Covers & From \\
 \midrule
-the decision & each half of agreement at each component: the two terms are disjoint there, or one codec bounds both there & \texttt{Closed.pairwiseCompat\_of\_compatPair}, over \texttt{Scoped.compatPair} and \texttt{Scoped.compatPair\_sound} \\
+the decision & each half of agreement at each component: the two terms are disjoint there, or one codec bounds both there & \texttt{Closed.pagree\_of\_compatPair}, over \texttt{Scoped.compatPair} and \texttt{Scoped.compatPair\_sound} \\
 held-free options & every pair of terms that reach no adapter & both sit below \texttt{opaque}, which reads each value from one attribute (\texttt{sub\_of\_belowTop}) \\
-a common canonical bound & two restrictions of one adapter & \texttt{compat\_of\_common\_bound} \\
-separation & two options that no input reaches both of & the certificate below (\texttt{Closed.pairwiseCompat\_of\_separated}) \\
-an empty option & a pair with \texttt{never} on a side & \texttt{Closed.pairwiseCompat\_never\_left}, \texttt{Closed.pairwiseCompat\_never\_right} \\
+a common bound & two restrictions of one adapter & \texttt{agree\_bound} \\
+separation & two options that no input reaches both of & the certificate below (\texttt{Closed.pagree\_of\_separated}) \\
+an empty option & a pair with \texttt{never} on a side & \texttt{Closed.pagree\_never\_left}, \texttt{Closed.pagree\_never\_right} \\
 orthogonality & a recursive union whose options share no datum whatever the element, as \texttt{jsonClosed} & \texttt{agree\_string\_array}, in \texttt{obligations\_jsonBody} \\
 tag disjointness & \rulelink{rule:dunion}{\texttt{(dunion)}}, outright & the discriminator literals \\
 a slice & a sublist of a compatible union & \texttt{AltClause.pairs\_extractC}, \texttt{AltClause.pairs\_excludeC}, and \texttt{certAllC\_sublist} for the certificate \\
@@ -1199,7 +1198,7 @@ Disjoint held sets do not discharge compatibility, and the reason is the same co
 hold disjoint sets of values and still read one attribute, each to its own value.
 \texttt{union(literal("A"),\ held(literal("A"),\ f,\ g))} with \texttt{f} and \texttt{g} swapping \texttt{"B"} for \texttt{"A"} holds
 \texttt{\{"A"\}} and \texttt{\{"B"\}}, which are disjoint on the nose, and both options read \texttt{S\ "A"} — the first to
-\texttt{"A"}, the second to \texttt{"B"}. Such a pair is not compatible (\texttt{not\_compat\_shout} is the witness,
+\texttt{"A"}, the second to \texttt{"B"}. Such a pair is not compatible (\texttt{not\_agree\_shout} is the witness,
 with \texttt{"X"} and \texttt{"x"}).
 
 So no condition on held sets discharges compatibility. What decides the readable side is a condition

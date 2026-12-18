@@ -2738,7 +2738,7 @@ describe("the declaration guard, against the model's classifier", () => {
                 leanSeparationRowModule(separationPairs(), 'corpus'),
             )
         }
-        // `Bridge.Rows` reaches `Compat` and `Store`: a verdict spells `libTable`, which only
+        // `Bridge.Rows` reaches `Agree` and `Store`: a verdict spells `libTable`, which only
         // `Store` declares, and without the import Lean auto-binds the name and every verdict
         // fails to elaborate
         expect(leanSeparationRowModule([], 'corpus')).toContain(

@@ -232,7 +232,7 @@ HOST = {
                   "because a union's write side reads it; the model's `κ` is over `Kind`, which "
                   "is the same coarsening one level up",
     "Separation": "`src/codec/lean/lean.ts`'s vector class carrying §5's bridge: one theorem per corpus "
-                  "pair, `PairwiseCompat` where `src/` accepts, `compatPair` false where it refuses",
+                  "pair, the agreement at both orientations where `src/` accepts, `compatPair` false where it refuses",
     "ReadVerdict": "`src/codec/lean/lean.ts`'s vector class carrying the read-side differential: "
                    "`AdmA t a` against whether the library's read accepted `a`. Cited because "
                    "the `AdmA` port was rejected and this is what landed instead",

@@ -1597,23 +1597,10 @@ theorem SSys.sol_eq (sc : SSys S N) (i : Fin N) {c : Codec V M}
 
 end FlatScope
 
-/-! ## `Compat` and lawfulness at the solution -/
+/-! ## Agreement and lawfulness at the solution -/
 
 section AtSolution
 variable {S : Container} {R : Step S V M}
-
-/-- `Compat` reads two inputs, so codecs that approximate at every depth carry it to the limit. -/
-theorem compat_of_approx {V M : Type} {depth : V → Nat} {c d : Codec V M}
-    (h : ∀ k, ∃ c' d', AgreeLe depth k c c' ∧ AgreeLe depth k d d' ∧ Compat c' d') : Compat c d := by
-  intro a t hp hor
-  obtain ⟨c', d', hc, hd, hC⟩ := h (max (depth a) (depth t))
-  have e1 : c.p a = c'.p a := hc.f .dual a (le_max_left _ _)
-  have e2 : d.p a = d'.p a := hd.f .dual a (le_max_left _ _)
-  have e3 : d.e t = d'.e t := hd.f .host t (le_max_right _ _)
-  rw [e2]
-  rw [e1] at hp
-  rw [e2, e3] at hor
-  exact hC a t hp hor
 
 /-- `Agree` reads one input, so codecs that approximate at every depth carry it to the limit. -/
 theorem agree_of_approx {V M : Type} {depth : V → Nat} {o : Orient} {c d : Codec V M}
@@ -1631,18 +1618,6 @@ theorem migKeeps_of_approx {V M : Type} {depth : V → Nat} {c : Codec V M} {q :
   have e1 : c.p a = c'.p a := hc.f .dual a (le_max_left _ _)
   have e2 : c.e t = c'.e t := hc.f .host t (le_max_right _ _)
   exact hk ha (Codec.mig_eq_some.mpr ⟨t, e1 ▸ hp, e2 ▸ he⟩)
-
-/-- **`Compat` reaches the solution**: options with no leaf under a wall that are pairwise
-    compatible at every stage of the normal form are pairwise compatible at the solution. -/
-theorem compat_strat (hd : ∀ v, 0 < depth v) (hS : R.Lawful depth) (sys : SSys S n)
-    {os : List (Flat S.Op S.Pos n)} (hok : ∀ t ∈ os, t.Ok S)
-    (hst : ∀ k, ∀ t ∈ os, ∀ t' ∈ os, Compat (t.interp R (sysStage (sysB R (nf S sys)) k))
-      (t'.interp R (sysStage (sysB R (nf S sys)) k))) :
-    ∀ t ∈ os, ∀ t' ∈ os, Compat (t.interp R (solve depth (sysB R (nf S sys))))
-      (t'.interp R (solve depth (sysB R (nf S sys)))) := fun t ht t' ht' =>
-  compat_of_approx (depth := depth) fun k =>
-    ⟨_, _, Flat.ok_agree hS (solve_agree hd (nf_contractive hS sys) k) t (hok t ht),
-      Flat.ok_agree hS (solve_agree hd (nf_contractive hS sys) k) t' (hok t' ht'), hst k t ht t' ht'⟩
 
 /-- **The core laws reach the solution**: stages of the normal form with the core laws give a
     solution with them. -/

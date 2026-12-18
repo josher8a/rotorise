@@ -59,10 +59,10 @@ instance, and JSON is a second instance.
 | module | states, for every universe |
 | --- | --- |
 | `Alg/Codec.lean` | the record `Codec` and its laws `Lawful` and `LawfulCore`, over the carrier `V` and the members `M` |
-| `Alg/Combinators.lean`, `Alg/Relations.lean` | the combinators, the union computed by the first admitter, the order, the equivalence, `Compat`, `Canon` and `Sub` |
+| `Alg/Combinators.lean`, `Alg/Relations.lean` | the combinators, the union computed by the first admitter, the order, the equivalence, and `Sub` |
 | `Alg/Lists.lean`, `Alg/Positions.lean`, `Alg/Maps.lean` | the traversal and `entrywise`, the positional theory, the image of a function over a key set, and `MapOf`, which keeps the namespace `Calculus`, with the union of two records `MapOf.union` and the product of two sums of records `MapOf.prod` |
 | `Alg/Containers.lean`, `Alg/Recursion.lean` | `listCodec` and `objectCodec` over prisms, the pairing `objAt_union` of two closed objects, and `AgreeLe` over one depth function |
-| `Alg/Agree.lean` | agreement `Agree` at an orientation, whose two halves are the host and the dual, one lemma per combinator, `compat_iff_agree`, and the join law of a union `altCodec_eq_join` |
+| `Alg/Agree.lean` | agreement `Agree` at an orientation, whose two halves are the host and the dual, one lemma per combinator, and the join law of a union `altCodec_eq_join` |
 | `Lang/Term.lean` | the signature `Sig`, the syntax `Syn`, the meaning `Mean`, and the tables of adapters |
 | `Alg/System.lean` | the solution of a system of codecs, `contractive_of_guarded`, and the flat scope with `scope_solution` |
 | `Lang/Scope.lean`, `Lang/ScopeSound.lean`, `Lang/ScopeHeldFree.lean` | the closed codec `Scoped.Closed` and its meaning, the judgement `Scoped.Typed` and `Scoped.Obligations`, `Scoped.Closed.sound`, `Scoped.Closed.meaning_sub`, and the product of closed objects `Scoped.Term.product` |
@@ -363,9 +363,9 @@ the member that its two terms agree on. Two inductions read the one rule table.
 the host, canon at the dual) and writes, for every typed closed codec whose obligations hold. At a
 `legacy`, the obligation is that the stored reader adds no pair. `Scoped.Closed.soundCore` proves
 `LawfulCore` for every typed closed codec whose core obligations hold, with a `legacy` at any
-depth. A `legacy` owes no core obligation. A union owes `Compat` and the agreement of its writes
-(`Agree .host`), as the host's `union` asks. A lawful pair that is `Compat` agrees on its writes
-(`compat_iff_agree`), and a pair with the core laws need not (`altCodec_order`). A constructor that reads an observation of the stored
+depth. A `legacy` owes no core obligation. A union owes the agreement of its options at the host
+and at the dual, as the host's `union` asks. The obligation states that the join of the options
+exists. Without the write half, a typed union reads the order of its options (`altCodec_order`). A constructor that reads an observation of the stored
 value owes the obligation that the migration `Codec.mig` keeps that observation (`MigKeeps`): the
 predicate of a `refine`, the member of a set element, and the outer domain of a `held` at the
 stored side. A lawful child meets each one (`Lawful.migKeeps`). `refine2_breaks_core` shows that
@@ -943,8 +943,7 @@ read row asks the meaning of the alternate reader's own codec.
 **One test decides both.** `select` attempts every option, so option admission *is* the domain of
 the meaning of the option, with no premise on the codec and no exception for an object. So the
 joint predicate and the admission a discharger consumes are one test, and
-`Closed.pairwiseCompat_of_separated` proves that a separated union of lawful options meets its
-obligation.
+`Closed.pagree_of_separated` proves that a separated union meets its obligation.
 
 **The direction has a standard name.** It is the abstract interpretation of Cousot and Cousot,
 1977: a coarse test that over-approximates a precise one transfers disjointness downward, and a
@@ -959,7 +958,7 @@ attribute through its alternate reader. The structural classifier has no row for
 carrier.
 
 `ScopeOrthogonality.lean` states the discharge on what the resolver consults. `Closed.Separates`
-reads the write domain and the read row of each meaning, and `Closed.pairwiseCompat_of_separated`
+reads the write domain and the read row of each meaning, and `Closed.pagree_of_separated`
 is the discharger stated on what `select` actually decides by.
 
 ### The classifier, and what it is the specification of
@@ -1010,24 +1009,23 @@ the top are bounded by the top (`belowTop`). The decision over
 closed codecs, `Closed.compatPair`, takes no oracle. A `held` whose
 half, or the half of the `held` inside it, is disjoint from the partner agrees there.
 `Scoped.compat_sound` proves each half, `Scoped.compatPair_sound` proves both halves at every
-table, and `Closed.pairwiseCompat_of_compatPair` discharges the union's obligation of two
-lawful closed codecs.
+table, and `Closed.pagree_of_compatPair` discharges the union's obligation of two closed
+codecs.
 
 **The meaning of a union is the join of its options.** The union sends a value to a result
 exactly where some option does (`IsJoin`). The join is defined where the options agree at each
 orientation, and the first admitter is how the host computes the join (`altCodec_eq_join`). So
 over pairwise agreeing options a permutation of the options denotes the same codec
 (`altCodec_perm`), and a value that two options admit has no owner. The law reads no
-lawfulness. `Compat` gives the agreement of the reads. Over lawful options it gives the agreement
-of the writes too (`compat_iff_agree`), and over options with the core laws it does not: the union
-of `wrOne` and `wrTwo` migrates by its order (`altCodec_order`).
+lawfulness. Agreement at the dual alone does not give the join: the union of `wrOne` and `wrTwo`
+agrees at the dual (`agree_wr`), keeps the core laws, and migrates by its order (`altCodec_order`).
 
 **The decision is the specification of the library's declaration-time guard, and a checked one.**
 The `union` combinator in `src/` accepts a pair where `agrees(x, y)` holds, which is the model's
 `Closed.compatPair`, per half and per component. The two options sit in one term, so lexical scope
 binds each name once for both. A node that both options hold is one entry of one scope, and there
 `agrees(x, y)` is the model's `Closed.Shared.compatPair`: two roots of one table of bodies.
-`Closed.pairwiseCompat_of_compatPair` proves each accepted pair compatible. The combinator refuses
+`Closed.pagree_of_compatPair` proves each accepted pair compatible. The combinator refuses
 every other pair, because the pair is not shown compatible.
 
 **Two `held`s of one adapter agree where their inner terms agree.** A `held` carries an adapter
@@ -1058,8 +1056,8 @@ string literal it does not write. A caller-built `held` keeps the held side that
 **The bridge checks both directions.** The emitter states each emittable option pair of the corpus
 and of the pool as a separation row, in one list per form, and `formal/scripts/gate.sh` elaborates
 the lists. For a pair the library accepts, the row states that `Closed.compatPair` accepts the
-pair, and `accepted_of_rows` lifts the row to `PairwiseCompat` where both terms denote lawful
-codecs. For a pair the library refuses at compatibility, the row states that `Closed.compatPair`
+pair, and `accepted_of_rows` lifts the row to the agreement of the two meanings at the host and
+at the dual. For a pair the library refuses at compatibility, the row states that `Closed.compatPair`
 refuses the pair (`refused_of_rows`). For a pair the library refuses at the guard, the row states
 that the guard refuses an option (`guardRefused_of_rows`). A pair that reads an unbound `ref`
 takes the same forms, because the decision holds whatever codec the scope later binds to the name. Each row also
@@ -1072,8 +1070,8 @@ compatibility test that drifts from the union decision fails the suite that emit
 passes no row.
 
 **`Closed.viewsDisjoint` is sufficient and not necessary.** A decline by `Closed.viewsDisjoint` is not a refutation of
-compatibility. Two restrictions of one adapter are compatible in the model
-(`compat_of_common_bound`), and no certificate reaches such a pair where the two overlap. The
+compatibility. Two restrictions of one adapter are compatible in the model, because two codecs
+below one codec agree (`agree_bound`). No certificate reaches such a pair where the two overlap. The
 decision reaches such a pair through the held row: `decimal('1', '2.5')` beside
 `decimal('2.5', '3')` is accepted, because the two `held`s carry one adapter and their inner
 terms agree.

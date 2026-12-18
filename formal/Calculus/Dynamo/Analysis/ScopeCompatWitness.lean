@@ -5,10 +5,10 @@ import Calculus.Dynamo.Lang.ScopeEquations
 /-!
 # Compatibility of closed codecs, at the witnesses
 
-The witnesses of compatibility as closed codecs. Two incompatible pairs, `shout | string('X')` and
-`boolean | flipBool`, read one attribute to two values, and without compatibility the order of the
-options is observable. Two overlapping `refine`s of one `held` swap sit below one canonical
-bound, so they are compatible, and the certificate refuses them.
+The witnesses of agreement as closed codecs. Two pairs, `shout | string('X')` and
+`boolean | flipBool`, read one attribute to two values, and without agreement the order of the
+options is observable. Two overlapping `refine`s of one `held` swap sit below one bound, so they
+agree at each orientation, and the certificate refuses them.
 
 The adapter of each witness cancels over the codec of the inner term, and `Closed.sound` carries
 that cancellation to the lawfulness of the closed codec. `Closed.compatPair` decides each pair at
@@ -23,19 +23,13 @@ namespace Calculus
 
 variable {α : Table}
 
-/-- **The decision discharges the obligation of a union** of two lawful closed options. -/
-theorem Closed.pairwiseCompat_of_compatPair {x y : Closed} (h : x.compatPair y = true)
-    (hl : ∀ t ∈ [x, y], Lawful (t.meaning α)) : Closed.PairwiseCompat α [x, y] := by
-  have hx := hl x (List.mem_cons_self ..)
-  have hy := hl y (List.mem_cons_of_mem _ (List.mem_singleton_self _))
-  have hc := Closed.compat_of_compatPair h α hx hy
-  intro s hs t ht
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hs ht
-  rcases hs with rfl | rfl <;> rcases ht with rfl | rfl
-  · exact compat_self _
-  · exact hc.1
-  · exact hc.2
-  · exact compat_self _
+/-- **The decision discharges the obligation of a union** of two closed options. -/
+theorem Closed.pagree_of_compatPair {x y : Closed} (h : x.compatPair y = true) :
+    ∀ o, Alg.PAgree o ([x, y].map (Closed.meaning α)) := by
+  have hc := Closed.compatPair_sound h α
+  have hxy : ∀ o, Alg.Agree o (x.meaning α) (y.meaning α) := Alg.Orient.both hc.1 hc.2
+  exact fun o => Alg.pagree_pair (Alg.agree_self o _) (hxy o)
+    (fun v a b ha hb => (hxy o v b a hb ha).symm) (Alg.agree_self o _)
 
 /-- **A primitive is typed** at every environment. -/
 theorem Scoped.typed_prim {w k : Nat} (τ : (s : Bool) → Alg.TableAt dynSig s)
@@ -100,12 +94,10 @@ theorem Closed.lawful_arrayPrim (g : Ground) : Lawful ((arrayPrimClosed g).meani
 
 /-- **A schema people write, discharged with no certificate**: both options write `[]` as one
     attribute, so the decision accepts the pair. -/
-theorem Closed.pairwiseCompat_array_literals :
-    Closed.PairwiseCompat α [arrayPrimClosed (.literal .string "A"),
-      arrayPrimClosed (.literal .string "B")] := by
-  refine Closed.pairwiseCompat_of_compatPair (by decide) fun t ht => ?_
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
-  rcases ht with rfl | rfl <;> exact Closed.lawful_arrayPrim _
+theorem Closed.pagree_array_literals :
+    ∀ o, Alg.PAgree o ([arrayPrimClosed (.literal .string "A"),
+      arrayPrimClosed (.literal .string "B")].map (Closed.meaning α)) :=
+  Closed.pagree_of_compatPair (by decide)
 
 /-- **`refine t Q` is below `t`**, over a scope term, at every environment. -/
 theorem Scoped.sub_interp_refine {w k : Nat} (τ : (s : Bool) → Alg.TableAt dynSig s)
@@ -162,9 +154,10 @@ theorem Closed.iso_shout : IsoCancels (groundCodec (.literal .string "X")) swX s
 theorem Closed.lawful_shout : Lawful (shoutClosed.meaning swTable) :=
   Closed.sound (Closed.typed_heldPrim _ _ _ _) (Closed.obligations_heldPrim _ _ _ _ Closed.iso_shout)
 
-/-- **The shout pair is not `Compat`**: the two options read `"X"` to two values. -/
-theorem Closed.not_compat_shout : ¬ Compat (shoutClosed.meaning swTable) (litXClosed.meaning swTable) :=
-  fun h => absurd (Attr.s.inj (h.p_agree Closed.shout_p Closed.litX_p)) (by decide)
+/-- **The shout pair does not agree at the dual**: the two options read `"X"` to two values. -/
+theorem Closed.not_agree_shout :
+    ¬ Alg.Agree .dual (shoutClosed.meaning swTable) (litXClosed.meaning swTable) :=
+  fun h => absurd (Attr.s.inj (h _ _ _ Closed.shout_p Closed.litX_p)) (by decide)
 
 /-! ## An incompatible pair: `boolean | flipBool` -/
 
@@ -188,15 +181,16 @@ theorem Closed.iso_flip : IsoCancels (groundCodec (.base .boolean)) notV notV :=
 theorem Closed.lawful_flip : Lawful (flipBoolClosed.meaning flipTable) :=
   Closed.sound (Closed.typed_heldPrim _ _ _ _) (Closed.obligations_heldPrim _ _ _ _ Closed.iso_flip)
 
-/-- **`boolean` and `flipBoolClosed` are not `Compat`**: the two read `true` to two values. -/
-theorem Closed.not_compat_flip :
-    ¬ Compat ((Closed.one .boolean).meaning flipTable) (flipBoolClosed.meaning flipTable) := by
+/-- **`boolean` and `flipBoolClosed` do not agree at the dual**: the two read `true` to two
+    values. -/
+theorem Closed.not_agree_flip :
+    ¬ Alg.Agree .dual ((Closed.one .boolean).meaning flipTable) (flipBoolClosed.meaning flipTable) := by
   intro h
   have hb : ((Closed.one .boolean).meaning flipTable).p (.bool true) = some (.bool true) := rfl
   have hf : (flipBoolClosed.meaning flipTable).p (.bool true) = some (.bool false) := rfl
-  exact absurd (Attr.bool.inj (h.p_agree hb hf)) (by decide)
+  exact absurd (Attr.bool.inj (h _ _ _ hb hf)) (by decide)
 
-/-- **Without `Compat`, the order of the options is observable**: the union writes `true`
+/-- **Without agreement, the order of the options is observable**: the union writes `true`
     through the first option that writes it. -/
 theorem Closed.flip_order_observable :
     (altCodec [(Closed.one .boolean).meaning flipTable, flipBoolClosed.meaning flipTable] none).e
@@ -232,10 +226,6 @@ theorem Closed.iso_swap : IsoCancels (groundCodec (.base .string)) swX swX :=
 theorem Closed.lawful_swap : Lawful (swapClosed.meaning swTable) :=
   Closed.sound (Closed.typed_heldPrim _ _ _ _) (Closed.obligations_heldPrim _ _ _ _ Closed.iso_swap)
 
-/-- **`swapClosed` is a canonical bound.** -/
-theorem Closed.canon_swap : Canon (swapClosed.meaning swTable) :=
-  fun _ _ hp => Closed.lawful_swap.canon hp
-
 /-- **A restriction of a `held` of two primitives is typed** at every environment. -/
 theorem Scoped.typed_refineHeldPrim {w k : Nat} (τ : (s : Bool) → Alg.TableAt dynSig s)
     (ρw : Fin w → Codec) (ρk : Fin k → Codec) (g g' : Ground)
@@ -270,19 +260,15 @@ theorem Closed.sub_swRefine (q : Pred) :
     exact Scoped.sub_interp_refine _ swapBody q
       (fun _ => (Closed.one (.refine swapBody q ())).meaning swTable) Fin.elim0 o x y h
 
-/-- **`sw1Closed` and `sw2Closed` are pairwise `Compat`**, through the common bound `swapClosed`. -/
-theorem Closed.compat_sw (x y : Closed) (hx : x = sw1Closed ∨ x = sw2Closed)
-    (hy : y = sw1Closed ∨ y = sw2Closed) : Compat (x.meaning swTable) (y.meaning swTable) := by
-  have hsub : ∀ z, z = sw1Closed ∨ z = sw2Closed → Sub (z.meaning swTable) (swapClosed.meaning swTable) := by
+/-- **The pair meets the obligation of a union** through the common bound `swapClosed`, with no
+    certificate: two codecs below one codec agree at each orientation. -/
+theorem Closed.pagree_sw : ∀ o, Alg.PAgree o ([sw1Closed, sw2Closed].map (Closed.meaning swTable)) := by
+  intro o c hc d hd
+  have hsub : ∀ z ∈ [sw1Closed, sw2Closed].map (Closed.meaning swTable),
+      Sub z (swapClosed.meaning swTable) := by
+    simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
     rintro z (rfl | rfl) <;> exact Closed.sub_swRefine _
-  have hlaw : ∀ z, z = sw1Closed ∨ z = sw2Closed → Lawful (z.meaning swTable) := by
-    rintro z (rfl | rfl) <;> exact Closed.lawful_swRefine _
-  exact compat_of_common_bound' (hsub x hx) (hsub y hy) Closed.canon_swap (hlaw y hy)
-
-/-- **The pair meets the obligation of a union** through the common bound, with no certificate. -/
-theorem Closed.pairwiseCompat_sw : Closed.PairwiseCompat swTable [sw1Closed, sw2Closed] := by
-  have hm : ∀ z ∈ [sw1Closed, sw2Closed], z = sw1Closed ∨ z = sw2Closed := by simp
-  exact fun s hs t ht => Closed.compat_sw s t (hm s hs) (hm t ht)
+  exact Alg.agree_bound (hsub c hc) (hsub d hd)
 
 /-- **The certificate refuses the pair.** -/
 theorem Closed.viewsDisjoint_sw : sw1Closed.viewsDisjoint sw2Closed = false := by decide

@@ -1,10 +1,10 @@
 import Calculus.Alg.Combinators
 
 /-!
-# The order, the equivalence and compatibility, over any carriers
+# The order, the equivalence and agreement, over any carriers
 
 Three relations between two codecs: graph inclusion `Sub`, which is also the information order,
-the equivalence `Codec.Equiv`, and the compatibility `Compat` that makes a union of lawful options lawful.
+the equivalence `Codec.Equiv`, and the agreement `Agree` that makes a union of lawful options lawful.
 Each relation reads only the pair, the held set and the member, so each one takes the carrier `V`
 and the members `M` as parameters.
 -/
@@ -316,35 +316,7 @@ theorem selectF_continuous_list {os : List (Codec V M)} {F : Nat → Codec V M �
   let ⟨i, hi⟩ := hleast o ho a hoe
   ⟨i, (select_eq_join_at (confluentAt_iff.mp (hc i)) a).mpr ⟨F i o, List.mem_map_of_mem ho, hi⟩⟩
 
-/-! ## Compatibility -/
-
-/-- **Compatibility**: `c` reads `a` as `t`. If `d` acts at `a` or at `t`, then `d` reads `a` as
-    `t`. The relation is one-sided. `PairwiseCompat` asks it of each pair in both orders, so
-    the obligation of a union is symmetric, as Lawson's compatibility of partial bijections is.
-    That obligation is the condition under which a union of lawful options is lawful. -/
-def Compat (c d : Codec V M) : Prop :=
-  ∀ a t, c.p a = some t → ((d.p a).isSome = true ∨ (d.e t).isSome = true) → d.p a = some t
-
-/-- **Read agreement**: two compatible readings of one attribute give one value. -/
-theorem Compat.p_agree {c d : Codec V M} (h : Compat c d) {a t w}
-    (hc : c.p a = some t) (hd : d.p a = some w) : w = t := by
-  have := h a t hc (Or.inl (by rw [hd]; rfl))
-  rw [hd] at this; exact Option.some.inj this
-
-/-- Canonical reads: the codec writes each value that the codec reads at the attribute that
-    the codec read. -/
-def Canon (u : Codec V M) : Prop := ∀ a t, u.p a = some t → u.e t = some a
-
-/-- The identity codec reads canonically. -/
-theorem canon_idCodec : Canon (idCodec : Codec V M) := fun _ _ h => by cases h; rfl
-
-/-- **Write agreement**: two compatible options that both write `v` write one attribute. -/
-theorem Compat.e_agree {c d : Codec V M} (h : Compat c d) (hc : LawfulCore member c)
-    (hd : Canon d) {v a b}
-    (ha : c.e v = some a) (hb : d.e v = some b) : b = a := by
-  have hp : d.p a = some v := h a v (hc.retract ha) (Or.inr (by rw [hb]; rfl))
-  have := hd a v hp
-  rw [hb] at this; exact Option.some.inj this
+/-! ## The laws of a union -/
 
 /-- **A union sends what any option sends**, where the options agree at both orientations: the
     union is their join. -/
@@ -382,46 +354,6 @@ theorem lawfulCore_altCodec {os : List (Codec V M)} {μA : Option M}
     obtain ⟨b', hb'⟩ := Option.isSome_iff_exists.mp (acts_of_find? .host hf)
     exact Option.isSome_iff_exists.mpr ⟨b', altCodec_f.mpr ⟨w, hf, hb'⟩⟩
   writes hμ _ _ he := let ⟨c, hc, _, hce⟩ := altCodec_admits he; hW _ hμ c hc _ _ hce
-
-/-- **The cross half**: `d` reads back from the attribute of `c` a value that both write. -/
-theorem Compat.cross {c d : Codec V M} (hc : Lawful member c) (h : Compat c d) {v a}
-    (he : c.e v = some a) (hd : (d.e v).isSome = true) : d.p a = some v :=
-  h a v (hc.retract he) (Or.inr hd)
-
-/-- **Write agreement and read agreement give `Compat`** under canonical reads of `c`. So
-    `Compat` is the classical compatibility on partial bijections. -/
-theorem compat_of_agree {c d : Codec V M} (hcan : ∀ a t, c.p a = some t → c.e t = some a)
-    (hd : Lawful member d)
-    (hE : ∀ v a b, c.e v = some a → d.e v = some b → a = b)
-    (hP : ∀ a t w, c.p a = some t → d.p a = some w → w = t) : Compat c d := by
-  intro a t hct hact
-  rcases hact with hq | he
-  · obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hq
-    rw [hw, hP a t w hct hw]
-  · obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp he
-    cases hE t a b (hcan a t hct) hb
-    exact hd.retract hb
-
-/-- **Two codecs below one canonical bound are `Compat`.** The premises are minimal: the read
-    half of `Sub c u`, both halves of `Sub d u`, `Canon u`, and `retract` of `d`. -/
-theorem compat_of_common_bound {c d u : Codec V M}
-    (hcp : ∀ a v, c.p a = some v → u.p a = some v) (hd : Sub d u) (hu : Canon u)
-    (hdr : ∀ {t a}, d.e t = some a → d.p a = some t) : Compat c d := by
-  intro a t hp hact
-  have hup : u.p a = some t := hcp _ _ hp
-  rcases hact with hq | he
-  · obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hq
-    have : u.p a = some w := hd .dual _ _ hw
-    rw [hup] at this; cases this; exact hw
-  · obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp he
-    have : u.e t = some b := hd .host _ _ hb
-    rw [hu a t hup] at this; cases this
-    exact hdr hb
-
-/-- **`compat_of_common_bound` with `Sub` on both sides and a lawful `d`.** -/
-theorem compat_of_common_bound' {c d u : Codec V M} (hc : Sub c u) (hd : Sub d u)
-    (hu : Canon u) (hdl : Lawful member d) : Compat c d :=
-  compat_of_common_bound (hc .dual) hd hu hdl.retract
 
 /-! ## `≡` -/
 

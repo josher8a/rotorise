@@ -47,9 +47,10 @@ cost does not.
 statement exists, the re-founding pays the whole term language for a guarantee two other layers
 already give.
 
-**What names the guarantee instead today.** `Closed.PairwiseCompat`, one `Prop` over the option
-list. `Closed.pairwiseCompat_of_compatPair` discharges it through the decision, and
-`Closed.pairwiseCompat_of_separated` with `Closed.separated_of_certAllC` through the certificate.
+**What names the guarantee instead today.** The guarantee is the agreement of the option
+meanings at each orientation, one `Prop` over the list. `Closed.pagree_of_compatPair` discharges it through
+the decision, and `Closed.pagree_of_separated` with `Closed.separated_of_certAllC` through the
+certificate.
 
 ---
 
@@ -241,7 +242,7 @@ DynamoDB.
 **What the tree carries today.** `Scoped.disjoint`, its soundness and its exactness
 (`Scoped.disjoint_exact`), and `Scoped.compatPair` are generic. A universe supplies its leaves, its
 shape classes and the laws `Scoped.Laws` that the decision reads, and JSON supplies each. `Closed.viewsDisjoint`, `certAllC`, `Closed.Separates` and
-`Closed.pairwiseCompat_of_separated` read the closed codecs of DynamoDB, and JSON has none of them.
+`Closed.pagree_of_separated` read the closed codecs of DynamoDB, and JSON has none of them.
 
 **What decides it.** A second universe that needs a union of separated options.
 
@@ -256,8 +257,8 @@ other than the top bounds both at a component that shares an input.
 terms below the top, and one adapter word, which bounds two `held`s
 of one side and one word. A canonical codec below the top that bounds an adapter and a term is
 neither bound. So the decision refuses such a pair at each component that shares an input on one
-half. `compat_of_common_bound` proves in the model that two restrictions of one canonical codec
-are compatible.
+half. `agree_bound` proves in the model that two codecs below one codec agree at each
+orientation.
 
 **What decides it.** A union that a caller needs, of an adapter and a term below one canonical
 codec, which the library refuses today.

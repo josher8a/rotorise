@@ -919,9 +919,9 @@ const refusedBoth = (name: string, codec: AnyCodec, value: unknown): void => {
 }
 
 /**
- * The model's decision of a pair is `Closed.compatPair`, and `Closed.compat_of_compatPair` gives
- * `Compat`. The model has no theorem of incompatibility, except the witnesses `Closed.not_compat_flip`
- * and `Closed.not_compat_shout`.
+ * The model's decision of a pair is `Closed.compatPair`, and `Closed.compatPair_sound` gives the
+ * agreement at the host and at the dual. The model has no theorem of incompatibility, except the
+ * witnesses `Closed.not_agree_flip` and `Closed.not_agree_shout`.
  */
 export type Separation = {
     readonly name: string
@@ -1448,18 +1448,16 @@ const separationLists = {
         type: '(Closed × Closed)',
         ok: 'acceptedOk',
         caller: '',
-        verdict: `Lawful (p.2.1.meaning (libTable κ)) → Lawful (p.2.2.meaning (libTable κ)) →
-      Alg.Compat (p.2.1.meaning (libTable κ)) (p.2.2.meaning (libTable κ)) ∧
-        Alg.Compat (p.2.2.meaning (libTable κ)) (p.2.1.meaning (libTable κ))`,
+        verdict: `Alg.Agree .host (p.2.1.meaning (libTable κ)) (p.2.2.meaning (libTable κ)) ∧
+      Alg.Agree .dual (p.2.1.meaning (libTable κ)) (p.2.2.meaning (libTable κ))`,
         lift: (list: string) => `accepted_of_rows (${list}_check κ π) κ`,
     },
     acceptedShared: {
         type: 'Closed.Shared',
         ok: 'acceptedSharedOk',
         caller: '',
-        verdict: `Lawful (p.2.meaning (libTable κ) p.2.left) → Lawful (p.2.meaning (libTable κ) p.2.right) →
-      Alg.Compat (p.2.meaning (libTable κ) p.2.left) (p.2.meaning (libTable κ) p.2.right) ∧
-        Alg.Compat (p.2.meaning (libTable κ) p.2.right) (p.2.meaning (libTable κ) p.2.left)`,
+        verdict: `Alg.Agree .host (p.2.meaning (libTable κ) p.2.left) (p.2.meaning (libTable κ) p.2.right) ∧
+      Alg.Agree .dual (p.2.meaning (libTable κ) p.2.left) (p.2.meaning (libTable κ) p.2.right)`,
         lift: (list: string) => `acceptedShared_of_rows (${list}_check κ π) κ`,
     },
     refused: {
