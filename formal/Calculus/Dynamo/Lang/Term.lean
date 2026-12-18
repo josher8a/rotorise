@@ -46,7 +46,7 @@ def Pred.eval : Pred → Value → Bool
 
 /-- **The DynamoDB set obligation**: the element writes one member of `S`, `N` or `B`.
 
-    A rule of the store universe, not of the set algebra: `lawful_setCodec` needs only a lawful
+    A rule of the store universe, not of the set algebra: `SetF.lawful` needs only a lawful
     element. `lawfulCore_setCodec` reads the obligation: a set of a `LawfulCore` element is
     `LawfulCore` where the element names one member. A set writes a wire set in the first family, `SS`, `NS` or `BS`, into which every
     element writes, and writes nothing where no family holds every element. So `set` over an
@@ -120,15 +120,6 @@ abbrev dList : Alg.ListA Value Member Attr.member Attr.depth where
 abbrev dMap : Alg.MapA Value Member Attr.member Attr.depth where
   toSummand := mS
   d_lt m k := Attr.depth_map_entry (f := m.2) k
-
-/-- **Two element codecs that agree at an orientation move a set to one image.** -/
-theorem setAt_agree {α : Type} {o : Alg.Orient} {c d : Codec} {inj : α → Attr} {S : NEFinset α}
-    {a b : Attr} (h : Alg.Agree o c d) (ha : setAt o c inj S = some a)
-    (hb : setAt o d inj S = some b) : a = b :=
-  Option.some.inj <| (ha.symm.trans (setAt_congr fun x hx => by
-    obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp (setAt_elem ha x hx)
-    obtain ⟨u', hu'⟩ := Option.isSome_iff_exists.mp (setAt_elem hb x hx)
-    rw [hu, hu', h _ _ _ hu hu'])).trans hb
 
 /-- The set former: the lift, with the store's set rule as the element's obligation. -/
 abbrev dSet : Alg.SetF Value Member Attr.member Attr.depth where

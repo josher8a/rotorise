@@ -129,12 +129,6 @@ theorem lawful_solve (hB : ContractiveV depth B)
     (hs : ∀ k i, Lawful member (sysStage B k i)) (i : Fin n) : Lawful member (solve depth B i) :=
   lawful_of_approx fun d => ⟨_, hs d i, solve_agree hd hB d i, fun _ h => nomatch h⟩
 
-/-- **The core laws reach the solution**: stages with the core laws give a solution with them. -/
-theorem lawfulCore_solve (hB : ContractiveV depth B)
-    (hs : ∀ k i, LawfulCore member (sysStage B k i)) (i : Fin n) :
-    LawfulCore member (solve depth B i) :=
-  lawfulCore_of_approx fun d => ⟨_, hs d i, solve_agree hd hB d i, fun _ h => nomatch h⟩
-
 end Laws
 
 /-! ## The guard is necessary: refutations on the carrier `Nat`, with depth `v + 1` -/
@@ -1618,13 +1612,6 @@ theorem migKeeps_of_approx {V M : Type} {depth : V → Nat} {c : Codec V M} {q :
   have e1 : c.p a = c'.p a := hc.f .dual a (le_max_left _ _)
   have e2 : c.e t = c'.e t := hc.f .host t (le_max_right _ _)
   exact hk ha (Codec.mig_eq_some.mpr ⟨t, e1 ▸ hp, e2 ▸ he⟩)
-
-/-- **The core laws reach the solution**: stages of the normal form with the core laws give a
-    solution with them. -/
-theorem lawfulCore_strat (hd : ∀ v, 0 < depth v) (hS : R.Lawful depth) (sys : SSys S n)
-    {member : V → M} (hs : ∀ k i, LawfulCore member (sysStage (sysB R (nf S sys)) k i)) (i : Fin n) :
-    LawfulCore member (solve depth (sysB R (nf S sys)) i) :=
-  lawfulCore_solve hd (nf_contractive hS sys) hs i
 
 /-- **Lawfulness reaches the solution**: lawful stages of the normal form give a lawful solution. -/
 theorem lawful_strat (hd : ∀ v, 0 < depth v) (hS : R.Lawful depth) (sys : SSys S n) {member : V → M}

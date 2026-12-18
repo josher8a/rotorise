@@ -105,17 +105,6 @@ theorem set_back {c : Codec} {o : Alg.Orient}
   rw [miss k.elem k'.elem r.elem (SetKind.elem_out_ne (Ne.symm hr)) hT]
   rfl
 
-/-- **The inverse law for `set`**, at each orientation, from the element's inverse law. -/
-theorem set_inv {c : Codec} (h : Lawful c) {o : Alg.Orient} :
-    ∀ {x y}, (setCodec c).f o x = some y → (setCodec c).f o.op y = some x :=
-  set_back h.inv
-
-/-- **`setCodec` is lawful.** The inverse law is `set_inv`, and the member law `set_writes`;
-    neither needs the element codec's index. -/
-theorem lawful_setCodec {c : Codec} (h : Lawful c) : Lawful (setCodec c) where
-  inv := set_inv h
-  writes := set_writes h.core
-
 /-- **The retraction for `set`**, from the element's retraction alone: `set_back` at the host. -/
 theorem set_retract {c : Codec} (h : LawfulCore c) :
     ∀ {x y}, (setCodec c).f .host x = some y → (setCodec c).f .dual y = some x :=
@@ -137,29 +126,6 @@ theorem set_canon {c : Codec} (h : LawfulCore c) (hs : (c.μ.bind setMember).isS
 /-- The element of a set kind holds the member of that kind. -/
 theorem SetKind.member_into (k : SetKind) (x : k.Carrier) : (k.elem.into x).member = k.member := by
   cases k <;> rfl
-
-/-- **Each set that `set` reads is writable**, where the migration of the element keeps the member.
-    Each element of the read set comes from an attribute of the kind of the set, so each element
-    writes an attribute of that kind. -/
-theorem set_canon_keeps {c : Codec} (h : LawfulCore c)
-    (hk : ∀ m, Alg.MigKeeps c fun a : Attr => a.member = m) :
-    ∀ {a t}, (setCodec c).f .dual a = some t → ((setCodec c).f .host t).isSome = true := by
-  intro a t hp
-  obtain ⟨k, S, rfl, hD⟩ := setCodec_f_eq.mp hp
-  obtain ⟨k', T, rfl, hT⟩ := setAt_mem hD
-  rw [setCodec_wire_f]
-  exact setAt_isSome_of (SetKind.wire_member k S) (vinj := k'.elem.into)
-    (fun y hy => let ⟨_, _, hxy⟩ := hT y hy; h.canon hxy)
-    (fun y hy a' ha' => let ⟨x, _, hxy⟩ := hT y hy;
-      hk _ (SetKind.member_into k x) (Alg.Codec.mig_of hxy ha'))
-
-/-- **`set` keeps the core laws where the migration of the element keeps the member.** A lawful
-    element meets the premise, and so does an older reading whose two forms store one member. -/
-theorem lawfulCore_setCodec_keeps {c : Codec} (h : LawfulCore c)
-    (hk : ∀ m, Alg.MigKeeps c fun a : Attr => a.member = m) : LawfulCore (setCodec c) where
-  retract := set_retract h
-  canon := set_canon_keeps h hk
-  writes := set_writes h
 
 /-- An attribute that the prism of a kind matches holds the member of the kind. -/
 theorem SetKind.member_of_out {k : SetKind} {a : Attr} {x : k.Carrier}

@@ -295,10 +295,6 @@ theorem noFill_at (h : noFill sems = true) : ∀ k fs, sems.at k = some fs → f
 def FillWrites (sems : MapOf (FieldSem V M)) : Prop :=
   ∀ k c v, sems.at k = some (.fill c v) → (c.e v).isSome = true
 
-/-- A table with no fill meets the typing of a fill. -/
-theorem fillWrites_of_noFill (h : noFill sems = true) : FillWrites sems :=
-  fun k _ _ hs => nomatch noFill_at h k _ hs
-
 /-- An undeclared name keeps absence at every orientation. -/
 theorem liftTable_absent {k : String} (hk : k ∉ sems.keys) (o : Orient) :
     liftTable sems rc? k o none = some none := by

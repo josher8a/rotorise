@@ -1404,7 +1404,7 @@ the price. `Attr.Storable` counts the two nesting constructors and is a differen
 `Attr.depth`, which is a termination measure. Do not unify them.
 
 **The DynamoDB set rules, outside the set algebra.** `set` is the finite-powerset lift of any
-element term, and a lawful element gives a lawful set (`lawful_setCodec`). An element that meets
+element term, and a lawful element gives a lawful set (`SetF.lawful`). An element that meets
 `LawfulCore` and writes one member gives a set that meets `LawfulCore` (`lawfulCore_setCodec`). The
 set read is the image of the members, so two members that read as one value give one element. A
 write never merges two elements, because the retraction makes the write injective. Three rules of

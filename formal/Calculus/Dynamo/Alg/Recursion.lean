@@ -85,16 +85,6 @@ theorem agreeLe_listCodec {d : Nat} {pre₁ pre₂ suf₁ suf₂ : List Codec}
   Alg.agreeLe_listCodec (sL := lS)
     (fun _ _ hx => Nat.succ_le_succ (Attr.depth_le_depthL hx)) hpre hsp hsuf
 
-/-- A set reads its element codec at scalars, which are one layer below the set. -/
-theorem agreeLe_setCodec {d : Nat} {c₁ c₂ : Codec} (h : AgreeLe d c₁ c₂) :
-    AgreeLe (d + 1) (setCodec c₁) (setCodec c₂) := by
-  refine ⟨fun o v hv => ?_⟩
-  cases v with
-  | ss S => exact setAt_congr fun x _ => h.f o _ (by simp only [Attr.depth] at hv ⊢; omega)
-  | ns S => exact setAt_congr fun x _ => h.f o _ (by simp only [Attr.depth] at hv ⊢; omega)
-  | bs S => exact setAt_congr fun x _ => h.f o _ (by simp only [Attr.depth] at hv ⊢; omega)
-  | _ => rfl
-
 /-- An element of a wire set is one layer below the set. -/
 theorem setElem_depth {x X : Attr} (h : setElem x X) : Attr.depth x + 1 ≤ Attr.depth X := by
   cases X
