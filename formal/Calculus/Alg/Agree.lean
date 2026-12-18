@@ -279,9 +279,18 @@ theorem altCodec_order :
   ⟨rfl, rfl⟩
 
 /-- **The older option of a `legacy`.** The option writes nothing. The option reads through `r` at
-    an attribute where `c` writes the answer. -/
+    an attribute where `c` writes the answer. The held set is the write domain of `c`, because the
+    option reads only such values: a held set must hold each value that the read gives. -/
 def readOnly (c : Codec V M) (r : V → Option V) : Codec V M :=
-  Codec.ofEP (fun _ => False) c.μ (fun _ => none) (fun a => (r a).filter fun v => (c.e v).isSome)
+  Codec.ofEP (fun v => (c.e v).isSome = true) c.μ (fun _ => none)
+    (fun a => (r a).filter fun v => (c.e v).isSome)
+
+/-- **The older option is on its carrier**, with no premise: each value that it reads, `c` writes. -/
+theorem carrier_readOnly (c : Codec V M) (r : V → Option V) : Carrier (readOnly c r) where
+  domE h := nomatch h
+  ranP {a v} h := by
+    have h' : (r a).filter (fun v => (c.e v).isSome) = some v := h
+    exact (Option.filter_eq_some_iff.mp h').2
 
 /-- The coherence of the rule `(alternate reader)`: the current codec and the older option read one
     value at each attribute that both read. The older option reads only an answer that the current
