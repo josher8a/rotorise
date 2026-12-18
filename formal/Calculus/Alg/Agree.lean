@@ -19,12 +19,6 @@ namespace Calculus.Alg
 section Agree
 variable {V M : Type}
 
-/-- **Agreement at an orientation**: two maps at `o` that answer at one input give one output.
-    At the host, two writers of one value write one attribute. At the dual, two readers of one
-    attribute read one value. -/
-def Agree (o : Orient) (c d : Codec V M) : Prop :=
-  ∀ (x : V) (y z : V), c.f o x = some y → d.f o x = some z → y = z
-
 /-- One half, by the side flag: `true` is the write half, at the host. -/
 abbrev AgreeS (side : Bool) : Codec V M → Codec V M → Prop :=
   Agree (bif side then Orient.host else Orient.dual)
@@ -188,18 +182,6 @@ option does. The join is defined where the options agree, and the first admitter
 host computes it. So under agreement no order of the options is observable, and no lawfulness
 is needed. -/
 
-/-- Pairwise agreement of a family at one orientation. -/
-def PAgree (o : Orient) (os : List (Codec V M)) : Prop := ∀ c ∈ os, ∀ d ∈ os, Agree o c d
-
-/-- **The join** of a family: `j` sends `x` to `y` exactly where some option does. -/
-def IsJoin (os : List (Codec V M)) (j : Codec V M) : Prop :=
-  ∀ o x y, j.f o x = some y ↔ ∃ c ∈ os, c.f o x = some y
-
-/-- Under agreement at `o`, the first admitter answers what any admitter answers. -/
-theorem select_eq_join {o : Orient} {os : List (Codec V M)} (h : PAgree o os) (x y : V) :
-    select os (·.f o) x = some y ↔ ∃ c ∈ os, c.f o x = some y :=
-  select_eq_join_at (fun c hc d hd => h c hc d hd x) y
-
 /-- **Order is unobservable** at `o` under agreement at `o`. -/
 theorem select_perm {o : Orient} {os os' : List (Codec V M)} (hp : os.Perm os')
     (h : PAgree o os) (x : V) : select os (·.f o) x = select os' (·.f o) x := by
@@ -209,35 +191,29 @@ theorem select_perm {o : Orient} {os os' : List (Codec V M)} (hp : os.Perm os')
   exact ⟨fun ⟨c, hc, hy⟩ => ⟨c, hp.mem_iff.mp hc, hy⟩,
     fun ⟨c, hc, hy⟩ => ⟨c, hp.mem_iff.mpr hc, hy⟩⟩
 
-/-- **The union is the join**, at both orientations that `altCodec` reads. -/
-theorem altCodec_eq_join {os : List (Codec V M)} (μ : Option M)
-    (hh : PAgree .host os) (hd : PAgree .dual os) : IsJoin os (altCodec os μ) :=
-  Orient.both (P := fun o => ∀ x y, (altCodec os μ).f o x = some y ↔ ∃ c ∈ os, c.f o x = some y)
-    (select_eq_join hh) (select_eq_join hd)
-
-/-- **The square of the union**: under write agreement, the migration of a union is the migration
-    of each option that reads the attribute. -/
+/-- **The square of the union**: under agreement at both orientations, the migration of a union
+    is the migration of each option that reads the attribute. -/
 theorem mig_altCodec {os : List (Codec V M)} {μA : Option M} {member : V → M}
-    (h : ∀ o ∈ os, LawfulCore member o) (hC : ∀ o ∈ os, ∀ o' ∈ os, Compat o o')
-    (hW : ∀ o ∈ os, ∀ o' ∈ os, Agree Orient.host o o')
+    (h : ∀ o ∈ os, LawfulCore member o) (hh : PAgree .host os) (hd : PAgree .dual os)
     {a b : V} (hm : (altCodec os μA).mig a = some b) {o : Codec V M} (ho : o ∈ os)
     (hr : (o.p a).isSome) : o.mig a = some b := by
   obtain ⟨t, hp, he⟩ := Codec.mig_eq_some.mp hm
   obtain ⟨r, hrm, _, hrp⟩ := altCodec_admits hp
   obtain ⟨w, hwm, _, hwe⟩ := altCodec_admits he
-  have hop : o.p a = some t := hC r hrm o ho a t hrp (Or.inl hr)
+  have hop : o.p a = some t := (Option.some_get hr).symm.trans
+    (congrArg some (hd o ho r hrm a _ t (Option.some_get hr).symm hrp))
   obtain ⟨b', hb'⟩ := Option.isSome_iff_exists.mp ((h o ho).canon hop)
-  rw [hW w hwm o ho t b b' hwe hb']
+  rw [hh w hwm o ho t b b' hwe hb']
   exact Codec.mig_of hop hb'
 
 /-- A predicate that the migration of each option keeps, the migration of the union keeps. -/
 theorem MigKeeps.altCodec {os : List (Codec V M)} {μA : Option M} {member : V → M}
-    (h : ∀ o ∈ os, LawfulCore member o) (hC : ∀ o ∈ os, ∀ o' ∈ os, Compat o o')
-    (hW : ∀ o ∈ os, ∀ o' ∈ os, Agree Orient.host o o') {q : V → Prop}
+    (h : ∀ o ∈ os, LawfulCore member o) (hh : PAgree .host os) (hd : PAgree .dual os)
+    {q : V → Prop}
     (hq : ∀ o ∈ os, MigKeeps o q) : MigKeeps (altCodec os μA) q := fun hqa hm => by
   obtain ⟨t, hp, _⟩ := Codec.mig_eq_some.mp hm
   obtain ⟨r, hr, hrs, -⟩ := altCodec_admits hp
-  exact hq r hr hqa (mig_altCodec h hC hW hm hr hrs)
+  exact hq r hr hqa (mig_altCodec h hh hd hm hr hrs)
 
 /-- An option with the core laws that reads `1` and `2` as `0`, and writes `0` to `1`. -/
 def wrOne : Codec Nat Unit :=

@@ -499,10 +499,10 @@ theorem select_restrict_dual (q : V → Bool) (a : V) : ∀ os : List (Codec V M
           simp [hq, hn]
         · simp [hq]
 
-/-- **The restriction distributes over the join**: over pairwise compatible options, a restriction
-    of the join is the join of the restrictions. No lawfulness. -/
+/-- **The restriction distributes over the join**: over options that agree at the read, a
+    restriction of the join is the join of the restrictions. No lawfulness. -/
 theorem join_restrict (q : V → Bool) (μ : Option M) {os : List (Codec V M)}
-    (hC : ∀ c ∈ os, ∀ d ∈ os, Compat c d) :
+    (hd : PAgree .dual os) :
     (altCodec os μ).restrict q = altCodec (os.map (·.restrict q)) μ := by
   refine Codec.ext ?_ rfl ?_ ?_
   · funext v
@@ -520,7 +520,7 @@ theorem join_restrict (q : V → Bool) (μ : Option M) {os : List (Codec V M)}
   · funext a
     show (altCodec os μ |>.restrict q).f Orient.dual a = select _ _ a
     rw [restrict_dual, select_restrict_dual q a os
-      (fun c hc d hd t w ht hw => ((hC c hc d hd).p_agree ht hw).symm)]
+      (fun c hc d hd' t w ht hw => hd c hc d hd' a t w ht hw)]
     rfl
 
 /-- An option that reads `0` to `1`, and `1` to `0`. With `idc`, two options read `0` to two values. -/
@@ -528,7 +528,7 @@ def swap01 : Codec Nat Unit :=
   Codec.ofEP (fun _ => True) none (fun v => some (if v = 0 then 1 else if v = 1 then 0 else v))
     (fun a => some (if a = 0 then 1 else if a = 1 then 0 else a))
 
-/-- **The distribution needs `Compat`**: over `idc` and `swap01`, the restriction to `1` of the
+/-- **The distribution needs the read agreement**: over `idc` and `swap01`, the restriction to `1` of the
     join differs from the join of the restrictions. -/
 theorem restrict_join_needs_compat :
     ((altCodec [idc, swap01] none).restrict (· == 1)).f Orient.dual 0 ≠

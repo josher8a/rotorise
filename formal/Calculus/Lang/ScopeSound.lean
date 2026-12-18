@@ -187,11 +187,14 @@ theorem TOp.lawful {o : TOp B} {a : o.Pos → Mean.C B} {a' : o.Pos → Mean.C B
           | ⟨1, _⟩ => cases hc; exact ha _
     · exact nomatch hr
   | union m =>
-    refine lawful_altCodec (fun c hc => ?_) (fun c hc c' hc' => ?_) fun m' hm c hc t v he => ?_
+    have hag : ∀ c ∈ List.ofFn a, ∀ c' ∈ List.ofFn a, Agree .host c c' ∧ Agree .dual c c' :=
+      fun c hc c' hc' => by
+        obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
+        obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hc'
+        exact (compat_iff_agree (ha p) (ha q)).mp (hob p q)
+    refine lawful_altCodec (fun c hc => ?_) (fun c hc c' hc' => (hag c hc c' hc').1)
+      (fun c hc c' hc' => (hag c hc c' hc').2) fun m' hm c hc t v he => ?_
     · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact ha p
-    · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
-      obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hc'
-      exact hob p q
     · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
       exact (ha p).writes (unanimous_spec hm _ (List.mem_ofFn.mpr ⟨p, rfl⟩)) he
 
@@ -248,11 +251,12 @@ theorem TOp.lawfulCore {o : TOp B} {a : o.Pos → Mean.C B} {a' : o.Pos → Mean
           | ⟨1, _⟩ => cases hc; exact ha _
     · exact nomatch hr
   | union m =>
-    refine lawfulCore_altCodec (fun c hc => ?_) (fun c hc c' hc' => ?_) fun m' hm c hc t v he => ?_
+    refine lawfulCore_altCodec (fun c hc => ?_) (fun c hc c' hc' x y z hy hz => ?_)
+      fun m' hm c hc t v he => ?_
     · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact ha p
     · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
       obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hc'
-      exact (hob p q).1
+      exact ((hob p q).1.p_agree hy hz).symm
     · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
       exact (ha p).writes (unanimous_spec hm _ (List.mem_ofFn.mpr ⟨p, rfl⟩)) he
 

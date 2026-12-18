@@ -205,6 +205,30 @@ theorem select_eq_join_at {o : Orient} {os : List (Codec V M)} {x : V} (h : PAgr
     let ⟨y', hy'⟩ := Option.isSome_iff_exists.mp (acts_of_find? o hf)
     (h c hc c' (List.mem_of_find?_eq_some hf) y y' hy hy') ▸ select_eq_some.mpr ⟨c', hf, hy'⟩⟩
 
+/-- **Agreement at an orientation**: two maps at `o` that answer at one input give one output.
+    At the host, two writers of one value write one attribute. At the dual, two readers of one
+    attribute read one value. -/
+def Agree (o : Orient) (c d : Codec V M) : Prop :=
+  ∀ (x : V) (y z : V), c.f o x = some y → d.f o x = some z → y = z
+
+/-- Pairwise agreement of a family at one orientation. -/
+def PAgree (o : Orient) (os : List (Codec V M)) : Prop := ∀ c ∈ os, ∀ d ∈ os, Agree o c d
+
+/-- **The join** of a family: `j` sends `x` to `y` exactly where some option does. -/
+def IsJoin (os : List (Codec V M)) (j : Codec V M) : Prop :=
+  ∀ o x y, j.f o x = some y ↔ ∃ c ∈ os, c.f o x = some y
+
+/-- Under agreement at `o`, the first admitter answers what any admitter answers. -/
+theorem select_eq_join {o : Orient} {os : List (Codec V M)} (h : PAgree o os) (x y : V) :
+    select os (·.f o) x = some y ↔ ∃ c ∈ os, c.f o x = some y :=
+  select_eq_join_at (fun c hc d hd => h c hc d hd x) y
+
+/-- **The union is the join**, at both orientations that `altCodec` reads. -/
+theorem altCodec_eq_join {os : List (Codec V M)} (μ : Option M)
+    (hh : PAgree .host os) (hd : PAgree .dual os) : IsJoin os (altCodec os μ) :=
+  Orient.both (P := fun o => ∀ x y, (altCodec os μ).f o x = some y ↔ ∃ c ∈ os, c.f o x = some y)
+    (select_eq_join hh) (select_eq_join hd)
+
 /-- **The first match is monotone at one input**: grow each option into an option of an agreeing
     family, and the answer stays. -/
 theorem select_mono_at {o : Orient} {os os' : List (Codec V M)} {x y : V}
@@ -322,53 +346,35 @@ theorem Compat.e_agree {c d : Codec V M} (h : Compat c d) (hc : LawfulCore membe
   have := hd a v hp
   rw [hb] at this; exact Option.some.inj this
 
-/-- **A union sends what any option sends**, over lawful, pairwise compatible options. `Compat`
-    is stated at the read, so the write and the read take two proofs: the write reads back
-    through the canonical reads of the first writer. -/
-theorem altCodec_of_mem {os : List (Codec V M)} {μA : Option M}
-    (hl : ∀ o ∈ os, Lawful member o)
-    (hC : ∀ o ∈ os, ∀ o' ∈ os, Compat o o') {c : Codec V M} (hc : c ∈ os) :
-    ∀ (o : Orient) {x : V} {y : V},
-      c.f o x = some y → (altCodec os μA).f o x = some y :=
-  Orient.both
-    (fun {v a} he => by
-      obtain ⟨o', hf⟩ := find?_attempt .host hc he
-      have ho' := List.mem_of_find?_eq_some hf
-      obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (acts_of_find? .host hf)
-      rw [(hC c hc o' ho').e_agree (hl c hc).core (fun _ _ hp => (hl o' ho').canon hp) he hb]
-        at hb
-      exact altCodec_f.mpr ⟨o', hf, hb⟩)
-    (fun {a v} hp => by
-      obtain ⟨o', hf⟩ := find?_attempt .dual hc hp
-      have ho' := List.mem_of_find?_eq_some hf
-      exact altCodec_f.mpr ⟨o', hf, hC c hc o' ho' _ _ hp (Or.inl (acts_of_find? .dual hf))⟩)
+/-- **A union sends what any option sends**, where the options agree at both orientations: the
+    union is their join. -/
+theorem altCodec_of_mem {os : List (Codec V M)} {μA : Option M} (hh : PAgree .host os)
+    (hd : PAgree .dual os) {c : Codec V M} (hc : c ∈ os) :
+    ∀ (o : Orient) {x : V} {y : V}, c.f o x = some y → (altCodec os μA).f o x = some y :=
+  fun o x y h => (altCodec_eq_join μA hh hd o x y).2 ⟨c, hc, h⟩
 
 /-- …and the laws: the option that sends the input inverts the output, and the union sends
     what any option sends. One proof serves each orientation. -/
 theorem lawful_altCodec {os : List (Codec V M)} {μA : Option M}
-    (h : ∀ o ∈ os, Lawful member o)
-    (hC : ∀ o ∈ os, ∀ o' ∈ os, Compat o o')
+    (h : ∀ o ∈ os, Lawful member o) (hh : PAgree .host os) (hd : PAgree .dual os)
     (hW : ∀ m, μA = some m → ∀ o ∈ os, ∀ t a, o.e t = some a → member a = m) :
     Lawful member (altCodec os μA) where
   inv hxy :=
     let ⟨c, hc, _, hcy⟩ := altCodec_admits hxy
-    altCodec_of_mem h hC hc _ ((h c hc).inv hcy)
+    altCodec_of_mem hh hd hc _ ((h c hc).inv hcy)
   writes hμ _ _ he := let ⟨c, hc, _, hce⟩ := altCodec_admits he; hW _ hμ c hc _ _ hce
 
-/-- **A union keeps the core laws** over options with the core laws, pairwise `Compat`. The write
-    reads back through the first reader, which `Compat` makes agree, and the first writer writes
-    each value that an option reads. No option needs canonical reads. -/
+/-- **A union keeps the core laws** over options with the core laws that agree at the read. The
+    write reads back through the first reader, which the read agreement makes answer the same
+    value, and the first writer writes each value that an option reads. The core laws need no
+    write agreement, and no option needs canonical reads. -/
 theorem lawfulCore_altCodec {os : List (Codec V M)} {μA : Option M}
-    (h : ∀ o ∈ os, LawfulCore member o)
-    (hC : ∀ o ∈ os, ∀ o' ∈ os, Compat o o')
+    (h : ∀ o ∈ os, LawfulCore member o) (hd : PAgree .dual os)
     (hW : ∀ m, μA = some m → ∀ o ∈ os, ∀ t a, o.e t = some a → member a = m) :
     LawfulCore member (altCodec os μA) where
   retract {v a} he := by
     obtain ⟨c, hc, _, hce⟩ := altCodec_admits he
-    have hcp : c.p a = some v := (h c hc).retract hce
-    obtain ⟨r, hf⟩ := find?_attempt .dual hc hcp
-    exact altCodec_f.mpr ⟨r, hf, hC c hc r (List.mem_of_find?_eq_some hf) a v hcp
-      (Or.inl (acts_of_find? .dual hf))⟩
+    exact (select_eq_join hd a v).2 ⟨c, hc, (h c hc).retract hce⟩
   canon hp := by
     obtain ⟨c, hc, _, hcp⟩ := altCodec_admits hp
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp ((h c hc).canon hcp)
