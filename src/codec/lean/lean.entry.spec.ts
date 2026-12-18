@@ -43,7 +43,7 @@
  * is the hash of the entity, so no id depends on the order of the draws.
  */
 import { createHash } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
@@ -2595,6 +2595,8 @@ describe('the pool of the entry methods', () => {
             const files = entryFiles(pool())
             if (process.env.EMIT_LEAN_REFUSALS) {
                 const types = join(process.cwd(), 'formal', '.entry.types')
+                // the count of programs follows the pool, and the bridge compiles each program it finds
+                rmSync(types, { recursive: true, force: true })
                 mkdirSync(types, { recursive: true })
                 for (const [file, text] of files)
                     writeFileSync(join(types, file), text)
