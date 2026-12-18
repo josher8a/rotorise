@@ -94,18 +94,33 @@ def Word.dagger {S : Syn} (k : Word S) : Word S := k.reverse.map fun x => (x.1, 
 A former of the meaning holds one prism of the carrier, its member, and its depth law. The set
 former is a codec transformer over the carrier of the meaning. -/
 
-/-- The set former of a universe: the lift, its law, its agreement one layer down, and each half
-    of agreement. -/
+/-- **The set former of a universe**: the lift, and the move of a set by the element map. The
+    lift moves a set at an orientation by the element map at that orientation. The move reads the
+    element map at the elements of the set only, and keeps the identity and the composite. The laws
+    of the lift are theorems of these. -/
 structure SetF (V M : Type) (mem : V → M) (depth : V → Nat) where
   lift : Codec V M → Codec V M
-  lawful : ∀ {c}, Lawful mem c → Lawful mem (lift c)
-  /-- The lift keeps the core laws where the migration of the element keeps its member. -/
-  lawfulCore : ∀ {c}, LawfulCore mem c → (∀ m, MigKeeps c (mem · = m)) →
-    LawfulCore mem (lift c)
-  agree : ∀ {d c₁ c₂}, AgreeLe depth d c₁ c₂ → AgreeLe depth (d + 1) (lift c₁) (lift c₂)
-  /-- The lift keeps each half of agreement: two sets whose element codecs agree on a half agree
-      on that half. -/
-  agreeS : ∀ {side : Bool} {c d : Codec V M}, AgreeS side c d → AgreeS side (lift c) (lift d)
+  /-- The move of a set by an element map. -/
+  move : (V → Option V) → V → Option V
+  lift_f : ∀ c o, (lift c).f o = move (c.f o)
+  /-- The elements of a set. -/
+  elem : V → V → Prop
+  d_lt : ∀ {x X}, elem x X → depth x + 1 ≤ depth X
+  /-- A move reads the element map at the elements only. -/
+  move_congr : ∀ {f g : V → Option V} {X}, (∀ x, elem x X → f x = g x) → move f X = move g X
+  /-- Each element of a moved set moves to an element of the result. -/
+  move_elem : ∀ {f : V → Option V} {X Y}, move f X = some Y → ∀ x, elem x X →
+    ∃ y, f x = some y ∧ elem y Y
+  move_pid : ∀ {f : V → Option V}, (∀ x y, f x = some y → y = x) →
+    ∀ {X Y}, move f X = some Y → Y = X
+  /-- **The lax composite**: where `f` moves a set, `g` moves the result as the composite moves
+      the set. -/
+  move_comp : ∀ {f g : V → Option V} {X Y}, move f X = some Y →
+    move g Y = move (fun x => (f x).bind g) X
+  /-- **The composite under the member typing**: where `f` keeps the member, the composite moves
+      a set exactly where `f` and then `g` move it. -/
+  move_comp_mem : ∀ {f g : V → Option V}, (∀ x y, f x = some y → mem y = mem x) →
+    ∀ X, move (fun x => (f x).bind g) X = (move f X).bind (move g)
   /-- The held set of a set, from the held set of its element. -/
   held : (V → Prop) → V → Prop
   /-- The member of a set, from the member of its element. -/
@@ -118,10 +133,112 @@ structure SetF (V M : Type) (mem : V → M) (depth : V → Nat) where
       writes values of the member `m` only, the lift writes values of `member m` only. -/
   mem_lift : ∀ {c : Codec V M} {m mS : M}, member m = some mS →
     (∀ v, (c.e v).isSome = true → mem v = m) → ∀ v, ((lift c).e v).isSome = true → mem v = mS
+  /-- **A move writes a value of the set member of the values that the element map writes.** -/
+  move_member : ∀ {f : V → Option V} {m mS : M} {X Y}, member m = some mS →
+    (∀ x y, f x = some y → mem y = m) → move f X = some Y → mem Y = mS
   /-- The lift of a codec on its carrier is on its carrier. -/
   carrier : ∀ {c : Codec V M}, Carrier c → Carrier (lift c)
   /-- The lift's held set is inside `held` of any bound on the element's held set. -/
   held_of : ∀ {c : Codec V M} {T : V → Prop}, (∀ v, c.T v → T v) → ∀ v, (lift c).T v → held T v
+
+namespace SetF
+
+variable {V M : Type} {mem : V → M} {depth : V → Nat} (L : SetF V M mem depth)
+
+/-- A move by a map moves the set by the partial identity on the domain of the map. -/
+theorem move_dom {f : V → Option V} {X Y : V} (h : L.move f X = some Y) :
+    L.move (fun x => if (f x).isSome then some x else none) X = some X := by
+  have he : (fun x => ((if (f x).isSome then some x else none).bind f)) = f := by
+    funext x
+    cases hx : f x <;> simp [hx]
+  have hpid : ∀ x y, (if (f x).isSome then some x else none) = some y → y = x := by
+    intro x y hxy
+    split at hxy
+    · exact (Option.some.inj hxy).symm
+    · cases hxy
+  have hc := L.move_comp_mem (g := f) (fun x y hxy => by rw [hpid x y hxy]) X
+  rw [he, h] at hc
+  cases hd : L.move (fun x => if (f x).isSome then some x else none) X with
+  | none => rw [hd] at hc; cases hc
+  | some Z => rw [L.move_pid hpid hd]
+
+/-- Where a map and its converse cancel on the domain of the map, the move by the map and then by
+    the converse is the partial identity on the domain of the move. -/
+theorem move_cancel {f g : V → Option V} (hfg : ∀ {x y}, f x = some y → g y = some x)
+    {X Y : V} (h : L.move f X = some Y) : L.move g Y = some X := by
+  have he : (fun x => (f x).bind g) = fun x => if (f x).isSome then some x else none := by
+    funext x
+    cases hx : f x with
+    | none => rfl
+    | some y => simp [hfg hx]
+  rw [L.move_comp h, he]
+  exact L.move_dom h
+
+/-- The lift writes a value of the member of the set. -/
+theorem lift_writes {c : Codec V M}
+    (hw : ∀ {μ}, c.μ = some μ → ∀ {t a}, c.e t = some a → mem a = μ) :
+    ∀ {μ}, (L.lift c).μ = some μ → ∀ {t a}, (L.lift c).e t = some a → mem a = μ := by
+  intro μ hμ t a he
+  rw [L.lift_μ] at hμ
+  obtain ⟨m, hm, hmS⟩ := Option.bind_eq_some_iff.mp hμ
+  exact L.move_member hmS (fun x y hxy => hw hm hxy)
+    ((congrFun (L.lift_f c Orient.host) t).symm.trans he)
+
+/-- **The lift keeps the laws.** -/
+theorem lawful {c : Codec V M} (h : Lawful mem c) : Lawful mem (L.lift c) where
+  inv {o X Y} hf := by
+    rw [L.lift_f] at hf ⊢
+    exact L.move_cancel h.inv hf
+  writes := L.lift_writes h.writes
+
+/-- **The lift keeps the core laws** where the migration of the element keeps its member. -/
+theorem lawfulCore {c : Codec V M} (h : LawfulCore mem c) (hk : ∀ m, MigKeeps c (mem · = m)) :
+    LawfulCore mem (L.lift c) where
+  retract {X Y} he := by
+    have he' : L.move c.e X = some Y := (congrFun (L.lift_f c Orient.host) X).symm.trans he
+    show (L.lift c).f Orient.dual Y = some X
+    rw [L.lift_f]
+    exact L.move_cancel h.retract he'
+  canon {Y X} hp := by
+    have hp' : L.move c.p Y = some X := (congrFun (L.lift_f c Orient.dual) Y).symm.trans hp
+    have hmig : ∀ x y, c.mig x = some y → mem y = mem x := fun x y hxy => hk (mem x) rfl hxy
+    have hpm : (fun x => (c.mig x).bind c.p) = c.p := by
+      funext a
+      cases hpa : c.p a with
+      | none => simp [Codec.mig, hpa]
+      | some t =>
+        obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (h.canon hpa)
+        simp [Codec.mig, hpa, hw, h.retract hw]
+    have hmY := L.move_comp_mem (g := c.p) hmig Y
+    rw [hpm, hp'] at hmY
+    obtain ⟨Z, hZ, -⟩ := Option.bind_eq_some_iff.mp hmY.symm
+    show ((L.lift c).f Orient.host X).isSome = true
+    rw [L.lift_f, L.move_comp hp']
+    show (L.move c.mig Y).isSome = true
+    rw [hZ]
+    rfl
+  writes := L.lift_writes h.writes
+
+/-- **The lift agrees one layer down**: a set is one layer above its elements. -/
+theorem agree {d : Nat} {c₁ c₂ : Codec V M} (h : AgreeLe depth d c₁ c₂) :
+    AgreeLe depth (d + 1) (L.lift c₁) (L.lift c₂) :=
+  ⟨fun o X hX => by
+    rw [L.lift_f, L.lift_f]
+    exact L.move_congr fun x hx => h.f o x (by have := L.d_lt hx; omega)⟩
+
+/-- **The lift keeps each half of agreement**: two sets whose element codecs agree on a half agree
+    on that half. -/
+theorem agreeS {side : Bool} {c d : Codec V M} (h : AgreeS side c d) :
+    AgreeS side (L.lift c) (L.lift d) := by
+  intro X Y Z hY hZ
+  rw [L.lift_f] at hY hZ
+  have hcd : L.move (c.f _) X = L.move (d.f _) X := L.move_congr fun x hx => by
+    obtain ⟨y, hy, -⟩ := L.move_elem hY x hx
+    obtain ⟨z, hz, -⟩ := L.move_elem hZ x hx
+    rw [hy, hz, h x y z hy hz]
+  exact Option.some.inj (hY.symm.trans (hcd.trans hZ))
+
+end SetF
 
 /-- **The list former of a meaning**: one summand of the carrier, and its depth law. -/
 structure ListA (V Mem : Type) (mem : V → Mem) (d : V → Nat) extends Summand (List V) V Mem mem where

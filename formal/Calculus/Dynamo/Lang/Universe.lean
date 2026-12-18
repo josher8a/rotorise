@@ -176,29 +176,6 @@ theorem setAt_sub {α : Type} {o : Alg.Orient} {c d : Codec} (h : Sub c d) {inj 
     rw [hy, h o _ _ hy])]
   exact he
 
-/-- The image of a nonempty set under `some` is the set. -/
-theorem neSetImage_id {α : Type} [DecidableEq α] (S : NEFinset α) :
-    neSetImage (fun x => some x) S = some S := by
-  refine neSetImage_eq_setImage.mpr (setImage_eq (fun _ _ => rfl) (fun y => ?_))
-  simp
-
-/-- **A codec that sends each element of a set to itself moves the set to itself**, at the
-    set's own kind: every other kind misses. -/
-theorem setAt_ident {o : Alg.Orient} {c : Codec} {k : SetKind} {S : NEFinset k.Carrier}
-    (h : ∀ x ∈ S.1, c.f o (k.elem.into x) = some (k.elem.into x)) :
-    setAt o c k.elem.into S = some (k.wire S) := by
-  have hk : neSetImage (fun x => (c.f o (k.elem.into x)).bind k.elem.out) S = some S := by
-    rw [neSetImage_congr (g := fun x => some x) fun x hx => by
-      rw [h x hx]; exact k.elem.out_into x]
-    exact neSetImage_id S
-  obtain ⟨x₀, hx₀⟩ := S.2
-  refine setAt_of (setAtK_eq.mpr ⟨S, hk, rfl⟩) fun k' hk' => ?_
-  have hmiss : (c.f o (k.elem.into x₀)).bind k'.elem.out = none := by
-    rw [h x₀ hx₀]; exact SetKind.elem_out_ne (Ne.symm hk') x₀
-  unfold setAtK
-  rw [neSetImage_none (setImage_none_of hx₀ hmiss)]
-  rfl
-
 /-- `Ω` moves a set to itself, at each orientation. -/
 theorem setAt_Ω (o : Alg.Orient) (k : SetKind) (S : NEFinset k.Carrier) :
     setAt o Ω k.elem.into S = some (k.wire S) :=

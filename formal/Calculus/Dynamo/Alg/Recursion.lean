@@ -95,6 +95,14 @@ theorem agreeLe_setCodec {d : Nat} {c₁ c₂ : Codec} (h : AgreeLe d c₁ c₂)
   | bs S => exact setAt_congr fun x _ => h.f o _ (by simp only [Attr.depth] at hv ⊢; omega)
   | _ => rfl
 
+/-- An element of a wire set is one layer below the set. -/
+theorem setElem_depth {x X : Attr} (h : setElem x X) : Attr.depth x + 1 ≤ Attr.depth X := by
+  cases X
+  case ss S => obtain ⟨y, -, rfl⟩ := h; simp [Attr.depth]
+  case ns S => obtain ⟨y, -, rfl⟩ := h; simp [Attr.depth]
+  case bs S => obtain ⟨y, -, rfl⟩ := h; simp [Attr.depth]
+  all_goals simp [setElem] at h
+
 /-! ### Objects
 
 An object reads its entry codecs at the entries of a map, one layer below the map. -/

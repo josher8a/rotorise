@@ -199,8 +199,12 @@ of each universe. At DynamoDB, the class of a value or an attribute is its root 
 **The set former is a lift, and not a prism.** The list and map formers are prisms from `List`
 and `MapOf` of the carrier onto the carrier. A set former cannot be such a prism: the kernel
 refuses a `Finset` of the datatype that it declares, as a nested occurrence. So `SetF` carries a
-codec transformer `lift` with its law, its agreement one layer down, and its held set. At
-DynamoDB the lift is `setCodec`, over the three wire-set constructors of `Value`.
+codec transformer `lift`, the move of a set by the element map at each orientation (`move`), and
+its held set. The move reads the element map at the elements of the set only. It keeps the
+identity and the member, and it keeps the composite where the first map keeps the member of each
+element. The laws of the lift and its agreement one layer down are
+theorems of the move. At DynamoDB the lift is `setCodec`, over the three wire-set constructors of
+`Value`, and the move is `setMove`.
 
 **The theorems of the algebra hold at every signature.** `Scoped.Closed.sound` proves `Lawful` for
 each entry of a typed closed codec whose obligations hold, in any universe. The universe supplies the laws of its

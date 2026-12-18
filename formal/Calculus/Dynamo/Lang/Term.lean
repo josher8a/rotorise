@@ -133,19 +133,20 @@ theorem setAt_agree {α : Type} {o : Alg.Orient} {c d : Codec} {inj : α → Att
 /-- The set former: the lift, with the store's set rule as the element's obligation. -/
 abbrev dSet : Alg.SetF Value Member Attr.member Attr.depth where
   lift := setCodec
-  lawful h := lawful_setCodec h
-  lawfulCore h hk := lawfulCore_setCodec_keeps h hk
-  agree h := agreeLe_setCodec h
-  agreeS {side c d} h := by
-    cases side
-    · intro a t w ht hw
-      cases a <;> first | exact setAt_agree h ht hw | exact nomatch ht
-    · intro v a b ha hb
-      cases v <;> first | exact setAt_agree h ha hb | exact nomatch ha
+  move := setMove
+  lift_f := setCodec_f_move
+  elem := setElem
+  d_lt := setElem_depth
+  move_congr := setMove_congr
+  move_elem h := setMove_elem h
+  move_pid h _ _ := setMove_pid h
+  move_comp h := setMove_comp h
+  move_comp_mem := setMove_comp_mem
   held := HSet
   member := setMember
   lift_μ _ := rfl
   mem_lift hs hc _ hv := setCodec_e_mem hs hc hv
+  move_member := setMove_member
   carrier h := carrier_setCodec h
   held_of {c T} ih v hv := by
     cases v <;> first
