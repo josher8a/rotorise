@@ -132,9 +132,9 @@ meaning to it).
   `set` is the one product that is not, and the reason is stated where it is argued:
   its attribute side is a choice among three wire sets, not one constructor.
 - **A recursive union's compatibility is decided by orthogonality, not argued per option.**
-  A string and an array share no value and no attribute whatever the element, and orthogonal
-  lawful codecs are compatible (`compat_string_array`). So the two options of `jsonClosed` meet
-  their obligation at every lawful element (`obligations_jsonBody`), and the compatibility needs
+  A string and an array share no value and no attribute whatever the element, so the two codecs
+  agree at both orientations (`agree_string_array`). So the two options of `jsonClosed` meet
+  their obligation at every element (`obligations_jsonBody`), and the compatibility needs
   nothing from the recursive call.
 - **`N` is carried exactly, and no numeric type is axiomatized.** A target language that hands
   its own numeric type to a caller adapts that type to `WFNumeral` in the port. IEEE-754 facts

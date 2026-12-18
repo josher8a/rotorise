@@ -29,11 +29,9 @@ def strOrNumC : Alg.Codec Json JMember :=
   Alg.Scoped.Closed.meaning (Alg.tables jsonSyn.o jsonTable jsonTableA) strOrNumClosed 0
 
 /-- Two kinds agree at each orientation: each ground codec sends a value to the value. -/
-theorem compat_ground (m m' : JMember) : Alg.Compat (ground m) (ground m') :=
-  have agree : ∀ o, Alg.Agree o (ground m) (ground m') := fun o x _ _ hy hz =>
-    Option.some.inj ((Alg.sub_fiberCodec Json.member m o x _ hy).symm.trans
-      (Alg.sub_fiberCodec Json.member m' o x _ hz))
-  (Alg.compat_iff_agree (lawful_ground m) (lawful_ground m')).mpr ⟨agree .host, agree .dual⟩
+theorem agree_ground (m m' : JMember) (o : Alg.Orient) : Alg.Agree o (ground m) (ground m') :=
+  fun x _ _ hy hz => Option.some.inj ((Alg.sub_fiberCodec Json.member m o x _ hy).symm.trans
+    (Alg.sub_fiberCodec Json.member m' o x _ hz))
 
 /-- The entry of `strOrNumClosed` is typed at every environment. -/
 theorem typed_strOrNumBody (τ : (s : Bool) → Alg.TableAt jsonSig s)
@@ -56,7 +54,7 @@ theorem typed_strOrNumClosed (τ : (s : Bool) → Alg.TableAt jsonSig s) :
     Alg.Scoped.Closed.Typed τ strOrNumClosed :=
   fun i => match i with | ⟨0, _⟩ => typed_strOrNumBody _ _ _
 
-/-- `strOrNumClosed` meets its obligations at all tables: its two options are compatible. -/
+/-- `strOrNumClosed` meets its obligations at all tables: its two options agree. -/
 theorem obligations_strOrNumClosed (τ : (s : Bool) → Alg.TableAt jsonSig s) :
     Alg.Scoped.Closed.Obligations τ strOrNumClosed := by
   refine fun _ _ i => match i with | ⟨0, _⟩ => ⟨fun p => ?_, fun p q => ?_⟩
@@ -64,10 +62,10 @@ theorem obligations_strOrNumClosed (τ : (s : Bool) → Alg.TableAt jsonSig s) :
     | ⟨0, _⟩ => exact ⟨fun q => q.elim, trivial⟩
     | ⟨1, _⟩ => exact ⟨fun q => q.elim, trivial⟩
   match p, q with
-  | ⟨0, _⟩, ⟨0, _⟩ => exact compat_ground _ _
-  | ⟨0, _⟩, ⟨1, _⟩ => exact compat_ground _ _
-  | ⟨1, _⟩, ⟨0, _⟩ => exact compat_ground _ _
-  | ⟨1, _⟩, ⟨1, _⟩ => exact compat_ground _ _
+  | ⟨0, _⟩, ⟨0, _⟩ => exact ⟨agree_ground _ _ .host, agree_ground _ _ .dual⟩
+  | ⟨0, _⟩, ⟨1, _⟩ => exact ⟨agree_ground _ _ .host, agree_ground _ _ .dual⟩
+  | ⟨1, _⟩, ⟨0, _⟩ => exact ⟨agree_ground _ _ .host, agree_ground _ _ .dual⟩
+  | ⟨1, _⟩, ⟨1, _⟩ => exact ⟨agree_ground _ _ .host, agree_ground _ _ .dual⟩
 
 /-- **The closed union of the string codec and the number codec is lawful.** -/
 theorem lawful_strOrNumC : Alg.Lawful Json.member strOrNumC :=

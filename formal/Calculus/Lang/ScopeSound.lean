@@ -6,9 +6,9 @@ import Calculus.Lang.ScopeDisjoint
 The judgement `Typed` types a term of a scope. Each operation has one rule, `TOp.rule`, and the
 rule answers `none` for an object with a `fill`, and for a container without its former.
 `Obligations` holds the semantic premises of the inverse law: the cancellation of a `held`, the
-pairwise compatibility of the options of a union, and a `legacy` whose stored reader adds no pair.
-`ObligationsCore` holds the premises of the core laws: the cancellation of a `held`, the
-compatibility of a union, and a migration that keeps what a constructor reads.
+agreement of the options of a union at both orientations, and a `legacy` whose stored reader adds
+no pair. `ObligationsCore` holds the premises of the core laws: the cancellation of a `held`, the
+agreement of the options of a union, and a migration that keeps what a constructor reads.
 
 A closed codec owes the obligations of its scope at each stage of the normal form of the scope,
 given that the stage before is lawful. `Closed.sound` proves that a typed closed codec that meets
@@ -80,22 +80,23 @@ inductive Typed {w k : Nat} (ρw : Fin w → Mean.C B) (ρk : Fin k → Mean.C B
 
 /-! ## Obligations -/
 
-/-- The obligation of an operation: the cancellation of a `held`, the compatibility of a union. -/
+/-- The obligation of an operation: the cancellation of a `held`, and the agreement of the options
+    of a union at both orientations, which makes the union their join. -/
 def TOp.obl : (o : TOp B) → (o.Pos → Mean.C B) → Prop
   | .held s k₀ ks, a => Obl1 Mean.mem (a true) s ((τ s).word (k₀ :: ks))
-  | .union _, a => ∀ p q, Compat (a p) (a q)
+  | .union _, a => ∀ p q, Agree .host (a p) (a q) ∧ Agree .dual (a p) (a q)
   | .legacy, a => ∀ x t, (a true).p x = some t → ((a false).e t).isSome → (a false).e t = some x
   | _, _ => True
 
 /-- **The obligation of an operation for the core laws**: the cancellation of a `held`, the
-    compatibility of a union and the agreement of its writes, and a migration that keeps the
+    agreement of the options of a union at both orientations, and a migration that keeps the
     observation that the operation reads. A `legacy` owes nothing. Without write agreement the
     migration of a union depends on the order of its options (`altCodec_order`). -/
 def TOp.oblCore : (o : TOp B) → (o.Pos → Mean.C B) → Prop
   | .held s k₀ ks, a => Obl1 Mean.mem (a true) s ((τ s).word (k₀ :: ks)) ∧
       MigKeeps (adapt2 (a true) (PairAt.one s ((τ s).word (k₀ :: ks))))
         fun x => (true != s || ((a false).p x).isSome) = true
-  | .union _, a => ∀ p q, Compat (a p) (a q) ∧ Agree .host (a p) (a q)
+  | .union _, a => ∀ p q, Agree .host (a p) (a q) ∧ Agree .dual (a p) (a q)
   | .refine _ pA, a => MigKeeps (a ()) (Mean.eval true pA · = true)
   | .set, a => ∀ m, MigKeeps (a ()) (Mean.mem · = m)
   | _, _ => True
@@ -191,7 +192,7 @@ theorem TOp.lawful {o : TOp B} {a : o.Pos → Mean.C B} {a' : o.Pos → Mean.C B
       fun c hc c' hc' => by
         obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
         obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hc'
-        exact (compat_iff_agree (ha p) (ha q)).mp (hob p q)
+        exact hob p q
     refine lawful_altCodec (fun c hc => ?_) (fun c hc c' hc' => (hag c hc c' hc').1)
       (fun c hc c' hc' => (hag c hc c' hc').2) fun m' hm c hc t v he => ?_
     · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact ha p
@@ -256,7 +257,7 @@ theorem TOp.lawfulCore {o : TOp B} {a : o.Pos → Mean.C B} {a' : o.Pos → Mean
     · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact ha p
     · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
       obtain ⟨q, rfl⟩ := List.mem_ofFn.mp hc'
-      exact ((hob p q).1.p_agree hy hz).symm
+      exact (hob p q).2 x y z hy hz
     · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
       exact (ha p).writes (unanimous_spec hm _ (List.mem_ofFn.mpr ⟨p, rfl⟩)) he
 

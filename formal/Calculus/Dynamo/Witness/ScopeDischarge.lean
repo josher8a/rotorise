@@ -41,36 +41,32 @@ theorem typed_jsonBody (τ : (s : Bool) → Alg.TableAt dynSig s)
 theorem Closed.typed_json : jsonClosed.Typed α :=
   fun i => match i with | ⟨0, _⟩ => typed_jsonBody _ _ _
 
-/-- **A string and an array are compatible**, whatever the element: no attribute and no value is
-    on both. -/
-theorem compat_string_array {x : Codec} (hx : Lawful x) :
-    Compat (groundCodec (.base .string)) (arrayCodec x) := by
-  refine (Alg.compat_iff_agree (lawful_groundCodec _) (lawful_arrayCodec hx)).mpr
-    ⟨Alg.agree_apart fun v => ?_, Alg.agree_apart fun a => ?_⟩
-  · cases v <;> rfl
-  · cases a <;> rfl
+/-- **A string and an array agree at both orientations**, whatever the element: no attribute and
+    no value is on both. -/
+theorem agree_string_array (x : Codec) :
+    Alg.Agree .host (groundCodec (.base .string)) (arrayCodec x) ∧
+      Alg.Agree .dual (groundCodec (.base .string)) (arrayCodec x) :=
+  ⟨Alg.agree_apart fun v => by cases v <;> rfl, Alg.agree_apart fun a => by cases a <;> rfl⟩
 
-/-- The entry of `jsonClosed` meets its obligations at every environment whose entry is lawful:
-    its two options are compatible. -/
+/-- The entry of `jsonClosed` meets its obligations at every environment: its two options agree. -/
 theorem obligations_jsonBody (τ : (s : Bool) → Alg.TableAt dynSig s)
-    (ρw : Fin 1 → Codec) (ρk : Fin 0 → Codec) (hw : Lawful (ρw 0)) :
+    (ρw : Fin 1 → Codec) (ρk : Fin 0 → Codec) :
     Alg.Scoped.Obligations τ ρw ρk jsonBody := by
-  have hs := compat_string_array hw
-  have hl : Lawful (arrayCodec (ρw 0)) := lawful_arrayCodec hw
+  have hs := agree_string_array (ρw 0)
   refine ⟨fun p => ?_, fun p q => ?_⟩
   · match p with
     | ⟨0, _⟩ => exact ⟨fun p => p.elim, trivial⟩
     | ⟨1, _⟩ => trivial
   · match p, q with
-    | ⟨0, _⟩, ⟨0, _⟩ => exact fun _ _ hp _ => hp
+    | ⟨0, _⟩, ⟨0, _⟩ => exact ⟨Alg.agree_self _ _, Alg.agree_self _ _⟩
     | ⟨0, _⟩, ⟨1, _⟩ => exact hs
-    | ⟨1, _⟩, ⟨0, _⟩ => exact Alg.compat_symm (lawful_groundCodec (.base .string)) hl hs
-    | ⟨1, _⟩, ⟨1, _⟩ => exact fun _ _ hp _ => hp
+    | ⟨1, _⟩, ⟨0, _⟩ =>
+      exact ⟨fun x y z hy hz => (hs.1 x z y hz hy).symm, fun x y z hy hz => (hs.2 x z y hz hy).symm⟩
+    | ⟨1, _⟩, ⟨1, _⟩ => exact ⟨Alg.agree_self _ _, Alg.agree_self _ _⟩
 
-/-- `jsonClosed` meets its obligations: each stage after a lawful stage keeps its options
-    compatible. -/
+/-- `jsonClosed` meets its obligations: the two options of each stage agree. -/
 theorem Closed.obligations_json : jsonClosed.Obligations α :=
-  fun _ hk i => match i with | ⟨0, _⟩ => obligations_jsonBody _ _ _ (hk ⟨0, Nat.one_pos⟩)
+  fun _ _ i => match i with | ⟨0, _⟩ => obligations_jsonBody _ _ _
 
 /-- **The host's recursive schema, as a closed codec, is lawful.** -/
 theorem Closed.lawful_json : Lawful (jsonClosed.meaning α) :=

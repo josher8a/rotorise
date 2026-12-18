@@ -1615,6 +1615,13 @@ theorem compat_of_approx {V M : Type} {depth : V → Nat} {c d : Codec V M}
   rw [e2, e3] at hor
   exact hC a t hp hor
 
+/-- `Agree` reads one input, so codecs that approximate at every depth carry it to the limit. -/
+theorem agree_of_approx {V M : Type} {depth : V → Nat} {o : Orient} {c d : Codec V M}
+    (h : ∀ k, ∃ c' d', AgreeLe depth k c c' ∧ AgreeLe depth k d d' ∧ Agree o c' d') :
+    Agree o c d := fun x y z hy hz =>
+  let ⟨_, _, hc, hd, hA⟩ := h (depth x)
+  hA x y z (hc.f o x (Nat.le_refl _) ▸ hy) (hd.f o x (Nat.le_refl _) ▸ hz)
+
 /-- `MigKeeps` reads two inputs, so codecs that approximate at every depth carry it to the limit. -/
 theorem migKeeps_of_approx {V M : Type} {depth : V → Nat} {c : Codec V M} {q : V → Prop}
     (h : ∀ k, ∃ c', AgreeLe depth k c c' ∧ MigKeeps c' q) : MigKeeps c q := by

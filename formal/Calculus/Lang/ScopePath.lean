@@ -416,9 +416,10 @@ theorem HL.inl {N : Nat} {e : Fin N → Mean.C S.sig} {w k : Nat}
       | held _ _ _ => exact nomatch hk
       | union m =>
         intro p q
-        exact compat_of_approx (depth := Mean.d) fun n =>
-          ⟨_, _, SFlat.agree hS (args p) _ _ _ _ (hagW n) (hagK n),
-            SFlat.agree hS (args q) _ _ _ _ (hagW n) (hagK n), (hob n).2 p q⟩
+        have hA := fun n => (⟨SFlat.agree hS (args p) _ _ _ _ (hagW n) (hagK n),
+          SFlat.agree hS (args q) _ _ _ _ (hagW n) (hagK n)⟩ : _ ∧ _)
+        exact ⟨agree_of_approx (depth := Mean.d) fun n => ⟨_, _, (hA n).1, (hA n).2, ((hob n).2 p q).1⟩,
+          agree_of_approx (depth := Mean.d) fun n => ⟨_, _, (hA n).1, (hA n).2, ((hob n).2 p q).2⟩⟩
       | _ => trivial
     have hL : Lawful Mean.mem (TOp.run τ o fun p => SFlat.interp (TStep τ) (args p) ρw ρk) :=
       TOp.lawful τ hr (fun p => (ihp p).2) hobl
