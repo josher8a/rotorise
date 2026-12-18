@@ -9,7 +9,7 @@
  * in `isDefEq` until the heartbeat budget ends.
  */
 
-import { heldTerm } from '../adapters'
+import { fillRefusal, heldTerm } from '../adapters'
 import type { AttributeValue, StoredItem } from '../attribute'
 import {
     carrying,
@@ -1763,6 +1763,42 @@ export type SetConstruction = {
     readonly built: boolean
 }
 
+/**
+ * One object with a fill, as the host answers it. The public `fill` throws at a constant that the
+ * codec of its slot refuses, so only the term layer holds a refused fill.
+ */
+export type FillConstruction = {
+    readonly name: string
+    readonly codec: AnyCodec
+}
+
+/**
+ * Whether the codec of each fill slot of a codec writes the constant of the slot, as `fillRefusal`
+ * answers. A wall closes its children, and the walk of the model does not read them, so a row
+ * refuses a codec with a wall.
+ */
+export const fillsTyped = (codec: AnyCodec, at: string): boolean => {
+    const seen = new Set<Term>()
+    const typed = (t: Term): boolean => {
+        if (seen.has(t)) return true
+        seen.add(t)
+        if (t.kind === 'held' || t.kind === 'legacy')
+            return refuse(at, 'a fill row reads no wall')
+        if (t.kind === 'object')
+            for (const f of Object.values(t.body.fields))
+                if (
+                    f.mark === 'fill' &&
+                    fillRefusal(codecOfTerm(f.def), f.v) !== undefined
+                )
+                    return false
+        return childrenOf(t).every(typed)
+    }
+    const def = defOf(codec)
+    return def.kind === 'field'
+        ? refuse(at, 'a fill row reads a term, not a field')
+        : typed(def)
+}
+
 /** One construction of a `legacy`, as the host answered it: the current term, the older term, and whether the declaration built. The model reads the decision `Closed.legacyOk` at the two terms. */
 export type LegacyConstruction = {
     readonly name: string
@@ -3219,6 +3255,10 @@ const evaluationForms = {
         type: '(Closed × Bool)',
         ok: 'setElemOk',
     },
+    fills: {
+        type: '(Closed × Bool)',
+        ok: 'fillsOk',
+    },
     migrates: {
         type: '(Callers × Nat × Closed × Attr × Option Attr)',
         ok: 'migratesOk',
@@ -3418,15 +3458,24 @@ export const legacyReadRows = (
     reads: readonly LegacyRead[],
     constructions: readonly LegacyConstruction[] = [],
     setConstructions: readonly SetConstruction[] = [],
-): RowFile<'reads' | 'readsNothing' | 'migrates' | 'legacyOk' | 'setElem'> => ({
+    fillConstructions: readonly FillConstruction[] = [],
+): RowFile<
+    'reads' | 'readsNothing' | 'migrates' | 'legacyOk' | 'setElem' | 'fills'
+> => ({
     forms: {
         reads: evaluationForms.reads,
         readsNothing: evaluationForms.readsNothing,
         migrates: evaluationForms.migrates,
         legacyOk: evaluationForms.legacyOk,
         setElem: evaluationForms.setElem,
+        fills: evaluationForms.fills,
     },
     rows: (shapes) => [
+        ...fillConstructions.map((one) => ({
+            name: leanIdent(`fl_${one.name}`),
+            form: 'fills' as const,
+            row: `(${shapes.row(undefined, 'closed')(one.codec, one.name)}, ${fillsTyped(one.codec, one.name)})`,
+        })),
         ...setConstructions.map((one) => ({
             name: leanIdent(`se_${one.name}`),
             form: 'setElem' as const,
@@ -3503,6 +3552,7 @@ export const leanLegacyReadRowModule = (
     reads: readonly LegacyRead[],
     constructions: readonly LegacyConstruction[] = [],
     setConstructions: readonly SetConstruction[] = [],
+    fillConstructions: readonly FillConstruction[] = [],
 ): string =>
     leanRowModule({
         title: 'The legacy read gate, model against library',
@@ -3519,10 +3569,18 @@ construction of a \`legacy\`, ${constructions.length} in all: the two terms, and
 declaration. \`Closed.legacyOk\` gives the same answer.
 One row per construction of a \`set\` over an element, ${setConstructions.length} in all: the element,
 and whether \`src/\` builds the set. The model builds the set where the member of the element is
-\`S\`, \`N\` or \`B\`, and the member of a \`legacy\` is the member that its two terms agree on.`,
+\`S\`, \`N\` or \`B\`, and the member of a \`legacy\` is the member that its two terms agree on.
+One row per object with a fill, ${fillConstructions.length} in all: the codec, and whether the codec of
+each fill slot writes the constant of the slot in \`src/\`. The model reads \`Closed.fills\` at the
+solution, the walk that the core obligations read.`,
         checks: rowChecks,
         subject: 'corpus',
-        file: legacyReadRows(reads, constructions, setConstructions),
+        file: legacyReadRows(
+            reads,
+            constructions,
+            setConstructions,
+            fillConstructions,
+        ),
     })
 
 export type KeyPart =

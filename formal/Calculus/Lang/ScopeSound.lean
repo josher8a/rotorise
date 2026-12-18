@@ -152,12 +152,18 @@ def ObligationsCore {w k : Nat} (ρw : Fin w → Mean.C B) (ρk : Fin k → Mean
       TOp.oblCore τ o fun p => (args p).interp (TStep τ) Fin.elim0
 
 /-- **The typing of the fills of a scope term** at the codecs `ρt` of the entries: each container
-    types its fills. The core obligations of a wall child hold the typing of its fills. -/
-def Fills {w k : Nat} (ρt : Fin w → Mean.C B) : Term B w k → Prop
-  | .leaf _ => True
-  | .node _ _ args => ∀ p, Fills ρt (args p)
-  | .down o _ args => TOp.fills o (fun p => ρt (args p)) = true
-  | .wall _ _ _ => True
+    types its fills. The core obligations of a wall child hold the typing of its fills. The walk is
+    a `Bool`, so a bridge row compares the definition that the core obligations read. -/
+def Fills {w k : Nat} (ρt : Fin w → Mean.C B) : Term B w k → Bool
+  | .leaf _ => true
+  | .node o _ args => o.pos.all fun p => Fills ρt (args p)
+  | .down o _ args => TOp.fills o fun p => ρt (args p)
+  | .wall _ _ _ => true
+
+/-- Each child of a node with typed fills has typed fills. -/
+theorem Fills.child {w k : Nat} {ρt : Fin w → Mean.C B} {o : TOp B} {h} {args : o.Pos → Term B w k}
+    (hf : Fills ρt (.node o h args) = true) (p : o.Pos) : Fills ρt (args p) = true :=
+  List.all_eq_true.mp hf p (TOp.pos_complete o p)
 
 /-! ## The law of each operation -/
 
@@ -339,13 +345,13 @@ theorem sound_termLe {w k : Nat} {ρw' : Fin w → Mean.C B}
     {ρk' : Fin k → Mean.C B} {t : Term B w k} {T μ} (h : Typed τ ρw' ρk' t T μ) :
     ∀ {n : Nat} {ρt ρw : Fin w → Mean.C B} {ρk : Fin k → Mean.C B},
       (∀ j, LawfulLe Mean.mem Mean.d n (ρw j)) → (∀ j, AgreeLe Mean.d n (ρt j) (ρw j)) →
-      (∀ j, LawfulLe Mean.mem Mean.d (n + 1) (ρk j)) → Fills ρt t → ObligationsCore τ ρw ρk t →
+      (∀ j, LawfulLe Mean.mem Mean.d (n + 1) (ρk j)) → Fills ρt t = true → ObligationsCore τ ρw ρk t →
       LawfulLe Mean.mem Mean.d (n + 1) (SFlat.interp (TStep τ) t ρw ρk) := by
   induction h with
   | ref i => exact fun _ _ hk _ _ => hk i
   | @node o ho _ _ _ _ _ _ ih =>
     intro n ρt ρw ρk hw ht hk hf hob
-    exact TOp.lawfulLe τ (fun p => ih p hw ht hk (hf p) (hob.1 p))
+    exact TOp.lawfulLe τ (fun p => ih p hw ht hk (Fills.child hf p) (hob.1 p))
       (fun h => nomatch ho.symm.trans h) hob.2
       (TOp.fills_of_ne_down (fun h => nomatch ho.symm.trans h) _) (fun p => AgreeLe.refl _ _)
       (Nat.le_succ _) fun _ => le_rfl
@@ -410,10 +416,14 @@ theorem Closed.meaning_lawful {N : Nat} (d : Closed B N) (hty : Closed.Typed τ 
 
 /-! ## The core laws of a closed codec -/
 
+/-- **The fills of a closed codec are typed**: the fills of each entry are typed at the solution. -/
+def Closed.fills {N : Nat} (d : Closed B N) : Bool :=
+  (List.finRange N).all fun i => Fills (Closed.top τ d) (d i)
+
 /-- **The core obligations of a closed codec**: the fills of each entry are typed at the solution,
     and each entry meets its core obligations at each stage after a stage with the invariant. -/
 def Closed.ObligationsCore {N : Nat} (d : Closed B N) : Prop :=
-  (∀ i, Fills (Closed.top τ d) (d i)) ∧
+  Closed.fills τ d = true ∧
     ∀ k, (∀ j, LawfulLe Mean.mem Mean.d k (Closed.stage τ d k j)) →
       ∀ i, Scoped.ObligationsCore τ (Closed.stage τ d k)
         (fun j => Closed.stage τ d (k + 1) (Fin.castLE (Nat.le_of_lt i.isLt) j)) (d i)
@@ -435,7 +445,8 @@ theorem Closed.stage_lawfulLe {N : Nat} (d : Closed B N) (hty : Closed.Typed τ 
       have e := interp_nf (R := TStep τ) d (Closed.stage τ d k) ⟨i, hi⟩
       exact (congrArg (LawfulLe Mean.mem Mean.d (k + 1)) e).mpr <|
         sound_termLe τ ht ih (solve_agree Mean.d_pos (nf_contractive (TStep_lawful τ) d) k)
-          (fun j => ihi j.val j.isLt _) (hob.1 ⟨i, hi⟩) (hob.2 k ih ⟨i, hi⟩)
+          (fun j => ihi j.val j.isLt _) (List.all_eq_true.mp hob.1 ⟨i, hi⟩ (List.mem_finRange _))
+          (hob.2 k ih ⟨i, hi⟩)
 
 /-- **Core soundness of a closed codec**: a typed closed codec that meets its core obligations
     keeps the core laws at each entry. Each stage has the invariant at its grade, and the solution

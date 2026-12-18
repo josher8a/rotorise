@@ -368,6 +368,18 @@ theorem walks_of_rows {rows : List (String × Closed × Closed)} (h : failing wa
 
 /-! ## The typing of a fill reduces in the kernel -/
 
+/-- A row of a fill construction: a closed codec, and the answer of `src/`: whether the codec of
+    each fill slot writes the constant of the slot (fillRefusal in src/codec/adapters.ts). The model reads the walk that
+    the core obligations read, `Closed.fills` at the solution. -/
+def fillsOk (p : Closed × Bool) : Bool :=
+  Alg.Scoped.Closed.fills (Alg.tables dynSyn.o (libTable noCallers) dynTableA) p.1.scope == p.2
+
+/-- The law of `fillsOk`: the walk of the core obligations equals the answer of `src/`. -/
+theorem fillsOk_iff (p : Closed × Bool) :
+    fillsOk p = true ↔
+      Alg.Scoped.Closed.fills (Alg.tables dynSyn.o (libTable noCallers) dynTableA) p.1.scope = p.2 :=
+  beq_iff_eq
+
 /-- The closed codec of the read vector object_fallback_present: an object whose slot `a` is a
     `fill` of the string `"stand-in"`. -/
 def fallbackPresent : Closed :=
@@ -377,9 +389,9 @@ def fallbackPresent : Closed :=
 /-- **The fills of `fallbackPresent` are typed at the solution**: the string codec of the solution
     writes the constant. The kernel decides the conjunct. -/
 theorem fallbackPresent_fills :
-    Alg.Scoped.Fills (Alg.Scoped.Closed.top (Alg.tables dynSyn.o (libTable noCallers) dynTableA)
-      fallbackPresent.scope) (fallbackPresent.scope ⟨0, Nat.two_pos⟩) :=
-  (kernel_rfl% : Alg.Scoped.TOp.fills _ _ = true)
+    Alg.Scoped.Closed.fills (Alg.tables dynSyn.o (libTable noCallers) dynTableA)
+      fallbackPresent.scope = true :=
+  kernel_rfl%
 
 /-- A closed object whose slot `a` is a `fill` of the string `"x"`. -/
 def fillObject : Scoped.Graph.Term 0 :=

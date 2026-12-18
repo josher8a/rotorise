@@ -345,9 +345,7 @@ theorem Closed.typed_shoutField {α : Table} : shoutField.Typed α := fun i => m
 /-- `shoutField` meets its core obligations: the adapter of the stored `held` cancels over the
     literal, a `legacy` and an object owe nothing at a stage, and no slot is a fill. -/
 theorem Closed.obligationsCore_shoutField : shoutField.ObligationsCore swTable :=
-  ⟨fun i => match i with
-    | ⟨0, _⟩ => rfl
-    | ⟨1, _⟩ => trivial,
+  ⟨rfl,
    fun _ _ i => match i with
     | ⟨0, _⟩ => trivial
     | ⟨1, _⟩ => ⟨fun p => by

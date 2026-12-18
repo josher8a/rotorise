@@ -68,7 +68,13 @@ import { dynamoNumber } from '../prisms'
 import { CodecError, failed, orThrow } from '../result'
 import { storedApart } from '../scoped'
 import type { RefSlot, Term } from '../term'
-import { cycleEntryOf, fillEquals, optionsOf, RecursionRefused } from '../term'
+import {
+    cycleEntryOf,
+    fillEquals,
+    fillField,
+    optionsOf,
+    RecursionRefused,
+} from '../term'
 import type {
     DisjointPair,
     Dissection,
@@ -85,6 +91,8 @@ import type {
 } from './lean'
 import {
     disjointRows,
+    type FillConstruction,
+    fillsTyped,
     hostAt,
     LeanUnemittable,
     type LegacyConstruction,
@@ -2414,6 +2422,27 @@ const valueSetConstructions = (): readonly SetConstruction[] =>
         return { name: `set_${name}`, element: erase(element), built }
     })
 
+/**
+ * Each object with a fill, as the host answers it: the codec of the fill slot writes the constant,
+ * or it does not, at the root and in a nested object. The public `fill` throws at a constant that
+ * its codec refuses, so only the term layer holds a refused fill: `fillField` builds the slot that
+ * `fill` builds after its check, and the cast is the one that `fill` makes.
+ */
+const fillConstructions = (): readonly FillConstruction[] => {
+    const refused = fillField(termOf(boolean), 'stand-in') as never
+    return [
+        { name: 'pet_name_boolean', codec: erase(object({ name: refused })) },
+        {
+            name: 'pet_name_string',
+            codec: erase(object({ name: fill(string, 'stand-in') })),
+        },
+        {
+            name: 'pet_owner_name_boolean',
+            codec: erase(object({ owner: object({ name: refused }) })),
+        },
+    ]
+}
+
 const legacyConstructions = (): readonly LegacyConstruction[] => {
     const terms = legacyTerms
     return terms.flatMap(([cn, current]) =>
@@ -2563,16 +2592,30 @@ describe('the legacy read gate, against the model', () => {
         expect(built.get('set_number_or_number')).toBe(true)
     })
 
+    it('a fill is typed where the codec of its slot writes the constant, at the root and in a nested object', () => {
+        const typed = new Map(
+            fillConstructions().map((one) => [
+                one.name,
+                fillsTyped(one.codec, one.name),
+            ]),
+        )
+        expect(typed.get('pet_name_boolean')).toBe(false)
+        expect(typed.get('pet_name_string')).toBe(true)
+        expect(typed.get('pet_owner_name_boolean')).toBe(false)
+    })
+
     it('the emitter drops none of the 2596 legacy reads, so the gate elaborates each', () => {
         const reads = legacyReads()
         expect(reads.length).toBe(2596)
         if (process.env.EMIT_LEAN_REFUSALS) {
             writeFileSync(
                 join(process.cwd(), 'formal', '.legacyreads.lean'),
-                leanLegacyReadRowModule(reads, legacyConstructions(), [
-                    ...legacySetConstructions(),
-                    ...valueSetConstructions(),
-                ]),
+                leanLegacyReadRowModule(
+                    reads,
+                    legacyConstructions(),
+                    [...legacySetConstructions(), ...valueSetConstructions()],
+                    fillConstructions(),
+                ),
             )
         }
     })

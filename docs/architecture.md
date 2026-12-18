@@ -359,6 +359,7 @@ premises only.
 | decidable from the term | `Scoped.Typed` | the judgement itself |
 | about what a codec does: its write half, its read half, an iso, a resolution | `Scoped.Obligations`, as the compatibility of a union and `IsoCancels` are (`TOp.obl`) | `Scoped.Closed.sound`, and `Closed.extendRead_lawfulCore` through `Closed.sound` |
 | about what a migration keeps: the predicate of a `refine`, the member of a set element, the outer domain of a stored `held` | `Scoped.ObligationsCore`, as `MigKeeps` (`TOp.oblCore`) | `Scoped.Closed.soundCore` |
+| about what the solution writes: the constant of a fill slot | `Scoped.Closed.ObligationsCore`, as `TOp.fills`, owed at the solution through `Fills`, and at each node of a closed graph | `Scoped.Closed.soundCore` |
 | a rule of one universe on a set element | the bridge row `setElemOk`, which reads `μG` and `νG` from the syntax | `setElemOk_natural`: a row that states `true` gives the square of the set |
 
 `TOp.rule` has a rule for the alternate reader (`legacy`): the held set of the current term, and
@@ -367,7 +368,7 @@ the member that its two terms agree on. Two inductions read the one rule table.
 the host, canon at the dual) and writes, for every typed closed codec whose obligations hold. At a
 `legacy`, the obligation is that the stored reader adds no pair. `Scoped.Closed.soundCore` proves
 `LawfulCore` for every typed closed codec whose core obligations hold, with a `legacy` at any
-depth. A `legacy` owes no core obligation. A union owes the agreement of its options at the host
+depth. A `legacy` owes no core obligation. A fill is typed: its slot holds the held set of a required slot, because the write refuses absence. Its typing is that the slot codec writes the constant, owed at the solution, because a stage below the solution can lose a write. The full laws refuse a fill (`TOp.obl`): a fill reads absence as its constant, so the read is no inverse (`fillClosed_not_obligations`). A union owes the agreement of its options at the host
 and at the dual, as the host's `union` asks. The obligation states that the join of the options
 exists. Without the write half, a typed union reads the order of its options (`altCodec_order`). A constructor that reads an observation of the stored
 value owes the obligation that the migration `Codec.mig` keeps that observation (`MigKeeps`): the
