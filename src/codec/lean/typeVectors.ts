@@ -424,8 +424,8 @@ export const printerOf = (
 
     /** `sub` prints each child: `ref` declares the child, and `inline` writes it in place. */
     const print = (t: Term, sub: (t: Term) => string): string => {
-        // `codecs.ts` declares each constant of caller code. An inline term is text of a check file,
-        // which reads `codecs.ts` as `C`.
+        // The codecs file declares each constant of caller code. An inline term is text of a check
+        // file, which reads the codecs file as `C`.
         const declared = (name: string) => (sub === inline ? `C.${name}` : name)
         switch (t.kind) {
             case 'prim':
@@ -1573,7 +1573,7 @@ export const typeVectorFiles = ({
             (f) => [f.config, tsconfig(['codecs.ts', f.file])] as const,
         ),
     ]
-    // the declarations of `codecs.ts`, each with the Lean print of the term that the line spells
+    // the declarations of the codecs file, each with the Lean print of the term that the line spells
     const declarations = [
         ...sliceRoots,
         ...pathRoots,

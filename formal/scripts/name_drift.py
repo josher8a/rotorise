@@ -399,9 +399,12 @@ def tree_files():
     """Every path the tree holds, by full path and by basename, from the repository root.
 
     The generated directories are skipped rather than walked, so a citation of a build output
-    resolves through `GENERATED` and not through whether this machine has built.
+    resolves through `GENERATED` and not through whether this machine has built. The gate writes
+    `.gate-cache`, and the vector emit writes `.pool.types` and `.entry.types`: a file that only
+    those hold resolves on a machine that ran the gate, and fails on a clean checkout.
     """
-    skip = {".git", "node_modules", ".lake", "dist", ".attest", "__pycache__", ".venv"}
+    skip = {".git", "node_modules", ".lake", "dist", ".attest", "__pycache__", ".venv",
+            ".gate-cache", ".pool.types", ".entry.types"}
     full, base = set(), set()
     for root, dirs, files in os.walk("..", followlinks=True):
         dirs[:] = [d for d in dirs if d not in skip]
