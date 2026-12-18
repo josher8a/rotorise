@@ -120,12 +120,13 @@ theorem HSet_setCodec (c : Codec) (v : Value) : HSet c.T v ↔ (setCodec c).T v 
     | bs S => exact .inr (.inr ⟨S, rfl, h⟩)
     | _ => exact False.elim h
 
-/-- A slot with no fill lets absence be on the write exactly where it is not required. -/
-theorem absent_mkField {m : Alg.Scoped.SlotMode dynSig} (hm : m.isFill = false) (c : Codec) :
-    (Alg.absentOf .host (some (Alg.Scoped.mkField m c))).isSome = !m.isReq :=
-  match m, hm with
-  | .req, _ => rfl
-  | .opt, _ => rfl
+/-- A slot lets absence be on the write exactly where it is neither required nor a fill. -/
+theorem absent_mkField (m : Alg.Scoped.SlotMode dynSig) (c : Codec) :
+    (Alg.absentOf .host (some (Alg.Scoped.mkField m c))).isSome = !(m.isReq || m.isFill) :=
+  match m with
+  | .req => rfl
+  | .opt => rfl
+  | .fill _ => rfl
 
 /-- A slot's field reads its codec. -/
 theorem codec_mkField (m : Alg.Scoped.SlotMode dynSig) (c : Codec) :
@@ -144,19 +145,19 @@ theorem rest_T (s : Fin 2) (a : Fin s → Codec) (x : Value) :
   | ⟨1, _⟩ => ⟨fun ⟨_, h, hx⟩ => ⟨_, rfl, by cases h; exact hx⟩,
       fun ⟨_, h, hx⟩ => ⟨_, rfl, by cases h; exact hx⟩⟩
 
-/-- **The held set of an object with no fill is `HObject` of the held sets of its slots.** -/
+/-- **The held set of an object is `HObject` of the held sets of its slots**, where a fill slot is
+    required. -/
 theorem HObject_objectCodec {fs : Finset String} {md : {x // x ∈ fs} → Alg.Scoped.SlotMode dynSig}
-    {s : Fin 2} (a : {x // x ∈ fs} ⊕ Fin s → Codec) (hfill : ∀ x, (md x).isFill = false)
-    (v : Value) :
-    HObject dMap.p fs (fun x => ((md x).isReq, (a (.inl x)).T))
+    {s : Fin 2} (a : {x // x ∈ fs} ⊕ Fin s → Codec) (v : Value) :
+    HObject dMap.p fs (fun x => ((md x).isReq || (md x).isFill, (a (.inl x)).T))
         (Alg.Scoped.optOf s fun p => (a (.inr p)).T) v ↔
       (Alg.objectCodec dMap.toSummand ⟨fs, fun x => Alg.Scoped.mkField (md x) (a (.inl x))⟩
         (Alg.Scoped.restOf (B := dynSig) s fun p => a (.inr p))).T v := by
   constructor
   · rintro ⟨keys, f, rfl, hreq, hent⟩
     refine ⟨⟨keys, f⟩, rfl, Alg.slotT_all_iff.mpr ⟨fun k hk hkk => ?_, fun k => ?_⟩⟩
-    · rw [MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨k, hk⟩, absent_mkField (hfill _)]
-      cases hr : (md ⟨k, hk⟩).isReq
+    · rw [MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨k, hk⟩, absent_mkField]
+      cases hr : ((md ⟨k, hk⟩).isReq || (md ⟨k, hk⟩).isFill)
       · rfl
       · exact absurd (hreq ⟨k, hk⟩ hr) hkk
     · have he := hent k
@@ -172,8 +173,8 @@ theorem HObject_objectCodec {fs : Finset String} {md : {x // x ∈ fs} → Alg.S
     refine ⟨keys, f, rfl, fun k hr => ?_, fun k => ?_⟩
     · refine Decidable.byContradiction fun hkk => ?_
       have h := habs k.1 k.2 hkk
-      have hr' : (md k).isReq = true := hr
-      rw [MapOf.at_of_mem (m := ⟨fs, _⟩) k, absent_mkField (hfill _), hr'] at h
+      have hr' : ((md k).isReq || (md k).isFill) = true := hr
+      rw [MapOf.at_of_mem (m := ⟨fs, _⟩) k, absent_mkField, hr'] at h
       exact nomatch h
     · have he := hent k
       rcases Decidable.em (k.1 ∈ fs) with hk | hk
@@ -206,19 +207,7 @@ theorem TOp.rule_T : ∀ (o : Alg.Scoped.TOp dynSig) (a : o.Pos → Codec)
   | .refine _ _, _, _, _, hr => by cases hr; exact fun _ => Iff.rfl
   | .held _ _ _, _, _, _, hr => by cases hr; exact fun _ => Iff.rfl
   | .legacy, _, _, _, hr => by cases hr; exact fun _ => Iff.rfl
-  | .obj fs md s, a, _, r, hr => by
-    change (if (Alg.Scoped.keyPos fs).all (fun x => !(md x).isFill) then _ else none) = some r at hr
-    split at hr
-    · next hall =>
-      cases hr
-      refine HObject_objectCodec a fun x => ?_
-      have h := List.all_eq_true.mp hall x (Alg.Scoped.keyPos_complete fs x)
-      cases hm : (md x).isFill
-      · rfl
-      · have h' : (!(md x).isFill) = true := h
-        rw [hm] at h'
-        exact nomatch h'
-    · exact nomatch hr
+  | .obj _ _ _, a, _, _, hr => by cases hr; exact HObject_objectCodec a
   | .union _, a, _, _, hr => by
     cases hr
     intro v

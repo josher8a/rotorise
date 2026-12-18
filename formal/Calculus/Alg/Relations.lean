@@ -336,25 +336,6 @@ theorem lawful_altCodec {os : List (Codec V M)} {μA : Option M}
     altCodec_of_mem hh hd hc _ ((h c hc).inv hcy)
   writes hμ _ _ he := let ⟨c, hc, _, hce⟩ := altCodec_admits he; hW _ hμ c hc _ _ hce
 
-/-- **A union keeps the core laws** over options with the core laws that agree at the read. The
-    write reads back through the first reader, which the read agreement makes answer the same
-    value, and the first writer writes each value that an option reads. The core laws need no
-    write agreement, and no option needs canonical reads. -/
-theorem lawfulCore_altCodec {os : List (Codec V M)} {μA : Option M}
-    (h : ∀ o ∈ os, LawfulCore member o) (hd : PAgree .dual os)
-    (hW : ∀ m, μA = some m → ∀ o ∈ os, ∀ t a, o.e t = some a → member a = m) :
-    LawfulCore member (altCodec os μA) where
-  retract {v a} he := by
-    obtain ⟨c, hc, _, hce⟩ := altCodec_admits he
-    exact (select_eq_join hd a v).2 ⟨c, hc, (h c hc).retract hce⟩
-  canon hp := by
-    obtain ⟨c, hc, _, hcp⟩ := altCodec_admits hp
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp ((h c hc).canon hcp)
-    obtain ⟨w, hf⟩ := find?_attempt .host hc hb
-    obtain ⟨b', hb'⟩ := Option.isSome_iff_exists.mp (acts_of_find? .host hf)
-    exact Option.isSome_iff_exists.mpr ⟨b', altCodec_f.mpr ⟨w, hf, hb'⟩⟩
-  writes hμ _ _ he := let ⟨c, hc, _, hce⟩ := altCodec_admits he; hW _ hμ c hc _ _ hce
-
 /-! ## `≡` -/
 
 /-- `≡`. Note it is *not* equality of the pair: `e` and `p` need only agree where

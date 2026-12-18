@@ -366,4 +366,43 @@ theorem walks_of_rows {rows : List (String × Closed × Closed)} (h : failing wa
       ((P.meaning α).e w).isSome = true :=
   fun _ _ _ hp α w => Closed.belowAt_sound (ok_of_failing h _ hp) α w
 
+/-! ## The typing of a fill reduces in the kernel -/
+
+/-- The closed codec of the read vector object_fallback_present: an object whose slot `a` is a
+    `fill` of the string `"stand-in"`. -/
+def fallbackPresent : Closed :=
+  Closed.two (Scoped.Term.object ⟨{"a"}, fun _ => Scoped.ObjectSlot.fill 1 (.str "stand-in"), none⟩)
+    Scoped.Term.string
+
+/-- **The fills of `fallbackPresent` are typed at the solution**: the string codec of the solution
+    writes the constant. The kernel decides the conjunct. -/
+theorem fallbackPresent_fills :
+    Alg.Scoped.Fills (Alg.Scoped.Closed.top (Alg.tables dynSyn.o (libTable noCallers) dynTableA)
+      fallbackPresent.scope) (fallbackPresent.scope ⟨0, Nat.two_pos⟩) :=
+  (kernel_rfl% : Alg.Scoped.TOp.fills _ _ = true)
+
+/-- A closed object whose slot `a` is a `fill` of the string `"x"`. -/
+def fillObject : Scoped.Graph.Term 0 :=
+  Scoped.Graph.Term.object ⟨{"a"}, fun _ => Scoped.Graph.ObjectSlot.fill .string (.str "x"), none⟩
+
+/-- A closed graph with a `fill` under a `held`: the inner and the outer term are `fillObject`. -/
+def fillHeld : Scoped.Graph.Term 0 :=
+  Scoped.Graph.Term.held false fillObject fillObject (.caller 0, false) []
+
+/-- **`fillObject` meets its core obligations**: the kernel decides the typing of its fill. -/
+theorem fillObject_obligationsCore :
+    Alg.Scoped.ObligationsCoreC (Alg.tables dynSyn.o (libTable noCallers) dynTableA) fillObject :=
+  ⟨fun p => by
+    cases p with
+    | inl _ => exact ⟨fun q => q.elim, trivial, rfl⟩
+    | inr q => exact q.elim0, trivial, kernel_rfl%⟩
+
+/-- **Each child of `fillHeld` meets its core obligations**: a wall child owes the typing of its
+    fills. -/
+theorem fillHeld_children : match fillHeld with
+    | .node _ args =>
+      ∀ p, Alg.Scoped.ObligationsCoreC (Alg.tables dynSyn.o (libTable noCallers) dynTableA) (args p)
+    | .leaf _ => True :=
+  fun p => by cases p <;> exact fillObject_obligationsCore
+
 end Calculus

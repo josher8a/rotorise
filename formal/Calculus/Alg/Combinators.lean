@@ -529,21 +529,6 @@ theorem Lawful.migKeeps {c : Codec V M} (h : Lawful member c) (q : V → Prop) :
     cases he
     exact hq
 
-/-- **The two-sided restriction keeps the core laws** where the migration keeps the attribute
-    predicate. A read attribute that passes `qA` migrates to the attribute that the write sends,
-    and that attribute must pass `qA` too. `refine2_breaks_core` shows the premise is needed. -/
-theorem LawfulCore.refine2 {c : Codec V M} (hc : LawfulCore member c) (qV qA : V → Bool)
-    (hq : MigKeeps c (qA · = true)) :
-    LawfulCore member (refine2 c qV qA) where
-  retract he := by
-    obtain ⟨hv, hca, ha⟩ := refine2_f.mp he
-    exact refine2_f.mpr ⟨ha, hc.retract hca, hv⟩
-  canon {a t} hp := by
-    obtain ⟨ha, hct, ht⟩ := refine2_f.mp hp
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (hc.canon hct)
-    exact Option.isSome_iff_exists.mpr ⟨b, refine2_f.mpr ⟨ht, hb, hq ha (Codec.mig_of hct hb)⟩⟩
-  writes hμ _ _ he := hc.writes hμ (refine2_f.mp he).2.1
-
 /-- **The square of the restriction**: the restriction migrates inside its codec. -/
 theorem mig_refine2 {c : Codec V M} {qV qA : V → Bool} {a b : V}
     (hm : (refine2 c qV qA).mig a = some b) : c.mig a = some b :=
@@ -558,12 +543,6 @@ theorem MigKeeps.refine2 {c : Codec V M} {q : V → Prop} (h : MigKeeps c q) (qV
 theorem Lawful.restrict {c : Codec V M} (h : Lawful member c) (q : V → Bool) :
     Lawful member (c.restrict q) :=
   h.refine2 q _
-
-theorem LawfulCore.extendRead {c : Codec V M} (h : LawfulCore member c) {r : V → Option V} :
-    LawfulCore member (c.extendRead r) where
-  retract he := extendRead_p.mpr (.inl (h.retract (extendRead_e.mp he)))
-  canon hp := (extendRead_p.mp hp).elim h.canon fun ⟨_, _, hw⟩ => hw
-  writes := by intro μ hμ t a he; exact h.writes hμ (extendRead_e.mp he)
 
 /-- An older reading keeps a predicate that its codec keeps, where each older pair that the codec
     can write keeps the predicate too. -/

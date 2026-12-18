@@ -235,23 +235,30 @@ theorem lawful_carried
     obtain ⟨_, y, _, _, rfl⟩ := carried_e.mp he
     exact (s.hμ y).trans (Option.some.inj hμ')
 
+/-- A carried codec reads back its write where the read map inverts the write map. -/
+theorem carried_retract (hret : ∀ x y, F .host x = some y → F .dual y = some x) {t a : V}
+    (he : (carriedCodec s P F).e t = some a) : (carriedCodec s P F).p a = some t := by
+  obtain ⟨x, y, hv, hx, rfl⟩ := carried_e.mp he
+  exact carried_p.mpr ⟨y, x, s.p.out_into y, hret x y hx, s.p.into_out hv⟩
+
+/-- A carried codec writes values of the member that its summand stamps. -/
+theorem carried_writes {μ : M} (hμ : (carriedCodec s P F).μ = some μ) {t a : V}
+    (he : (carriedCodec s P F).e t = some a) : member a = μ := by
+  obtain ⟨_, y, _, _, rfl⟩ := carried_e.mp he
+  exact (s.hμ y).trans (Option.some.inj hμ)
+
 /-- **The core laws of a carried codec are the payload map's**: the read map inverts the write
     map, and the write map accepts each payload that the read map gives. -/
 theorem lawfulCore_carried
     (hret : ∀ x y, F .host x = some y → F .dual y = some x)
     (hcan : ∀ y x, F .dual y = some x → (F .host x).isSome) :
     LawfulCore member (carriedCodec s P F) where
-  retract he := by
-    obtain ⟨x, y, hv, hx, rfl⟩ := carried_e.mp he
-    exact carried_p.mpr ⟨y, x, s.p.out_into y, hret x y hx, s.p.into_out hv⟩
+  retract := carried_retract hret
   canon hp := by
     obtain ⟨y, x, _, hx, rfl⟩ := carried_p.mp hp
     obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp (hcan y x hx)
     exact Option.isSome_iff_exists.mpr ⟨s.p.into z, carried_e.mpr ⟨x, z, s.p.out_into x, hz, rfl⟩⟩
-  writes := by
-    intro μ hμ' t a he
-    obtain ⟨_, y, _, _, rfl⟩ := carried_e.mp he
-    exact (s.hμ y).trans (Option.some.inj hμ')
+  writes := carried_writes
 
 /-- **The square of a carried codec**: a carried codec migrates as its payload map, read then
     written, conjugated by the prism. -/

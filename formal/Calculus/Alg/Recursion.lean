@@ -273,6 +273,31 @@ theorem lawfulCore_of_slocApprox {c : Codec V M}
 theorem sloc_of_lawfulCore {c : Codec V M} (h : LawfulCore member c) (n : Nat) :
     SLoc depth n c := fun _ _ _ _ hp => h.canon hp
 
+/-- **The invariant of a stage at grade `n`**: the retraction, the member law, and the stage-local
+    form below `n`. The core laws are this invariant at every grade. -/
+structure LawfulLe (member : V → M) (depth : V → Nat) (n : Nat) (c : Codec V M) : Prop where
+  retract : ∀ {t a}, c.e t = some a → c.p a = some t
+  writes  : ∀ {μ}, c.μ = some μ → ∀ {t a}, c.e t = some a → member a = μ
+  sloc    : SLoc depth n c
+
+/-- A codec with the core laws meets the invariant at each grade. -/
+theorem LawfulCore.le {c : Codec V M} (h : LawfulCore member c) (n : Nat) :
+    LawfulLe member depth n c :=
+  ⟨h.retract, h.writes, sloc_of_lawfulCore h n⟩
+
+/-- The invariant at a grade holds at each smaller grade. -/
+theorem LawfulLe.mono {n m : Nat} {c : Codec V M} (h : LawfulLe member depth n c) (hm : m ≤ n) :
+    LawfulLe member depth m c :=
+  ⟨h.retract, h.writes, fun x t hx ht => h.sloc x t (le_trans hx hm) (le_trans ht hm)⟩
+
+/-- **The invariant at every grade is the core laws.** -/
+theorem lawfulCore_of_le {c : Codec V M} (h : ∀ n, LawfulLe member depth n c) :
+    LawfulCore member c where
+  retract := (h 0).retract
+  canon {a t} hp := (h (max (depth a) (depth t))).sloc a t (Nat.le_max_left _ _)
+    (Nat.le_max_right _ _) hp
+  writes := (h 0).writes
+
 /-- **A refinement keeps the stage-local form** where the migration of the child keeps the
     predicate of the input. -/
 theorem refine_sloc {n : Nat} {a : Codec V M} {qV qA : V → Bool}
@@ -305,12 +330,11 @@ theorem select_isSome_of_mem {X Y : Type} {os : List (Codec V M)} {run : Codec V
   | some c' => simpa using List.find?_some (p := fun c => (run c x).isSome) hf
 
 /-- **A union keeps the stage-local form** of its options, with no premise. -/
-theorem union_sloc {n m : Nat} {a : Fin m → Codec V M} (μ : Option M)
-    (hs : ∀ p, SLoc depth n (a p)) : SLoc depth n (altCodec (List.ofFn a) μ) := by
+theorem union_sloc {n : Nat} {os : List (Codec V M)} (μ : Option M)
+    (hs : ∀ c ∈ os, SLoc depth n c) : SLoc depth n (altCodec os μ) := by
   intro x t hx ht h
-  obtain ⟨o, ho, -, hot⟩ := select_admits (h : select (List.ofFn a) (·.f Orient.dual) x = some t)
-  obtain ⟨p, rfl⟩ := List.mem_ofFn.mp ho
-  exact select_isSome_of_mem (List.mem_ofFn.mpr ⟨p, rfl⟩) (hs p x t hx ht hot)
+  obtain ⟨c, hc, -, hct⟩ := select_admits (h : select os (·.f Orient.dual) x = some t)
+  exact select_isSome_of_mem hc (hs c hc x t hx ht hct)
 
 /-- **The extended read keeps the stage-local form**: the stored reader is read nowhere. -/
 theorem extendRead_sloc {n : Nat} {c : Codec V M} (hs : SLoc depth n c) (r : V → Option V) :
@@ -427,5 +451,91 @@ theorem object_sloc {sM : Summand (MapOf V) V M member}
     rw [← hpw]
     simp only [liftTable, hc, Option.bind_some, Option.isSome_map]
     exact hent k c hc a w (by omega) (by omega) hcw
+
+/-! ## The invariant of each former
+
+Each former keeps the invariant at the grade of its children, and a container moves the grade one
+layer up. The core law of a former that needs no depth law is the invariant at every grade of the
+depth `0`. -/
+
+/-- **A refinement keeps the invariant** where the migration of the child keeps the predicate of the
+    input. -/
+theorem LawfulLe.refine2 {n : Nat} {c : Codec V M} (hc : LawfulLe member depth n c) (qV qA : V → Bool)
+    (hq : MigKeeps c (qA · = true)) : LawfulLe member depth n (refine2 c qV qA) where
+  retract he := by
+    obtain ⟨hv, hca, ha⟩ := refine2_f.mp he
+    exact refine2_f.mpr ⟨ha, hc.retract hca, hv⟩
+  writes hμ _ _ he := hc.writes hμ (refine2_f.mp he).2.1
+  sloc := refine_sloc hc.sloc hq
+
+/-- **The two-sided restriction keeps the core laws** where the migration keeps the attribute
+    predicate. A read attribute that passes `qA` migrates to the attribute that the write sends,
+    and that attribute must pass `qA` too. `refine2_breaks_core` shows the premise is needed. -/
+theorem LawfulCore.refine2 {c : Codec V M} (hc : LawfulCore member c) (qV qA : V → Bool)
+    (hq : MigKeeps c (qA · = true)) : LawfulCore member (refine2 c qV qA) :=
+  lawfulCore_of_le (depth := fun _ => 0) fun n => (hc.le n).refine2 qV qA hq
+
+/-- **The extended read keeps the invariant**: the stored reader is read nowhere. -/
+theorem LawfulLe.extendRead {n : Nat} {c : Codec V M} (h : LawfulLe member depth n c)
+    (r : V → Option V) : LawfulLe member depth n (c.extendRead r) where
+  retract he := extendRead_p.mpr (.inl (h.retract (extendRead_e.mp he)))
+  writes hμ _ _ he := h.writes hμ (extendRead_e.mp he)
+  sloc := extendRead_sloc h.sloc r
+
+/-- The extended read keeps the core laws. -/
+theorem LawfulCore.extendRead {c : Codec V M} (h : LawfulCore member c) {r : V → Option V} :
+    LawfulCore member (c.extendRead r) :=
+  lawfulCore_of_le (depth := fun _ => 0) fun n => (h.le n).extendRead r
+
+/-- **A union keeps the invariant** over options that agree at the read. The write reads back
+    through the first reader, which the read agreement makes answer the same value. -/
+theorem LawfulLe.altCodec {n : Nat} {os : List (Codec V M)} {μA : Option M}
+    (h : ∀ o ∈ os, LawfulLe member depth n o) (hd : PAgree .dual os)
+    (hW : ∀ m, μA = some m → ∀ o ∈ os, ∀ t a, o.e t = some a → member a = m) :
+    LawfulLe member depth n (altCodec os μA) where
+  retract {v a} he := by
+    obtain ⟨c, hc, _, hce⟩ := altCodec_admits he
+    exact (select_eq_join hd a v).2 ⟨c, hc, (h c hc).retract hce⟩
+  writes hμ _ _ he := let ⟨c, hc, _, hce⟩ := altCodec_admits he; hW _ hμ c hc _ _ hce
+  sloc := union_sloc μA fun c hc => (h c hc).sloc
+
+/-- **A union keeps the core laws** over options with the core laws that agree at the read. The
+    write reads back through the first reader, which the read agreement makes answer the same
+    value, and the first writer writes each value that an option reads. The core laws need no
+    write agreement. -/
+theorem lawfulCore_altCodec {os : List (Codec V M)} {μA : Option M}
+    (h : ∀ o ∈ os, LawfulCore member o) (hd : PAgree .dual os)
+    (hW : ∀ m, μA = some m → ∀ o ∈ os, ∀ t a, o.e t = some a → member a = m) :
+    LawfulCore member (altCodec os μA) :=
+  lawfulCore_of_le (depth := fun _ => 0) fun n => LawfulLe.altCodec (fun c hc => (h c hc).le n) hd hW
+
+/-- **A `list` moves the invariant one layer up.** The universe supplies the depth of its list
+    prism, so the core law of a list over any summand keeps its own proof. -/
+theorem LawfulLe.listCodec {sL : Summand (List V) V M member}
+    (hd : ∀ vs, ∀ x ∈ vs, depth x + 1 ≤ depth (sL.p.into vs)) {n : Nat}
+    {pre : List (Codec V M)} {sp : Option (Codec V M)} {suf : List (Codec V M)}
+    (hpre : ∀ c ∈ pre, LawfulLe member depth n c) (hsp : ∀ c ∈ sp, LawfulLe member depth n c)
+    (hsuf : ∀ c ∈ suf, LawfulLe member depth n c) :
+    LawfulLe member depth (n + 1) (listCodec sL pre sp suf) where
+  retract := carried_retract (list_retract (fun c h _ _ => (hpre c h).retract)
+    (fun c h _ _ => (hsp c h).retract) (fun c h _ _ => (hsuf c h).retract))
+  writes := carried_writes
+  sloc := list_sloc hd (fun c h => (hpre c h).sloc) (fun c h => (hsp c h).sloc)
+    (fun c h => (hsuf c h).sloc)
+
+/-- **An object moves the invariant one layer up**, where the codec of each fill slot writes the
+    constant of the slot below the grade. The universe supplies the depth of its keyed-map prism, so
+    the core law of an object over any summand keeps its own proof. -/
+theorem LawfulLe.objectCodec {sM : Summand (MapOf V) V M member}
+    (hd : ∀ (m : MapOf V) k, depth (m.get k) + 1 ≤ depth (sM.p.into m)) {n : Nat}
+    {sems : MapOf (FieldSem V M)} {r : RestSem V M}
+    (hF : ∀ k, LawfulLe member depth n (sems.2 k).codec)
+    (hr : ∀ c, r = .codec c → LawfulLe member depth n c) (hW : FillWritesLe depth n sems) :
+    LawfulLe member depth (n + 1) (objectCodec sM sems r) where
+  retract := carried_retract (objAt_retract (fun k _ _ h => (hF k).retract h)
+    fun c hc _ _ h => (hr c hc).retract h)
+  writes := carried_writes
+  sloc := object_sloc hd (fun _ _ h => MapOf.at_forall (Q := fun fs => SLoc depth n fs.codec)
+    (fun k => (hF k).sloc) h) (fun c hc => (hr c hc).sloc) hW
 
 end Calculus.Alg

@@ -36,8 +36,8 @@ theorem lawful_listCodec
   refine lawful_carried (Orient.both
     (P := fun o => ∀ x y, (alignL pre sp suf x).bind (traverse fun cv => cv.1.f o cv.2) = some y →
       (alignL pre sp suf y).bind (traverse fun cv => cv.1.f o.op cv.2) = some x)
-    (list_retract (fun c h => (hpre c h).core) (fun c h => (hsp c h).core)
-      (fun c h => (hsuf c h).core)) ?_)
+    (list_retract (fun c h _ _ => (hpre c h).core.retract) (fun c h _ _ => (hsp c h).core.retract)
+      (fun c h _ _ => (hsuf c h).core.retract)) ?_)
   intro as vs hD
   obtain ⟨ps, hal, htr⟩ := Option.bind_eq_some_iff.mp hD
   obtain ⟨ds, hs, hlen, rfl⟩ := alignL_eq_some.mp hal
@@ -68,11 +68,13 @@ theorem mig_listCodec (a : V) :
         ((traverse_length _ _ ht).symm.trans (by simp [hl])).trans rfl
       simp [ht, hw, hd]
 
-/-- A list keeps the core laws of its positions: each read position is writable. -/
+/-- A list keeps the core laws of its positions: each read position is writable. The graded form
+    `LawfulLe.listCodec` needs the depth law of the list prism, which a summand does not carry. -/
 theorem lawfulCore_listCodec
     (hpre : ∀ c ∈ pre, LawfulCore member c) (hsp : ∀ c ∈ sp, LawfulCore member c)
     (hsuf : ∀ c ∈ suf, LawfulCore member c) : LawfulCore member (listCodec sL pre sp suf) := by
-  refine lawfulCore_carried (list_retract hpre hsp hsuf) ?_
+  refine lawfulCore_carried (list_retract (fun c h _ _ => (hpre c h).retract)
+    (fun c h _ _ => (hsp c h).retract) (fun c h _ _ => (hsuf c h).retract)) ?_
   intro as vs hD
   obtain ⟨ps, hal, htr⟩ := Option.bind_eq_some_iff.mp hD
   obtain ⟨ds, hs, hlen, rfl⟩ := alignL_eq_some.mp hal
@@ -605,57 +607,69 @@ theorem mig_objectCodecCore (a : V) :
   refine congrArg (Option.map _) (congrArg (Option.bind _) (funext fun p => ?_))
   exact objP_comp (fun k hk => liftTable_absent hk .host) p
 
+/-- **The payload map of an object reads back its write**, where the codec of each field and the
+    rest codec read back their writes. A fill slot refuses absence at the write. -/
+theorem objAt_retract {rest : RestSem V M}
+    (hf : ∀ k t a, (sems.2 k).codec.e t = some a → (sems.2 k).codec.p a = some t)
+    (hrest : ∀ c, rest = .codec c → ∀ t a, c.e t = some a → c.p a = some t) :
+    ∀ x y, objAt sems (rcOf rest) .host x = some y → objAt sems (rcOf rest) .dual y = some x := by
+  have hrc := rcOf_forall hrest
+  refine objP_back (fun k x y h => ?_) fun k hk => liftTable_absent hk .dual
+  cases x with
+  | none =>
+    simp only [liftTable] at h
+    cases hs : sems.at k with
+    | none => rw [hs] at h; cases h; simp [liftTable, hs, absentOf]
+    | some fs =>
+      rw [hs] at h
+      cases fs with
+      | req c => simp [absentOf] at h
+      | opt c => simp only [absentOf, Option.some.injEq] at h; subst h; simp [liftTable, hs, absentOf]
+      | fill c v => exact nomatch (h : (none : Option (Option V)) = some y)
+  | some v =>
+    simp only [liftTable, Option.map_eq_some_iff] at h
+    obtain ⟨w, hw, rfl⟩ := h
+    obtain ⟨c, hc, hcw⟩ := Option.bind_eq_some_iff.mp hw
+    simp only [liftTable, hc, Option.bind_some,
+      entryCodec_of (Q := fun c => ∀ t a, c.e t = some a → c.p a = some t) hf hrc hc _ _ hcw,
+      Option.map_some]
+
 /-- **The keyed product keeps the core laws** of its fields and its rest codec, where the codec of
     each fill slot writes the constant of the slot. A fill slot refuses absence at the write, and its
-    read sends absence to the constant, which the codec of the slot writes. -/
+    read sends absence to the constant, which the codec of the slot writes. The graded form
+    `LawfulLe.objectCodec` needs the depth law of the keyed-map prism, which a summand does not
+    carry. -/
 theorem lawfulCore_objectCodec {rest : RestSem V M} (hW : FillWrites sems)
     (hf : ∀ k, LawfulCore member (sems.2 k).codec)
     (hrest : ∀ c, rest = .codec c → LawfulCore member c) :
     LawfulCore member (objectCodec sM sems rest) := by
   have hrc := rcOf_forall hrest
-  refine lawfulCore_carried (objP_back (fun k x y h => ?_) fun k hk => liftTable_absent hk .dual)
-    fun q p h => objP_isSome fun k _ => ?_
-  · cases x with
+  refine lawfulCore_carried (objAt_retract (fun k _ _ h => (hf k).retract h)
+    fun c hc _ _ h => (hrest c hc).retract h) fun q p h => objP_isSome fun k _ => ?_
+  have hk := objAt_at h k
+  rcases (q.at k).eq_none_or_eq_some with hx | ⟨a, hx⟩ <;> rw [hx] at hk
+  · simp only [liftTable] at hk
+    cases hs : sems.at k with
     | none =>
-      simp only [liftTable] at h
-      cases hs : sems.at k with
-      | none => rw [hs] at h; cases h; simp [liftTable, hs, absentOf]
-      | some fs =>
-        rw [hs] at h
-        cases fs with
-        | req c => simp [absentOf] at h
-        | opt c => simp only [absentOf, Option.some.injEq] at h; subst h; simp [liftTable, hs, absentOf]
-        | fill c v => exact nomatch (h : (none : Option (Option V)) = some y)
-    | some v =>
-      simp only [liftTable, Option.map_eq_some_iff] at h
-      obtain ⟨w, hw, rfl⟩ := h
-      obtain ⟨c, hc, hcw⟩ := Option.bind_eq_some_iff.mp hw
-      simp only [liftTable, hc, Option.bind_some, (entryCodec_of hf hrc hc).retract hcw,
-        Option.map_some]
-  · have hk := objAt_at h k
-    rcases (q.at k).eq_none_or_eq_some with hx | ⟨a, hx⟩ <;> rw [hx] at hk
-    · simp only [liftTable] at hk
-      cases hs : sems.at k with
-      | none =>
-        rw [hs] at hk; simp only [absentOf, Option.some.injEq] at hk; rw [← hk]
-        simp [liftTable, hs, absentOf]
-      | some fs =>
-        rw [hs] at hk
-        cases fs with
-        | req c => simp [absentOf] at hk
-        | opt c =>
-          simp only [absentOf, Option.some.injEq] at hk; rw [← hk]; simp [liftTable, hs, absentOf]
-        | fill c v =>
-          have hk' : some v = p.at k := Option.some.inj (hk : some (some v) = some (p.at k))
-          rw [← hk']
-          simp only [liftTable, entryCodec, hs, FieldSem.codec, Option.bind_some, Option.isSome_map]
-          exact hW k c v hs
-    · simp only [liftTable, Option.map_eq_some_iff] at hk
-      obtain ⟨w, hw, hpw⟩ := hk
-      obtain ⟨c, hc, hcw⟩ := Option.bind_eq_some_iff.mp hw
-      rw [← hpw]
-      simp only [liftTable, hc, Option.bind_some, Option.isSome_map]
-      exact (entryCodec_of hf hrc hc).canon hcw
+      rw [hs] at hk; simp only [absentOf, Option.some.injEq] at hk; rw [← hk]
+      simp [liftTable, hs, absentOf]
+    | some fs =>
+      rw [hs] at hk
+      cases fs with
+      | req c => simp [absentOf] at hk
+      | opt c =>
+        simp only [absentOf, Option.some.injEq] at hk; rw [← hk]; simp [liftTable, hs, absentOf]
+      | fill c v =>
+        have hk' : some v = p.at k := Option.some.inj (hk : some (some v) = some (p.at k))
+        rw [← hk']
+        simp only [liftTable, entryCodec, hs, FieldSem.codec, Option.bind_some, Option.isSome_map]
+        exact hW k c v hs
+  · simp only [liftTable, Option.map_eq_some_iff] at hk
+    obtain ⟨w, hw, hpw⟩ := hk
+    obtain ⟨c, hc, hcw⟩ := Option.bind_eq_some_iff.mp hw
+    rw [← hpw]
+    simp only [liftTable, hc, Option.bind_some, Option.isSome_map]
+    exact (entryCodec_of hf hrc hc).canon hcw
 
 end Object
 

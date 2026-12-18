@@ -382,9 +382,9 @@ theorem HL.lift {N : Nat} {e : Fin N → Mean.C S.sig} {t : Graph S.sig 0} {T μ
     (h : Scoped.TypedC τ t T μ) :
     Scoped.ObligationsC τ t → HL τ e t.lift ∧ Lawful Mean.mem (t.interp (TStep τ) Fin.elim0) := by
   induction h with
-  | node _ hr ih =>
+  | node _ _ ih =>
     intro hob
-    have hL := TOp.lawful τ hr (fun p => (ih p (hob.1 p)).2) hob.2
+    have hL := TOp.lawful τ (fun p => (ih p (hob.1 p)).2) hob.2
     exact ⟨⟨(congrArg (Lawful Mean.mem) (Flat.interp_lift (R := TStep τ) e (.node _ _))).mpr hL,
       fun p => (ih p (hob.1 p)).1⟩, hL⟩
 
@@ -406,7 +406,7 @@ theorem HL.inl {N : Nat} {e : Fin N → Mean.C S.sig} {w k : Nat}
       HL τ e (u.inl σw σk) ∧ Lawful Mean.mem (SFlat.interp (TStep τ) u ρw ρk) := by
   induction h with
   | ref i => exact fun _ _ _ _ _ _ _ _ _ hσkL _ hρk _ _ _ => ⟨hσkL i, hρk i⟩
-  | @node o hk args T μ r hargs hr ih =>
+  | @node o hk args T μ r hargs _ ih =>
     intro σw σk ρw ρk stw stk hσw hσk hσwL hσkL hρw hρk hagW hagK hob
     have hS := TStep_lawful τ
     have ihp := fun p => ih p σw σk ρw ρk stw stk hσw hσk hσwL hσkL hρw hρk hagW hagK
@@ -422,25 +422,25 @@ theorem HL.inl {N : Nat} {e : Fin N → Mean.C S.sig} {w k : Nat}
           agree_of_approx (depth := Mean.d) fun n => ⟨_, _, (hA n).1, (hA n).2, ((hob n).2 p q).2⟩⟩
       | _ => trivial
     have hL : Lawful Mean.mem (TOp.run τ o fun p => SFlat.interp (TStep τ) (args p) ρw ρk) :=
-      TOp.lawful τ hr (fun p => (ihp p).2) hobl
+      TOp.lawful τ (fun p => (ihp p).2) hobl
     refine ⟨⟨?_, fun p => (ihp p).1⟩, hL⟩
     have e2 : ∀ p, ((args p).inl σw σk).interp (TStep τ) e = SFlat.interp (TStep τ) (args p) ρw ρk :=
       fun p => (SFlat.interp_inl (R := TStep τ) e (args p) _ _).trans (by rw [funext hσw, funext hσk])
     exact (congrArg (fun a => Lawful Mean.mem (TOp.run τ o a)) (funext e2)).mpr hL
-  | @down o hk args r hr =>
-    intro σw _ ρw _ _ _ hσw _ hσwL _ hρw _ _ _ _
+  | @down o hk args r _ =>
+    intro σw _ ρw _ _ _ hσw _ hσwL _ hρw _ _ _ hob
     have hobl : TOp.obl τ o (fun p => ρw (args p)) := by
-      cases o <;> trivial
+      cases o <;> first | trivial | exact hob 0
     have hL : Lawful Mean.mem (TOp.run τ o fun p => ρw (args p)) :=
-      TOp.lawful τ hr (fun p => hρw _) hobl
+      TOp.lawful τ (fun p => hρw _) hobl
     refine ⟨⟨?_, fun p => hσwL _⟩, hL⟩
     exact (congrArg (fun a => Lawful Mean.mem (TOp.run τ o a))
       (funext fun p => hσw (args p))).mpr hL
-  | @wall o _ args T μ r hc hr =>
+  | @wall o _ args T μ r hc _ =>
     intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ hob
     have hcl := fun p => HL.lift (e := e) (hc p) ((hob 0).1 p)
     have hL : Lawful Mean.mem (TOp.run τ o fun p => (args p).interp (TStep τ) Fin.elim0) :=
-      TOp.lawful τ hr (fun p => (hcl p).2) (hob 0).2
+      TOp.lawful τ (fun p => (hcl p).2) (hob 0).2
     refine ⟨⟨?_, fun p => (hcl p).1⟩, hL⟩
     exact (congrArg (fun a => Lawful Mean.mem (TOp.run τ o a))
       (funext fun p => Flat.interp_lift (R := TStep τ) e (args p))).mpr hL

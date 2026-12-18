@@ -191,33 +191,72 @@ theorem lawful {c : Codec V M} (h : Lawful mem c) : Lawful mem (L.lift c) where
     exact L.move_cancel h.inv hf
   writes := L.lift_writes h.writes
 
-/-- **The lift keeps the core laws** where the migration of the element keeps its member. -/
-theorem lawfulCore {c : Codec V M} (h : LawfulCore mem c) (hk : ∀ m, MigKeeps c (mem · = m)) :
-    LawfulCore mem (L.lift c) where
+/-- **The lift moves the stage-local form one layer up**, where the element reads back its write
+    and its migration keeps its member. Below the grade, the read of the element is its read cut to
+    the grade, so the migration of the cut read keeps the member. -/
+theorem sloc {n : Nat} {c : Codec V M} (hs : SLoc depth n c)
+    (hr : ∀ {t a}, c.e t = some a → c.p a = some t) (hk : ∀ m, MigKeeps c (mem · = m)) :
+    SLoc depth (n + 1) (L.lift c) := by
+  intro X T hX hT h
+  have h0 : L.move c.p X = some T := (congrFun (L.lift_f c Orient.dual) X).symm.trans h
+  let pn : V → Option V := fun a =>
+    if depth a ≤ n then (c.p a).bind fun t => if depth t ≤ n then some t else none else none
+  have hpn : L.move pn X = some T := by
+    refine (L.move_congr fun x hx => ?_).trans h0
+    obtain ⟨y, hy, hyT⟩ := L.move_elem h0 x hx
+    have hx' := L.d_lt hx
+    have hy' := L.d_lt hyT
+    simp only [pn, hy, Option.bind_some]
+    rw [if_pos (by omega), if_pos (by omega)]
+  have hpn_some : ∀ a t, pn a = some t → depth a ≤ n ∧ depth t ≤ n ∧ c.p a = some t := by
+    intro a t ha
+    simp only [pn] at ha
+    split at ha
+    · next hda =>
+      obtain ⟨u, hu, hut⟩ := Option.bind_eq_some_iff.mp ha
+      split at hut
+      · next hdu => cases hut; exact ⟨hda, hdu, hu⟩
+      · cases hut
+    · cases ha
+  let mn : V → Option V := fun x => (pn x).bind c.e
+  have hmn : ∀ x y, mn x = some y → mem y = mem x := by
+    intro x y hxy
+    obtain ⟨t, ht, hty⟩ := Option.bind_eq_some_iff.mp hxy
+    obtain ⟨-, -, ht'⟩ := hpn_some x t ht
+    exact hk (mem x) rfl (Codec.mig_eq_some.mpr ⟨t, ht', hty⟩)
+  have hpm : (fun x => (mn x).bind c.p) = pn := by
+    funext a
+    cases hpa : pn a with
+    | none => simp only [mn, hpa, Option.bind_none]
+    | some t =>
+      obtain ⟨hda, hdt, hp⟩ := hpn_some a t hpa
+      obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (hs a t hda hdt hp)
+      simp only [mn, hpa, Option.bind_some, hw, hr hw]
+  have hmX := L.move_comp_mem (g := c.p) hmn X
+  rw [hpm, hpn] at hmX
+  obtain ⟨Z, hZ, -⟩ := Option.bind_eq_some_iff.mp hmX.symm
+  show ((L.lift c).f Orient.host T).isSome = true
+  rw [L.lift_f, L.move_comp hpn]
+  show (L.move mn X).isSome = true
+  rw [hZ]
+  rfl
+
+/-- **The lift moves the invariant one layer up** where the migration of the element keeps its
+    member. -/
+theorem lawfulLe {n : Nat} {c : Codec V M} (h : LawfulLe mem depth n c)
+    (hk : ∀ m, MigKeeps c (mem · = m)) : LawfulLe mem depth (n + 1) (L.lift c) where
   retract {X Y} he := by
     have he' : L.move c.e X = some Y := (congrFun (L.lift_f c Orient.host) X).symm.trans he
     show (L.lift c).f Orient.dual Y = some X
     rw [L.lift_f]
     exact L.move_cancel h.retract he'
-  canon {Y X} hp := by
-    have hp' : L.move c.p Y = some X := (congrFun (L.lift_f c Orient.dual) Y).symm.trans hp
-    have hmig : ∀ x y, c.mig x = some y → mem y = mem x := fun x y hxy => hk (mem x) rfl hxy
-    have hpm : (fun x => (c.mig x).bind c.p) = c.p := by
-      funext a
-      cases hpa : c.p a with
-      | none => simp [Codec.mig, hpa]
-      | some t =>
-        obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (h.canon hpa)
-        simp [Codec.mig, hpa, hw, h.retract hw]
-    have hmY := L.move_comp_mem (g := c.p) hmig Y
-    rw [hpm, hp'] at hmY
-    obtain ⟨Z, hZ, -⟩ := Option.bind_eq_some_iff.mp hmY.symm
-    show ((L.lift c).f Orient.host X).isSome = true
-    rw [L.lift_f, L.move_comp hp']
-    show (L.move c.mig Y).isSome = true
-    rw [hZ]
-    rfl
   writes := L.lift_writes h.writes
+  sloc := L.sloc h.sloc h.retract hk
+
+/-- **The lift keeps the core laws** where the migration of the element keeps its member. -/
+theorem lawfulCore {c : Codec V M} (h : LawfulCore mem c) (hk : ∀ m, MigKeeps c (mem · = m)) :
+    LawfulCore mem (L.lift c) :=
+  lawfulCore_of_le fun n => (L.lawfulLe (h.le n) hk).mono (Nat.le_succ n)
 
 /-- **The lift agrees one layer down**: a set is one layer above its elements. -/
 theorem agree {d : Nat} {c₁ c₂ : Codec V M} (h : AgreeLe depth d c₁ c₂) :

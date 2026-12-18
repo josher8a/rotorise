@@ -121,7 +121,7 @@ theorem align_of_slots {α : Type} {cs : List (Codec V M)} {tail : Option (Codec
 /-! #### The clauses of the codec laws, position by position over the codec row -/
 
 theorem zip_roundTrip : ∀ (ds : List (Codec V M)) (vs : List V) (as : List V),
-    (∀ c ∈ ds, LawfulCore member c) → ds.length = vs.length →
+    (∀ c ∈ ds, ∀ t a, c.e t = some a → c.p a = some t) → ds.length = vs.length →
     traverse (fun cv : Codec V M × V => cv.1.e cv.2) (ds.zip vs) = some as →
     traverse (fun ca : Codec V M × V => ca.1.p ca.2) (ds.zip as) = some vs
   | [], vs, as, _, hlen, h => by simp_all [List.eq_nil_of_length_eq_zero hlen.symm]
@@ -130,7 +130,7 @@ theorem zip_roundTrip : ∀ (ds : List (Codec V M)) (vs : List V) (as : List V),
       rw [List.zip_cons_cons, traverse_cons] at h
       obtain ⟨a, ha, has⟩ := Option.bind_eq_some_iff.mp h
       obtain ⟨as', has', rfl⟩ := Option.map_eq_some_iff.mp has
-      rw [List.zip_cons_cons, traverse_cons, (hd d (by simp)).retract ha,
+      rw [List.zip_cons_cons, traverse_cons, hd d (by simp) _ _ ha,
         zip_roundTrip ds vs as' (fun c hc => hd c (by simp [hc])) (by simpa using hlen) has']
       rfl
 
@@ -210,7 +210,8 @@ theorem tuple_retract (hd : ∀ c ∈ cs, LawfulCore member c) (htl : ∀ c ∈ 
   have hn : as.length = vs.length := by
     rw [← traverse_length _ _ htr, List.length_zip, hlen, Nat.min_self]
   exact Option.bind_eq_some_iff.mpr ⟨_, align_of_slots hs hn,
-    zip_roundTrip ds vs as (slots_all hd htl hs) hlen htr⟩
+    zip_roundTrip ds vs as (slots_all (fun c h _ _ => (hd c h).retract)
+      (fun c h _ _ => (htl c h).retract) hs) hlen htr⟩
 
 end Tuple
 
@@ -385,8 +386,8 @@ variable {pre : List (Codec V M)} {sp : Option (Codec V M)} {suf : List (Codec V
 
 /-- (R) for the payload pair: realign the written row against the same codecs, then read
     back position by position. -/
-theorem list_retract (hpre : ∀ c ∈ pre, LawfulCore member c) (hsp : ∀ c ∈ sp, LawfulCore member c)
-    (hsuf : ∀ c ∈ suf, LawfulCore member c) :
+theorem list_retract (hpre : ∀ c ∈ pre, ∀ t a, c.e t = some a → c.p a = some t)
+    (hsp : ∀ c ∈ sp, ∀ t a, c.e t = some a → c.p a = some t) (hsuf : ∀ c ∈ suf, ∀ t a, c.e t = some a → c.p a = some t) :
     ∀ vs as, (alignL pre sp suf vs).bind (traverse fun cv => cv.1.e cv.2) = some as →
       (alignL pre sp suf as).bind (traverse fun ca => ca.1.p ca.2) = some vs := by
   intro vs as hE

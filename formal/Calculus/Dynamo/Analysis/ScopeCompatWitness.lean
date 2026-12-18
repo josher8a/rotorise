@@ -343,15 +343,18 @@ theorem Closed.typed_shoutField {α : Table} : shoutField.Typed α := fun i => m
   | ⟨1, _⟩ => typed_shoutOlderBody _ _ _
 
 /-- `shoutField` meets its core obligations: the adapter of the stored `held` cancels over the
-    literal, and a `legacy` and an object owe nothing. -/
+    literal, a `legacy` and an object owe nothing at a stage, and no slot is a fill. -/
 theorem Closed.obligationsCore_shoutField : shoutField.ObligationsCore swTable :=
-  fun _ _ i => match i with
-  | ⟨0, _⟩ => trivial
-  | ⟨1, _⟩ => ⟨fun p => by
-      cases p
-      · exact ⟨fun q => q.elim, trivial⟩
-      · exact ⟨fun p => by cases p <;> exact ⟨fun q => q.elim, trivial⟩,
-          ⟨Closed.iso_shout, trivial⟩, fun _ _ => rfl⟩, trivial⟩
+  ⟨fun i => match i with
+    | ⟨0, _⟩ => rfl
+    | ⟨1, _⟩ => trivial,
+   fun _ _ i => match i with
+    | ⟨0, _⟩ => trivial
+    | ⟨1, _⟩ => ⟨fun p => by
+        cases p
+        · exact ⟨fun q => q.elim, trivial, rfl⟩
+        · exact ⟨fun p => by cases p <;> exact ⟨fun q => q.elim, trivial, rfl⟩,
+            ⟨⟨Closed.iso_shout, trivial⟩, fun _ _ => rfl⟩, rfl⟩, trivial⟩⟩
 
 /-- **An older reading below a field keeps the core laws**: `Closed.soundCore` reaches a `legacy`
     below the top of the codec. -/
