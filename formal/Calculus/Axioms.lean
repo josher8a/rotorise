@@ -62,13 +62,6 @@ import Calculus.Alg.System
 import Calculus.Alg.Inverse
 import Calculus.Alg.Select
 import Calculus.Alg.Retract.Basic
-import Calculus.Alg.Retract.Lists
-import Calculus.Alg.Retract.Primitives
-import Calculus.Alg.Retract.Squares
-import Calculus.Dynamo.Alg.Retract.Lists
-import Calculus.Dynamo.Alg.Retract.Objects
-import Calculus.Dynamo.Alg.Retract.Grounds
-import Calculus.Dynamo.Alg.Retract.Sets
 import Calculus.Dynamo.Lang.ScopeRetract
 import Calculus.Lang.Term
 import Calculus.Lang.Scope

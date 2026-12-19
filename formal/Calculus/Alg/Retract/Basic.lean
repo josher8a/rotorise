@@ -6,18 +6,11 @@ import Calculus.Alg.Codec
 A retract of the carrier `V` is two decidable subsets of `V`, the write domain `A` and the read
 domain `B`, a write from `A` to `B`, and a read from `B` to `A` that inverts the write. The retract
 carries no held set and no member. The encoding `Retract.codec` stamps the write domain as the held
-set and the top as the member, as `solve` does, so each comparison with a former of `Codec` is an
-equation of the maps `f`.
+set and the top as the member.
 
-* `Retract.codec_core`: the encoding of each retract meets the core laws. The core laws are no
-  premise of a construction on retracts: each retract has them by its type.
-* `Retract.ofCodec` reads a retract off a codec with the core laws, and `Retract.codec_ofCodec` is
-  the round trip at the maps. The round trip is whole at a codec in the form of `solve`
-  (`Retract.codec_ofCodec_eq`).
+* `Retract.ofCodec` reads a retract off a codec with the core laws.
 * `Retract.Le` orders two retracts by restriction: the domains grow, and the maps agree on the
-  smaller domains. The order is the inclusion of the two graphs of the encoding.
-* `Retract.Bij`: the retract is a bijection. The encoding meets the full laws exactly where the
-  retract is a bijection.
+  smaller domains.
 * `Retract.core`: the greatest retract inside a codec (`Retract.le_core`). Its maps are the maps of
   the codec exactly where the codec meets the retraction and the canonicity (`Retract.core_maps_iff`).
 -/
@@ -124,16 +117,6 @@ theorem codec_e_isSome {v : V} : ((r.codec (M := M)).e v).isSome = r.A v := by
   simp only [codec, Codec.ofEP_e]
   rcases Bool.eq_false_or_eq_true (r.A v) with h | h <;> simp [h]
 
-/-- **The encoding of each retract meets the core laws.** The member law holds at the top. -/
-theorem codec_core (r : Retract V) (member : V → M) : LawfulCore member r.codec where
-  retract he := by
-    obtain ⟨hA, rfl⟩ := codec_e.mp he
-    exact codec_p.mpr ⟨et_B hA, pt_et hA⟩
-  canon hp := by
-    obtain ⟨hB, rfl⟩ := codec_p.mp hp
-    rw [codec_e_isSome]; exact pt_A hB
-  writes hμ := nomatch hμ
-
 /-- **The retract of a codec with the core laws**: the write domain and the read domain are the
     domains of the two maps. -/
 def ofCodec (c : Codec V M) {member : V → M} (h : LawfulCore member c) : Retract V where
@@ -145,28 +128,6 @@ def ofCodec (c : Codec V M) {member : V → M} (h : LawfulCore member c) : Retra
     show (c.p ((c.e s.1).get s.2)).get _ = s.1
     simp [h.retract (Option.some_get s.2).symm])
 
-/-- **The round trip**: the encoding of the retract of a codec has the maps of the codec. -/
-theorem codec_ofCodec (c : Codec V M) {member : V → M} (h : LawfulCore member c) :
-    ((ofCodec c h).codec (M := M)).f = c.f := by
-  funext o x
-  cases o using Orient.both
-  · show (if (c.e x).isSome = true then some ((ofCodec c h).et x) else none) = c.e x
-    rcases Bool.eq_false_or_eq_true ((c.e x).isSome) with hs | hs
-    · rw [if_pos hs, et_of (r := ofCodec c h) hs]; exact Option.some_get hs
-    · rw [if_neg (by simp [hs])]; exact (Option.not_isSome_iff_eq_none.mp (by simp [hs])).symm
-  · show (if (c.p x).isSome = true then some ((ofCodec c h).pt x) else none) = c.p x
-    rcases Bool.eq_false_or_eq_true ((c.p x).isSome) with hs | hs
-    · rw [if_pos hs, pt_of (r := ofCodec c h) hs]; exact Option.some_get hs
-    · rw [if_neg (by simp [hs])]; exact (Option.not_isSome_iff_eq_none.mp (by simp [hs])).symm
-
-/-- **The round trip is whole** at a codec whose held set is its write domain and whose member is
-    the top, which is the form of `solve`. -/
-theorem codec_ofCodec_eq (c : Codec V M) {member : V → M} (h : LawfulCore member c)
-    (hT : ∀ v, c.T v ↔ (c.e v).isSome = true) (hμ : c.μ = none) : (ofCodec c h).codec = c := by
-  have hf := codec_ofCodec c h
-  exact Codec.ext (funext fun v => propext (hT v).symm) hμ.symm (congrFun hf Orient.host)
-    (congrFun hf Orient.dual)
-
 /-! ## The order by restriction -/
 
 /-- **The order by restriction**: the domains of the smaller retract are inside the domains of the
@@ -176,60 +137,6 @@ structure Le (r r' : Retract V) : Prop where
   e : ∀ v, r.A v = true → r'.et v = r.et v
   B : ∀ a, r.B a = true → r'.B a = true
   p : ∀ a, r.B a = true → r'.pt a = r.pt a
-
-/-- The order is reflexive. -/
-theorem Le.refl (r : Retract V) : r.Le r :=
-  ⟨fun _ h => h, fun _ _ => rfl, fun _ h => h, fun _ _ => rfl⟩
-
-/-- The order is transitive. -/
-theorem Le.trans {r₁ r₂ r₃ : Retract V} (h₁ : r₁.Le r₂) (h₂ : r₂.Le r₃) : r₁.Le r₃ :=
-  ⟨fun v h => h₂.A v (h₁.A v h), fun v h => (h₂.e v (h₁.A v h)).trans (h₁.e v h),
-    fun a h => h₂.B a (h₁.B a h), fun a h => (h₂.p a (h₁.B a h)).trans (h₁.p a h)⟩
-
-/-- **The order is the inclusion of the graphs of the encoding**, at each orientation. -/
-theorem Le.graph {r r' : Retract V} (h : r.Le r') {o : Orient} {x y : V}
-    (hf : (r.codec (M := M)).f o x = some y) : (r'.codec (M := M)).f o x = some y := by
-  cases o using Orient.both
-  · obtain ⟨hA, rfl⟩ := codec_e.mp hf
-    exact codec_e.mpr ⟨h.A x hA, h.e x hA⟩
-  · obtain ⟨hB, rfl⟩ := codec_p.mp hf
-    exact codec_p.mpr ⟨h.B x hB, h.p x hB⟩
-
-/-- **The empty retract**: the two domains are empty. -/
-def empty : Retract V where
-  A _ := false
-  B _ := false
-  e s := absurd s.2 Bool.false_ne_true
-  p d := absurd d.2 Bool.false_ne_true
-  retract s := absurd s.2 Bool.false_ne_true
-
-/-! ## The full laws -/
-
-/-- **The bijection**: the write of the read is the identity on the read domain. -/
-def Bij (r : Retract V) : Prop := ∀ a, r.B a = true → r.et (r.pt a) = a
-
-/-- The bijection, on the maps of the retract. -/
-theorem bij_iff (r : Retract V) : r.Bij ↔ ∀ d, r.e (r.p d) = d := by
-  constructor
-  · intro h d
-    have := h d.1 d.2
-    rw [pt_of d.2, et_of (r.p d).2] at this
-    exact Subtype.ext this
-  · intro h a ha
-    rw [pt_of ha, et_of (r.p ⟨a, ha⟩).2]
-    exact congrArg Subtype.val (h ⟨a, ha⟩)
-
-/-- **The encoding meets the full laws exactly where the retract is a bijection.** -/
-theorem lawful_codec_iff (r : Retract V) (member : V → M) :
-    Lawful member (r.codec (M := M)) ↔ r.Bij := by
-  constructor
-  · intro h a ha
-    have := h.canon (codec_p.mpr ⟨ha, rfl⟩)
-    exact (codec_e.mp this).2
-  · intro h
-    refine Lawful.ofRC (codec_core r member).retract (fun hp => ?_) (codec_core r member).writes
-    obtain ⟨hB, rfl⟩ := codec_p.mp hp
-    exact codec_e.mpr ⟨pt_A hB, h _ hB⟩
 
 /-! ## The core of a codec -/
 

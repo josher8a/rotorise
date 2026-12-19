@@ -15,9 +15,6 @@ import Calculus.Alg.Select
 import Calculus.Alg.Converse
 import Calculus.Alg.System
 import Calculus.Alg.Retract.Basic
-import Calculus.Alg.Retract.Lists
-import Calculus.Alg.Retract.Primitives
-import Calculus.Alg.Retract.Squares
 import Calculus.Lang.Term
 import Calculus.Lang.Scope
 import Calculus.Lang.ScopeDisjoint
@@ -51,10 +48,6 @@ import Calculus.Dynamo.Alg.Sums
 import Calculus.Dynamo.Alg.Carriers
 import Calculus.Dynamo.Alg.Lawful
 import Calculus.Dynamo.Alg.Frontier
-import Calculus.Dynamo.Alg.Retract.Lists
-import Calculus.Dynamo.Alg.Retract.Objects
-import Calculus.Dynamo.Alg.Retract.Grounds
-import Calculus.Dynamo.Alg.Retract.Sets
 import Calculus.Dynamo.Lang.Term
 import Calculus.Dynamo.Alg.Recursion
 import Calculus.Dynamo.Lang.ScopeSound
