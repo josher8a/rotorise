@@ -1,22 +1,27 @@
 import Calculus.Alg.Retract.Bound
 import Calculus.Dynamo.Alg.Retract.Lists
 import Calculus.Dynamo.Alg.Retract.Objects
+import Calculus.Dynamo.Alg.Retract.Sets
+import Calculus.Dynamo.Alg.Retract.Grounds
 import Calculus.Dynamo.Alg.Recursion
 
 /-!
-# The guarded formers at the DynamoDB carrier
+# The contractive formers at the DynamoDB carrier
 
-Each former here is `Retract.Guarded` at the depth `Attr.depth`: its domains read its children only
-below the depth of the value. An operator built from these formers and the primitives is in the
-class `Retract.Cls`, so `Retract.bounded_of_cls` gives its bound.
+Each former here is `Retract.Contractive` at the depth `Attr.depth` and a `Retract.MonoFormer`: its
+domains read its children only below the depth of the value. An operator built from these formers
+and the primitives is in the class `Retract.Cls`, so one derivation gives its monotonicity and its
+bound through `Retract.bounded_of_cls`.
 
-* `listRetract_guarded`: the positional list over a shape of indices. The list and the tuple are
-  one primitive, so one theorem covers both.
-* `listSelf_bounded`: the scope of a list of itself is bounded at `depth v + 1`.
-* `objectRetract_guarded`: the object over a table of fields on indices and a rest. `D` bounds the
-  depth of each fill constant.
-* `kidsScope_bounded`: an object with a fill field that holds a list of the object itself is
-  bounded at `depth v + 2 + 1`, where the fill constant gives `D = 2`.
+* `listRetract_guarded`: the positional list over a shape of indices is guarded. The list and the
+  tuple are one primitive, so one theorem covers both.
+* `objectRetract_guarded`: the object over a table of fields on indices and a rest is guarded. `D`
+  bounds the depth of each fill constant.
+* `setRetract_contractive`: the set is contractive at `D = 0`. Its write domain reads the write map
+  of its child, so the set is not guarded at any `D` (`setRetract_not_guarded`).
+* `listSelf_bounded`, `kidsScope_bounded` and `listSet_bounded`: a list of itself, an object with a
+  fill field that holds a list of the object, and a list of sets of itself, each bounded by one
+  derivation.
 -/
 
 namespace Calculus
@@ -66,12 +71,27 @@ theorem listRetract_guarded {ι : Type} (pre suf : List ι) (sp : Option ι) (D 
   B _ _ a h _ ha := listRetract.dom_transfer pre suf sp (sel := fun b => b.B) (sel' := fun b => b.B)
     a h ha
 
-/-- The scope of a list of itself is bounded at `depth v + 1`. -/
+/-- Two families of children, in the order of the children, map a list of indices in that order. -/
+theorem listRetract.forall₂_map {ι : Type} {rs rs' : ι → Retract Attr}
+    (h : ∀ i, (rs i).Le (rs' i)) : ∀ is : List ι, List.Forall₂ Retract.Le (is.map rs) (is.map rs')
+  | [] => List.Forall₂.nil
+  | i :: is => List.Forall₂.cons (h i) (listRetract.forall₂_map h is)
+
+/-- The list over a shape of indices is monotone in its children. -/
+theorem listRetract_monoFormer {ι : Type} (pre suf : List ι) (sp : Option ι) :
+    Retract.MonoFormer fun rs => listRetract (pre.map rs) (sp.map rs) (suf.map rs) :=
+  fun _ _ h => listRetract_mono (listRetract.forall₂_map h pre)
+    (by cases sp with | none => exact Option.Rel.none | some i => exact Option.Rel.some (h i))
+    (listRetract.forall₂_map h suf)
+
+/-- **A list of itself** is monotone and bounded at `depth v + 1`, by one derivation. -/
 theorem listSelf_bounded :
-    Retract.Bounded (fun r => listRetract [] (some r) []) fun v => Attr.depth v + 0 + 1 :=
+    Retract.Mono (fun r => listRetract [] (some r) []) ∧
+      Retract.Bounded (fun r => listRetract [] (some r) []) fun v => Attr.depth v + 0 + 1 :=
   Retract.bounded_of_cls (d := Attr.depth) (D := 0) (Retract.Cls.guard (ι := Unit)
     (fun rs => listRetract (([] : List Unit).map rs) ((some ()).map rs) (([] : List Unit).map rs))
-    (listRetract_guarded [] [] (some ()) 0) (g := fun _ => false) (fun _ => Retract.Cls.ref ()))
+    (Retract.contractive_of_guarded (listRetract_guarded [] [] (some ()) 0))
+    (listRetract_monoFormer [] [] (some ())) (g := fun _ => false) (fun _ => Retract.Cls.ref ()))
 
 namespace objectRetract
 
@@ -181,6 +201,26 @@ theorem objectRetract_guarded {ι : Type} (T : MapOf (Field ι)) (rest : Option 
             show (wa || (rs' i).A c) = true
             rw [hA i c (by omega) hc', Bool.or_true]
 
+/-- A table mapped by two families of children, in the order of the children. -/
+theorem objectRetract.tableLe_map {ι : Type} (T : MapOf (Field ι)) {rs rs' : ι → Retract Attr}
+    (h : ∀ i, (rs i).Le (rs' i)) :
+    objectRetract.TableLe (T.map (Field.map rs)) (T.map (Field.map rs')) := by
+  intro k
+  rw [MapOf.at_map, MapOf.at_map]
+  cases T.at k with
+  | none => trivial
+  | some f =>
+    cases f with
+    | req i => exact h i
+    | opt i => exact h i
+    | fill i c => exact ⟨h i, rfl⟩
+
+/-- The object over a table of fields on indices and a rest is monotone in its children. -/
+theorem objectRetract_monoFormer {ι : Type} (T : MapOf (Field ι)) (rest : Option ι) :
+    Retract.MonoFormer fun rs => objectRetract (T.map (Field.map rs)) (rest.map rs) :=
+  fun _ _ h => objectRetract_mono (objectRetract.tableLe_map T h) rfl
+    (by cases rest with | none => trivial | some i => exact h i)
+
 /-- The table of one fill field `kids` over the one child, with the empty list as its constant. -/
 def kidsTable : MapOf (Field Unit) := ⟨{"kids"}, fun _ => .fill () (.l [])⟩
 
@@ -195,17 +235,136 @@ theorem kidsTable_fill : ∀ k i c, kidsTable.at k = some (.fill i c) → Attr.d
   have hc : Attr.l [] = c := (Field.fill.inj hg).2
   rw [← hc]; exact Nat.le_refl _
 
-/-- **The recursive object is bounded** at `depth v + 2 + 1`: the class holds the object over the
-    list of the scope, and the fill constant gives `D = 2`. -/
-theorem kidsScope_bounded : Retract.Bounded kidsScope fun v => Attr.depth v + 2 + 1 :=
+/-- **The recursive object** is monotone and bounded at `depth v + 2 + 1`, by one derivation: the
+    class holds the object over the list of the scope, and the fill constant gives `D = 2`. -/
+theorem kidsScope_bounded :
+    Retract.Mono kidsScope ∧ Retract.Bounded kidsScope fun v => Attr.depth v + 2 + 1 :=
   Retract.bounded_of_cls (d := Attr.depth) (D := 2)
     (Retract.Cls.guard (ι := Unit)
       (fun rs => objectRetract (kidsTable.map (Field.map rs)) ((none : Option Unit).map rs))
-      (objectRetract_guarded kidsTable none 2 kidsTable_fill) (g := fun _ => true)
-      (t := fun _ m => listRetract [] (some (Retract.stage kidsScope m)) [])
+      (Retract.contractive_of_guarded (objectRetract_guarded kidsTable none 2 kidsTable_fill))
+      (objectRetract_monoFormer kidsTable none) (g := fun _ => true)
+      (E := fun _ s => listRetract [] (some (s ())) [])
       (fun _ => Retract.Cls.guard (ι := Unit)
         (fun rs => listRetract (([] : List Unit).map rs) ((some ()).map rs) (([] : List Unit).map rs))
-        (listRetract_guarded [] [] (some ()) 2) (g := fun _ => false)
+        (Retract.contractive_of_guarded (listRetract_guarded [] [] (some ()) 2))
+        (listRetract_monoFormer [] [] (some ())) (g := fun _ => false)
         (fun _ => Retract.Cls.ref ())))
+
+/-! ## The set -/
+
+namespace setRetract
+
+/-- The elements of a stored set are shallower than the set. -/
+theorem projS_depth {v : Attr} {X : Finset Attr} (h : projS v = some X) :
+    ∀ w ∈ X, Attr.depth w < Attr.depth v := by
+  intro w hw
+  cases v with
+  | ss S => obtain ⟨x, -, hx⟩ := (mem_setImage h w).mp hw; cases hx; simp [Attr.depth]
+  | ns S => obtain ⟨x, -, hx⟩ := (mem_setImage h w).mp hw; cases hx; simp [Attr.depth]
+  | bs S => obtain ⟨x, -, hx⟩ := (mem_setImage h w).mp hw; cases hx; simp [Attr.depth]
+  | _ => cases h
+
+end setRetract
+
+open setRetract in
+/-- **The set is a contractive former** at `D = 0`: an element of a set is shallower than the
+    set, and the order `Retract.Le` keeps the maps of the child on its domains. -/
+theorem setRetract_contractive :
+    Retract.Contractive Attr.depth 0 fun rs : Unit → Retract Attr => setRetract (rs ()) where
+  A rs rs' v hle hA hv := by
+    have hv' : qA setIso (lift (rs ())) v = true := hv
+    show qA setIso (lift (rs' ())) v = true
+    unfold qA at hv' ⊢
+    cases hp : setIso.proj v with
+    | none => rw [hp] at hv'; cases hv'
+    | some X =>
+      rw [hp] at hv'
+      obtain ⟨hl, he⟩ := Bool.and_eq_true_iff.mp hv'
+      have hall : ∀ w ∈ X, (rs ()).A w = true := of_decide_eq_true hl
+      have hall' : ∀ w ∈ X, (rs' ()).A w = true :=
+        fun w hw => hA () w (projS_depth hp w hw) (hall w hw)
+      have himg : (lift (rs' ())).et X = (lift (rs ())).et X := by
+        rw [lift_et hall', lift_et hall]
+        exact Finset.image_congr fun w hw => ((hle ()).e w (hall' w hw)).symm
+      refine Bool.and_eq_true_iff.mpr ⟨decide_eq_true hall', ?_⟩
+      rw [himg]; exact he
+  B rs rs' a hle hB _ ha := by
+    have ha' : qB setIso (lift (rs ())) a = true := ha
+    show qB setIso (lift (rs' ())) a = true
+    unfold qB at ha' ⊢
+    cases hp : setIso.proj a with
+    | none => rw [hp] at ha'; cases ha'
+    | some Y =>
+      rw [hp] at ha'
+      simp only [Bool.and_eq_true] at ha' ⊢
+      obtain ⟨⟨hl, hP⟩, hEP⟩ := ha'
+      have hall : ∀ y ∈ Y, (rs ()).B y = true := of_decide_eq_true hl
+      have hall' : ∀ y ∈ Y, (rs' ()).B y = true :=
+        fun y hy => hB () y (projS_depth hp y hy) (hall y hy)
+      have hpt : (lift (rs' ())).pt Y = (lift (rs ())).pt Y := by
+        rw [lift_pt hall', lift_pt hall]
+        exact Finset.image_congr fun y hy => ((hle ()).p y (hall' y hy)).symm
+      have hZ : ∀ z ∈ Y.image (rs ()).pt, (rs' ()).A z = true := fun z hz => by
+        obtain ⟨y, hy, rfl⟩ := Finset.mem_image.mp hz
+        rw [(hle ()).p y (hall' y hy)]; exact Retract.pt_A (hall' y hy)
+      have het : (lift (rs' ())).et ((lift (rs' ())).pt Y) =
+          (lift (rs ())).et ((lift (rs ())).pt Y) := by
+        rw [hpt, lift_pt hall, lift_et hZ, lift_et fun z hz => (hle ()).A z (hZ z hz)]
+        exact Finset.image_congr fun z hz => ((hle ()).e z (hZ z hz)).symm
+      exact ⟨⟨decide_eq_true hall', by rw [hpt]; exact hP⟩, by rw [het]; exact hEP⟩
+
+/-- The set is monotone in its child. -/
+theorem setRetract_monoFormer :
+    Retract.MonoFormer fun rs : Unit → Retract Attr => setRetract (rs ()) :=
+  fun _ _ h => setRetract_mono (h ())
+
+namespace setRetract
+
+/-- The swap of the string `"x"` and the attribute `true`, the identity elsewhere. -/
+def swapX (v : Attr) : Attr :=
+  if v = .s "x" then .bool true else if v = .bool true then .s "x" else v
+
+/-- The swap as a total retract: its write domain is the write domain of `idRetract`. -/
+def swapRetract : Retract Attr :=
+  Retract.ofTotal (fun _ => true) (fun _ => true) swapX swapX (fun _ _ => rfl) (fun _ _ => rfl)
+    (fun v _ => by
+      rcases Decidable.em (v = .s "x") with hx | hx
+      · rw [hx]; decide
+      · rcases Decidable.em (v = .bool true) with hb | hb
+        · rw [hb]; decide
+        · unfold swapX; rw [if_neg hx, if_neg hb, if_neg hx, if_neg hb])
+
+/-- The set `{"x"}`. -/
+def setX : Attr := .ss (NEFinset.of "x" ∅)
+
+end setRetract
+
+open setRetract in
+/-- **The set is not a guarded former** at any `D`: the identity and the swap have one write
+    domain, and the set over the identity writes `{"x"}`, where the set over the swap writes no
+    set, because `true` is no member of a stored set. -/
+theorem setRetract_not_guarded (D : Nat) :
+    ¬ Retract.Guarded Attr.depth D fun rs : Unit → Retract Attr => setRetract (rs ()) := fun h => by
+  have hdom : (setRetract idRetract).A setX = true ∧ (setRetract swapRetract).A setX = false := by
+    decide
+  have := h.A (fun _ => idRetract) (fun _ => swapRetract) setX (fun _ _ _ hw => hw) hdom.1
+  rw [hdom.2] at this
+  exact absurd this Bool.false_ne_true
+
+/-- **A list of sets of itself** is monotone and bounded at `depth v + 1`, by one derivation: a
+    system that holds a set. -/
+theorem listSet_bounded :
+    Retract.Mono (fun r => listRetract [] (some (setRetract r)) []) ∧
+      Retract.Bounded (fun r => listRetract [] (some (setRetract r)) []) fun v =>
+        Attr.depth v + 0 + 1 :=
+  Retract.bounded_of_cls (d := Attr.depth) (D := 0)
+    (Retract.Cls.guard (ι := Unit)
+      (fun rs => listRetract (([] : List Unit).map rs) ((some ()).map rs) (([] : List Unit).map rs))
+      (Retract.contractive_of_guarded (listRetract_guarded [] [] (some ()) 0))
+      (listRetract_monoFormer [] [] (some ())) (g := fun _ => true)
+      (E := fun _ s => setRetract (s ()))
+      (fun _ => Retract.Cls.guard (ι := Unit) (fun rs => setRetract (rs ())) setRetract_contractive
+        setRetract_monoFormer (g := fun _ => false) (fun _ => Retract.Cls.ref ())))
 
 end Calculus
