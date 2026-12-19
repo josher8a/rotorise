@@ -164,6 +164,20 @@ theorem traverse_mem_input {P : α → Prop} (hP : ∀ x y, f x = some y → P x
     (h : traverse f xs = some ys) : ∀ x ∈ xs, P x :=
   fun _ hx => let ⟨_, _, hf⟩ := (traverse_eq_some.mp h).mem_left hx; hP _ _ hf
 
+/-- A traversal of a zip succeeds where each entry accepts the datum at its position. -/
+theorem traverse_zip_isSome {F : γ × α → Option β} {cs : List γ} {xs : List α}
+    (h : List.Forall₂ (fun c x => (F (c, x)).isSome) cs xs) : (traverse F (cs.zip xs)).isSome :=
+  traverse_isSome_of_all fun _ hp => (List.forall₂_iff_zip.mp h).2 hp
+
+/-- A traversal of a zip of two lists of one length succeeds only where each entry accepts the
+    datum at its position. -/
+theorem forall₂_of_traverse_zip {F : γ × α → Option β} {cs : List γ} {xs : List α}
+    (hl : cs.length = xs.length) (h : (traverse F (cs.zip xs)).isSome) :
+    List.Forall₂ (fun c x => (F (c, x)).isSome) cs xs :=
+  let ⟨_, hys⟩ := Option.isSome_iff_exists.mp h
+  List.forall₂_iff_zip.mpr ⟨hl, fun hp =>
+    traverse_mem_input (P := fun p => (F p).isSome) (fun _ _ hy => by simp [hy]) hys _ hp⟩
+
 end Traverse
 
 /-- A property of each image under `g` holds at each element of `x?.map g`. A uniform tail is

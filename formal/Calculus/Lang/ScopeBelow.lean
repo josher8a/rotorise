@@ -668,30 +668,6 @@ theorem forall₂_append_inv {X Y : Type} {R : X → Y → Prop} :
     let ⟨ys₁, ys₂, e, h₁, h₂⟩ := forall₂_append_inv h
     ⟨_ :: ys₁, ys₂, by rw [e]; rfl, .cons hxy h₁, h₂⟩
 
-/-- A traversal of a zip that succeeds accepts each position of the row. -/
-theorem forall₂_of_trav :
-    ∀ (row : List (Mean.C S.sig)) (xs : List (Mean.V (B := S.sig))), row.length = xs.length →
-      (traverse (fun cx : Mean.C S.sig × Mean.V (B := S.sig) => cx.1.f o cx.2)
-        (row.zip xs)).isSome = true →
-      List.Forall₂ (fun c x => (c.f o x).isSome = true) row xs
-  | [], [], _, _ => .nil
-  | [], _ :: _, h, _ => nomatch h
-  | _ :: _, [], h, _ => nomatch h
-  | c :: cs, x :: xs, h, ht => by
-    rw [List.zip_cons_cons, traverse_cons_isSome, Bool.and_eq_true] at ht
-    exact .cons ht.1 (forall₂_of_trav cs xs (by simpa using h) ht.2)
-
-/-- A traversal of a zip succeeds where each position of the row accepts its datum. -/
-theorem trav_of_forall₂ {row : List (Mean.C S.sig)} {xs : List (Mean.V (B := S.sig))}
-    (h : List.Forall₂ (fun c x => (c.f o x).isSome = true) row xs) :
-    (traverse (fun cx : Mean.C S.sig × Mean.V (B := S.sig) => cx.1.f o cx.2)
-      (row.zip xs)).isSome = true := by
-  induction h with
-  | nil => rfl
-  | cons hc _ ih =>
-    rw [List.zip_cons_cons, traverse_cons_isSome, Bool.and_eq_true]
-    exact ⟨hc, ih⟩
-
 omit [Sem S] in
 /-- A graph that `noLeafB` admits has no leaf. -/
 theorem noLeaf_of_noLeafB {N : Nat} {t : Graph S.sig N} (h : noLeafB t = true) : NoLeaf t :=
@@ -953,7 +929,7 @@ theorem list_out {N : Nat} (φ : Graph S.sig N → Mean.C S.sig) {n m : Nat}
       split at hv
       · next hlen =>
         simp only [Option.map_some, Option.bind_some] at hv
-        have hF := forall₂_of_trav _ xs (by rw [List.length_append]; exact hlen.symm) hv
+        have hF := forall₂_of_traverse_zip (by rw [List.length_append]; exact hlen.symm) hv
         refine ⟨L, xs, hL, hx, ?_⟩
         have e : rowL (fun p => φ (a p)) = (List.ofFn fun p => φ (a (.inl p))) ++
             List.ofFn fun p => φ (a (.inr (.inr p))) := rfl
@@ -984,7 +960,7 @@ theorem list_at {N : Nat} (φ : Graph S.sig N → Mean.C S.sig) {n m : Nat}
     rw [rowL_length] at hlen
     rw [if_pos (by simp; omega)]
     simp only [Option.map_some, Option.bind_some]
-    apply trav_of_forall₂
+    apply traverse_zip_isSome
     have e : rowL (fun p => φ (b p)) = (List.ofFn fun p => φ (b (.inl p))) ++
         List.ofFn fun p => φ (b (.inr (.inr p))) := rfl
     rw [← e, rowL_map b φ]

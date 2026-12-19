@@ -1444,20 +1444,6 @@ theorem slotsL_eq_rowOfG {V M : Type} (pre : List (Codec V M)) (sp : Option (Cod
         rw [show n - suf.length - pre.length - 0 = n - pre.length - suf.length by omega]
 
 omit [Leaf S.sig] [Shapes S] in
-/-- A traversal of a zip that succeeds accepts each position. -/
-theorem zipP_of_traverse {V M : Type} {o : Orient} :
-    ∀ (row : List (Codec V M)) (xs : List V), row.length = xs.length →
-      (traverse (fun cx : Codec V M × V => cx.1.f o cx.2) (row.zip xs)).isSome = true →
-        zipP (row.map fun c u => (c.f o u).isSome) xs = true
-  | [], [], _, _ => rfl
-  | [], _ :: _, h, _ => nomatch h
-  | _ :: _, [], h, _ => nomatch h
-  | c :: cs, x :: xs, h, ht => by
-      rw [List.zip_cons_cons, traverse_cons_isSome, Bool.and_eq_true] at ht
-      simp only [List.map_cons, zipP, Bool.and_eq_true]
-      exact ⟨ht.1, zipP_of_traverse cs xs (by simpa using h) ht.2⟩
-
-omit [Leaf S.sig] [Shapes S] in
 /-- **A list codec accepts a datum through the row of its shape.** -/
 theorem list_acc (L : ListA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d)
     {pre suf : List (Mean.C S.sig)} {sp : Option (Mean.C S.sig)} {v : Mean.V (B := S.sig)}
@@ -1477,8 +1463,12 @@ theorem list_acc (L : ListA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.m
     | some row =>
       rw [hs] at h
       simp only [Option.map_some, Option.bind_some] at h
-      exact ⟨row, by rw [← slotsL_eq_rowOfG]; exact hs,
-        zipP_of_traverse row xs (slotsL_length _ _ _ _ _ hs) h⟩
+      refine ⟨row, by rw [← slotsL_eq_rowOfG]; exact hs, ?_⟩
+      have hF := forall₂_of_traverse_zip (slotsL_length _ _ _ _ _ hs) h
+      clear h hs hx
+      induction hF with
+      | nil => rfl
+      | cons hc _ ih => simp only [List.map_cons, zipP, Bool.and_eq_true]; exact ⟨hc, ih⟩
 
 omit [Leaf S.sig] [Shapes S] in
 /-- A map inside a count of zero or one is the map of the result. -/

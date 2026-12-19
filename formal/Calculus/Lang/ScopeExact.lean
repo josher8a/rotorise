@@ -259,17 +259,6 @@ theorem forall₂_wit {NL NR : Nat} {dL : GSys τ NL} {dR : GSys τ NR} {rowL : 
     exact ⟨v :: xs, .cons h1 a, .cons h2 b⟩
 
 omit [Leaf S.sig] in
-/-- A traversal of codecs that each accept their datum succeeds. -/
-theorem traverse_isSome_of_forall₂ {cs : List (Mean.C S.sig)} {xs : List (Mean.V (B := S.sig))}
-    (h : List.Forall₂ (fun c x => (c.f o x).isSome = true) cs xs) :
-    (traverse (fun cx : Mean.C S.sig × Mean.V (B := S.sig) => cx.1.f o cx.2) (cs.zip xs)).isSome = true := by
-  induction h with
-  | nil => rfl
-  | cons hc _ ih =>
-    rw [List.zip_cons_cons, traverse_cons_isSome, Bool.and_eq_true]
-    exact ⟨hc, ih⟩
-
-omit [Leaf S.sig] in
 /-- **A list node accepts the list of data that its row accepts.** -/
 theorem list_accepts {N : Nat} (d : GSys τ N)
     {L : ListA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d}
@@ -291,7 +280,7 @@ theorem list_accepts {N : Nat} (d : GSys τ N)
   unfold alignL
   rw [slotsL_eq_rowOfG, rowOfG_listParts (mng τ d) a xs.length, hrow']
   simp only [Option.map_some, Option.bind_some]
-  exact traverse_isSome_of_forall₂ (List.forall₂_map_left_iff.mpr h)
+  exact traverse_zip_isSome (List.forall₂_map_left_iff.mpr h)
 
 omit [Leaf S.sig] in
 /-- **Two list nodes share a datum** where one common length has two rows of aligned shared
