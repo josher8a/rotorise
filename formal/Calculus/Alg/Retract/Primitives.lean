@@ -18,6 +18,9 @@ the primitive. The join is the one exception: it takes the read agreement of its
   `rd` where `rd` answers a value of the write domain.
 * `Retract.join` answers with the first arm that answers. The read agreement is the existence of
   the join; the write agreement is its monotonicity and its bijection.
+* `Retract.pull j lb` reads a retract `lb` of `W` through a partial isomorphism `j : PIso V W`. The
+  read is cut to the values whose written form embeds. The pull is monotone with no premise, and
+  keeps the bijection. `Ctor.piso` is the prism of a summand as a partial isomorphism.
 
 Each primitive is monotone for the order by restriction, under the premise that the probe of the
 primitive names. Each one keeps the bijection, or keeps the bijection exactly under a stated
@@ -399,6 +402,145 @@ theorem join_bij {r₁ r₂ : Retract V} {hR : ReadAgree r₁ r₂} (h₁ : r₁
       rcases Bool.eq_false_or_eq_true (r₁.A (r₂.pt a)) with hA₁ | hA₁
       · rw [if_pos hA₁, hW _ hA₁ (pt_A hB₂)]; exact h₂ a hB₂
       · rw [if_neg (ne_true_of_eq_false hA₁)]; exact h₂ a hB₂
+
+end Retract
+
+/-! ## The pull along a partial isomorphism -/
+
+/-- **A partial isomorphism** between `V` and `W`: each map inverts the other where it answers. -/
+structure PIso (V W : Type) where
+  proj : V → Option W
+  emb : W → Option V
+  emb_proj : ∀ {w v}, emb w = some v → proj v = some w
+  proj_emb : ∀ {v w}, proj v = some w → emb w = some v
+
+/-- **The prism as a partial isomorphism**: the projection is `out`, and the embedding is `into`,
+    total. -/
+def Ctor.piso {W : Type} (p : Ctor W V) : PIso V W where
+  proj := p.out
+  emb w := some (p.into w)
+  emb_proj h := by cases h; exact p.out_into _
+  proj_emb h := by rw [p.into_out h]
+
+namespace Retract
+
+section Pull
+variable {W : Type}
+
+/-- The write domain of the pull. -/
+def pull.writeDom (j : PIso V W) (lb : Retract W) (v : V) : Bool :=
+  match j.proj v with
+  | some X => lb.A X && (j.emb (lb.et X)).isSome
+  | none => false
+
+/-- The read domain of the pull: the read embeds, and its write embeds. -/
+def pull.readDom (j : PIso V W) (lb : Retract W) (a : V) : Bool :=
+  match j.proj a with
+  | some Y => lb.B Y && (j.emb (lb.pt Y)).isSome && (j.emb (lb.et (lb.pt Y))).isSome
+  | none => false
+
+/-- The write of the pull. -/
+def pull.writeMap (j : PIso V W) (lb : Retract W) (v : V) : V :=
+  match j.proj v with
+  | some X => (j.emb (lb.et X)).getD v
+  | none => v
+
+/-- The read of the pull. -/
+def pull.readMap (j : PIso V W) (lb : Retract W) (a : V) : V :=
+  match j.proj a with
+  | some Y => (j.emb (lb.pt Y)).getD a
+  | none => a
+
+/-- An embedded value projects back. -/
+theorem pull.emb_get {j : PIso V W} {w : W} (h : (j.emb w).isSome = true) {d : V} :
+    j.proj ((j.emb w).getD d) = some w := by
+  obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h
+  rw [hv]; exact j.emb_proj hv
+
+open pull in
+/-- **The pull of a retract along a partial isomorphism**. The read is cut to the values whose
+    written form embeds. Total, no premise. -/
+def pull (j : PIso V W) (lb : Retract W) : Retract V :=
+  ofTotal (writeDom j lb) (readDom j lb) (writeMap j lb) (readMap j lb)
+    (fun v h => by
+      unfold writeDom at h
+      cases hv : j.proj v with
+      | none => rw [hv] at h; cases h
+      | some X =>
+        rw [hv] at h
+        obtain ⟨hA, hE⟩ := Bool.and_eq_true_iff.mp h
+        unfold readDom writeMap; rw [hv]; simp only
+        rw [emb_get hE]; simp only
+        rw [pt_et hA, j.proj_emb hv, et_B hA]
+        simpa using hE)
+    (fun a h => by
+      unfold readDom at h
+      cases ha : j.proj a with
+      | none => rw [ha] at h; cases h
+      | some Y =>
+        rw [ha] at h
+        simp only [Bool.and_eq_true] at h
+        obtain ⟨⟨hB, hP⟩, hEP⟩ := h
+        unfold writeDom readMap; rw [ha]; simp only
+        rw [emb_get hP]; simp only
+        rw [pt_A hB]; simpa using hEP)
+    (fun v h => by
+      unfold writeDom at h
+      cases hv : j.proj v with
+      | none => rw [hv] at h; cases h
+      | some X =>
+        rw [hv] at h
+        obtain ⟨hA, hE⟩ := Bool.and_eq_true_iff.mp h
+        unfold readMap writeMap; rw [hv]; simp only
+        rw [emb_get hE]; simp only
+        rw [pt_et hA, j.proj_emb hv]; rfl)
+
+open pull in
+/-- **The pull is monotone**, with no premise. -/
+theorem pull_mono (j : PIso V W) {lb lb' : Retract W} (h : lb.Le lb') :
+    (pull j lb).Le (pull j lb') := by
+  have hA : ∀ v, writeDom j lb v = true →
+      writeDom j lb' v = true ∧ writeMap j lb' v = writeMap j lb v := fun v hv => by
+    unfold writeDom at hv
+    cases hp : j.proj v with
+    | none => rw [hp] at hv; cases hv
+    | some X =>
+      rw [hp] at hv
+      obtain ⟨hA, hE⟩ := Bool.and_eq_true_iff.mp hv
+      unfold writeDom writeMap; rw [hp]; simp only
+      rw [h.e X hA, h.A X hA]; simp [hE]
+  have hB : ∀ a, readDom j lb a = true →
+      readDom j lb' a = true ∧ readMap j lb' a = readMap j lb a := fun a ha => by
+    unfold readDom at ha
+    cases hp : j.proj a with
+    | none => rw [hp] at ha; cases ha
+    | some Y =>
+      rw [hp] at ha
+      simp only [Bool.and_eq_true] at ha
+      obtain ⟨⟨hB, hP⟩, hEP⟩ := ha
+      unfold readDom readMap; rw [hp]; simp only
+      rw [h.p Y hB, h.B Y hB, h.e _ (pt_A hB)]; simp [hP, hEP]
+  exact le_ofTotal (fun v hv => (hA v hv).1) (fun v hv => (hA v hv).2)
+    (fun a ha => (hB a ha).1) (fun a ha => (hB a ha).2)
+
+open pull in
+/-- **The pull keeps the bijection**, along any partial isomorphism. -/
+theorem pull_bij (j : PIso V W) {lb : Retract W} (h : lb.Bij) : (pull j lb).Bij := by
+  refine bij_ofTotal.mpr fun a ha => ?_
+  unfold readDom at ha
+  cases hp : j.proj a with
+  | none => rw [hp] at ha; cases ha
+  | some Y =>
+    rw [hp] at ha
+    simp only [Bool.and_eq_true] at ha
+    obtain ⟨⟨hB, hP⟩, -⟩ := ha
+    unfold readMap writeMap; rw [hp]; simp only
+    rw [emb_get hP]; simp only
+    rw [h Y hB]
+    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hP
+    rw [j.proj_emb hp]; rfl
+
+end Pull
 
 end Retract
 

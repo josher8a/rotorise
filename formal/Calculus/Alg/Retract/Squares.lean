@@ -17,6 +17,11 @@ the premise of its square, and no premise of the primitive.
   premise on the reader.
 * `Retract.join_square`: the join is `altCodec` at two arms, with no write agreement, and
   `Retract.join_square_cons` takes the square from two arms to the head of a list.
+* `Retract.pull_square`: the pull along the prism of a summand is `carriedCodec` at the maps, with
+  no premise and for each condition on the content. `Retract.pull_carried` is the whole equality:
+  the encoding stamped with the member of the summand (`Retract.stamped`) is `carriedCodec` with
+  the write domain of the child as the condition. The member is a fact of the summand
+  (`Retract.pull_member`).
 * `Retract.held1_square`: the restriction of the composite of a retract with the pair of an
   adapter is `held1` at the side `false`, under `Obl1` at that side.
 -/
@@ -226,6 +231,167 @@ theorem join_square_cons (r J : Retract V) (hR : ReadAgree r J) (cs : List (Code
   show (r.codec.f o x).or ((J.codec.f o x).or none) = (r.codec.f o x).or (select cs (·.f o) x)
   rw [Option.or_none, hJ]
   rfl
+
+/-! ## The pull -/
+
+section Pull
+variable {W : Type}
+
+open pull in
+/-- The write of the encoding of the pull. -/
+theorem pull_codec_e (j : PIso V W) (lb : Retract W) (x : V) :
+    ((pull j lb).codec (M := M)).e x = match j.proj x with
+      | some X => if lb.A X = true then j.emb (lb.et X) else none
+      | none => none := by
+  show (if writeDom j lb x = true then some ((pull j lb).et x) else none) = _
+  cases hp : j.proj x with
+  | none =>
+    have h : writeDom j lb x = false := by unfold writeDom; rw [hp]
+    rw [h]; rfl
+  | some X =>
+    dsimp only
+    have hq : writeDom j lb x = (lb.A X && (j.emb (lb.et X)).isSome) := by unfold writeDom; rw [hp]
+    rcases Bool.eq_false_or_eq_true (writeDom j lb x) with h | h
+    · have e : (pull j lb).et x = writeMap j lb x := ofTotal_et (A := writeDom j lb) h
+      obtain ⟨hA, hE⟩ := Bool.and_eq_true_iff.mp (hq ▸ h)
+      obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hE
+      rw [if_pos h, e, if_pos hA]
+      unfold writeMap; rw [hp]; simp only [hw, Option.getD_some]
+    · rw [h, if_neg Bool.false_ne_true]
+      rcases Bool.eq_false_or_eq_true (lb.A X) with hA | hA
+      · rw [if_pos hA]
+        rw [hq, hA, Bool.true_and] at h
+        cases hw : j.emb (lb.et X) with
+        | none => rfl
+        | some w => rw [hw] at h; cases h
+      · rw [if_neg (by rw [hA]; exact Bool.false_ne_true)]
+
+open pull in
+/-- The read of the encoding of the pull. -/
+theorem pull_codec_p (j : PIso V W) (lb : Retract W) (a : V) :
+    ((pull j lb).codec (M := M)).p a = match j.proj a with
+      | some Y => if lb.B Y = true ∧ (j.emb (lb.et (lb.pt Y))).isSome = true then j.emb (lb.pt Y)
+          else none
+      | none => none := by
+  show (if readDom j lb a = true then some ((pull j lb).pt a) else none) = _
+  cases hp : j.proj a with
+  | none =>
+    have h : readDom j lb a = false := by unfold readDom; rw [hp]
+    rw [h]; rfl
+  | some Y =>
+    dsimp only
+    have hq : readDom j lb a = (lb.B Y && (j.emb (lb.pt Y)).isSome &&
+        (j.emb (lb.et (lb.pt Y))).isSome) := by unfold readDom; rw [hp]
+    rcases Bool.eq_false_or_eq_true (readDom j lb a) with h | h
+    · have e : (pull j lb).pt a = readMap j lb a := ofTotal_pt (B := readDom j lb) h
+      rw [hq] at h
+      simp only [Bool.and_eq_true] at h
+      obtain ⟨⟨hB, hP⟩, hEP⟩ := h
+      obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hP
+      rw [if_pos (by rw [hq]; simp [hB, hP, hEP]), e, if_pos ⟨hB, hEP⟩]
+      unfold readMap; rw [hp]; simp only [hw, Option.getD_some]
+    · rw [h, if_neg Bool.false_ne_true]
+      rw [hq] at h
+      rcases Bool.eq_false_or_eq_true (lb.B Y) with hB | hB
+      · rcases Bool.eq_false_or_eq_true (j.emb (lb.et (lb.pt Y))).isSome with hE | hE
+        · rw [if_pos ⟨hB, hE⟩]
+          rw [hB, hE, Bool.true_and, Bool.and_true] at h
+          cases hw : j.emb (lb.pt Y) with
+          | none => rfl
+          | some w => rw [hw] at h; cases h
+        · rw [if_neg (fun hc => by rw [hE] at hc; exact Bool.false_ne_true hc.2)]
+      · rw [if_neg (fun hc => by rw [hB] at hc; exact Bool.false_ne_true hc.1)]
+
+/-- The encoding of the pull along a prism at each orientation: the child at the content, carried
+    by the prism. -/
+theorem pull_prism_f (p : Ctor W V) (lb : Retract W) (o : Orient) (v : V) :
+    ((pull p.piso lb).codec (M := M)).f o v =
+      ((p.out v).bind ((lb.codec (M := M)).f o)).map p.into := by
+  cases o using Orient.both
+  · show ((pull p.piso lb).codec (M := M)).e v = ((p.out v).bind (lb.codec (M := M)).e).map p.into
+    rw [pull_codec_e]
+    show (match p.out v with
+      | some X => if lb.A X = true then some (p.into (lb.et X)) else none
+      | none => none) = _
+    cases p.out v with
+    | none => rfl
+    | some X => cases h : lb.A X <;> simp [h, codec]
+  · show ((pull p.piso lb).codec (M := M)).p v = ((p.out v).bind (lb.codec (M := M)).p).map p.into
+    rw [pull_codec_p]
+    show (match p.out v with
+      | some Y => if lb.B Y = true ∧ (some (p.into (lb.et (lb.pt Y)))).isSome = true then
+          some (p.into (lb.pt Y)) else none
+      | none => none) = _
+    cases p.out v with
+    | none => rfl
+    | some Y => cases h : lb.B Y <;> simp [h, codec]
+
+/-- **The square of the pull along a summand**, at the maps, with no premise and for each `P`:
+    the payload map is the encoding of the child. -/
+theorem pull_square {member : V → M} (s : Summand W V M member) (P : W → Prop) (lb : Retract W) :
+    ((pull s.p.piso lb).codec (M := M)).f =
+      (carriedCodec s P fun o => (lb.codec (M := M)).f o).f := by
+  funext o v
+  exact pull_prism_f s.p lb o v
+
+open pull in
+/-- The write domain of the pull along a prism: the content is in the write domain of the child. -/
+theorem pull_prism_A (p : Ctor W V) (lb : Retract W) (v : V) :
+    (pull p.piso lb).A v = true ↔ ∃ x, v = p.into x ∧ lb.A x = true := by
+  show writeDom p.piso lb v = true ↔ _
+  cases hv : p.out v with
+  | none =>
+    have h0 : writeDom p.piso lb v = false := by unfold writeDom; simp only [Ctor.piso, hv]
+    rw [h0]
+    exact ⟨fun h => (nomatch h), fun ⟨x, hx, _⟩ => by rw [hx, p.out_into] at hv; cases hv⟩
+  | some X =>
+    have hq : writeDom p.piso lb v = lb.A X := by unfold writeDom; simp [Ctor.piso, hv]
+    rw [hq]
+    refine ⟨fun h => ⟨X, p.into_out hv, h⟩, fun ⟨x, hx, h⟩ => ?_⟩
+    rw [hx, p.out_into] at hv; cases hv; exact h
+
+open pull in
+/-- The read domain of the pull along a prism: the content is in the read domain of the child. -/
+theorem pull_prism_B (p : Ctor W V) (lb : Retract W) (a : V) :
+    (pull p.piso lb).B a = true ↔ ∃ y, a = p.into y ∧ lb.B y = true := by
+  show readDom p.piso lb a = true ↔ _
+  cases ha : p.out a with
+  | none =>
+    have h0 : readDom p.piso lb a = false := by unfold readDom; simp only [Ctor.piso, ha]
+    rw [h0]
+    exact ⟨fun h => (nomatch h), fun ⟨y, hy, _⟩ => by rw [hy, p.out_into] at ha; cases ha⟩
+  | some Y =>
+    have hq : readDom p.piso lb a = lb.B Y := by unfold readDom; simp [Ctor.piso, ha]
+    rw [hq]
+    refine ⟨fun h => ⟨Y, p.into_out ha, h⟩, fun ⟨y, hy, h⟩ => ?_⟩
+    rw [hy, p.out_into] at ha; cases ha; exact h
+
+end Pull
+
+/-- **The encoding stamped with a member**: the encoding with the member `μ` in place of the top.
+    The held set stays the write domain. -/
+def stamped (μ : Option M) (r : Retract V) : Codec V M :=
+  ⟨(r.codec (M := M)).T, μ, (r.codec (M := M)).f⟩
+
+section Carried
+variable {W : Type} {member : V → M}
+
+/-- **The whole square of the pull along a summand**: stamped with the member of the summand, the
+    encoding of the pull is `carriedCodec` with the write domain of the child as `P`. -/
+theorem pull_carried (s : Summand W V M member) (lb : Retract W) :
+    stamped (some s.μ) (pull s.p.piso lb) =
+      carriedCodec s (fun x => lb.A x = true) fun o => (lb.codec (M := M)).f o := by
+  have hf := pull_square (M := M) s (fun x => lb.A x = true) lb
+  exact Codec.ext (funext fun v => propext (pull_prism_A s.p lb v)) rfl
+    (congrFun hf Orient.host) (congrFun hf Orient.dual)
+
+/-- **The member of a pull along a summand** is the member of the summand: no child gives it.
+    `carriedCodec` stamps the same member for each `P` and each payload map. -/
+theorem pull_member (s : Summand W V M member) (lb : Retract W) (P : W → Prop)
+    (F : Orient → W → Option W) :
+    (stamped (some s.μ) (pull s.p.piso lb)).μ = (carriedCodec s P F).μ := rfl
+
+end Carried
 
 /-! ## `held` at the side `false` -/
 

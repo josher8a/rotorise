@@ -1,4 +1,4 @@
-import Calculus.Alg.Retract.Primitives
+import Calculus.Alg.Retract.Squares
 import Calculus.Dynamo.Alg.Products
 import Calculus.Dynamo.AttrEq
 
@@ -9,12 +9,10 @@ The set is the lift of a retract to finite sets, read through the set constructo
 
 * `setRetract.lift r` is a retract of `Finset V`: a set is in a domain where each element is, and
   the maps are the images.
-* `setRetract.PIso` is a partial isomorphism, and `setRetract.setIso` is the one between a wire set
-  and the finite set of its elements.
-* `setRetract.pull j lb` reads a retract `lb` through a partial isomorphism `j`. The read is cut to
-  the sets whose written form embeds.
-* `setRetract r` is the pull of the lift through `setIso`. It is total and monotone with no
-  premise.
+* `setRetract.setIso` is the partial isomorphism between a wire set and the finite set of its
+  elements.
+* `setRetract r` is the pull `Retract.pull` of the lift through `setIso`. It is total and monotone
+  with no premise.
 
 The write square to `setCodec` holds with no premise (`setRetract_square_e`). The read square holds
 exactly under `setRetract.ReadCut`: where a stored set is read, the write of the read elements
@@ -75,13 +73,6 @@ theorem lift_le {r r' : Retract V} (h : r.Le r') : (lift r).Le (lift r') :=
 end Lift
 
 /-! ## The partial isomorphism of the set constructor -/
-
-/-- **A partial isomorphism** between `V` and `W`: each map inverts the other where it answers. -/
-structure PIso (V W : Type) where
-  proj : V → Option W
-  emb : W → Option V
-  emb_proj : ∀ {w v}, emb w = some v → proj v = some w
-  proj_emb : ∀ {v w}, proj v = some w → emb w = some v
 
 /-- The string of an attribute `S`. -/
 def strOf : Attr → Option String
@@ -217,178 +208,16 @@ def setIso : PIso Attr (Finset Attr) where
         embK_of (inj := Attr.b) (fun _ => rfl) h]; rfl
     | _ => cases h
 
-/-! ## The pull along a partial isomorphism -/
-
-section Pull
-variable {W : Type}
-
-/-- The write domain of the pull. -/
-def qA (j : PIso Attr W) (lb : Retract W) (v : Attr) : Bool :=
-  match j.proj v with
-  | some X => lb.A X && (j.emb (lb.et X)).isSome
-  | none => false
-
-/-- The read domain of the pull: the read embeds, and its write embeds. -/
-def qB (j : PIso Attr W) (lb : Retract W) (a : Attr) : Bool :=
-  match j.proj a with
-  | some Y => lb.B Y && (j.emb (lb.pt Y)).isSome && (j.emb (lb.et (lb.pt Y))).isSome
-  | none => false
-
-/-- The write of the pull. -/
-def qE (j : PIso Attr W) (lb : Retract W) (v : Attr) : Attr :=
-  match j.proj v with
-  | some X => (j.emb (lb.et X)).getD v
-  | none => v
-
-/-- The read of the pull. -/
-def qP (j : PIso Attr W) (lb : Retract W) (a : Attr) : Attr :=
-  match j.proj a with
-  | some Y => (j.emb (lb.pt Y)).getD a
-  | none => a
-
-/-- An embedded value projects back. -/
-theorem emb_get {j : PIso Attr W} {w : W} (h : (j.emb w).isSome = true) {d : Attr} :
-    j.proj ((j.emb w).getD d) = some w := by
-  obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h
-  rw [hv]; exact j.emb_proj hv
-
-/-- **The pull of a retract along a partial isomorphism**. The read is cut to the values whose
-    written form embeds. Total, no premise. -/
-def pull (j : PIso Attr W) (lb : Retract W) : Retract Attr :=
-  Retract.ofTotal (qA j lb) (qB j lb) (qE j lb) (qP j lb)
-    (fun v h => by
-      unfold qA at h
-      cases hv : j.proj v with
-      | none => rw [hv] at h; cases h
-      | some X =>
-        rw [hv] at h
-        obtain ⟨hA, hE⟩ := Bool.and_eq_true_iff.mp h
-        unfold qB qE; rw [hv]; simp only
-        rw [emb_get hE]; simp only
-        rw [Retract.pt_et hA, j.proj_emb hv, Retract.et_B hA]
-        simpa using hE)
-    (fun a h => by
-      unfold qB at h
-      cases ha : j.proj a with
-      | none => rw [ha] at h; cases h
-      | some Y =>
-        rw [ha] at h
-        simp only [Bool.and_eq_true] at h
-        obtain ⟨⟨hB, hP⟩, hEP⟩ := h
-        unfold qA qP; rw [ha]; simp only
-        rw [emb_get hP]; simp only
-        rw [Retract.pt_A hB]; simpa using hEP)
-    (fun v h => by
-      unfold qA at h
-      cases hv : j.proj v with
-      | none => rw [hv] at h; cases h
-      | some X =>
-        rw [hv] at h
-        obtain ⟨hA, hE⟩ := Bool.and_eq_true_iff.mp h
-        unfold qP qE; rw [hv]; simp only
-        rw [emb_get hE]; simp only
-        rw [Retract.pt_et hA, j.proj_emb hv]; rfl)
-
-/-- **The pull is monotone**, with no premise. -/
-theorem pull_mono (j : PIso Attr W) {lb lb' : Retract W} (h : lb.Le lb') :
-    (pull j lb).Le (pull j lb') := by
-  have hA : ∀ v, qA j lb v = true → qA j lb' v = true ∧ qE j lb' v = qE j lb v := fun v hv => by
-    unfold qA at hv
-    cases hp : j.proj v with
-    | none => rw [hp] at hv; cases hv
-    | some X =>
-      rw [hp] at hv
-      obtain ⟨hA, hE⟩ := Bool.and_eq_true_iff.mp hv
-      unfold qA qE; rw [hp]; simp only
-      rw [h.e X hA, h.A X hA]; simp [hE]
-  have hB : ∀ a, qB j lb a = true → qB j lb' a = true ∧ qP j lb' a = qP j lb a := fun a ha => by
-    unfold qB at ha
-    cases hp : j.proj a with
-    | none => rw [hp] at ha; cases ha
-    | some Y =>
-      rw [hp] at ha
-      simp only [Bool.and_eq_true] at ha
-      obtain ⟨⟨hB, hP⟩, hEP⟩ := ha
-      unfold qB qP; rw [hp]; simp only
-      rw [h.p Y hB, h.B Y hB, h.e _ (Retract.pt_A hB)]; simp [hP, hEP]
-  exact Retract.le_ofTotal (fun v hv => (hA v hv).1) (fun v hv => (hA v hv).2)
-    (fun a ha => (hB a ha).1) (fun a ha => (hB a ha).2)
-
-/-- The write of the encoding of the pull. -/
-theorem pull_codec_e (j : PIso Attr W) (lb : Retract W) (x : Attr) :
-    ((pull j lb).codec (M := Member)).e x = match j.proj x with
-      | some X => if lb.A X = true then j.emb (lb.et X) else none
-      | none => none := by
-  show (if qA j lb x = true then some ((pull j lb).et x) else none) = _
-  cases hp : j.proj x with
-  | none =>
-    have h : qA j lb x = false := by unfold qA; rw [hp]
-    rw [h]; rfl
-  | some X =>
-    dsimp only
-    have hq : qA j lb x = (lb.A X && (j.emb (lb.et X)).isSome) := by unfold qA; rw [hp]
-    rcases Bool.eq_false_or_eq_true (qA j lb x) with h | h
-    · have e : (pull j lb).et x = qE j lb x := Retract.ofTotal_et (A := qA j lb) h
-      obtain ⟨hA, hE⟩ := Bool.and_eq_true_iff.mp (hq ▸ h)
-      obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hE
-      rw [if_pos h, e, if_pos hA]
-      unfold qE; rw [hp]; simp only [hw, Option.getD_some]
-    · rw [h, if_neg Bool.false_ne_true]
-      rcases Bool.eq_false_or_eq_true (lb.A X) with hA | hA
-      · rw [if_pos hA]
-        rw [hq, hA, Bool.true_and] at h
-        cases hw : j.emb (lb.et X) with
-        | none => rfl
-        | some w => rw [hw] at h; cases h
-      · rw [if_neg (by rw [hA]; exact Bool.false_ne_true)]
-
-/-- The read of the encoding of the pull. -/
-theorem pull_codec_p (j : PIso Attr W) (lb : Retract W) (a : Attr) :
-    ((pull j lb).codec (M := Member)).p a = match j.proj a with
-      | some Y => if lb.B Y = true ∧ (j.emb (lb.et (lb.pt Y))).isSome = true then j.emb (lb.pt Y)
-          else none
-      | none => none := by
-  show (if qB j lb a = true then some ((pull j lb).pt a) else none) = _
-  cases hp : j.proj a with
-  | none =>
-    have h : qB j lb a = false := by unfold qB; rw [hp]
-    rw [h]; rfl
-  | some Y =>
-    dsimp only
-    have hq : qB j lb a = (lb.B Y && (j.emb (lb.pt Y)).isSome &&
-        (j.emb (lb.et (lb.pt Y))).isSome) := by unfold qB; rw [hp]
-    rcases Bool.eq_false_or_eq_true (qB j lb a) with h | h
-    · have e : (pull j lb).pt a = qP j lb a := Retract.ofTotal_pt (B := qB j lb) h
-      rw [hq] at h
-      simp only [Bool.and_eq_true] at h
-      obtain ⟨⟨hB, hP⟩, hEP⟩ := h
-      obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hP
-      rw [if_pos (by rw [hq]; simp [hB, hP, hEP]), e, if_pos ⟨hB, hEP⟩]
-      unfold qP; rw [hp]; simp only [hw, Option.getD_some]
-    · rw [h, if_neg Bool.false_ne_true]
-      rw [hq] at h
-      rcases Bool.eq_false_or_eq_true (lb.B Y) with hB | hB
-      · rcases Bool.eq_false_or_eq_true (j.emb (lb.et (lb.pt Y))).isSome with hE | hE
-        · rw [if_pos ⟨hB, hE⟩]
-          rw [hB, hE, Bool.true_and, Bool.and_true] at h
-          cases hw : j.emb (lb.pt Y) with
-          | none => rfl
-          | some w => rw [hw] at h; cases h
-        · rw [if_neg (fun hc => by rw [hE] at hc; exact Bool.false_ne_true hc.2)]
-      · rw [if_neg (fun hc => by rw [hB] at hc; exact Bool.false_ne_true hc.1)]
-
-end Pull
-
 end setRetract
 
 open setRetract
 
 /-- **The set**: the lift to finite sets, read through the set constructor. -/
-def setRetract (r : Retract Attr) : Retract Attr := pull setIso (lift r)
+def setRetract (r : Retract Attr) : Retract Attr := Retract.pull setIso (lift r)
 
 /-- **The set is monotone**, with no premise. -/
 theorem setRetract_mono {r r' : Retract Attr} (h : r.Le r') : (setRetract r).Le (setRetract r') :=
-  pull_mono setIso (lift_le h)
+  Retract.pull_mono setIso (lift_le h)
 
 /-! ## The square to `setCodec` -/
 
@@ -510,7 +339,8 @@ theorem frame_e (r : Retract Attr) (x : Attr) :
     ((setRetract r).codec (M := Member)).e x = match projS x with
       | some X => setF r.A r.et X
       | none => none := by
-  rw [setRetract, pull_codec_e, show setIso.proj = projS from rfl, show setIso.emb = embS from rfl]
+  rw [setRetract, Retract.pull_codec_e, show setIso.proj = projS from rfl,
+    show setIso.emb = embS from rfl]
   cases projS x with
   | none => rfl
   | some X =>
@@ -527,7 +357,8 @@ theorem frame_p (r : Retract Attr) (x : Attr) :
       | some Y => if (embS ((Y.image r.pt).image r.et)).isSome = true then setF r.B r.pt Y
           else none
       | none => none := by
-  rw [setRetract, pull_codec_p, show setIso.proj = projS from rfl, show setIso.emb = embS from rfl]
+  rw [setRetract, Retract.pull_codec_p, show setIso.proj = projS from rfl,
+    show setIso.emb = embS from rfl]
   cases projS x with
   | none => rfl
   | some Y =>

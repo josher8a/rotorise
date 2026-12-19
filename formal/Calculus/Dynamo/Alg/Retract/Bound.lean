@@ -30,6 +30,8 @@ open Alg
 
 namespace listRetract
 
+open Retract.listLift
+
 /-- A test of each position passes to a second test where each position passes it. -/
 theorem zipAll_transfer {ι : Type} {sel sel' : Retract Attr → Attr → Bool}
     {rs rs' : ι → Retract Attr} : ∀ (is : List ι) (xs : List Attr),
@@ -45,19 +47,24 @@ theorem zipAll_transfer {ι : Type} {sel sel' : Retract Attr → Attr → Bool}
   | [], _ :: _, _, hz => absurd hz Bool.false_ne_true
   | _ :: _, [], _, hz => absurd hz Bool.false_ne_true
 
-/-- The domain of a shape of indices reads each position only below the depth of the list. -/
+/-- The domain of a shape of indices at a list reads each position only at the elements of the
+    list. -/
 theorem dom_transfer {ι : Type} (pre suf : List ι) (sp : Option ι)
-    {sel sel' : Retract Attr → Attr → Bool} {rs rs' : ι → Retract Attr} (v : Attr)
-    (h : ∀ i w, Attr.depth w < Attr.depth v → sel (rs i) w = true → sel' (rs' i) w = true)
-    (hv : dom (pre.map rs) (sp.map rs) (suf.map rs) sel v = true) :
-    dom (pre.map rs') (sp.map rs') (suf.map rs') sel' v = true := by
-  obtain ⟨xs, bs, rfl, hr, hz⟩ := dom_iff.mp hv
+    {sel sel' : Retract Attr → Attr → Bool} {rs rs' : ι → Retract Attr} (xs : List Attr)
+    (h : ∀ i x, x ∈ xs → sel (rs i) x = true → sel' (rs' i) x = true)
+    (hv : dom (pre.map rs) (sp.map rs) (suf.map rs) sel xs = true) :
+    dom (pre.map rs') (sp.map rs') (suf.map rs') sel' xs = true := by
+  obtain ⟨bs, hr, hz⟩ := dom_iff.mp hv
   rw [row_map] at hr
   obtain ⟨is, his, rfl⟩ := Option.map_eq_some_iff.mp hr
-  refine dom_iff.mpr ⟨xs, is.map rs', rfl, by rw [row_map, his]; rfl, ?_⟩
-  refine zipAll_transfer is xs (fun i x hx => h i x ?_) hz
+  exact dom_iff.mpr ⟨is.map rs', by rw [row_map, his]; rfl, zipAll_transfer is xs h hz⟩
+
+/-- An element of a list is shallower than the list. -/
+theorem depth_lt {xs : List Attr} {x : Attr} (hx : x ∈ xs) :
+    Attr.depth x < Attr.depth (lS.p.into xs) := by
   have := Attr.depth_le_depthL hx
   have hl : Attr.depth (.l xs) = Attr.depthL xs + 1 := rfl
+  show _ < Attr.depth (.l xs)
   omega
 
 end listRetract
@@ -66,10 +73,16 @@ end listRetract
     only below the depth of the list. -/
 theorem listRetract_guarded {ι : Type} (pre suf : List ι) (sp : Option ι) (D : Nat) :
     Retract.Guarded Attr.depth D fun rs => listRetract (pre.map rs) (sp.map rs) (suf.map rs) where
-  A _ _ v h hv := listRetract.dom_transfer pre suf sp (sel := fun b => b.A) (sel' := fun b => b.A)
-    v h hv
-  B _ _ a h _ ha := listRetract.dom_transfer pre suf sp (sel := fun b => b.B) (sel' := fun b => b.B)
-    a h ha
+  A _ _ v h hv := by
+    obtain ⟨xs, rfl, hx⟩ := (Retract.pull_prism_A lS.p _ v).mp hv
+    exact (Retract.pull_prism_A lS.p _ _).mpr ⟨xs, rfl, listRetract.dom_transfer pre suf sp
+      (sel := fun b => b.A) (sel' := fun b => b.A) xs
+      (fun i x hx' => h i x (listRetract.depth_lt hx')) hx⟩
+  B _ _ a h _ ha := by
+    obtain ⟨xs, rfl, hx⟩ := (Retract.pull_prism_B lS.p _ a).mp ha
+    exact (Retract.pull_prism_B lS.p _ _).mpr ⟨xs, rfl, listRetract.dom_transfer pre suf sp
+      (sel := fun b => b.B) (sel' := fun b => b.B) xs
+      (fun i x hx' => h i x (listRetract.depth_lt hx')) hx⟩
 
 /-- Two families of children, in the order of the children, map a list of indices in that order. -/
 theorem listRetract.forall₂_map {ι : Type} {rs rs' : ι → Retract Attr}
@@ -273,9 +286,9 @@ open setRetract in
 theorem setRetract_contractive :
     Retract.Contractive Attr.depth 0 fun rs : Unit → Retract Attr => setRetract (rs ()) where
   A rs rs' v hle hA hv := by
-    have hv' : qA setIso (lift (rs ())) v = true := hv
-    show qA setIso (lift (rs' ())) v = true
-    unfold qA at hv' ⊢
+    have hv' : Retract.pull.writeDom setIso (lift (rs ())) v = true := hv
+    show Retract.pull.writeDom setIso (lift (rs' ())) v = true
+    unfold Retract.pull.writeDom at hv' ⊢
     cases hp : setIso.proj v with
     | none => rw [hp] at hv'; cases hv'
     | some X =>
@@ -290,9 +303,9 @@ theorem setRetract_contractive :
       refine Bool.and_eq_true_iff.mpr ⟨decide_eq_true hall', ?_⟩
       rw [himg]; exact he
   B rs rs' a hle hB _ ha := by
-    have ha' : qB setIso (lift (rs ())) a = true := ha
-    show qB setIso (lift (rs' ())) a = true
-    unfold qB at ha' ⊢
+    have ha' : Retract.pull.readDom setIso (lift (rs ())) a = true := ha
+    show Retract.pull.readDom setIso (lift (rs' ())) a = true
+    unfold Retract.pull.readDom at ha' ⊢
     cases hp : setIso.proj a with
     | none => rw [hp] at ha'; cases ha'
     | some Y =>

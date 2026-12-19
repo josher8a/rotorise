@@ -63,6 +63,7 @@ import Calculus.Alg.Inverse
 import Calculus.Alg.Select
 import Calculus.Alg.Retract.Basic
 import Calculus.Alg.Retract.Bound
+import Calculus.Alg.Retract.Lists
 import Calculus.Alg.Retract.Primitives
 import Calculus.Alg.Retract.Squares
 import Calculus.Dynamo.Alg.Retract.Lists
