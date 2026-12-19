@@ -200,10 +200,6 @@ theorem good_tail {N m : Nat} {a : Fin (m + 1) → Graph B N} (h : Good (.node (
     · exact nomatch hk
     · exact Bool.false_ne_true ((good_child h (fun hk => nomatch hk) p.succ j).symm.trans hp)
 
-/-- **Each entry of the graph of a closed codec has no leaf below a wall.** -/
-theorem Closed.good_graph {N : Nat} (d : Closed B N) (i : Fin N) : Good (d.graph i) :=
-  fun _ => Bool.eq_false_iff.mpr fun h => SFlat.wlv_inl (d i) (fun l => l) (fun l => Fin.castLE _ l) h
-
 end Good
 
 /-! ## Soundness -/
