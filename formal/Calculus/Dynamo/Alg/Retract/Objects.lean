@@ -51,18 +51,6 @@ def mP (r : Retract Attr) (wa : Bool) (rk : Option Attr) : Option Attr → Optio
   | some y => some (r.pt y)
   | none => if wa = true then none else rk
 
-/-- The read domain at absence grows with the retract. -/
-theorem dB_none_mono {r r' : Retract Attr} (h : r.Le r') {wa : Bool} {rk : Option Attr}
-    (hy : dB r wa rk none = true) : dB r' wa rk none = true := by
-  change (wa || constA r rk) = true at hy
-  show (wa || constA r' rk) = true
-  cases wa with
-  | true => rfl
-  | false =>
-    cases rk with
-    | none => cases hy
-    | some k => exact h.A k hy
-
 end slotRetract
 
 open slotRetract in
@@ -90,23 +78,6 @@ def slotRetract (r : Retract Attr) (wa : Bool) (rk : Option Attr) : Retract (Opt
       | none => show (if wa = true then none else rk) = none; rw [if_pos (show wa = true from h)])
 
 open slotRetract
-
-/-- **The slot is monotone in its retract**, with no premise. -/
-theorem slotRetract_mono {r r' : Retract Attr} (h : r.Le r') (wa : Bool) (rk : Option Attr) :
-    (slotRetract r wa rk).Le (slotRetract r' wa rk) := by
-  refine Retract.le_ofTotal (fun x hx => ?_) (fun x hx => ?_) (fun y hy => ?_) (fun y hy => ?_)
-  · cases x with
-    | some x => exact h.A x hx
-    | none => exact hx
-  · cases x with
-    | some x => exact congrArg some (h.e x hx)
-    | none => rfl
-  · cases y with
-    | some y => exact h.B y hy
-    | none => exact dB_none_mono h hy
-  · cases y with
-    | some y => exact congrArg some (h.p y hy)
-    | none => rfl
 
 /-- **The slot keeps the bijection exactly where its constant is no value of the retract.** The
     constant is read from absence and written to itself. -/
@@ -253,18 +224,6 @@ theorem objP_le {L L' : String → Retract (Option Attr)} (h : ∀ k, (L k).Le (
   obtain ⟨hall, hsub⟩ := objP_eq.mp hq
   exact objP_eq.mpr ⟨fun k hk => Retract.Le.graph (h k) (hall k hk), hsub⟩
 
-/-- **The product is monotone in each slot**, with no premise. -/
-theorem prod_mono {L L' : String → Retract (Option Attr)} {hL hL'} (h : ∀ k, (L k).Le (L' k)) :
-    (prod F L hL).Le (prod F L' hL') := by
-  have hA : ∀ o v, dom F L o v = true → dom F L' o v = true := fun o v hv => by
-    obtain ⟨ks, f, q, rfl, hq⟩ := dom_some hv
-    show (objP (slots L') F o ⟨ks, f⟩).isSome = true
-    rw [objP_le h hq]; rfl
-  have hM : ∀ o v, dom F L o v = true → map F L' o v = map F L o v := fun o v hv => by
-    obtain ⟨ks, f, q, rfl, hq⟩ := dom_some hv
-    rw [map_of hq, map_of (objP_le h hq)]
-  exact Retract.le_ofTotal (hA .host) (hM .host) (hA .dual) (hM .dual)
-
 end objectRetract
 
 /-! ## The table -/
@@ -306,12 +265,6 @@ def Le : FieldRetract → FieldRetract → Prop
   | .opt r, .opt r' => r.Le r'
   | .fill r c, .fill r' c' => r.Le r' ∧ c = c'
   | _, _ => False
-
-/-- The slot is monotone in the field. -/
-theorem slot_mono : ∀ {s s' : FieldRetract}, s.Le s' → s.slot.Le s'.slot
-  | .req _, .req _, h => slotRetract_mono h _ _
-  | .opt _, .opt _, h => slotRetract_mono h _ _
-  | .fill _ _, .fill _ _, ⟨h, rfl⟩ => slotRetract_mono h _ _
 
 end FieldRetract
 
@@ -363,23 +316,6 @@ theorem restOf_le : ∀ {r r' : Option (Retract Attr)}, RestLe r r' → (restOf 
   | none, none, _ => Retract.Le.refl _
 
 end objectRetract
-
-/-- **The object is monotone in each field and in the rest**, with no premise. -/
-theorem objectRetract_mono {T T' : MapOf FieldRetract} {r r' : Option (Retract Attr)}
-    (hT : TableLe T T') (hk : T.keys = T'.keys) (hr : RestLe r r') :
-    (objectRetract T r).Le (objectRetract T' r') := by
-  have key : ∀ (F F' : Finset String), F = F' → ∀ (L L' : String → Retract (Option Attr)) hL hL',
-      (∀ k, (L k).Le (L' k)) → (prod F L hL).Le (prod F' L' hL') := by
-    intro F F' e; subst e; intro L L' hL hL' h; exact prod_mono h
-  refine key _ _ hk _ _ _ _ fun k => ?_
-  have h := hT k
-  unfold slotOf
-  revert h
-  cases T.at k <;> cases T'.at k <;> intro h
-  · exact slotRetract_mono (restOf_le hr) _ _
-  · exact h.elim
-  · exact h.elim
-  · exact FieldRetract.slot_mono h
 
 /-! ## The square to `objectCodec` -/
 

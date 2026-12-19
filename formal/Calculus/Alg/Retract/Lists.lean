@@ -261,64 +261,9 @@ theorem row_rel {pre' suf' : List (Retract V)} {sp' : Option (Retract V)}
       dsimp only at h ⊢; cases h
       exact ⟨_, rfl, f2_append (f2_append hp (f2_rep hb _)) hf⟩
 
-/-- The test of a row is monotone in the retracts of the row. -/
-theorem zipAll_mono {p p' : Retract V → V → Bool}
-    (hpp : ∀ b b', b.Le b' → ∀ v, p b v = true → p' b' v = true) {bs bs' : List (Retract V)}
-    (hb : List.Forall₂ Retract.Le bs bs') :
-    ∀ {xs : List V}, zipAll p bs xs = true → zipAll p' bs' xs = true := by
-  induction hb with
-  | nil => intro xs hz; cases xs with
-    | nil => rfl
-    | cons _ _ => cases hz
-  | cons h _ ih =>
-    intro xs hz
-    cases xs with
-    | nil => cases hz
-    | cons x xs =>
-      simp only [zipAll, Bool.and_eq_true] at hz ⊢
-      exact ⟨hpp _ _ h _ hz.1, ih hz.2⟩
-
-/-- The map of a row is monotone in the retracts of the row, on the domain of the smaller row. -/
-theorem zipMap_mono {p : Retract V → V → Bool} {f : Retract V → V → V}
-    (hf : ∀ b b' v, b.Le b' → p b v = true → f b' v = f b v) {bs bs' : List (Retract V)}
-    (hb : List.Forall₂ Retract.Le bs bs') :
-    ∀ {xs : List V}, zipAll p bs xs = true → zipMap f bs' xs = zipMap f bs xs := by
-  induction hb with
-  | nil => intro xs _; cases xs <;> rfl
-  | cons h _ ih =>
-    intro xs hz
-    cases xs with
-    | nil => cases hz
-    | cons x xs =>
-      simp only [zipAll, Bool.and_eq_true] at hz
-      simp only [zipMap, hf _ _ x h hz.1, ih hz.2]
-
 end listLift
 
 open listLift
-
-/-- **The list is monotone** in each position, with no premise. -/
-theorem listLift_mono {pre pre' suf suf' : List (Retract V)} {sp sp' : Option (Retract V)}
-    (hp : List.Forall₂ Retract.Le pre pre') (hs : Option.Rel Retract.Le sp sp')
-    (hf : List.Forall₂ Retract.Le suf suf') :
-    (listLift pre sp suf).Le (listLift pre' sp' suf') := by
-  have hdom : ∀ (sel : Retract V → V → Bool),
-      (∀ b b', b.Le b' → ∀ v, sel b v = true → sel b' v = true) →
-      ∀ xs, dom pre sp suf sel xs = true → dom pre' sp' suf' sel xs = true := by
-    intro sel hsel xs hv
-    obtain ⟨bs, hr, hz⟩ := dom_iff.mp hv
-    obtain ⟨bs', hr', hb⟩ := row_rel hp hs hf hr
-    exact dom_iff.mpr ⟨bs', hr', zipAll_mono hsel hb hz⟩
-  have hmap : ∀ (sel : Retract V → V → Bool) (g : Retract V → V → V),
-      (∀ b b' v, b.Le b' → sel b v = true → g b' v = g b v) →
-      ∀ xs, dom pre sp suf sel xs = true → map pre' sp' suf' g xs = map pre sp suf g xs := by
-    intro sel g hg xs hv
-    obtain ⟨bs, hr, hz⟩ := dom_iff.mp hv
-    obtain ⟨bs', hr', hb⟩ := row_rel hp hs hf hr
-    rw [map_eq hr, map_eq hr', zipMap_mono hg hb hz]
-  exact le_ofTotal (hdom _ fun _ _ h v hv => h.A v hv)
-    (hmap _ _ fun _ _ v h hv => h.e v hv) (hdom _ fun _ _ h v hv => h.B v hv)
-    (hmap _ _ fun _ _ v h hv => h.p v hv)
 
 /-- **The list keeps the bijection**: each position is a bijection. -/
 theorem listLift_bij {pre suf : List (Retract V)} {sp : Option (Retract V)}

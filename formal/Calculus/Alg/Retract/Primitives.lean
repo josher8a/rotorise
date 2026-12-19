@@ -77,18 +77,6 @@ def restrict (r : Retract V) (q : V → Bool) : Retract V :=
       exact Bool.and_eq_true_iff.mpr ⟨pt_A hB, hq⟩)
     (fun v h => pt_et (Bool.and_eq_true_iff.mp h).1)
 
-/-- The restriction of the write domain is monotone. -/
-theorem restrict_mono (q : V → Bool) : Mono fun r : Retract V => r.restrict q := fun _ _ h =>
-  le_ofTotal
-    (fun v hv => by
-      obtain ⟨hA, hq⟩ := Bool.and_eq_true_iff.mp hv
-      exact Bool.and_eq_true_iff.mpr ⟨h.A v hA, hq⟩)
-    (fun v hv => h.e v (Bool.and_eq_true_iff.mp hv).1)
-    (fun a ha => by
-      obtain ⟨hB, hq⟩ := Bool.and_eq_true_iff.mp ha
-      exact Bool.and_eq_true_iff.mpr ⟨h.B a hB, by rw [h.p a hB]; exact hq⟩)
-    (fun a ha => h.p a (Bool.and_eq_true_iff.mp ha).1)
-
 /-- The restriction of the write domain keeps the bijection. -/
 theorem restrict_bij {r : Retract V} (h : r.Bij) (q : V → Bool) : (r.restrict q).Bij :=
   bij_ofTotal.mpr fun a ha => h a (Bool.and_eq_true_iff.mp ha).1
@@ -105,19 +93,6 @@ def corestrict (r : Retract V) (q : V → Bool) : Retract V :=
       obtain ⟨⟨hB, -⟩, hq⟩ := And.imp_left Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp h)
       exact Bool.and_eq_true_iff.mpr ⟨pt_A hB, hq⟩)
     (fun v h => pt_et (Bool.and_eq_true_iff.mp h).1)
-
-/-- The restriction of the read domain is monotone. -/
-theorem corestrict_mono (q : V → Bool) : Mono fun r : Retract V => r.corestrict q := fun r _ h =>
-  le_ofTotal
-    (fun v hv => by
-      obtain ⟨hA, hq⟩ := Bool.and_eq_true_iff.mp hv
-      exact Bool.and_eq_true_iff.mpr ⟨h.A v hA, by rw [h.e v hA]; exact hq⟩)
-    (fun v hv => h.e v (Bool.and_eq_true_iff.mp hv).1)
-    (fun a ha => by
-      obtain ⟨⟨hB, hq⟩, hq'⟩ := And.imp_left Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp ha)
-      have hpe : _ := (h.e (r.pt a) (pt_A hB))
-      simp only [h.B a hB, hq, h.p a hB, hpe, hq', Bool.and_self])
-    (fun a ha => h.p a (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp ha).1).1)
 
 /-- The restriction of the read domain keeps the bijection. -/
 theorem corestrict_bij {r : Retract V} (h : r.Bij) (q : V → Bool) : (r.corestrict q).Bij :=
@@ -143,25 +118,6 @@ def comp (c a : Retract V) : Retract V :=
     (fun v h => by
       obtain ⟨h₁, h₂⟩ := Bool.and_eq_true_iff.mp h
       rw [pt_et h₂, pt_et h₁])
-
-/-- The composite is monotone in each argument. -/
-theorem comp_mono {c c' a a' : Retract V} (hc : c.Le c') (ha : a.Le a') :
-    (comp c a).Le (comp c' a') :=
-  le_ofTotal
-    (fun v hv => by
-      obtain ⟨h₁, h₂⟩ := Bool.and_eq_true_iff.mp hv
-      exact Bool.and_eq_true_iff.mpr ⟨ha.A v h₁, by rw [ha.e v h₁]; exact hc.A _ h₂⟩)
-    (fun v hv => by
-      obtain ⟨h₁, h₂⟩ := Bool.and_eq_true_iff.mp hv
-      rw [ha.e v h₁, hc.e _ h₂])
-    (fun x hx => by
-      obtain ⟨⟨hB, hB₁⟩, hA⟩ := And.imp_left Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp hx)
-      have hpa := ha.p _ hB₁
-      have hea := ha.e _ (pt_A hB₁)
-      simp only [hc.B x hB, hc.p x hB, ha.B _ hB₁, hpa, hea, hc.A _ hA, Bool.and_self])
-    (fun x hx => by
-      obtain ⟨⟨hB, hB₁⟩, -⟩ := And.imp_left Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp hx)
-      rw [hc.p x hB, ha.p _ hB₁])
 
 /-- The composite keeps the bijection. -/
 theorem comp_bij {c a : Retract V} (hc : c.Bij) (ha : a.Bij) : (comp c a).Bij :=
@@ -196,18 +152,6 @@ theorem ofPair_et {r : Retract V} {w : PairAt V} {x : V} (h : (r.ofPair w).A x =
 theorem ofPair_pt {r : Retract V} {w : PairAt V} {y : V} (h : (r.ofPair w).B y = true) :
     (r.ofPair w).pt y = w.2 y :=
   ofTotal_pt (B := fun y => r.A y && decide (w.1 (w.2 y) = y)) h
-
-/-- The pair of an adapter is monotone in the retract that cuts it. -/
-theorem ofPair_mono (w : PairAt V) : Mono fun r : Retract V => r.ofPair w := fun _ _ h =>
-  le_ofTotal
-    (fun x hx => by
-      obtain ⟨h₁, h₂⟩ := Bool.and_eq_true_iff.mp hx
-      exact Bool.and_eq_true_iff.mpr ⟨h.A _ h₁, h₂⟩)
-    (fun _ _ => rfl)
-    (fun y hy => by
-      obtain ⟨h₁, h₂⟩ := Bool.and_eq_true_iff.mp hy
-      exact Bool.and_eq_true_iff.mpr ⟨h.A _ h₁, h₂⟩)
-    (fun _ _ => rfl)
 
 /-- The pair of an adapter is a bijection. -/
 theorem ofPair_bij (r : Retract V) (w : PairAt V) : (r.ofPair w).Bij :=
@@ -253,41 +197,6 @@ def extendRead (r : Retract V) (rd : Reader V) : Retract V :=
         obtain ⟨-, v, hr, hA⟩ := extra_some (show r.extra rd a = true by simpa [hB] using h)
         rw [hr]; exact hA)
     (fun v h => by rw [if_pos (et_B h)]; exact pt_et h)
-
-/-- **The read extension is monotone in the reader**, with no premise. -/
-theorem extendRead_mono_reader (r : Retract V) {rd rd' : Reader V} (h : rd.Le rd') :
-    (r.extendRead rd).Le (r.extendRead rd') := by
-  have hx : ∀ a, r.extra rd a = true → r.extra rd' a = true ∧ (rd' a).getD a = (rd a).getD a :=
-    fun a ha => by
-      obtain ⟨hB, v, hr, hA⟩ := extra_some ha
-      have hr' := h a v hr
-      refine ⟨?_, by rw [hr, hr']⟩
-      unfold extra; simp [hr', hB, hA]
-  refine le_ofTotal (fun _ h => h) (fun _ _ => rfl) (fun a ha => ?_) (fun a ha => ?_)
-  · rcases Bool.or_eq_true_iff.mp ha with h1 | h1
-    · rw [h1]; rfl
-    · rw [(hx a h1).1]; simp
-  · rcases Bool.eq_false_or_eq_true (r.B a) with hb | hb
-    · rw [if_pos hb, if_pos hb]
-    · rw [if_neg (ne_true_of_eq_false hb), if_neg (ne_true_of_eq_false hb)]
-      exact (hx a (by simpa [hb] using ha)).2
-
-/-- **The read extension is monotone in the retract** where each extra read of the smaller lies
-    outside the read domain of the larger. -/
-theorem extendRead_mono {r r' : Retract V} (rd : Reader V) (h : r.Le r')
-    (hdis : ∀ a, r.extra rd a = true → r'.B a = false) :
-    (r.extendRead rd).Le (r'.extendRead rd) := by
-  have hx : ∀ a, r.extra rd a = true → r'.extra rd a = true := fun a ha => by
-    obtain ⟨-, v, hr, hA⟩ := extra_some ha
-    unfold extra; simp [hdis a ha, hr, h.A v hA]
-  refine le_ofTotal h.A h.e (fun a ha => ?_) (fun a ha => ?_)
-  · rcases Bool.or_eq_true_iff.mp ha with h1 | h1
-    · rw [h.B a h1]; rfl
-    · rw [hx a h1]; simp
-  · rcases Bool.eq_false_or_eq_true (r.B a) with hb | hb
-    · rw [if_pos hb, if_pos (h.B a hb)]; exact h.p a hb
-    · have hx' : r.extra rd a = true := by simpa [hb] using ha
-      rw [if_neg (ne_true_of_eq_false hb), if_neg (ne_true_of_eq_false (hdis a hx'))]
 
 /-- **The read extension keeps the bijection exactly where the reader adds no read.** -/
 theorem extendRead_bij_iff {r : Retract V} (hb : r.Bij) (rd : Reader V) :
@@ -360,33 +269,6 @@ theorem join_et {r₁ r₂ : Retract V} {hR : ReadAgree r₁ r₂} {v : V} (h : 
 theorem join_pt {r₁ r₂ : Retract V} {hR : ReadAgree r₁ r₂} {a : V} (h : (join r₁ r₂ hR).B a = true) :
     (join r₁ r₂ hR).pt a = if r₁.B a = true then r₁.pt a else r₂.pt a :=
   ofTotal_pt (B := fun a => r₁.B a || r₂.B a) h
-
-/-- **The join is monotone under the write agreement and the read agreement of the larger
-    arms.** -/
-theorem join_mono {r₁ r₂ r₁' r₂' : Retract V} {hR : ReadAgree r₁ r₂} {hR' : ReadAgree r₁' r₂'}
-    (h₁ : r₁.Le r₁') (h₂ : r₂.Le r₂') (hW' : WriteAgree r₁' r₂') :
-    (join r₁ r₂ hR).Le (join r₁' r₂' hR') := by
-  refine le_ofTotal (fun v hv => ?_) (fun v hv => ?_) (fun a ha => ?_) (fun a ha => ?_)
-  · rcases Bool.or_eq_true_iff.mp hv with h | h
-    · rw [h₁.A v h]; rfl
-    · rw [h₂.A v h]; simp
-  · rcases Bool.eq_false_or_eq_true (r₁.A v) with ha | ha
-    · rw [if_pos ha, if_pos (h₁.A v ha)]; exact h₁.e v ha
-    · have ha₂ : r₂.A v = true := by simpa [ha] using hv
-      rw [if_neg (ne_true_of_eq_false ha), ← h₂.e v ha₂]
-      rcases Bool.eq_false_or_eq_true (r₁'.A v) with ha' | ha'
-      · rw [if_pos ha']; exact hW' v ha' (h₂.A v ha₂)
-      · rw [if_neg (ne_true_of_eq_false ha')]
-  · rcases Bool.or_eq_true_iff.mp ha with h | h
-    · rw [h₁.B a h]; rfl
-    · rw [h₂.B a h]; simp
-  · rcases Bool.eq_false_or_eq_true (r₁.B a) with hb | hb
-    · rw [if_pos hb, if_pos (h₁.B a hb)]; exact h₁.p a hb
-    · have hb₂ : r₂.B a = true := by simpa [hb] using ha
-      rw [if_neg (ne_true_of_eq_false hb), ← h₂.p a hb₂]
-      rcases Bool.eq_false_or_eq_true (r₁'.B a) with hb' | hb'
-      · rw [if_pos hb']; exact hR' a hb' (h₂.B a hb₂)
-      · rw [if_neg (ne_true_of_eq_false hb')]
 
 /-- **The join keeps the bijection under the write agreement.** -/
 theorem join_bij {r₁ r₂ : Retract V} {hR : ReadAgree r₁ r₂} (h₁ : r₁.Bij) (h₂ : r₂.Bij)
@@ -496,33 +378,6 @@ def pull (j : PIso V W) (lb : Retract W) : Retract V :=
         rw [pt_et hA, j.proj_emb hv]; rfl)
 
 open pull in
-/-- **The pull is monotone**, with no premise. -/
-theorem pull_mono (j : PIso V W) {lb lb' : Retract W} (h : lb.Le lb') :
-    (pull j lb).Le (pull j lb') := by
-  have hA : ∀ v, writeDom j lb v = true →
-      writeDom j lb' v = true ∧ writeMap j lb' v = writeMap j lb v := fun v hv => by
-    unfold writeDom at hv
-    cases hp : j.proj v with
-    | none => rw [hp] at hv; cases hv
-    | some X =>
-      rw [hp] at hv
-      obtain ⟨hA, hE⟩ := Bool.and_eq_true_iff.mp hv
-      unfold writeDom writeMap; rw [hp]; simp only
-      rw [h.e X hA, h.A X hA]; simp [hE]
-  have hB : ∀ a, readDom j lb a = true →
-      readDom j lb' a = true ∧ readMap j lb' a = readMap j lb a := fun a ha => by
-    unfold readDom at ha
-    cases hp : j.proj a with
-    | none => rw [hp] at ha; cases ha
-    | some Y =>
-      rw [hp] at ha
-      simp only [Bool.and_eq_true] at ha
-      obtain ⟨⟨hB, hP⟩, hEP⟩ := ha
-      unfold readDom readMap; rw [hp]; simp only
-      rw [h.p Y hB, h.B Y hB, h.e _ (pt_A hB)]; simp [hP, hEP]
-  exact le_ofTotal (fun v hv => (hA v hv).1) (fun v hv => (hA v hv).2)
-    (fun a ha => (hB a ha).1) (fun a ha => (hB a ha).2)
-
 open pull in
 /-- **The pull keeps the bijection**, along any partial isomorphism. -/
 theorem pull_bij (j : PIso V W) {lb : Retract W} (h : lb.Bij) : (pull j lb).Bij := by

@@ -16,13 +16,10 @@ equation of the maps `f`.
   (`Retract.codec_ofCodec_eq`).
 * `Retract.Le` orders two retracts by restriction: the domains grow, and the maps agree on the
   smaller domains. The order is the inclusion of the two graphs of the encoding.
-* `Retract.stage` iterates a system of entries `κ` on the environment of empty retracts. Where each
-  entry is a monotone former (`Retract.MonoFormer`), the stages form a chain, and `Retract.solve`
-  reads each input at the stage that a bound names. The solution meets the core laws by
-  `Retract.codec_core` at one stage, with no graded invariant. An operator on one retract is the
-  system of one entry.
 * `Retract.Bij`: the retract is a bijection. The encoding meets the full laws exactly where the
-  retract is a bijection, and the solution of a system that keeps the bijection meets them.
+  retract is a bijection.
+* `Retract.core`: the greatest retract inside a codec (`Retract.le_core`). Its maps are the maps of
+  the codec exactly where the codec meets the retraction and the canonicity (`Retract.core_maps_iff`).
 -/
 
 namespace Calculus.Alg
@@ -198,13 +195,6 @@ theorem Le.graph {r r' : Retract V} (h : r.Le r') {o : Orient} {x y : V}
   · obtain ⟨hB, rfl⟩ := codec_p.mp hf
     exact codec_p.mpr ⟨h.B x hB, h.p x hB⟩
 
-/-- An operator on retracts is monotone for the order by restriction. -/
-def Mono (F : Retract V → Retract V) : Prop := ∀ r r', r.Le r' → (F r).Le (F r')
-
-/-- **A monotone former**: children below in `Retract.Le` give a retract below. -/
-def MonoFormer {ι : Type} (G : (ι → Retract V) → Retract V) : Prop :=
-  ∀ rs rs', (∀ i, (rs i).Le (rs' i)) → (G rs).Le (G rs')
-
 /-- **The empty retract**: the two domains are empty. -/
 def empty : Retract V where
   A _ := false
@@ -212,100 +202,6 @@ def empty : Retract V where
   e s := absurd s.2 Bool.false_ne_true
   p d := absurd d.2 Bool.false_ne_true
   retract s := absurd s.2 Bool.false_ne_true
-
-/-- The empty retract is below each retract. -/
-theorem empty_le (r : Retract V) : (empty : Retract V).Le r :=
-  ⟨fun _ h => absurd h Bool.false_ne_true, fun _ h => absurd h Bool.false_ne_true,
-    fun _ h => absurd h Bool.false_ne_true, fun _ h => absurd h Bool.false_ne_true⟩
-
-/-! ## The chain and the solution -/
-
-/-- **The stages** of a system of entries `κ`: the iterates of the system on the environment of empty
-    retracts. The index counts the unfoldings of the scope. The stage `sysStage` of a system of
-    codecs is indexed by the depth of a value instead. An operator on one retract is the system of
-    one entry, `κ := Unit`. -/
-def stage {κ : Type} (Φ : (κ → Retract V) → κ → Retract V) : Nat → κ → Retract V
-  | 0 => fun _ => empty
-  | n + 1 => Φ (stage Φ n)
-
-section Chain
-variable {κ : Type} {Φ : (κ → Retract V) → κ → Retract V}
-
-/-- A stage is below the next stage, at each entry. -/
-theorem stage_succ (hΦ : ∀ i, MonoFormer fun s => Φ s i) :
-    ∀ n i, (stage Φ n i).Le (stage Φ (n + 1) i)
-  | 0 => fun _ => empty_le _
-  | n + 1 => fun i => hΦ i _ _ (stage_succ hΦ n)
-
-/-- **The chain**: a later stage extends an earlier stage, at each entry. -/
-theorem stage_mono (hΦ : ∀ i, MonoFormer fun s => Φ s i) {n m : Nat} (h : n ≤ m) :
-    ∀ i, (stage Φ n i).Le (stage Φ m i) := by
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
-  induction k with
-  | zero => exact fun _ => Le.refl _
-  | succ k ih => exact fun i => (ih (Nat.le_add_right _ _) i).trans (stage_succ hΦ (n + k) i)
-
-/-- **A bound** of the chain: each value of a domain of a stage is in the same domain at the stage
-    that `N` names, at each entry. -/
-def Bounded (Φ : (κ → Retract V) → κ → Retract V) (N : V → Nat) : Prop :=
-  ∀ n i v, ((stage Φ n i).A v = true → (stage Φ (N v) i).A v = true) ∧
-    ((stage Φ n i).B v = true → (stage Φ (N v) i).B v = true)
-
-/-- **The solution of entry `i` under a bound**: each input is read at the stage that `N` names. The
-    write domain is the held set, and the top is the member. -/
-def solve (Φ : (κ → Retract V) → κ → Retract V) (N : V → Nat) (i : κ) : Codec V M :=
-  Codec.ofEP (fun v => (stage Φ (N v) i).A v = true) none
-    (fun v => ((stage Φ (N v) i).codec (M := M)).e v)
-    (fun a => ((stage Φ (N a) i).codec (M := M)).p a)
-
-variable {N : V → Nat}
-
-/-- Each write of a stage is a write of the solution. -/
-theorem solve_e (hΦ : ∀ i, MonoFormer fun s => Φ s i) (hN : Bounded Φ N) {i : κ} {n : Nat}
-    {x y : V} (he : ((stage Φ n i).codec (M := M)).e x = some y) :
-    (solve Φ N i (M := M)).e x = some y := by
-  show ((stage Φ (N x) i).codec (M := M)).e x = some y
-  obtain ⟨hA, rfl⟩ := codec_e.mp he
-  have hA' := (hN n i x).1 hA
-  refine codec_e.mpr ⟨hA', ?_⟩
-  rcases Nat.le_total n (N x) with h | h
-  · exact (stage_mono hΦ h i).e x hA
-  · exact ((stage_mono hΦ h i).e x hA').symm
-
-/-- Each read of a stage is a read of the solution. -/
-theorem solve_p (hΦ : ∀ i, MonoFormer fun s => Φ s i) (hN : Bounded Φ N) {i : κ} {n : Nat}
-    {x y : V} (hp : ((stage Φ n i).codec (M := M)).p x = some y) :
-    (solve Φ N i (M := M)).p x = some y := by
-  show ((stage Φ (N x) i).codec (M := M)).p x = some y
-  obtain ⟨hB, rfl⟩ := codec_p.mp hp
-  have hB' := (hN n i x).2 hB
-  refine codec_p.mpr ⟨hB', ?_⟩
-  rcases Nat.le_total n (N x) with h | h
-  · exact (stage_mono hΦ h i).p x hB
-  · exact ((stage_mono hΦ h i).p x hB').symm
-
-/-- **The solution meets the core laws**, from `codec_core` at one stage. -/
-theorem solve_core (hΦ : ∀ i, MonoFormer fun s => Φ s i) (hN : Bounded Φ N) (member : V → M)
-    (i : κ) : LawfulCore member (solve Φ N i) where
-  retract {t _} he := solve_p hΦ hN ((codec_core (stage Φ (N t) i) member).retract he)
-  canon {a _} hp := by
-    obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp
-      ((codec_core (stage Φ (N a) i) member).canon hp)
-    rw [solve_e hΦ hN hb]; rfl
-  writes hμ := nomatch hμ
-
-/-- **The solution is the union of the stages**, at each orientation. -/
-theorem solve_union (hΦ : ∀ i, MonoFormer fun s => Φ s i) (hN : Bounded Φ N) (i : κ) (o : Orient)
-    (x y : V) :
-    (solve Φ N i (M := M)).f o x = some y ↔ ∃ n, ((stage Φ n i).codec (M := M)).f o x = some y := by
-  constructor
-  · intro h; exact ⟨N x, by cases o using Orient.both <;> exact h⟩
-  · rintro ⟨n, h⟩
-    cases o using Orient.both
-    · exact solve_e hΦ hN h
-    · exact solve_p hΦ hN h
-
-end Chain
 
 /-! ## The full laws -/
 
@@ -335,21 +231,151 @@ theorem lawful_codec_iff (r : Retract V) (member : V → M) :
     obtain ⟨hB, rfl⟩ := codec_p.mp hp
     exact codec_e.mpr ⟨pt_A hB, h _ hB⟩
 
-/-- Each stage of a system that keeps the bijection is a bijection, at each entry. -/
-theorem stage_bij {κ : Type} {Φ : (κ → Retract V) → κ → Retract V}
-    (hK : ∀ ρ, (∀ j, (ρ j).Bij) → ∀ i, (Φ ρ i).Bij) : ∀ n i, (stage Φ n i).Bij
-  | 0 => fun _ _ h => absurd h Bool.false_ne_true
-  | n + 1 => hK _ (stage_bij hK n)
+/-! ## The core of a codec -/
 
-/-- **The solution of a system that keeps the bijection meets the full laws.** -/
-theorem solve_lawful {κ : Type} {Φ : (κ → Retract V) → κ → Retract V} {N : V → Nat}
-    (hΦ : ∀ i, MonoFormer fun s => Φ s i) (hN : Bounded Φ N)
-    (hK : ∀ ρ, (∀ j, (ρ j).Bij) → ∀ i, (Φ ρ i).Bij) (member : V → M) (i : κ) :
-    Lawful member (solve Φ N i (M := M)) :=
-  Lawful.ofRC (solve_core hΦ hN member i).retract
-    (fun {a _} hp => solve_e hΦ hN
-      (((lawful_codec_iff (stage Φ (N a) i) member).mpr (stage_bij hK (N a) i)).canon hp))
-    (solve_core hΦ hN member i).writes
+section Core
+variable [DecidableEq V]
+
+/-- A value is in the core where the read cancels the write. -/
+def coreA (c : Codec V M) (v : V) : Bool := decide ((c.e v).bind c.p = some v)
+
+/-- An attribute is in the core where it reads a value of the core. -/
+def coreB (c : Codec V M) (a : V) : Bool :=
+  match c.p a with
+  | some v => coreA c v
+  | none => false
+
+/-- A value of the core: the write answers, and the read cancels it. -/
+theorem coreA_iff {c : Codec V M} {v : V} :
+    coreA c v = true ↔ ∃ a, c.e v = some a ∧ c.p a = some v := by
+  unfold coreA
+  rw [decide_eq_true_iff]
+  cases c.e v <;> simp
+
+/-- An attribute of the core: the read answers with a value of the core. -/
+theorem coreB_iff {c : Codec V M} {a : V} :
+    coreB c a = true ↔ ∃ v, c.p a = some v ∧ coreA c v = true := by
+  unfold coreB
+  cases c.p a <;> simp
+
+/-- **The core of a codec**: the write where the read cancels it, and the read on the attributes
+    that read such a value. No premise. -/
+def core (c : Codec V M) : Retract V :=
+  Retract.ofTotal (coreA c) (coreB c) (fun v => (c.e v).getD v) (fun a => (c.p a).getD a)
+    (fun v h => by
+      obtain ⟨a, he, hp⟩ := coreA_iff.mp h
+      rw [he]
+      exact coreB_iff.mpr ⟨v, hp, h⟩)
+    (fun a h => by
+      obtain ⟨v, hp, hv⟩ := coreB_iff.mp h
+      rw [hp]
+      exact hv)
+    (fun v h => by
+      obtain ⟨a, he, hp⟩ := coreA_iff.mp h
+      rw [he]
+      simp [hp])
+
+/-- The total write of the core is the write of the codec. -/
+theorem core_et {c : Codec V M} {v : V} (h : coreA c v = true) :
+    (core c).et v = (c.e v).getD v :=
+  Retract.ofTotal_et (A := coreA c) h
+
+/-- The total read of the core is the read of the codec. -/
+theorem core_pt {c : Codec V M} {a : V} (h : coreB c a = true) :
+    (core c).pt a = (c.p a).getD a :=
+  Retract.ofTotal_pt (B := coreB c) h
+
+/-- The write of the encoding of the core is the write of the codec on the core. -/
+theorem core_e (c : Codec V M) (x : V) :
+    ((core c).codec (M := M)).e x = if coreA c x = true then c.e x else none := by
+  simp only [Retract.codec, Codec.ofEP_e]
+  show (if coreA c x = true then some ((core c).et x) else none) = _
+  split
+  · next h =>
+    obtain ⟨a, he, -⟩ := coreA_iff.mp h
+    rw [core_et h, he]
+    rfl
+  · rfl
+
+/-- The read of the encoding of the core is the read of the codec on the core. -/
+theorem core_p (c : Codec V M) (a : V) :
+    ((core c).codec (M := M)).p a = if coreB c a = true then c.p a else none := by
+  simp only [Retract.codec, Codec.ofEP_p]
+  show (if coreB c a = true then some ((core c).pt a) else none) = _
+  split
+  · next h =>
+    obtain ⟨v, hp, -⟩ := coreB_iff.mp h
+    rw [core_pt h, hp]
+    rfl
+  · rfl
+
+/-- **The core lies inside the codec**: each pair of the core is a pair of the codec. -/
+theorem core_sub (c : Codec V M) :
+    ∀ o x y, ((core c).codec (M := M)).f o x = some y → c.f o x = some y := by
+  intro o
+  cases o using Orient.both
+  · intro x y h
+    have h' : ((core c).codec (M := M)).e x = some y := h
+    rw [core_e] at h'
+    split at h'
+    · exact h'
+    · exact nomatch h'
+  · intro x y h
+    have h' : ((core c).codec (M := M)).p x = some y := h
+    rw [core_p] at h'
+    split at h'
+    · exact h'
+    · exact nomatch h'
+
+/-- **The coreflection**: a retract whose pairs are pairs of `c` is below `core c`. -/
+theorem le_core (c : Codec V M) (r : Retract V)
+    (h : ∀ o x y, (r.codec (M := M)).f o x = some y → c.f o x = some y) : r.Le (core c) := by
+  have hA : ∀ v, r.A v = true → c.e v = some (r.et v) ∧ c.p (r.et v) = some v := fun v hv =>
+    ⟨h .host v _ (Retract.codec_e.mpr ⟨hv, rfl⟩),
+     h .dual _ v (Retract.codec_p.mpr ⟨Retract.et_B hv, Retract.pt_et hv⟩)⟩
+  have hcA : ∀ v, r.A v = true → coreA c v = true := fun v hv =>
+    coreA_iff.mpr ⟨_, (hA v hv).1, (hA v hv).2⟩
+  have hB : ∀ a, r.B a = true → c.p a = some (r.pt a) := fun a ha =>
+    h .dual a _ (Retract.codec_p.mpr ⟨ha, rfl⟩)
+  refine ⟨hcA, fun v hv => ?_, fun a ha => ?_, fun a ha => ?_⟩
+  · rw [core_et (hcA v hv), (hA v hv).1]; rfl
+  · exact coreB_iff.mpr ⟨_, hB a ha, hcA _ (Retract.pt_A ha)⟩
+  · rw [core_pt (coreB_iff.mpr ⟨_, hB a ha, hcA _ (Retract.pt_A ha)⟩), hB a ha]; rfl
+
+/-- **The maps of the core are the maps of the codec exactly where the codec meets (R) and (C).**
+    The member law of `LawfulCore` reads the member, which a retract does not carry. -/
+theorem core_maps_iff (c : Codec V M) :
+    ((core c).codec (M := M)).f = c.f ↔
+      (∀ {t a}, c.e t = some a → c.p a = some t) ∧ (∀ {a t}, c.p a = some t → (c.e t).isSome) := by
+  constructor
+  · intro hf
+    have he : ((core c).codec (M := M)).e = c.e := congrFun hf Orient.host
+    have hp : ((core c).codec (M := M)).p = c.p := congrFun hf Orient.dual
+    refine ⟨fun {t a} h => ?_, fun {a t} h => ?_⟩
+    · rw [← he] at h
+      obtain ⟨hA, rfl⟩ := Retract.codec_e.mp h
+      rw [← hp]
+      exact Retract.codec_p.mpr ⟨Retract.et_B hA, Retract.pt_et hA⟩
+    · rw [← hp] at h
+      obtain ⟨hB, rfl⟩ := Retract.codec_p.mp h
+      rw [← he, Retract.codec_e_isSome]
+      exact Retract.pt_A hB
+  · rintro ⟨hR, hC⟩
+    funext o x
+    cases o using Orient.both
+    · show ((core c).codec (M := M)).e x = c.e x
+      rw [core_e]
+      rcases Option.eq_none_or_eq_some (c.e x) with hx | ⟨a, hx⟩
+      · rw [hx]; split <;> rfl
+      · rw [if_pos (coreA_iff.mpr ⟨a, hx, hR hx⟩)]
+    · show ((core c).codec (M := M)).p x = c.p x
+      rw [core_p]
+      rcases Option.eq_none_or_eq_some (c.p x) with hx | ⟨t, hx⟩
+      · rw [hx]; split <;> rfl
+      · obtain ⟨a', ha'⟩ := Option.isSome_iff_exists.mp (hC hx)
+        rw [if_pos (coreB_iff.mpr ⟨t, hx, coreA_iff.mpr ⟨a', ha', hR ha'⟩⟩)]
+
+end Core
 
 end Retract
 

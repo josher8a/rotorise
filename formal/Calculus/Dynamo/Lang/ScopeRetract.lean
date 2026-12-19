@@ -1,29 +1,22 @@
-import Calculus.Alg.Retract.Fix
-import Calculus.Dynamo.Alg.Retract.Bound
+import Calculus.Dynamo.Alg.Retract.Grounds
+import Calculus.Dynamo.Alg.Retract.Lists
+import Calculus.Dynamo.Alg.Retract.Objects
 import Calculus.Dynamo.Lang.ScopeSound
 
 /-!
-# The meaning of a scope is the solution of its frame
+# The frame of a scope, and the core of its meaning
 
 The frame of a scope reads each entry from its normal form (`nf`), so an alias entry is the body
 of the entry that it names, and each entry is guarded. The frame is a system of retracts over the
-entries of the scope, and the solution of the system is `Retract.solve`.
+entries of the scope.
 
-* `Scoped.frame_cls`: on the fragment of the grounds, `opaque`, `never`, the list and the object,
-  each entry of the frame is a guarded operator of `Retract.Cls`, so one derivation bounds the
-  frame (`Scoped.frame_bounded`).
 * `Scoped.frame_square`: entry `i` of the frame at an environment has the maps of the body of entry
   `i` over the encodings of the environment and of the frame at the earlier entries. A child of a
   `down` node is an entry, and no `keep` node of the fragment has a child, so the square needs no
   congruence. The object needs the fill typing of its children (`Scoped.SFills`).
-* `Scoped.fragment_meaning`: under the fill typing at the limit of the frame, each entry of the
-  solution of the scope is the solution of the frame, as a codec, at every table. The limit is a
-  fixed point of the frame (`Retract.limit_fix`), the square carries the fixed point to the body
-  of the scope, `scope_solution` gives each fixed point the maps of the solution of the scope, and
-  `SSys.sol_eq` recovers the held set and the member from the maps.
-
-`kidsClosed_meaning`, `petStore_meaning` and `aliasClosed_meaning` are three instances: one
-recursive entry, two names that reach each other, and an alias above every guard.
+* `kidsClosed_core`, `petStore_core` and `aliasClosed_core`: the maps of the core of the meaning
+  are the maps of the meaning, from `Closed.soundCore` and `Retract.core_maps_iff`. The three
+  scopes are one recursive entry, two names that reach each other, and an alias above every guard.
 -/
 
 namespace Calculus
@@ -130,7 +123,7 @@ theorem frame_eq {N : Nat} (sc : SSys (TSig dynSig) N) (ρ : Fin N → Retract A
     frame sc ρ i = frameSFlat (sc i) ρ fun j => frame sc ρ (Fin.castLE (Nat.le_of_lt i.isLt) j) :=
   (congrArg (frameFlat · ρ) (nf_eq sc i)).trans (frameFlat_inl ρ (sc i) Flat.leaf _)
 
-/-! ## The fragment, and the class -/
+/-! ## The fragment -/
 
 /-- The operations of the fragment, with the fill constants bounded by `D`. -/
 def FragOp (D : Nat) : TOp dynSig → Prop
@@ -141,11 +134,6 @@ def FragOp (D : Nat) : TOp dynSig → Prop
   | .obj _ md _ => ∀ x c, md x = .fill c → Attr.depth c ≤ D
   | _ => False
 
-/-- A flat term of the fragment. -/
-def FragFlat (D : Nat) {n : Nat} : Flat (TSig dynSig).Op (TSig dynSig).Pos n → Prop
-  | .leaf _ => True
-  | .node o args => FragOp D o ∧ ∀ p, FragFlat D (args p)
-
 /-- **A stratified term of the fragment**: no wall. -/
 def FragSFlat (D : Nat) {w k : Nat} :
     SFlat (TSig dynSig).Op (TSig dynSig).Pos (TSig dynSig).kind w k → Prop
@@ -153,84 +141,6 @@ def FragSFlat (D : Nat) {w k : Nat} :
   | .node o _ args => FragOp D o ∧ ∀ p, FragSFlat D (args p)
   | .down o _ _ => FragOp D o
   | .wall _ _ _ => False
-
-/-- An inlined term of the fragment is in the fragment. -/
-theorem fragFlat_inl {D n w k : Nat} :
-    ∀ (t : SFlat (TSig dynSig).Op (TSig dynSig).Pos (TSig dynSig).kind w k)
-      (σw : Fin w → Flat (TSig dynSig).Op (TSig dynSig).Pos n)
-      (σk : Fin k → Flat (TSig dynSig).Op (TSig dynSig).Pos n),
-    FragSFlat D t → (∀ j, FragFlat D (σw j)) → (∀ j, FragFlat D (σk j)) →
-      FragFlat D (t.inl σw σk)
-  | .leaf j, _, _, _, _, hk => hk j
-  | .node _ _ args, σw, σk, ⟨ho, ha⟩, hw, hk =>
-    ⟨ho, fun p => fragFlat_inl (args p) σw σk (ha p) hw hk⟩
-  | .down _ _ args, _, _, ho, hw, _ => ⟨ho, fun p => hw (args p)⟩
-  | .wall _ _ _, _, _, h, _, _ => h.elim
-
-/-- Each entry of the normal form of a scope of the fragment is in the fragment. -/
-theorem frag_nf {D N : Nat} (sc : SSys (TSig dynSig) N) (h : ∀ i, FragSFlat D (sc i)) :
-    ∀ i, FragFlat D (nf (TSig dynSig) sc i) := by
-  intro ⟨i, hi⟩
-  induction i using Nat.strong_induction_on with
-  | _ i ih =>
-    rw [nf_eq]
-    exact fragFlat_inl _ _ _ (h _) (fun _ => trivial) fun j => ih j.val j.isLt _
-
-/-- The flag of a flat term: a node is guarded. -/
-def flagFlat {n : Nat} : Flat (TSig dynSig).Op (TSig dynSig).Pos n → Bool
-  | .leaf _ => false
-  | .node _ _ => true
-
-/-- A guarded flat term has the flag. -/
-theorem flagFlat_of_guarded {n : Nat} :
-    ∀ t : Flat (TSig dynSig).Op (TSig dynSig).Pos n, t.Guarded (TSig dynSig) → flagFlat t = true
-  | .leaf _, h => nomatch h
-  | .node _ _, _ => rfl
-
-/-- The fill constants of the table of an object are bounded by `D`. -/
-theorem objTable_fill {D : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode dynSig}
-    {s : Fin 2} (ho : ∀ x c, md x = .fill c → Attr.depth c ≤ D) :
-    ∀ k i c, (objTable fs md s).at k = some (.fill i c) → Attr.depth c ≤ D := by
-  intro k i c h
-  obtain ⟨hk, hg⟩ := MapOf.at_eq_some.mp h
-  have hg' : modeField (md ⟨k, hk⟩) (Sum.inl ⟨k, hk⟩) = Field.fill i c := hg
-  revert hg'
-  rcases hm : md ⟨k, hk⟩ with _ | _ | c'
-  · intro hg'; exact nomatch hg'
-  · intro hg'; exact nomatch hg'
-  · intro hg'; rw [← (Field.fill.inj hg').2]; exact ho _ _ hm
-
-/-- **Each flat term of the fragment is an operator of the class**, with its flag. -/
-theorem frag_cls (D : Nat) {n : Nat} (t : Flat (TSig dynSig).Op (TSig dynSig).Pos n)
-    (ht : FragFlat D t) : Retract.Cls Attr.depth D (κ := Fin n) (flagFlat t) (frameFlat t) := by
-  induction t with
-  | leaf j => exact Retract.Cls.ref j
-  | node o args ih =>
-    obtain ⟨ho, ha⟩ := ht
-    cases o with
-    | prim g => exact Retract.Cls.const (groundRetract g)
-    | opaq => exact Retract.Cls.const idRetract
-    | never => exact Retract.Cls.const Retract.empty
-    | list a s b =>
-      exact Retract.Cls.guard (fun rs => listRetract ((listPre a s b).map rs)
-          ((listSpread a s b).map rs) ((listSuf a s b).map rs))
-        (Retract.contractive_of_guarded (listRetract_guarded _ _ _ D)) (listRetract_monoFormer _ _ _)
-        (E := fun p => frameFlat (args p)) (fun p => ih p (ha p))
-    | obj fs md s =>
-      exact Retract.Cls.guard (fun rs => objectRetract ((objTable fs md s).map (Field.map rs))
-          ((objRest fs s).map rs))
-        (Retract.contractive_of_guarded (objectRetract_guarded _ _ D (objTable_fill ho)))
-        (objectRetract_monoFormer _ _)
-        (E := fun p => frameFlat (args p)) (fun p => ih p (ha p))
-    | _ => exact ho.elim
-
-/-- **Each entry of the frame of a scope of the fragment is a guarded operator of the class**
-    over the entries of the scope. -/
-theorem frame_cls {N : Nat} (sc : SSys (TSig dynSig) N) (D : Nat) (h : ∀ i, FragSFlat D (sc i))
-    (i : Fin N) : Retract.Cls Attr.depth D (κ := Fin N) true fun s => frame sc s i := by
-  have hc := frag_cls D (nf (TSig dynSig) sc i) (frag_nf sc h i)
-  rw [flagFlat_of_guarded _ (nf_guarded sc i)] at hc
-  exact hc
 
 /-! ## The square of each body at an environment -/
 
@@ -343,56 +253,7 @@ theorem frame_square {D N : Nat} (sc : SSys (TSig dynSig) N) (hfrag : ∀ i, Fra
   rw [frame_eq]
   exact frameSFlat_square τ ρ _ (sc i) (hfrag i) (hf i)
 
-/-! ## The meaning of a scope of the fragment -/
-
-/-- **The frame of a scope of the fragment is monotone and bounded** at `depth v + D + 1`, by one
-    derivation. -/
-theorem frame_bounded {N D : Nat} (sc : SSys (TSig dynSig) N) (hfrag : ∀ i, FragSFlat D (sc i)) :
-    (∀ i, Retract.MonoFormer fun s => frame sc s i) ∧
-      Retract.Bounded (frame sc) fun v => Attr.depth v + D + 1 :=
-  Retract.bounded_of_cls (frame_cls sc D hfrag)
-
-/-- **The limit of the frame** of a scope of the fragment. -/
-def frameLimit {N D : Nat} (sc : SSys (TSig dynSig) N) (hfrag : ∀ i, FragSFlat D (sc i)) :
-    Fin N → Retract Attr :=
-  Retract.limit (frame_bounded sc hfrag).1 (frame_bounded sc hfrag).2 (fun _ => Member.L)
-
-/-- The limit has the maps of the frame at the limit. -/
-theorem frameLimit_f {N D : Nat} (sc : SSys (TSig dynSig) N) (hfrag : ∀ i, FragSFlat D (sc i))
-    (i : Fin N) :
-    ((frameLimit sc hfrag i).codec (M := Member)).f =
-      ((frame sc (frameLimit sc hfrag) i).codec (M := Member)).f :=
-  (Retract.limit_codec_f _ _ _ i).trans
-    (Retract.limit_fix (frame_cls sc D hfrag) (frame_bounded sc hfrag).1
-      (frame_bounded sc hfrag).2 _ i).symm
-
-/-- **The meaning of a scope of the fragment is the solution of its frame**: under the fill typing
-    at the limit, each entry of the solution of the scope is the solution of the frame, as a
-    codec, at every table. -/
-theorem fragment_meaning {N D : Nat} (sc : SSys (TSig dynSig) N)
-    (hfrag : ∀ i, FragSFlat D (sc i)) (hty : ∀ i, SFills (frameLimit sc hfrag) (sc i))
-    (i : Fin N) :
-    sc.sol (TStep τ) Mean.d i = Retract.solve (frame sc) (fun v => Attr.depth v + D + 1) i := by
-  have hfix : SIsFix (TStep τ) sc fun j => (frameLimit sc hfrag j).codec := by
-    intro j
-    rw [frameLimit_f sc hfrag j, frame_square τ sc hfrag _ hty j]
-    exact SFlat.interp_f_congr (TStep_lawful τ) (sc j) (fun _ => rfl)
-      fun l => (frameLimit_f sc hfrag _).symm
-  have h0 := (scope_solution Mean.d_pos (TStep_lawful τ) sc).2 _
-    ((sisFix_iff_graph sc _).mp hfix) i
-  exact SSys.sol_eq sc i
-    (fun v => congrArg (· = true) (Retract.codec_e_isSome (M := Member)
-      (r := Retract.stage (frame sc) (Attr.depth v + D + 1) i) (v := v)).symm)
-    rfl (h0.symm.trans (Retract.limit_codec_f _ _ _ i))
-
 end Scoped
-
-/-- **The meaning of a closed codec of the fragment is the solution of its frame** at the root,
-    at each caller table. -/
-theorem Closed.meaning_frame {D : Nat} (t : Closed) (hfrag : ∀ i, Scoped.FragSFlat D (t.scope i))
-    (hty : ∀ i, Scoped.SFills (Scoped.frameLimit t.scope hfrag) (t.scope i)) (α : Table) :
-    t.meaning α = Retract.solve (Scoped.frame t.scope) (fun v => Attr.depth v + D + 1) t.root :=
-  Scoped.fragment_meaning _ t.scope hfrag hty t.root
 
 /-! ## The instances -/
 
@@ -401,45 +262,24 @@ theorem Closed.meaning_frame {D : Nat} (t : Closed) (hfrag : ∀ i, Scoped.FragS
 def kidsClosed : Closed :=
   Closed.two (.object (Scoped.Body.mk {"kids"} (fun _ => .fill 1 (.l [])) none)) (.array 0)
 
-/-- The scope of `kidsClosed` is in the fragment, with `D = 2`. -/
-theorem kidsClosed_frag : ∀ i, Scoped.FragSFlat 2 (kidsClosed.scope i)
-  | ⟨0, _⟩ => fun _ c h => by rw [← Alg.Scoped.SlotMode.fill.inj h]; exact Nat.le_refl _
-  | ⟨1, _⟩ => trivial
-
-/-- The array of `kidsClosed` writes the empty list at the limit. -/
-theorem kidsClosed_fill :
-    (Scoped.frameLimit kidsClosed.scope kidsClosed_frag ⟨1, by decide⟩).A (.l []) = true := by
-  have h1 : ((Scoped.frameLimit kidsClosed.scope kidsClosed_frag ⟨1, by decide⟩).codec
-      (M := Member)).e (.l []) = ((Scoped.frame kidsClosed.scope
-        (Scoped.frameLimit kidsClosed.scope kidsClosed_frag) ⟨1, by decide⟩).codec
-          (M := Member)).e (.l []) :=
-    congrFun (congrFun (Scoped.frameLimit_f kidsClosed.scope kidsClosed_frag _) .host) (.l [])
-  have h2 := congrArg Option.isSome h1
-  rw [Retract.codec_e_isSome] at h2
-  rw [h2]
-  decide
-
-/-- The fill of `kidsClosed` is typed at the limit. -/
-theorem kidsClosed_typed : ∀ i, Scoped.SFills (Scoped.frameLimit kidsClosed.scope kidsClosed_frag)
-    (kidsClosed.scope i)
-  | ⟨0, _⟩ => fun _ c h => by rw [← Alg.Scoped.SlotMode.fill.inj h]; exact kidsClosed_fill
-  | ⟨1, _⟩ => trivial
-
-/-- **The meaning of the recursive scope is the solution of its frame**, as a codec: each field,
-    at each caller table. -/
-theorem kidsClosed_meaning (α : Table) :
-    kidsClosed.meaning α =
-      Retract.solve (Scoped.frame kidsClosed.scope) (fun v => Attr.depth v + 2 + 1) kidsClosed.root :=
-  Closed.meaning_frame kidsClosed kidsClosed_frag kidsClosed_typed α
-
 /-- A map with the one name `kids`. -/
 def kidsOf (x : Attr) : Attr := .m {"kids"} fun _ => x
 
-/-- **The meaning writes a map of the empty list of kids**: the control of `kidsClosed_meaning`. The
-    kernel decides the write of the frame. -/
+/-- **The core of the meaning of the recursive scope has the maps of the meaning**, at each caller
+    table. -/
+theorem kidsClosed_core (α : Table) :
+    ((Retract.core (kidsClosed.meaning α)).codec (M := Member)).f = (kidsClosed.meaning α).f := by
+  have hL := Closed.soundCore (α := α) (t := kidsClosed)
+    (fun i => match i with
+      | ⟨0, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩
+      | ⟨1, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩)
+    ⟨rfl, fun _ _ i => match i with | ⟨0, _⟩ => trivial | ⟨1, _⟩ => trivial⟩
+  exact (Retract.core_maps_iff _).mpr ⟨hL.retract, hL.canon⟩
+
+/-- **The meaning writes a map of the empty list of kids**: the control of `kidsClosed_core`. The
+    kernel decides the write of the meaning. -/
 theorem kidsClosed_writes (α : Table) :
-    ((kidsClosed.meaning α).e (kidsOf (.l []))).isSome = true := by
-  rw [kidsClosed_meaning]; decide
+    ((kidsClosed.meaning α).e (kidsOf (.l []))).isSome = true := rfl
 
 /-- Entry `0` of `petStore`: a pet with a fill field `owners`, the list of entry `1`, with the empty
     list as its constant. -/
@@ -459,50 +299,36 @@ def petScope : SSys (Scoped.TSig dynSig) 4 := fun i => match i with
 /-- The PetStore codec: the pet at its root. -/
 def petStore : Closed := ⟨4, petScope, 0⟩
 
-/-- The scope of `petStore` is in the fragment, with `D = 2`. -/
-theorem petStore_frag : ∀ i, Scoped.FragSFlat 2 (petScope i)
-  | ⟨0, _⟩ => fun _ c h => by rw [← Alg.Scoped.SlotMode.fill.inj h]; exact Nat.le_refl _
-  | ⟨1, _⟩ => trivial
-  | ⟨2, _⟩ => fun _ _ h => nomatch h
-  | ⟨3, _⟩ => trivial
-
-/-- The list of owners of `petStore` writes the empty list at the limit. -/
-theorem petStore_fill : (Scoped.frameLimit petScope petStore_frag 1).A (.l []) = true := by
-  have h1 : ((Scoped.frameLimit petScope petStore_frag 1).codec (M := Member)).e (.l []) =
-      ((Scoped.frame petScope (Scoped.frameLimit petScope petStore_frag) 1).codec
-        (M := Member)).e (.l []) :=
-    congrFun (congrFun (Scoped.frameLimit_f petScope petStore_frag 1) .host) (.l [])
-  have h2 := congrArg Option.isSome h1
-  rw [Retract.codec_e_isSome] at h2
-  rw [h2]
-  decide
-
-/-- The fill of `petStore` is typed at the limit. -/
-theorem petStore_typed : ∀ i, Scoped.SFills (Scoped.frameLimit petScope petStore_frag) (petScope i)
-  | ⟨0, _⟩ => fun _ c h => by rw [← Alg.Scoped.SlotMode.fill.inj h]; exact petStore_fill
-  | ⟨1, _⟩ => trivial
-  | ⟨2, _⟩ => fun _ _ h => nomatch h
-  | ⟨3, _⟩ => trivial
-
-/-- **The meaning of the PetStore scope is the solution of its frame** at the pet. -/
-theorem petStore_meaning (α : Table) :
-    petStore.meaning α = Retract.solve (Scoped.frame petScope) (fun v => Attr.depth v + 2 + 1) 0 :=
-  Closed.meaning_frame petStore petStore_frag petStore_typed α
-
 /-- A pet with the list `x` of owners. -/
 def petOf (x : Attr) : Attr := .m {"owners"} fun _ => x
 
 /-- An owner with the list `x` of pets. -/
 def ownerOf (x : Attr) : Attr := .m {"pets"} fun _ => x
 
-/-- **The controls of `petStore_meaning`**, decided by the kernel through the frame: a pet with an
-    empty list of owners, and a pet with one owner who has no pet, are written; a pet whose list of
+/-- **The core of the meaning of the PetStore scope has the maps of the meaning** at the pet, at
+    each caller table. -/
+theorem petStore_core (α : Table) :
+    ((Retract.core (petStore.meaning α)).codec (M := Member)).f = (petStore.meaning α).f := by
+  have hL := Closed.soundCore (α := α) (t := petStore)
+    (fun i => match i with
+      | ⟨0, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩
+      | ⟨1, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩
+      | ⟨2, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩
+      | ⟨3, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩)
+    ⟨rfl, fun _ _ i => match i with
+      | ⟨0, _⟩ => trivial
+      | ⟨1, _⟩ => trivial
+      | ⟨2, _⟩ => trivial
+      | ⟨3, _⟩ => trivial⟩
+  exact (Retract.core_maps_iff _).mpr ⟨hL.retract, hL.canon⟩
+
+/-- **The controls of `petStore_core`**, decided by the kernel on the meaning: a pet with an empty
+    list of owners, and a pet with one owner who has no pet, are written; a pet whose list of
     owners holds a string is not. -/
 theorem petStore_writes (α : Table) :
     ((petStore.meaning α).e (petOf (.l []))).isSome = true ∧
       ((petStore.meaning α).e (petOf (.l [ownerOf (.l [])]))).isSome = true ∧
-      ((petStore.meaning α).e (petOf (.l [.s "x"]))).isSome = false := by
-  rw [petStore_meaning]; decide
+      ((petStore.meaning α).e (petOf (.l [.s "x"]))).isSome = false := ⟨rfl, rfl, rfl⟩
 
 /-- **A scope with an alias**: entry `0` is the array of entry `1`, and entry `1` names entry `0`
     above every guard. The frame of entry `1` is read from its normal form, the array of entry
@@ -514,28 +340,21 @@ def aliasScope : SSys (Scoped.TSig dynSig) 2 := fun i => match i with
 /-- The alias codec: the alias entry at its root. -/
 def aliasClosed : Closed := ⟨2, aliasScope, 1⟩
 
-/-- The scope of `aliasClosed` is in the fragment, with `D = 0`. -/
-theorem aliasClosed_frag : ∀ i, Scoped.FragSFlat 0 (aliasScope i)
-  | ⟨0, _⟩ => trivial
-  | ⟨1, _⟩ => trivial
+/-- **The core of the meaning of the alias entry has the maps of the meaning**, at each caller
+    table. -/
+theorem aliasClosed_core (α : Table) :
+    ((Retract.core (aliasClosed.meaning α)).codec (M := Member)).f = (aliasClosed.meaning α).f := by
+  have hL := Closed.soundCore (α := α) (t := aliasClosed)
+    (fun i => match i with
+      | ⟨0, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩
+      | ⟨1, _⟩ => ⟨_, _, Alg.Scoped.Typed.ref (B := dynSig) _⟩)
+    ⟨rfl, fun _ _ i => match i with | ⟨0, _⟩ => trivial | ⟨1, _⟩ => trivial⟩
+  exact (Retract.core_maps_iff _).mpr ⟨hL.retract, hL.canon⟩
 
-/-- The scope of `aliasClosed` has no fill. -/
-theorem aliasClosed_typed :
-    ∀ i, Scoped.SFills (Scoped.frameLimit aliasScope aliasClosed_frag) (aliasScope i)
-  | ⟨0, _⟩ => trivial
-  | ⟨1, _⟩ => trivial
-
-/-- **The alias entry has the meaning of the solution of the frame** at entry `1`. -/
-theorem aliasClosed_meaning (α : Table) :
-    aliasClosed.meaning α =
-      Retract.solve (Scoped.frame aliasScope) (fun v => Attr.depth v + 0 + 1) 1 :=
-  Closed.meaning_frame aliasClosed aliasClosed_frag aliasClosed_typed α
-
-/-- **The controls of `aliasClosed_meaning`**: the alias writes a list of lists, and refuses a list
+/-- **The controls of `aliasClosed_core`**: the alias writes a list of lists, and refuses a list
     of a string. -/
 theorem aliasClosed_writes (α : Table) :
     ((aliasClosed.meaning α).e (.l [.l [], .l [.l []]])).isSome = true ∧
-      ((aliasClosed.meaning α).e (.l [.s "x"])).isSome = false := by
-  rw [aliasClosed_meaning]; decide
+      ((aliasClosed.meaning α).e (.l [.s "x"])).isSome = false := ⟨rfl, rfl⟩
 
 end Calculus

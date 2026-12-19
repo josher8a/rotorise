@@ -22,13 +22,6 @@ def listRetract (pre : List (Retract Attr)) (sp : Option (Retract Attr))
     (suf : List (Retract Attr)) : Retract Attr :=
   pull lS.p.piso (listLift pre sp suf)
 
-/-- **The list is monotone** in each position, with no premise. -/
-theorem listRetract_mono {pre pre' suf suf' : List (Retract Attr)} {sp sp' : Option (Retract Attr)}
-    (hp : List.Forall₂ Retract.Le pre pre') (hs : Option.Rel Retract.Le sp sp')
-    (hf : List.Forall₂ Retract.Le suf suf') :
-    (listRetract pre sp suf).Le (listRetract pre' sp' suf') :=
-  pull_mono _ (listLift_mono hp hs hf)
-
 /-- **The list keeps the bijection**: each position is a bijection. -/
 theorem listRetract_bij {pre suf : List (Retract Attr)} {sp : Option (Retract Attr)}
     (h : ∀ b, (b ∈ pre ∨ sp = some b ∨ b ∈ suf) → b.Bij) : (listRetract pre sp suf).Bij :=

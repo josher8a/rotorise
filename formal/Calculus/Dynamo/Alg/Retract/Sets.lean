@@ -215,10 +215,6 @@ open setRetract
 /-- **The set**: the lift to finite sets, read through the set constructor. -/
 def setRetract (r : Retract Attr) : Retract Attr := Retract.pull setIso (lift r)
 
-/-- **The set is monotone**, with no premise. -/
-theorem setRetract_mono {r r' : Retract Attr} (h : r.Le r') : (setRetract r).Le (setRetract r') :=
-  Retract.pull_mono setIso (lift_le h)
-
 /-! ## The square to `setCodec` -/
 
 namespace setRetract
