@@ -99,12 +99,13 @@ theorem listRetract_monoFormer {ι : Type} (pre suf : List ι) (sp : Option ι) 
 
 /-- **A list of itself** is monotone and bounded at `depth v + 1`, by one derivation. -/
 theorem listSelf_bounded :
-    Retract.Mono (fun r => listRetract [] (some r) []) ∧
-      Retract.Bounded (fun r => listRetract [] (some r) []) fun v => Attr.depth v + 0 + 1 :=
-  Retract.bounded_of_cls (d := Attr.depth) (D := 0) (Retract.Cls.guard (ι := Unit)
+    (∀ _ : Unit, Retract.MonoFormer fun s => listRetract [] (some (s ())) []) ∧
+      Retract.Bounded (fun s (_ : Unit) => listRetract [] (some (s ())) []) fun v =>
+        Attr.depth v + 0 + 1 :=
+  Retract.bounded_of_cls (d := Attr.depth) (D := 0) fun _ => Retract.Cls.guard (ι := Unit)
     (fun rs => listRetract (([] : List Unit).map rs) ((some ()).map rs) (([] : List Unit).map rs))
     (Retract.contractive_of_guarded (listRetract_guarded [] [] (some ()) 0))
-    (listRetract_monoFormer [] [] (some ())) (g := fun _ => false) (fun _ => Retract.Cls.ref ()))
+    (listRetract_monoFormer [] [] (some ())) (g := fun _ => false) (fun _ => Retract.Cls.ref ())
 
 namespace objectRetract
 
@@ -251,8 +252,9 @@ theorem kidsTable_fill : ∀ k i c, kidsTable.at k = some (.fill i c) → Attr.d
 /-- **The recursive object** is monotone and bounded at `depth v + 2 + 1`, by one derivation: the
     class holds the object over the list of the scope, and the fill constant gives `D = 2`. -/
 theorem kidsScope_bounded :
-    Retract.Mono kidsScope ∧ Retract.Bounded kidsScope fun v => Attr.depth v + 2 + 1 :=
-  Retract.bounded_of_cls (d := Attr.depth) (D := 2)
+    (∀ _ : Unit, Retract.MonoFormer fun s => kidsScope (s ())) ∧
+      Retract.Bounded (fun s (_ : Unit) => kidsScope (s ())) fun v => Attr.depth v + 2 + 1 :=
+  Retract.bounded_of_cls (d := Attr.depth) (D := 2) fun _ =>
     (Retract.Cls.guard (ι := Unit)
       (fun rs => objectRetract (kidsTable.map (Field.map rs)) ((none : Option Unit).map rs))
       (Retract.contractive_of_guarded (objectRetract_guarded kidsTable none 2 kidsTable_fill))
@@ -368,10 +370,10 @@ theorem setRetract_not_guarded (D : Nat) :
 /-- **A list of sets of itself** is monotone and bounded at `depth v + 1`, by one derivation: a
     system that holds a set. -/
 theorem listSet_bounded :
-    Retract.Mono (fun r => listRetract [] (some (setRetract r)) []) ∧
-      Retract.Bounded (fun r => listRetract [] (some (setRetract r)) []) fun v =>
+    (∀ _ : Unit, Retract.MonoFormer fun s => listRetract [] (some (setRetract (s ()))) []) ∧
+      Retract.Bounded (fun s (_ : Unit) => listRetract [] (some (setRetract (s ()))) []) fun v =>
         Attr.depth v + 0 + 1 :=
-  Retract.bounded_of_cls (d := Attr.depth) (D := 0)
+  Retract.bounded_of_cls (d := Attr.depth) (D := 0) fun _ =>
     (Retract.Cls.guard (ι := Unit)
       (fun rs => listRetract (([] : List Unit).map rs) ((some ()).map rs) (([] : List Unit).map rs))
       (Retract.contractive_of_guarded (listRetract_guarded [] [] (some ()) 0))

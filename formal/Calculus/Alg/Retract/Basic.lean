@@ -16,11 +16,13 @@ equation of the maps `f`.
   (`Retract.codec_ofCodec_eq`).
 * `Retract.Le` orders two retracts by restriction: the domains grow, and the maps agree on the
   smaller domains. The order is the inclusion of the two graphs of the encoding.
-* `Retract.stage` iterates an operator on the empty retract. For a monotone operator the stages form
-  a chain, and `Retract.solve` reads each input at the stage that a bound names. The solution meets
-  the core laws by `Retract.codec_core` at one stage, with no graded invariant.
+* `Retract.stage` iterates a system of entries `κ` on the environment of empty retracts. Where each
+  entry is a monotone former (`Retract.MonoFormer`), the stages form a chain, and `Retract.solve`
+  reads each input at the stage that a bound names. The solution meets the core laws by
+  `Retract.codec_core` at one stage, with no graded invariant. An operator on one retract is the
+  system of one entry.
 * `Retract.Bij`: the retract is a bijection. The encoding meets the full laws exactly where the
-  retract is a bijection, and the solution of an operator that keeps the bijection meets them.
+  retract is a bijection, and the solution of a system that keeps the bijection meets them.
 -/
 
 namespace Calculus.Alg
@@ -199,6 +201,10 @@ theorem Le.graph {r r' : Retract V} (h : r.Le r') {o : Orient} {x y : V}
 /-- An operator on retracts is monotone for the order by restriction. -/
 def Mono (F : Retract V → Retract V) : Prop := ∀ r r', r.Le r' → (F r).Le (F r')
 
+/-- **A monotone former**: children below in `Retract.Le` give a retract below. -/
+def MonoFormer {ι : Type} (G : (ι → Retract V) → Retract V) : Prop :=
+  ∀ rs rs', (∀ i, (rs i).Le (rs' i)) → (G rs).Le (G rs')
+
 /-- **The empty retract**: the two domains are empty. -/
 def empty : Retract V where
   A _ := false
@@ -214,83 +220,90 @@ theorem empty_le (r : Retract V) : (empty : Retract V).Le r :=
 
 /-! ## The chain and the solution -/
 
-/-- **The stages** of an operator: the iterates of the operator on the empty retract. The index
-    counts the unfoldings of the scope. The stage `sysStage` of a system of codecs is indexed by
-    the depth of a value instead. -/
-def stage (F : Retract V → Retract V) : Nat → Retract V
-  | 0 => empty
-  | n + 1 => F (stage F n)
+/-- **The stages** of a system of entries `κ`: the iterates of the system on the environment of empty
+    retracts. The index counts the unfoldings of the scope. The stage `sysStage` of a system of
+    codecs is indexed by the depth of a value instead. An operator on one retract is the system of
+    one entry, `κ := Unit`. -/
+def stage {κ : Type} (Φ : (κ → Retract V) → κ → Retract V) : Nat → κ → Retract V
+  | 0 => fun _ => empty
+  | n + 1 => Φ (stage Φ n)
 
 section Chain
-variable {F : Retract V → Retract V}
+variable {κ : Type} {Φ : (κ → Retract V) → κ → Retract V}
 
-/-- A stage is below the next stage. -/
-theorem stage_succ (hF : Mono F) : ∀ n, (stage F n).Le (stage F (n + 1))
-  | 0 => empty_le _
-  | n + 1 => hF _ _ (stage_succ hF n)
+/-- A stage is below the next stage, at each entry. -/
+theorem stage_succ (hΦ : ∀ i, MonoFormer fun s => Φ s i) :
+    ∀ n i, (stage Φ n i).Le (stage Φ (n + 1) i)
+  | 0 => fun _ => empty_le _
+  | n + 1 => fun i => hΦ i _ _ (stage_succ hΦ n)
 
-/-- **The chain**: a later stage extends an earlier stage. -/
-theorem stage_mono (hF : Mono F) {n m : Nat} (h : n ≤ m) : (stage F n).Le (stage F m) := by
+/-- **The chain**: a later stage extends an earlier stage, at each entry. -/
+theorem stage_mono (hΦ : ∀ i, MonoFormer fun s => Φ s i) {n m : Nat} (h : n ≤ m) :
+    ∀ i, (stage Φ n i).Le (stage Φ m i) := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
   induction k with
-  | zero => exact Le.refl _
-  | succ k ih => exact (ih (Nat.le_add_right _ _)).trans (stage_succ hF (n + k))
+  | zero => exact fun _ => Le.refl _
+  | succ k ih => exact fun i => (ih (Nat.le_add_right _ _) i).trans (stage_succ hΦ (n + k) i)
 
 /-- **A bound** of the chain: each value of a domain of a stage is in the same domain at the stage
-    that `N` names. -/
-def Bounded (F : Retract V → Retract V) (N : V → Nat) : Prop :=
-  ∀ n v, ((stage F n).A v = true → (stage F (N v)).A v = true) ∧
-    ((stage F n).B v = true → (stage F (N v)).B v = true)
+    that `N` names, at each entry. -/
+def Bounded (Φ : (κ → Retract V) → κ → Retract V) (N : V → Nat) : Prop :=
+  ∀ n i v, ((stage Φ n i).A v = true → (stage Φ (N v) i).A v = true) ∧
+    ((stage Φ n i).B v = true → (stage Φ (N v) i).B v = true)
 
-/-- **The solution under a bound**: each input is read at the stage that `N` names. The write
-    domain is the held set, and the top is the member. -/
-def solve (F : Retract V → Retract V) (N : V → Nat) : Codec V M :=
-  Codec.ofEP (fun v => (stage F (N v)).A v = true) none
-    (fun v => ((stage F (N v)).codec (M := M)).e v) (fun a => ((stage F (N a)).codec (M := M)).p a)
+/-- **The solution of entry `i` under a bound**: each input is read at the stage that `N` names. The
+    write domain is the held set, and the top is the member. -/
+def solve (Φ : (κ → Retract V) → κ → Retract V) (N : V → Nat) (i : κ) : Codec V M :=
+  Codec.ofEP (fun v => (stage Φ (N v) i).A v = true) none
+    (fun v => ((stage Φ (N v) i).codec (M := M)).e v)
+    (fun a => ((stage Φ (N a) i).codec (M := M)).p a)
 
 variable {N : V → Nat}
 
 /-- Each write of a stage is a write of the solution. -/
-theorem solve_e (hF : Mono F) (hN : Bounded F N) {n : Nat} {x y : V}
-    (he : ((stage F n).codec (M := M)).e x = some y) : (solve F N (M := M)).e x = some y := by
-  show ((stage F (N x)).codec (M := M)).e x = some y
+theorem solve_e (hΦ : ∀ i, MonoFormer fun s => Φ s i) (hN : Bounded Φ N) {i : κ} {n : Nat}
+    {x y : V} (he : ((stage Φ n i).codec (M := M)).e x = some y) :
+    (solve Φ N i (M := M)).e x = some y := by
+  show ((stage Φ (N x) i).codec (M := M)).e x = some y
   obtain ⟨hA, rfl⟩ := codec_e.mp he
-  have hA' := (hN n x).1 hA
+  have hA' := (hN n i x).1 hA
   refine codec_e.mpr ⟨hA', ?_⟩
   rcases Nat.le_total n (N x) with h | h
-  · exact (stage_mono hF h).e x hA
-  · exact ((stage_mono hF h).e x hA').symm
+  · exact (stage_mono hΦ h i).e x hA
+  · exact ((stage_mono hΦ h i).e x hA').symm
 
 /-- Each read of a stage is a read of the solution. -/
-theorem solve_p (hF : Mono F) (hN : Bounded F N) {n : Nat} {x y : V}
-    (hp : ((stage F n).codec (M := M)).p x = some y) : (solve F N (M := M)).p x = some y := by
-  show ((stage F (N x)).codec (M := M)).p x = some y
+theorem solve_p (hΦ : ∀ i, MonoFormer fun s => Φ s i) (hN : Bounded Φ N) {i : κ} {n : Nat}
+    {x y : V} (hp : ((stage Φ n i).codec (M := M)).p x = some y) :
+    (solve Φ N i (M := M)).p x = some y := by
+  show ((stage Φ (N x) i).codec (M := M)).p x = some y
   obtain ⟨hB, rfl⟩ := codec_p.mp hp
-  have hB' := (hN n x).2 hB
+  have hB' := (hN n i x).2 hB
   refine codec_p.mpr ⟨hB', ?_⟩
   rcases Nat.le_total n (N x) with h | h
-  · exact (stage_mono hF h).p x hB
-  · exact ((stage_mono hF h).p x hB').symm
+  · exact (stage_mono hΦ h i).p x hB
+  · exact ((stage_mono hΦ h i).p x hB').symm
 
 /-- **The solution meets the core laws**, from `codec_core` at one stage. -/
-theorem solve_core (hF : Mono F) (hN : Bounded F N) (member : V → M) :
-    LawfulCore member (solve F N) where
-  retract {t _} he := solve_p hF hN ((codec_core (stage F (N t)) member).retract he)
+theorem solve_core (hΦ : ∀ i, MonoFormer fun s => Φ s i) (hN : Bounded Φ N) (member : V → M)
+    (i : κ) : LawfulCore member (solve Φ N i) where
+  retract {t _} he := solve_p hΦ hN ((codec_core (stage Φ (N t) i) member).retract he)
   canon {a _} hp := by
     obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp
-      ((codec_core (stage F (N a)) member).canon hp)
-    rw [solve_e hF hN hb]; rfl
+      ((codec_core (stage Φ (N a) i) member).canon hp)
+    rw [solve_e hΦ hN hb]; rfl
   writes hμ := nomatch hμ
 
 /-- **The solution is the union of the stages**, at each orientation. -/
-theorem solve_union (hF : Mono F) (hN : Bounded F N) (o : Orient) (x y : V) :
-    (solve F N (M := M)).f o x = some y ↔ ∃ n, ((stage F n).codec (M := M)).f o x = some y := by
+theorem solve_union (hΦ : ∀ i, MonoFormer fun s => Φ s i) (hN : Bounded Φ N) (i : κ) (o : Orient)
+    (x y : V) :
+    (solve Φ N i (M := M)).f o x = some y ↔ ∃ n, ((stage Φ n i).codec (M := M)).f o x = some y := by
   constructor
   · intro h; exact ⟨N x, by cases o using Orient.both <;> exact h⟩
   · rintro ⟨n, h⟩
     cases o using Orient.both
-    · exact solve_e hF hN h
-    · exact solve_p hF hN h
+    · exact solve_e hΦ hN h
+    · exact solve_p hΦ hN h
 
 end Chain
 
@@ -322,19 +335,21 @@ theorem lawful_codec_iff (r : Retract V) (member : V → M) :
     obtain ⟨hB, rfl⟩ := codec_p.mp hp
     exact codec_e.mpr ⟨pt_A hB, h _ hB⟩
 
-/-- Each stage of an operator that keeps the bijection is a bijection. -/
-theorem stage_bij {F : Retract V → Retract V} (hK : ∀ r, r.Bij → (F r).Bij) :
-    ∀ n, (stage F n).Bij
-  | 0 => fun _ h => absurd h Bool.false_ne_true
+/-- Each stage of a system that keeps the bijection is a bijection, at each entry. -/
+theorem stage_bij {κ : Type} {Φ : (κ → Retract V) → κ → Retract V}
+    (hK : ∀ ρ, (∀ j, (ρ j).Bij) → ∀ i, (Φ ρ i).Bij) : ∀ n i, (stage Φ n i).Bij
+  | 0 => fun _ _ h => absurd h Bool.false_ne_true
   | n + 1 => hK _ (stage_bij hK n)
 
-/-- **The solution of an operator that keeps the bijection meets the full laws.** -/
-theorem solve_lawful {F : Retract V → Retract V} {N : V → Nat} (hF : Mono F) (hN : Bounded F N)
-    (hK : ∀ r, r.Bij → (F r).Bij) (member : V → M) : Lawful member (solve F N (M := M)) :=
-  Lawful.ofRC (solve_core hF hN member).retract
-    (fun {a _} hp => solve_e hF hN
-      (((lawful_codec_iff (stage F (N a)) member).mpr (stage_bij hK (N a))).canon hp))
-    (solve_core hF hN member).writes
+/-- **The solution of a system that keeps the bijection meets the full laws.** -/
+theorem solve_lawful {κ : Type} {Φ : (κ → Retract V) → κ → Retract V} {N : V → Nat}
+    (hΦ : ∀ i, MonoFormer fun s => Φ s i) (hN : Bounded Φ N)
+    (hK : ∀ ρ, (∀ j, (ρ j).Bij) → ∀ i, (Φ ρ i).Bij) (member : V → M) (i : κ) :
+    Lawful member (solve Φ N i (M := M)) :=
+  Lawful.ofRC (solve_core hΦ hN member i).retract
+    (fun {a _} hp => solve_e hΦ hN
+      (((lawful_codec_iff (stage Φ (N a) i) member).mpr (stage_bij hK (N a) i)).canon hp))
+    (solve_core hΦ hN member i).writes
 
 end Retract
 

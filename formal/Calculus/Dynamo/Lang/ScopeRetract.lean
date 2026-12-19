@@ -46,7 +46,7 @@ theorem kidsScope_cls : Retract.Cls Attr.depth 2 (κ := Unit) true fun s => kids
 
 /-- **The limit of the frame**: the solution of `kidsScope` at its bound, read as a retract. -/
 def kidsLimit : Retract Attr :=
-  Retract.limit kidsScope_bounded.1 kidsScope_bounded.2 (fun _ => Member.L)
+  Retract.limit kidsScope_bounded.1 kidsScope_bounded.2 (fun _ => Member.L) ()
 
 /-- **The entries of the scope, from the one limit**: the object entry is the limit, and the array
     entry is the list of the limit. -/
@@ -57,7 +57,7 @@ def kidsEntries : Fin 2 → Codec
 /-- The limit has the maps of the frame at the limit. -/
 theorem kidsLimit_f :
     (kidsLimit.codec (M := Member)).f = ((kidsScope kidsLimit).codec (M := Member)).f :=
-  (Retract.limit_codec_f _ _ _).trans (Retract.limit_fix kidsScope_cls _ _ _).symm
+  (Retract.limit_codec_f _ _ _ ()).trans (Retract.limit_fix (fun _ => kidsScope_cls) _ _ _ ()).symm
 
 /-- **The fill typing of the frame at the limit**: the array writes the empty list, the constant of
     the fill. -/
@@ -82,14 +82,16 @@ theorem kidsEntries_fix (α : Table) :
 /-- **The meaning of the recursive scope is the solution of its frame**, as a codec: each field,
     at each caller table. -/
 theorem kidsClosed_meaning (α : Table) :
-    kidsClosed.meaning α = Retract.solve kidsScope (fun v => Attr.depth v + 2 + 1) := by
+    kidsClosed.meaning α =
+      Retract.solve (fun s (_ : Unit) => kidsScope (s ())) (fun v => Attr.depth v + 2 + 1) () := by
   have hfix := (sisFix_iff_graph kidsClosed.scope kidsEntries).mp (kidsEntries_fix α)
   have h0 := (scope_solution Mean.d_pos (Scoped.TStep_lawful (tables dynSyn.o α dynTableA))
     kidsClosed.scope).2 kidsEntries hfix ⟨0, by decide⟩
   exact SSys.sol_eq kidsClosed.scope ⟨0, by decide⟩
     (fun v => congrArg (· = true) (Retract.codec_e_isSome (M := Member)
-      (r := Retract.stage kidsScope (Attr.depth v + 2 + 1)) (v := v)).symm)
-    rfl (h0.symm.trans (Retract.limit_codec_f _ _ _))
+      (r := Retract.stage (fun s (_ : Unit) => kidsScope (s ())) (Attr.depth v + 2 + 1) ())
+      (v := v)).symm)
+    rfl (h0.symm.trans (Retract.limit_codec_f _ _ _ ()))
 
 /-- A map with the one name `kids`. -/
 def kidsOf (x : Attr) : Attr := .m {"kids"} fun _ => x

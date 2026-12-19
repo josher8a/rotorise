@@ -14,9 +14,10 @@ The proofs of the formers need the carrier, and sit with the carrier.
 * `Retract.cls_A` and `Retract.cls_B`: over a chain of environments, an operator of the class keeps
   a value of a domain at each later stage past the bound `Retract.bnd`. A former takes one stage
   off.
-* `Retract.bounded_of_cls`: one derivation gives `Retract.Mono` and `Retract.Bounded` at
-  `d v + D + 1`, the two premises of `Retract.solve`. `D` bounds the depth of a value that a former
-  reads at a fixed place, such as the constant of a fill, and the depth that a reader adds.
+* `Retract.bounded_of_cls`: one derivation gives `Retract.MonoFormer` at each entry and
+  `Retract.Bounded` at `d v + D + 1`, the two premises of `Retract.solve`. `D` bounds the depth of
+  a value that a former reads at a fixed place, such as the constant of a fill, and the depth that
+  a reader adds.
 * `Retract.waitDeep_not_bounded`: a monotone operator need not be bounded, so the bound is a fact
   of the class.
 -/
@@ -113,10 +114,6 @@ structure Contractive (d : V → Nat) (D : Nat) {ι : Type} (G : (ι → Retract
 theorem contractive_of_guarded {d : V → Nat} {D : Nat} {ι : Type}
     {G : (ι → Retract V) → Retract V} (h : Guarded d D G) : Contractive d D G :=
   ⟨fun rs rs' v _ hA hv => h.A rs rs' v hA hv, fun rs rs' a _ hB hA ha => h.B rs rs' a hB hA ha⟩
-
-/-- **A monotone former**: children below in `Retract.Le` give a retract below. -/
-def MonoFormer {ι : Type} (G : (ι → Retract V) → Retract V) : Prop :=
-  ∀ rs rs', (∀ i, (rs i).Le (rs' i)) → (G rs).Le (G rs')
 
 /-! ## The class -/
 
@@ -272,47 +269,44 @@ theorem cls_B {D n : Nat} {s : Nat → κ → Retract V}
       · unfold extra; rw [hrv]; simp [hAm, hBm]
       · rfl
 
-/-! ## The bound of one operator -/
+/-! ## The bound of a system -/
 
-/-- **The bound of the write domain of the stages** of an operator whose entry is guarded:
-    `d v + 1`. -/
-theorem stage_A {F : Retract V → Retract V} (D : Nat)
-    (hF : Cls d D (κ := Unit) true fun s => F (s ())) :
-    ∀ n, BoundA n (bnd d 0 false) fun m => stage F m
-  | 0 => fun _ hv => absurd hv Bool.false_ne_true
+/-- **The bound of the write domain of the stages** of a system whose entries are guarded:
+    `d v + 1`, at each entry. -/
+theorem stage_A {Φ : (κ → Retract V) → κ → Retract V} (D : Nat)
+    (hC : ∀ i, Cls d D true fun s => Φ s i) :
+    ∀ n j, BoundA n (bnd d 0 false) fun m => stage Φ m j
+  | 0 => fun _ _ hv => absurd hv Bool.false_ne_true
   | n + 1 => by
-    intro v hv m hm
-    have hs : ∀ n m, n ≤ m → ∀ _ : Unit, (stage F n).Le (stage F m) :=
-      fun _ _ h _ => stage_mono (fun r r' h => cls_mono hF (fun _ => r) (fun _ => r') fun _ => h) h
-    have h := cls_A (s := fun m _ => stage F m) hs (fun _ => stage_A D hF n) hF v hv
+    intro j v hv m hm
+    have h := cls_A (s := stage Φ) (fun _ _ h => stage_mono (fun i => cls_mono (hC i)) h)
+      (fun j => stage_A D hC n j) (hC j) v hv
     have hm' : d v + 0 + 1 ≤ m := hm
     obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
     exact h m' (by show d v + 0 + 0 ≤ m'; omega)
 
-/-- **The bound of the read domain of the stages** of an operator whose entry is guarded:
-    `d v + D + 1`. -/
-theorem stage_B {F : Retract V → Retract V} (D : Nat)
-    (hF : Cls d D (κ := Unit) true fun s => F (s ())) :
-    ∀ n, BoundB n (bnd d D false) fun m => stage F m
-  | 0 => fun _ ha => absurd ha Bool.false_ne_true
+/-- **The bound of the read domain of the stages** of a system whose entries are guarded:
+    `d v + D + 1`, at each entry. -/
+theorem stage_B {Φ : (κ → Retract V) → κ → Retract V} (D : Nat)
+    (hC : ∀ i, Cls d D true fun s => Φ s i) :
+    ∀ n j, BoundB n (bnd d D false) fun m => stage Φ m j
+  | 0 => fun _ _ ha => absurd ha Bool.false_ne_true
   | n + 1 => by
-    intro a ha m hm
-    have hs : ∀ n m, n ≤ m → ∀ _ : Unit, (stage F n).Le (stage F m) :=
-      fun _ _ h _ => stage_mono (fun r r' h => cls_mono hF (fun _ => r) (fun _ => r') fun _ => h) h
-    have h := cls_B (s := fun m _ => stage F m) hs (fun n _ => stage_A D hF n)
-      (fun _ => stage_B D hF n) hF a ha
+    intro j a ha m hm
+    have h := cls_B (s := stage Φ) (fun _ _ h => stage_mono (fun i => cls_mono (hC i)) h)
+      (fun n j => stage_A D hC n j) (fun j => stage_B D hC n j) (hC j) a ha
     have hm' : d a + D + 1 ≤ m := hm
     obtain ⟨m', rfl⟩ : ∃ m', m = m' + 1 := ⟨m - 1, by omega⟩
     exact h m' (by show d a + D + 0 ≤ m'; omega)
 
-/-- **One derivation gives both premises of `Retract.solve`**: an operator of the class is
-    monotone and bounded at `d v + D + 1`. -/
-theorem bounded_of_cls {F : Retract V → Retract V} {D : Nat}
-    (hF : Cls d D (κ := Unit) true fun s => F (s ())) :
-    Mono F ∧ Bounded F fun v => d v + D + 1 :=
-  ⟨fun r r' h => cls_mono hF (fun _ => r) (fun _ => r') fun _ => h, fun n v =>
-    ⟨fun h => stage_A D hF n v h _ (by show d v + 0 + 1 ≤ d v + D + 1; omega),
-      fun h => stage_B D hF n v h _ (Nat.le_refl _)⟩⟩
+/-- **One derivation gives both premises of `Retract.solve`**: each entry of a system of the class
+    is a monotone former, and the system is bounded at `d v + D + 1`. -/
+theorem bounded_of_cls {Φ : (κ → Retract V) → κ → Retract V} {D : Nat}
+    (hC : ∀ i, Cls d D true fun s => Φ s i) :
+    (∀ i, MonoFormer fun s => Φ s i) ∧ Bounded Φ fun v => d v + D + 1 :=
+  ⟨fun i => cls_mono (hC i), fun n i v =>
+    ⟨fun h => stage_A D hC n i v h _ (by show d v + 0 + 1 ≤ d v + D + 1; omega),
+      fun h => stage_B D hC n i v h _ (Nat.le_refl _)⟩⟩
 
 /-! ## A monotone operator with no bound -/
 
@@ -382,10 +376,12 @@ theorem waitDeep_mono : Mono waitDeep := fun r r' h => by
 /-- **A monotone operator need not be bounded**: the value `1` enters `Retract.waitDeep` at stage
     `7`, past the bound `1 + 0 + 1` at the depth of a number as the number. The class refuses the
     operator, because no derivation can give a bound that fails. -/
-theorem waitDeep_not_bounded : Mono waitDeep ∧ ¬ Bounded waitDeep fun v => v + 0 + 1 :=
+theorem waitDeep_not_bounded :
+    Mono waitDeep ∧ ¬ Bounded (fun s (_ : Unit) => waitDeep (s ())) fun v => v + 0 + 1 :=
   ⟨waitDeep_mono, fun h => by
-    have hl : (stage waitDeep 7).A 1 = true ∧ (stage waitDeep 2).A 1 = false := by decide
-    have := (h 7 1).1 hl.1
+    have hl : (stage (fun s (_ : Unit) => waitDeep (s ())) 7 ()).A 1 = true ∧
+        (stage (fun s (_ : Unit) => waitDeep (s ())) 2 ()).A 1 = false := by decide
+    have := (h 7 () 1).1 hl.1
     rw [hl.2] at this
     exact absurd this Bool.false_ne_true⟩
 
