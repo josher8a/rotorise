@@ -15,6 +15,8 @@ import Calculus.Alg.Select
 import Calculus.Alg.Converse
 import Calculus.Alg.System
 import Calculus.Alg.Retract.Basic
+import Calculus.Alg.Retract.Primitives
+import Calculus.Alg.Retract.Squares
 import Calculus.Lang.Term
 import Calculus.Lang.Scope
 import Calculus.Lang.ScopeDisjoint
