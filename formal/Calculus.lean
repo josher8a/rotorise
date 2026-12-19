@@ -52,6 +52,8 @@ import Calculus.Dynamo.Alg.Lawful
 import Calculus.Dynamo.Alg.Frontier
 import Calculus.Dynamo.Alg.Retract.Lists
 import Calculus.Dynamo.Alg.Retract.Objects
+import Calculus.Dynamo.Alg.Retract.Grounds
+import Calculus.Dynamo.Alg.Retract.Sets
 import Calculus.Dynamo.Lang.Term
 import Calculus.Dynamo.Alg.Recursion
 import Calculus.Dynamo.Lang.ScopeSound
