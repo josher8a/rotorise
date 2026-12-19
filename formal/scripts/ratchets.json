@@ -77,7 +77,7 @@
     "Calculus/Dynamo/Lang/ScopeEquations.lean": 4,
     "Calculus/Dynamo/Lang/ScopeHeldFree.lean": 0,
     "Calculus/Dynamo/Lang/ScopeHeldSet.lean": 79,
-    "Calculus/Dynamo/Lang/ScopeRetract.lean": 97,
+    "Calculus/Dynamo/Lang/ScopeRetract.lean": 84,
     "Calculus/Dynamo/Lang/ScopeSound.lean": 3,
     "Calculus/Dynamo/Lang/Store.lean": 28,
     "Calculus/Dynamo/Lang/Term.lean": 34,

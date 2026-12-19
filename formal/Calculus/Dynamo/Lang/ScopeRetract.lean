@@ -14,9 +14,10 @@ entries of the scope.
   `i` over the encodings of the environment and of the frame at the earlier entries. A child of a
   `down` node is an entry, and no `keep` node of the fragment has a child, so the square needs no
   congruence. The object needs the fill typing of its children (`Scoped.SFills`).
-* `kidsClosed_core`, `petStore_core` and `aliasClosed_core`: the maps of the core of the meaning
-  are the maps of the meaning, from `Closed.soundCore` and `Retract.core_maps_iff`. The three
-  scopes are one recursive entry, two names that reach each other, and an alias above every guard.
+* `Closed.meaning_core`: the maps of the core of the meaning are the maps of the meaning, from
+  `Closed.soundCore` and `Retract.core_maps_iff`. `kidsClosed_core`, `petStore_core` and
+  `aliasClosed_core` are its instances: one recursive entry, two names that reach each other, and
+  an alias above every guard.
 -/
 
 namespace Calculus
@@ -255,6 +256,14 @@ theorem frame_square {D N : Nat} (sc : SSys (TSig dynSig) N) (hfrag : ∀ i, Fra
 
 end Scoped
 
+/-! ## The core of the meaning -/
+
+/-- **The maps of the core of the meaning are the maps of the meaning**, for a typed closed codec
+    that meets its core obligations, at the caller table. -/
+theorem Closed.meaning_core {α : Table} {t : Closed} (hty : t.Typed α) (hob : t.ObligationsCore α) :
+    ((Retract.core (t.meaning α)).codec (M := Member)).f = (t.meaning α).f :=
+  (Retract.core_maps_iff _).mpr ⟨(Closed.soundCore hty hob).retract, (Closed.soundCore hty hob).canon⟩
+
 /-! ## The instances -/
 
 /-- **The recursive scope**: entry `0` is an object with one fill field `kids` over entry `1`, with
@@ -268,13 +277,9 @@ def kidsOf (x : Attr) : Attr := .m {"kids"} fun _ => x
 /-- **The core of the meaning of the recursive scope has the maps of the meaning**, at each caller
     table. -/
 theorem kidsClosed_core (α : Table) :
-    ((Retract.core (kidsClosed.meaning α)).codec (M := Member)).f = (kidsClosed.meaning α).f := by
-  have hL := Closed.soundCore (α := α) (t := kidsClosed)
-    (fun i => match i with
-      | ⟨0, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩
-      | ⟨1, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩)
-    ⟨rfl, fun _ _ i => match i with | ⟨0, _⟩ => trivial | ⟨1, _⟩ => trivial⟩
-  exact (Retract.core_maps_iff _).mpr ⟨hL.retract, hL.canon⟩
+    ((Retract.core (kidsClosed.meaning α)).codec (M := Member)).f = (kidsClosed.meaning α).f :=
+  Closed.meaning_core (fun | ⟨0, _⟩ | ⟨1, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩)
+    ⟨rfl, fun _ _ i => match i with | ⟨0, _⟩ | ⟨1, _⟩ => trivial⟩
 
 /-- **The meaning writes a map of the empty list of kids**: the control of `kidsClosed_core`. The
     kernel decides the write of the meaning. -/
@@ -308,19 +313,10 @@ def ownerOf (x : Attr) : Attr := .m {"pets"} fun _ => x
 /-- **The core of the meaning of the PetStore scope has the maps of the meaning** at the pet, at
     each caller table. -/
 theorem petStore_core (α : Table) :
-    ((Retract.core (petStore.meaning α)).codec (M := Member)).f = (petStore.meaning α).f := by
-  have hL := Closed.soundCore (α := α) (t := petStore)
-    (fun i => match i with
-      | ⟨0, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩
-      | ⟨1, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩
-      | ⟨2, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩
-      | ⟨3, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩)
-    ⟨rfl, fun _ _ i => match i with
-      | ⟨0, _⟩ => trivial
-      | ⟨1, _⟩ => trivial
-      | ⟨2, _⟩ => trivial
-      | ⟨3, _⟩ => trivial⟩
-  exact (Retract.core_maps_iff _).mpr ⟨hL.retract, hL.canon⟩
+    ((Retract.core (petStore.meaning α)).codec (M := Member)).f = (petStore.meaning α).f :=
+  Closed.meaning_core
+    (fun | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ | ⟨3, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩)
+    ⟨rfl, fun _ _ i => match i with | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ | ⟨3, _⟩ => trivial⟩
 
 /-- **The controls of `petStore_core`**, decided by the kernel on the meaning: a pet with an empty
     list of owners, and a pet with one owner who has no pet, are written; a pet whose list of
@@ -343,13 +339,11 @@ def aliasClosed : Closed := ⟨2, aliasScope, 1⟩
 /-- **The core of the meaning of the alias entry has the maps of the meaning**, at each caller
     table. -/
 theorem aliasClosed_core (α : Table) :
-    ((Retract.core (aliasClosed.meaning α)).codec (M := Member)).f = (aliasClosed.meaning α).f := by
-  have hL := Closed.soundCore (α := α) (t := aliasClosed)
-    (fun i => match i with
+    ((Retract.core (aliasClosed.meaning α)).codec (M := Member)).f = (aliasClosed.meaning α).f :=
+  Closed.meaning_core (fun
       | ⟨0, _⟩ => ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) rfl⟩
       | ⟨1, _⟩ => ⟨_, _, Alg.Scoped.Typed.ref (B := dynSig) _⟩)
-    ⟨rfl, fun _ _ i => match i with | ⟨0, _⟩ => trivial | ⟨1, _⟩ => trivial⟩
-  exact (Retract.core_maps_iff _).mpr ⟨hL.retract, hL.canon⟩
+    ⟨rfl, fun _ _ i => match i with | ⟨0, _⟩ | ⟨1, _⟩ => trivial⟩
 
 /-- **The controls of `aliasClosed_core`**: the alias writes a list of lists, and refuses a list
     of a string. -/
