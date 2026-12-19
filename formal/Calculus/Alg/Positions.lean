@@ -123,31 +123,21 @@ theorem align_of_slots {α : Type} {cs : List (Codec V M)} {tail : Option (Codec
 theorem zip_roundTrip : ∀ (ds : List (Codec V M)) (vs : List V) (as : List V),
     (∀ c ∈ ds, ∀ t a, c.e t = some a → c.p a = some t) → ds.length = vs.length →
     traverse (fun cv : Codec V M × V => cv.1.e cv.2) (ds.zip vs) = some as →
-    traverse (fun ca : Codec V M × V => ca.1.p ca.2) (ds.zip as) = some vs
-  | [], vs, as, _, hlen, h => by simp_all [List.eq_nil_of_length_eq_zero hlen.symm]
-  | _ :: _, [], as, _, hlen, h => by simp_all
-  | d :: ds, v :: vs, as, hd, hlen, h => by
-      rw [List.zip_cons_cons, traverse_cons] at h
-      obtain ⟨a, ha, has⟩ := Option.bind_eq_some_iff.mp h
-      obtain ⟨as', has', rfl⟩ := Option.map_eq_some_iff.mp has
-      rw [List.zip_cons_cons, traverse_cons, hd d (by simp) _ _ ha,
-        zip_roundTrip ds vs as' (fun c hc => hd c (by simp [hc])) (by simpa using hlen) has']
-      rfl
+    traverse (fun ca : Codec V M × V => ca.1.p ca.2) (ds.zip as) = some vs :=
+  fun ds vs as hd hlen h => traverse_eq_some.mpr (row_flip (R := fun c t a => c.e t = some a)
+    (S := fun c a t => c.p a = some t) (Q := (· ∈ ds)) (P := fun _ => True) (P' := fun _ => True)
+    (fun c hc t a _ h _ => hd c hc t a h) ds vs as (fun _ h => h) (fun _ _ => trivial)
+    (fun _ _ => trivial) hlen (traverse_eq_some.mp h))
 
 /-- Reading a row and writing it back gives the row: canonical reads, position by position. -/
 theorem zip_canonS : ∀ (ds : List (Codec V M)) (as : List V) (vs : List V),
     (∀ c ∈ ds, Lawful member c) → ds.length = as.length →
     traverse (fun ca : Codec V M × V => ca.1.p ca.2) (ds.zip as) = some vs →
-    traverse (fun cv : Codec V M × V => cv.1.e cv.2) (ds.zip vs) = some as
-  | [], as, vs, _, hlen, h => by simp_all [List.eq_nil_of_length_eq_zero hlen.symm]
-  | _ :: _, [], vs, _, hlen, h => by simp_all
-  | d :: ds, a :: as, vs, hd, hlen, h => by
-      rw [List.zip_cons_cons, traverse_cons] at h
-      obtain ⟨v, hv, hvs⟩ := Option.bind_eq_some_iff.mp h
-      obtain ⟨vs', hvs', rfl⟩ := Option.map_eq_some_iff.mp hvs
-      rw [List.zip_cons_cons, traverse_cons, (hd d (by simp)).canon hv,
-        zip_canonS ds as vs' (fun c hc => hd c (by simp [hc])) (by simpa using hlen) hvs']
-      rfl
+    traverse (fun cv : Codec V M × V => cv.1.e cv.2) (ds.zip vs) = some as :=
+  fun ds as vs hd hlen h => traverse_eq_some.mpr (row_flip (R := fun c a t => c.p a = some t)
+    (S := fun c t a => c.e t = some a) (Q := (· ∈ ds)) (P := fun _ => True) (P' := fun _ => True)
+    (fun c hc _ _ _ h _ => (hd c hc).canon h) ds as vs (fun _ h => h) (fun _ _ => trivial)
+    (fun _ _ => trivial) hlen (traverse_eq_some.mp h))
 
 section Tuple
 variable {cs : List (Codec V M)} {tail : Option (Codec V M)}

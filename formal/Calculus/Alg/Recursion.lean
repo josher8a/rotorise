@@ -345,24 +345,6 @@ theorem extendRead_sloc {n : Nat} {c : Codec V M} (hs : SLoc depth n c) (r : V �
   · exact hs x t hx ht h
   · exact hw
 
-/-- A row that positions read at depth at most `n` writes back, position by position. -/
-theorem zip_sloc {n : Nat} : ∀ (ds : List (Codec V M)) (as vs : List V),
-    (∀ c ∈ ds, SLoc depth n c) → (∀ a ∈ as, depth a ≤ n) → (∀ v ∈ vs, depth v ≤ n) →
-    traverse (fun ca : Codec V M × V => ca.1.p ca.2) (ds.zip as) = some vs →
-    (traverse (fun cv : Codec V M × V => cv.1.e cv.2) (ds.zip vs)).isSome
-  | [], _, _, _, _, _, h => by simp_all
-  | _ :: _, [], _, _, _, _, h => by simp_all
-  | d :: ds, a :: as, vs, hd, ha, hv, h => by
-    rw [List.zip_cons_cons, traverse_cons] at h
-    obtain ⟨v, hpv, hvs⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨vs', hvs', rfl⟩ := Option.map_eq_some_iff.mp hvs
-    obtain ⟨a', ha'⟩ := Option.isSome_iff_exists.mp
-      (hd d (by simp) a v (ha a (by simp)) (hv v (by simp)) hpv)
-    obtain ⟨as', has'⟩ := Option.isSome_iff_exists.mp
-      (zip_sloc ds as vs' (fun c hc => hd c (by simp [hc])) (fun x hx => ha x (by simp [hx]))
-        (fun x hx => hv x (by simp [hx])) hvs')
-    simp [List.zip_cons_cons, traverse_cons, ha', has']
-
 /-- **A `list` moves the stage-local form one layer up**: the form below `n` at each position gives
     the form below `n + 1` at the list. The universe supplies the depth of its list prism. -/
 theorem list_sloc {sL : Summand (List V) V M member}
@@ -381,9 +363,13 @@ theorem list_sloc {sL : Summand (List V) V M member}
   have hn : ys.length = xs.length := by
     rw [← traverse_length _ _ htr, List.length_zip, hlen, Nat.min_self]
   rw [alignL_of_slotsL hs hn, Option.bind_some]
-  exact zip_sloc ds xs ys (slotsL_all hpre hsp hsuf hs)
-    (fun a ha => by have := hd xs a ha; rw [← hXe] at this; omega)
-    (fun v hv => by have := hd ys v hv; omega) htr
+  exact traverse_isSome_of_all fun _ hp =>
+    let ⟨_, _, hw⟩ := (row_flip (R := fun c a v => c.p a = some v)
+      (S := fun c v _ => (c.e v).isSome = true) (Q := (· ∈ ds)) (P := (depth · ≤ n))
+      (P' := (depth · ≤ n)) (fun c hc a v ha hp hv => slotsL_all hpre hsp hsuf hs c hc a v ha hv hp)
+      ds xs ys (fun _ h => h) (fun a ha => by have := hd xs a ha; rw [← hXe] at this; omega)
+      (fun v hv => by have := hd ys v hv; omega) hlen (traverse_eq_some.mp htr)).mem_left hp
+    hw
 
 /-- **The typing of a fill at a grade**: the codec of each fill slot writes the constant of the
     slot, where the constant has depth at most `k`. -/

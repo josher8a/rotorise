@@ -112,6 +112,24 @@ theorem traverse_roundTrip (h : ∀ x y, f x = some y → g y = some x) :
     ∀ (xs : List α) (ys : List β), traverse f xs = some ys → traverse g ys = some xs :=
   fun _ _ ht => traverse_eq_some.mpr ((traverse_eq_some.mp ht).imp h).flip
 
+/-- **The relator law along a row of indices**: where each `R d` relates `P` to `P'` inside the
+    converse of `S d`, the lift of `R` at `ds.zip xs` lies inside the converse of the lift of `S` at
+    `ds.zip ys`. A row of codecs is the index of the zip laws. -/
+theorem row_flip {ι : Type} {R : ι → α → β → Prop} {S : ι → β → α → Prop} {Q : ι → Prop}
+    {P : α → Prop} {P' : β → Prop} (h : ∀ d, Q d → ∀ x y, P x → R d x y → P' y → S d y x) :
+    ∀ (ds : List ι) (xs : List α) (ys : List β), (∀ d ∈ ds, Q d) → (∀ x ∈ xs, P x) →
+      (∀ y ∈ ys, P' y) → ds.length = xs.length →
+      List.Forall₂ (fun p y => R p.1 p.2 y) (ds.zip xs) ys →
+      List.Forall₂ (fun p x => S p.1 p.2 x) (ds.zip ys) xs
+  | [], [], [], _, _, _, _, _ => .nil
+  | d :: ds, x :: xs, y :: ys, hq, hx, hy, hl, .cons h1 h2 =>
+    .cons (h d (hq d (by simp)) x y (hx x (by simp)) h1 (hy y (by simp)))
+      (row_flip h ds xs ys (fun c hc => hq c (by simp [hc])) (fun a ha => hx a (by simp [ha]))
+        (fun b hb => hy b (by simp [hb])) (by simpa using hl) h2)
+  | [], _ :: _, _, _, _, _, hl, _ => nomatch hl
+  | _ :: _, [], _, _, _, _, hl, _ => nomatch hl
+  | _ :: _, _ :: _, [], _, _, _, _, h => nomatch h
+
 /-- Lemma (traversal): "defined where every entry is". Definedness needs no partner
     list — only that every entry is writable. -/
 theorem traverse_isSome_of_all {xs : List α} (h : ∀ x ∈ xs, (f x).isSome) :
