@@ -69,7 +69,7 @@ instance, and JSON is a second instance.
 | `Lang/Scope.lean`, `Lang/ScopeSound.lean`, `Lang/ScopeHeldFree.lean` | the closed codec `Scoped.Closed` and its meaning, the judgement `Scoped.Typed` and `Scoped.Obligations`, `Scoped.Closed.sound`, `Scoped.Closed.meaning_sub`, and the product of closed objects `Scoped.Term.product` |
 | `Lang/Universe.lean`, `Lang/ScopeDisjoint.lean` | the class `Leaf`, the one walk of the decisions (`Scoped.Row`, `Scoped.walk`) over pairs of terms, the structural disjointness decision `Scoped.disjoint` over two closed codecs with its soundness `Scoped.disjoint_sound`, the view `viewG` at an orientation, and `views_apart` |
 | `Lang/ScopeFuel.lean`, `Lang/ScopeExact.lean` | the adequacy of the fuel of the walk on a flat system, for each row that meets `Scoped.RowMono` and `Scoped.RowNever`, the witness laws `Scoped.WLaws`, the fragment `Scoped.Frag`, and the exactness `Scoped.disjoint_exact`; `Dynamo/Analysis/ScopeExact.lean` and `JSON/ScopeExact.lean` give the two universes |
-| `Lang/ScopeCompat.lean`, `Lang/ScopeCompatFuel.lean` | the compatibility decision `Scoped.compatPair` over two closed codecs under an identification of their entries, the row of agreement on the one walk, `Scoped.compatPair_sound`, and the adequacy of its fuel |
+| `Lang/ScopeCompat.lean` | the compatibility decision `Scoped.compatPair` over two closed codecs under an identification of their entries, the row of agreement on the one walk, and `Scoped.compatPair_sound` |
 | `Lang/ScopeBelow.lean` | the containment decision `Scoped.belowAt` over two closed codecs at an orientation, the row of containment on the one walk, `Scoped.below` at both orientations, and the soundness `Scoped.belowAt_sound`; the class `Scoped.LeafLe` gives the order and the split of the primitives, and `Scoped.SLaws` gives their laws; `Dynamo/Analysis/ScopeBelow.lean` gives the universe of DynamoDB and `Closed.belowAt_sound` |
 | `Lang/CodecPath.lean`, `Lang/ScopePath.lean` | the write of the store at a path `putPath` with `path_law`, the frontier of a closed codec `Rooted.at`, the strong law `Closed.strong_law`, and narrowing `narrowC` with `narrowC_law` |
 
@@ -182,8 +182,7 @@ a union, the bottom, a list, an object with no fill, and a set over the primitiv
 universe holds in a set. `Scoped.WLaws` holds the dual laws: two primitives that the leaf does not
 keep apart share a datum, and two sets over elements that share a datum share a set. A common
 datum comes from a path of the walk, by induction. The fuel of `disjoint` suffices, because on a
-flat system each step of the walk lowers a measure of the table and the unguarded height. The
-measure reads the walk and not the row, so the fuel of `compat` suffices by the same theorem.
+flat system each step of the walk lowers a measure of the table and the unguarded height.
 Outside the fragment the converse fails: the decision does not read the admission of a
 refinement, a fill, a `held`, a `legacy` or the top, a set of booleans at DynamoDB accepts nothing,
 and JSON has no list former.
