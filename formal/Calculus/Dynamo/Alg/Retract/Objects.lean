@@ -269,11 +269,22 @@ end objectRetract
 
 /-! ## The table -/
 
-/-- **A field on retracts**: a required slot, an optional slot, or a fill with its constant. -/
-inductive FieldRetract where
-  | req (r : Retract Attr)
-  | opt (r : Retract Attr)
-  | fill (r : Retract Attr) (c : Attr)
+/-- **A field over a child**: a required slot, an optional slot, or a fill with its constant. The
+    field is a functor in its child, so a former can vary the children of a table and keep each
+    setting. -/
+inductive Field (α : Type) where
+  | req (r : α)
+  | opt (r : α)
+  | fill (r : α) (c : Attr)
+
+/-- The field with its child sent through `f`, at the same setting. -/
+def Field.map {α β : Type} (f : α → β) : Field α → Field β
+  | .req r => .req (f r)
+  | .opt r => .opt (f r)
+  | .fill r c => .fill (f r) c
+
+/-- **A field on retracts.** -/
+abbrev FieldRetract : Type := Field (Retract Attr)
 
 namespace FieldRetract
 

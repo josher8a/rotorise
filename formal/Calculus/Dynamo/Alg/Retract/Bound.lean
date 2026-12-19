@@ -1,5 +1,6 @@
 import Calculus.Alg.Retract.Bound
 import Calculus.Dynamo.Alg.Retract.Lists
+import Calculus.Dynamo.Alg.Retract.Objects
 import Calculus.Dynamo.Alg.Recursion
 
 /-!
@@ -12,6 +13,8 @@ class `Retract.Cls`, so `Retract.bounded_of_cls` gives its bound.
 * `listRetract_guarded`: the positional list over a shape of indices. The list and the tuple are
   one primitive, so one theorem covers both.
 * `listSelf_bounded`: the scope of a list of itself is bounded at `depth v + 1`.
+* `objectRetract_guarded`: the object over a table of fields on indices and a rest. `D` bounds the
+  depth of each fill constant.
 -/
 
 namespace Calculus
@@ -67,5 +70,113 @@ theorem listSelf_bounded :
   Retract.bounded_of_cls (d := Attr.depth) (D := 0) (Retract.Cls.guard (ι := Unit)
     (fun rs => listRetract (([] : List Unit).map rs) ((some ()).map rs) (([] : List Unit).map rs))
     (listRetract_guarded [] [] (some ()) 0) (g := fun _ => false) (fun _ => Retract.Cls.ref ()))
+
+namespace objectRetract
+
+/-- A slot reads exactly on its read domain. -/
+theorem slot_p_isSome (s : Retract (Option Attr)) (x : Option Attr) :
+    ((s.codec (M := Unit)).p x).isSome = s.B x := by
+  simp only [Retract.codec, Codec.ofEP_p]
+  rcases Bool.eq_false_or_eq_true (s.B x) with h | h <;> simp [h]
+
+/-- **The slot of a name over children `rs`** is the child at a fixed index, or the empty retract,
+    at a setting that reads no child. A constant of the setting is the constant of a fill. -/
+theorem slotOf_map {ι : Type} (T : MapOf (Field ι)) (rest : Option ι) (k : String) :
+    ∃ (j : Option ι) (wa : Bool) (rk : Option Attr),
+      (∀ c, rk = some c → ∃ i, T.at k = some (.fill i c)) ∧
+      ∀ rs : ι → Retract Attr,
+        slotOf (T.map (Field.map rs)) (rest.map rs) k = slotRetract (restOf (j.map rs)) wa rk := by
+  cases h : T.at k with
+  | none =>
+    exact ⟨rest, true, none, (fun _ hc => nomatch hc), fun rs => by
+      unfold slotOf; rw [MapOf.at_map, h]; rfl⟩
+  | some s =>
+    cases s with
+    | req i =>
+      exact ⟨some i, false, none, (fun _ hc => nomatch hc), fun rs => by
+        unfold slotOf; rw [MapOf.at_map, h]; rfl⟩
+    | opt i =>
+      exact ⟨some i, true, none, (fun _ hc => nomatch hc), fun rs => by
+        unfold slotOf; rw [MapOf.at_map, h]; rfl⟩
+    | fill i c =>
+      exact ⟨some i, false, some c, fun c' hc => ⟨i, by rw [Option.some.inj hc]⟩, fun rs => by
+        unfold slotOf; rw [MapOf.at_map, h]; rfl⟩
+
+/-- **The domain of the product reads each slot only below the depth of the map**: where each
+    slot that answers at an entry of the map answers in the second family, the product does. -/
+theorem dom_transfer {F : Finset String} {L L' : String → Retract (Option Attr)} {o : Orient}
+    {v : Attr}
+    (h : ∀ k x, (∀ y, x = some y → Attr.depth y < Attr.depth v) →
+      (((L k).codec (M := Unit)).f o x).isSome = true →
+      (((L' k).codec (M := Unit)).f o x).isSome = true)
+    (hv : dom F L o v = true) : dom F L' o v = true := by
+  obtain ⟨ks, f, q, rfl, hq⟩ := dom_some hv
+  obtain ⟨hall, -⟩ := objP_eq.mp hq
+  refine objP_isSome fun k hk => h k _ (fun y hy => ?_) ?_
+  · obtain ⟨hk', rfl⟩ := MapOf.at_eq_some.mp hy
+    have := Attr.depth_map_entry (f := f) ⟨k, hk'⟩
+    show Attr.depth (f ⟨k, hk'⟩) < Attr.depth (.m ks f)
+    omega
+  · have := hall k hk
+    unfold slots at this
+    rw [this]; rfl
+
+end objectRetract
+
+open objectRetract in
+/-- **The object is a guarded former** over a table of fields on indices and a rest: each domain
+    reads its children only below the depth of the map. The read domain reads the write domain of
+    a fill at its constant, so `D` bounds the depth of each constant. -/
+theorem objectRetract_guarded {ι : Type} (T : MapOf (Field ι)) (rest : Option ι) (D : Nat)
+    (hD : ∀ k i c, T.at k = some (.fill i c) → Attr.depth c ≤ D) :
+    Retract.Guarded Attr.depth D fun rs => objectRetract (T.map (Field.map rs)) (rest.map rs) where
+  A rs rs' v h hv := by
+    have hv' : dom T.keys (slotOf (T.map (Field.map rs)) (rest.map rs)) .host v = true := hv
+    show dom T.keys (slotOf (T.map (Field.map rs')) (rest.map rs')) .host v = true
+    refine dom_transfer (fun k x hx hs => ?_) hv'
+    obtain ⟨j, wa, rk, -, hj⟩ := slotOf_map T rest k
+    have hs' : (((slotRetract (restOf (j.map rs)) wa rk).codec (M := Unit)).e x).isSome = true := by
+      rw [← hj rs]; exact hs
+    show (((slotOf (T.map (Field.map rs')) (rest.map rs') k).codec (M := Unit)).e x).isSome = true
+    rw [hj rs', Retract.codec_e_isSome]
+    rw [Retract.codec_e_isSome] at hs'
+    cases x with
+    | none => exact hs'
+    | some y =>
+      cases j with
+      | none => exact absurd hs' Bool.false_ne_true
+      | some i => exact h i y (hx y rfl) hs'
+  B rs rs' a hB hA ha := by
+    have ha' : dom T.keys (slotOf (T.map (Field.map rs)) (rest.map rs)) .dual a = true := ha
+    show dom T.keys (slotOf (T.map (Field.map rs')) (rest.map rs')) .dual a = true
+    refine dom_transfer (fun k x hx hs => ?_) ha'
+    obtain ⟨j, wa, rk, hrk, hj⟩ := slotOf_map T rest k
+    have hs' : (((slotRetract (restOf (j.map rs)) wa rk).codec (M := Unit)).p x).isSome = true := by
+      rw [← hj rs]; exact hs
+    show (((slotOf (T.map (Field.map rs')) (rest.map rs') k).codec (M := Unit)).p x).isSome = true
+    rw [hj rs', slot_p_isSome]
+    rw [slot_p_isSome] at hs'
+    cases x with
+    | some y =>
+      cases j with
+      | none => exact absurd hs' Bool.false_ne_true
+      | some i => exact hB i y (hx y rfl) hs'
+    | none =>
+      have hs'' : (wa || slotRetract.constA (restOf (j.map rs)) rk) = true := hs'
+      show (wa || slotRetract.constA (restOf (j.map rs')) rk) = true
+      rcases Bool.or_eq_true_iff.mp hs'' with hw | hc
+      · rw [hw]; rfl
+      · cases rk with
+        | none => exact absurd hc Bool.false_ne_true
+        | some c =>
+          obtain ⟨i₀, hi₀⟩ := hrk c rfl
+          have hcD := hD k i₀ c hi₀
+          have hpos := Attr.depth_pos a
+          cases j with
+          | none => exact absurd hc Bool.false_ne_true
+          | some i =>
+            have hc' : (rs i).A c = true := hc
+            show (wa || (rs' i).A c) = true
+            rw [hA i c (by omega) hc', Bool.or_true]
 
 end Calculus
