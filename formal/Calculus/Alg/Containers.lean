@@ -46,58 +46,6 @@ theorem lawful_listCodec
   rw [alignL_of_slotsL hs hn]
   exact zip_canonS ds as vs (slotsL_all hpre hsp hsuf hs) hlen htr
 
-/-- **The square of the list**: a list migrates position by position, each position through its
-    own codec. -/
-theorem mig_listCodec (a : V) :
-    (listCodec sL pre sp suf).mig a =
-      ((sL.p.out a).bind fun vs => (alignL pre sp suf vs).bind
-        (traverse fun cv => cv.1.mig cv.2)).map sL.p.into := by
-  rw [mig_carried]
-  refine congrArg (Option.map _) (congrArg (Option.bind _) (funext fun vs => ?_))
-  simp only [alignL, Option.bind_map]
-  rcases (slotsL pre sp suf vs.length).eq_none_or_eq_some with hd | ⟨ds, hd⟩
-  · simp [hd]
-  · have hl := slotsL_length pre sp suf _ ds hd
-    simp only [hd, Option.bind_some, Function.comp_def]
-    refine Eq.trans ?_
-      (traverse_zip_bind (fun c v => c.f .dual v) (fun c v => c.f .host v) ds vs hl)
-    rcases (traverse (fun cv => cv.1.f Orient.dual cv.2) (ds.zip vs)).eq_none_or_eq_some
-      with ht | ⟨ws, ht⟩
-    · simp [ht]
-    · have hw : ws.length = vs.length :=
-        ((traverse_length _ _ ht).symm.trans (by simp [hl])).trans rfl
-      simp [ht, hw, hd]
-
-/-- A list keeps the core laws of its positions: each read position is writable. The graded form
-    `LawfulLe.listCodec` needs the depth law of the list prism, which a summand does not carry. -/
-theorem lawfulCore_listCodec
-    (hpre : ∀ c ∈ pre, LawfulCore member c) (hsp : ∀ c ∈ sp, LawfulCore member c)
-    (hsuf : ∀ c ∈ suf, LawfulCore member c) : LawfulCore member (listCodec sL pre sp suf) := by
-  refine lawfulCore_carried (list_retract (fun c h _ _ => (hpre c h).retract)
-    (fun c h _ _ => (hsp c h).retract) (fun c h _ _ => (hsuf c h).retract)) ?_
-  intro as vs hD
-  obtain ⟨ps, hal, htr⟩ := Option.bind_eq_some_iff.mp hD
-  obtain ⟨ds, hs, hlen, rfl⟩ := alignL_eq_some.mp hal
-  have hn : vs.length = as.length := by
-    rw [← traverse_length _ _ htr, List.length_zip, hlen, Nat.min_self]
-  rw [alignL_of_slotsL hs hn]
-  exact zip_canon ds as vs (slotsL_all hpre hsp hsuf hs) htr
-
-/-- Writing and reading a `list` puts every position on its own carrier. -/
-theorem carrier_listCodec (hpre : ∀ c ∈ pre, Carrier c) (hsp : ∀ c ∈ sp, Carrier c)
-    (hsuf : ∀ c ∈ suf, Carrier c) : Carrier (listCodec sL pre sp suf) := by
-  refine carrier_carried ?_ ?_
-  · intro vs as hE
-    obtain ⟨ps, hal, htr⟩ := Option.bind_eq_some_iff.mp hE
-    obtain ⟨ds, hs, hlen, rfl⟩ := alignL_eq_some.mp hal
-    exact ⟨_, hal, zip_domE ds vs as (slotsL_all hpre hsp hsuf hs) htr⟩
-  · intro as vs hD
-    obtain ⟨ps, hal, htr⟩ := Option.bind_eq_some_iff.mp hD
-    obtain ⟨ds, hs, hlen, rfl⟩ := alignL_eq_some.mp hal
-    have hn : vs.length = as.length := by
-      rw [← traverse_length _ _ htr, List.length_zip, hlen, Nat.min_self]
-    exact ⟨_, alignL_of_slotsL hs hn, zip_ranP ds as vs (slotsL_all hpre hsp hsuf hs) htr⟩
-
 end List
 
 /-! ## Objects

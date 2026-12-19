@@ -452,27 +452,9 @@ theorem arrayCodec_f (o : Alg.Orient) (c : Codec) (xs : List Attr) :
     rw [Alg.traverse_replicate_zip c (fun d x => d.f _ x)]
   · exact absurd rfl ho
 
-/-- **An array holds a list whose every entry the element holds.** -/
-theorem arrayCodec_T (c : Codec) (xs : List Attr) :
-    (arrayCodec c).T (.l xs) ↔ ∀ x ∈ xs, c.T x := by
-  constructor
-  · rintro ⟨ys, hys, ps, hal, hps⟩ x hx
-    simp only [lS, lA] at hys; cases hys
-    rw [Alg.alignL_spread] at hal; cases hal
-    exact hps (c, x) ((Alg.mem_replicate_zip _ _ _ x).mpr ⟨rfl, hx⟩)
-  · intro h
-    refine ⟨xs, rfl, _, Alg.alignL_spread c xs, fun p hp => ?_⟩
-    obtain ⟨d, x⟩ := p
-    obtain ⟨rfl, hx⟩ := (Alg.mem_replicate_zip c xs d x).mp hp
-    exact h x hx
-
-theorem lawful_arrayCodec {c : Codec} (h : Lawful c) : Lawful (arrayCodec c) :=
-  Alg.lawful_listCodec (fun _ h => nomatch h) (fun _ hc => by cases hc; exact h)
-    (fun _ h => nomatch h)
-
-export Alg (align slots_all align_eq_some align_of_slots zip_canonS zip_domE zip_ranP
+export Alg (align slots_all align_eq_some align_of_slots zip_canonS
   tuple_retract alignL alignL_nil_suf alignL_of_split traverse_replicate_zip
-  alignL_spread mem_replicate_zip)
+  alignL_spread)
 
 
 /-! #### `list` — one prefix, at most one spread, one suffix

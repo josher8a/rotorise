@@ -386,8 +386,8 @@ union migrates as each option that reads the attribute (`mig_altCodec`), under w
 `MigKeeps` passes from the children to the constructor (`MigKeeps.refine2`, `MigKeeps.altCodec`,
 `MigKeeps.extendRead`), and a carried codec keeps the member with no premise
 (`MigKeeps.carried_member`). A carried codec migrates as its payload map, read then written,
-conjugated by the prism (`mig_carried`). So a list migrates position by position
-(`mig_listCodec`), and an object migrates slot by slot, at each name of its table and each present
+conjugated by the prism (`mig_carried`). So a list migrates position by position,
+and an object migrates slot by slot, at each name of its table and each present
 name (`mig_objectCodecCore`). The square of the object has no premise, because an undeclared name
 keeps absence. A set migrates as the image of the migration of its elements, into the kind of
 the stored set (`mig_setCodec`), so two elements can migrate to one. The read of a set picks one

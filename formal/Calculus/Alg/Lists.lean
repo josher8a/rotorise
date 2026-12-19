@@ -89,28 +89,6 @@ theorem traverse_eq_some {xs : List α} {ys : List β} :
     | nil => simp [traverse_cons, Option.bind_eq_some_iff, ih]
     | cons y ys => simp [traverse_cons, Option.bind_eq_some_iff, ih, List.forall₂_cons]
 
-/-- **Two traversals of one zip compose position by position**: the second traversal reads the
-    output of the first at the same positions. -/
-theorem traverse_zip_bind {C α : Type} (f g : C → α → Option α) :
-    ∀ (ds : List C) (vs : List α), ds.length = vs.length →
-      ((traverse (fun cv => f cv.1 cv.2) (ds.zip vs)).bind fun ws =>
-          traverse (fun cv => g cv.1 cv.2) (ds.zip ws)) =
-        traverse (fun cv => (f cv.1 cv.2).bind (g cv.1)) (ds.zip vs)
-  | [], _, _ => by simp
-  | _ :: _, [], h => nomatch h
-  | d :: ds, v :: vs, h => by
-    have ih := traverse_zip_bind f g ds vs (Nat.succ.inj h)
-    simp only [List.zip_cons_cons, traverse_cons]
-    cases f d v with
-    | none => rfl
-    | some w =>
-      simp only [Option.bind_some]
-      rcases (traverse (fun cv => f cv.1 cv.2) (ds.zip vs)).eq_none_or_eq_some with ht | ⟨ws, ht⟩
-      · rw [ht] at ih ⊢; simp only [Option.bind_none] at ih
-        rw [← ih]; cases g d w <;> rfl
-      · rw [ht] at ih ⊢; simp only [Option.bind_some] at ih
-        simp only [Option.map_some, Option.bind_some, List.zip_cons_cons, traverse_cons, ← ih]
-
 /-- Lemma (traversal): "lengths survive both directions". This is one of them; the
     other is this applied to `traverse_roundTrip`'s conclusion. -/
 theorem traverse_length :

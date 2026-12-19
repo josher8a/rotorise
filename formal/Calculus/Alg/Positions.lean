@@ -134,21 +134,6 @@ theorem zip_roundTrip : ∀ (ds : List (Codec V M)) (vs : List V) (as : List V),
         zip_roundTrip ds vs as' (fun c hc => hd c (by simp [hc])) (by simpa using hlen) has']
       rfl
 
-theorem zip_canon : ∀ (ds : List (Codec V M)) (as : List V) (vs : List V),
-    (∀ c ∈ ds, LawfulCore member c) →
-    traverse (fun ca : Codec V M × V => ca.1.p ca.2) (ds.zip as) = some vs →
-    (traverse (fun cv : Codec V M × V => cv.1.e cv.2) (ds.zip vs)).isSome
-  | [], as, vs, _, h => by simp_all
-  | _ :: _, [], vs, _, h => by simp_all
-  | d :: ds, a :: as, vs, hd, h => by
-      rw [List.zip_cons_cons, traverse_cons] at h
-      obtain ⟨v, hv, hvs⟩ := Option.bind_eq_some_iff.mp h
-      obtain ⟨vs', hvs', rfl⟩ := Option.map_eq_some_iff.mp hvs
-      obtain ⟨a', ha'⟩ := Option.isSome_iff_exists.mp ((hd d (by simp)).canon hv)
-      obtain ⟨as', has'⟩ := Option.isSome_iff_exists.mp
-        (zip_canon ds as vs' (fun c hc => hd c (by simp [hc])) hvs')
-      simp [List.zip_cons_cons, traverse_cons, ha', has']
-
 /-- Reading a row and writing it back gives the row: canonical reads, position by position. -/
 theorem zip_canonS : ∀ (ds : List (Codec V M)) (as : List V) (vs : List V),
     (∀ c ∈ ds, Lawful member c) → ds.length = as.length →
@@ -163,38 +148,6 @@ theorem zip_canonS : ∀ (ds : List (Codec V M)) (as : List V) (vs : List V),
       rw [List.zip_cons_cons, traverse_cons, (hd d (by simp)).canon hv,
         zip_canonS ds as vs' (fun c hc => hd c (by simp [hc])) (by simpa using hlen) hvs']
       rfl
-
-/-- Writing a row puts every position on its own carrier… -/
-theorem zip_domE : ∀ (ds : List (Codec V M)) (vs : List V) (as : List V),
-    (∀ c ∈ ds, Carrier c) →
-    traverse (fun cv : Codec V M × V => cv.1.e cv.2) (ds.zip vs) = some as →
-    ∀ q ∈ ds.zip vs, q.1.T q.2
-  | [], vs, as, _, h => by simp_all
-  | _ :: _, [], as, _, h => by simp_all
-  | d :: ds, v :: vs, as, hd, h => by
-      rw [List.zip_cons_cons, traverse_cons] at h
-      obtain ⟨a, ha, has⟩ := Option.bind_eq_some_iff.mp h
-      obtain ⟨as', has', rfl⟩ := Option.map_eq_some_iff.mp has
-      intro q hq
-      rcases List.mem_cons.mp (by simpa using hq) with rfl | hq'
-      · exact (hd d (by simp)).domE ha
-      · exact zip_domE ds vs as' (fun c hc => hd c (by simp [hc])) has' q hq'
-
-/-- …and so does reading one. -/
-theorem zip_ranP : ∀ (ds : List (Codec V M)) (as : List V) (vs : List V),
-    (∀ c ∈ ds, Carrier c) →
-    traverse (fun ca : Codec V M × V => ca.1.p ca.2) (ds.zip as) = some vs →
-    ∀ q ∈ ds.zip vs, q.1.T q.2
-  | [], as, vs, _, h => by simp_all
-  | _ :: _, [], vs, _, h => by simp_all
-  | d :: ds, a :: as, vs, hd, h => by
-      rw [List.zip_cons_cons, traverse_cons] at h
-      obtain ⟨v, hv, hvs⟩ := Option.bind_eq_some_iff.mp h
-      obtain ⟨vs', hvs', rfl⟩ := Option.map_eq_some_iff.mp hvs
-      intro q hq
-      rcases List.mem_cons.mp (by simpa using hq) with rfl | hq'
-      · exact (hd d (by simp)).ranP hv
-      · exact zip_ranP ds as vs' (fun c hc => hd c (by simp [hc])) hvs' q hq'
 
 section Tuple
 variable {cs : List (Codec V M)} {tail : Option (Codec V M)}
@@ -421,18 +374,6 @@ theorem alignL_spread {α : Type} (c : Codec V M) (xs : List α) :
   unfold alignL
   rw [slotsL_nil_suf, slots_spread]
   rfl
-
-/-- A position of such an alignment is the codec paired with a member of the row. -/
-theorem mem_replicate_zip {α : Type} (c : Codec V M) (xs : List α) (d : Codec V M) (x : α) :
-    (d, x) ∈ (List.replicate xs.length c).zip xs ↔ d = c ∧ x ∈ xs := by
-  constructor
-  · intro h
-    obtain ⟨h1, h2⟩ := List.of_mem_zip h
-    exact ⟨List.eq_of_mem_replicate h1, h2⟩
-  · rintro ⟨rfl, h2⟩
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp h2
-    rw [List.mem_iff_getElem]
-    exact ⟨i, by simp [hi], by simp [List.getElem_zip]⟩
 
 /-! ## Related shapes -/
 
