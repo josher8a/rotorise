@@ -61,6 +61,7 @@ import Calculus.Alg.Recursion
 import Calculus.Alg.System
 import Calculus.Alg.Inverse
 import Calculus.Alg.Select
+import Calculus.Alg.Retract.Basic
 import Calculus.Lang.Term
 import Calculus.Lang.Scope
 import Calculus.Dynamo.Analysis.ScopePrecondition
