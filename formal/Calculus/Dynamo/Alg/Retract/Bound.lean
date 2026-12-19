@@ -15,6 +15,8 @@ class `Retract.Cls`, so `Retract.bounded_of_cls` gives its bound.
 * `listSelf_bounded`: the scope of a list of itself is bounded at `depth v + 1`.
 * `objectRetract_guarded`: the object over a table of fields on indices and a rest. `D` bounds the
   depth of each fill constant.
+* `kidsScope_bounded`: an object with a fill field that holds a list of the object itself is
+  bounded at `depth v + 2 + 1`, where the fill constant gives `D = 2`.
 -/
 
 namespace Calculus
@@ -178,5 +180,32 @@ theorem objectRetract_guarded {ι : Type} (T : MapOf (Field ι)) (rest : Option 
             have hc' : (rs i).A c = true := hc
             show (wa || (rs' i).A c) = true
             rw [hA i c (by omega) hc', Bool.or_true]
+
+/-- The table of one fill field `kids` over the one child, with the empty list as its constant. -/
+def kidsTable : MapOf (Field Unit) := ⟨{"kids"}, fun _ => .fill () (.l [])⟩
+
+/-- **A recursive object**: one fill field `kids`, a list of the object itself. -/
+def kidsScope (r : Retract Attr) : Retract Attr :=
+  objectRetract (kidsTable.map (Field.map fun _ => listRetract [] (some r) [])) none
+
+/-- The constant of each fill of the table has depth `2`. -/
+theorem kidsTable_fill : ∀ k i c, kidsTable.at k = some (.fill i c) → Attr.depth c ≤ 2 := by
+  intro k i c h
+  obtain ⟨_, hg⟩ := (MapOf.at_eq_some (m := kidsTable)).mp h
+  have hc : Attr.l [] = c := (Field.fill.inj hg).2
+  rw [← hc]; exact Nat.le_refl _
+
+/-- **The recursive object is bounded** at `depth v + 2 + 1`: the class holds the object over the
+    list of the scope, and the fill constant gives `D = 2`. -/
+theorem kidsScope_bounded : Retract.Bounded kidsScope fun v => Attr.depth v + 2 + 1 :=
+  Retract.bounded_of_cls (d := Attr.depth) (D := 2)
+    (Retract.Cls.guard (ι := Unit)
+      (fun rs => objectRetract (kidsTable.map (Field.map rs)) ((none : Option Unit).map rs))
+      (objectRetract_guarded kidsTable none 2 kidsTable_fill) (g := fun _ => true)
+      (t := fun _ m => listRetract [] (some (Retract.stage kidsScope m)) [])
+      (fun _ => Retract.Cls.guard (ι := Unit)
+        (fun rs => listRetract (([] : List Unit).map rs) ((some ()).map rs) (([] : List Unit).map rs))
+        (listRetract_guarded [] [] (some ()) 2) (g := fun _ => false)
+        (fun _ => Retract.Cls.ref ())))
 
 end Calculus
