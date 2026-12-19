@@ -50,6 +50,7 @@ import Calculus.Dynamo.Alg.Sums
 import Calculus.Dynamo.Alg.Carriers
 import Calculus.Dynamo.Alg.Lawful
 import Calculus.Dynamo.Alg.Frontier
+import Calculus.Dynamo.Alg.Retract.Lists
 import Calculus.Dynamo.Lang.Term
 import Calculus.Dynamo.Alg.Recursion
 import Calculus.Dynamo.Lang.ScopeSound

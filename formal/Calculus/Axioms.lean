@@ -64,6 +64,7 @@ import Calculus.Alg.Select
 import Calculus.Alg.Retract.Basic
 import Calculus.Alg.Retract.Primitives
 import Calculus.Alg.Retract.Squares
+import Calculus.Dynamo.Alg.Retract.Lists
 import Calculus.Lang.Term
 import Calculus.Lang.Scope
 import Calculus.Dynamo.Analysis.ScopePrecondition
