@@ -41,7 +41,7 @@ definition it touches.
 | `Calculus/Dynamo/Lang/Term.lean` | The DynamoDB signature: `Pred`, `SetElem`, the primitives `Ground` with `groundCodec`, the formers `dList`, `dMap` and `dSet`, `dynSyn` and `dynSem`, the stored table `dynTableA`, and the abbreviations `Table` and `Word` at `dynSyn` |
 | `Calculus/Dynamo/Alg/Recursion.lean` | The depth of a datum (`Attr.depth`), `AgreeLe` at that depth, and each container keeps agreement one layer down |
 | `Calculus/Dynamo/Lang/Scope.lean` | The closed codec of DynamoDB `Closed`: one flat scope over the term container, and a root entry. Its meaning `Closed.meaning` at a caller table is the solution of that scope at the root, and the read row `Closed.AdmA` is the domain of the read of the meaning |
-| `Calculus/Dynamo/Lang/ScopeSound.lean` | The judgement `Closed.Typed` and the obligations `Closed.Obligations` of a closed codec at the DynamoDB tables, the theorem `Closed.sound`, the carrier bridge `Closed.carrier` (a typed closed codec writes and reads only values of its held set) |
+| `Calculus/Dynamo/Lang/ScopeSound.lean` | The judgement `Closed.Typed` and the obligations `Closed.Obligations` of a closed codec at the DynamoDB tables, the theorem `Closed.sound` |
 | `Calculus/Dynamo/Lang/ScopeRetract.lean` | `Closed.meaning_core`: the maps of the core of the meaning are the maps of the meaning, from `Closed.soundCore` |
 | `Calculus/Dynamo/Lang/Equations.lean` | `union` associativity, which needs none of the conditions that the specification states (`equiv_altCodec_assoc`). The other "Hold" nodes of the specification's equations are the combinator rows of `Codec.Equiv` (the specification's `≡`) in `Alg/Relations.lean` (`Codec.extendRead` with its own reader as the alternate reader and `≈` on `Can(c)`, `union` of one and its commutativity) and the term rows of `ScopeEquations.lean`. The null-point node went with the wrapper: the point is a union option, so idempotence is the union's |
 | `Calculus/Dynamo/Lang/ScopeEquations.lean` | The rows of `≡` that read a term, over the codec of a scope term: wrapper member preservation (`Scoped.optional_μ`, `Scoped.held_μ`, `Scoped.refine_μ`) |
@@ -75,8 +75,7 @@ soundness theorem of the judgement is machine-checked — `Scoped.Closed.sound` 
 scope, which dispatches each operation to its certified combinator lemma. `opaque` is the identity codec, so it owes no
 compatibility.
 The judgement carries both of its indices, and both are checked against the
-denotation. `Closed.carrier` states the specification's `e : T ⇀ 𝔸` and `p : 𝔸 ⇀ T`: a typed
-closed codec writes and reads only values of its held set. The held set is an **identity** with
+denotation. The held set is an **identity** with
 the judgement's own index in both directions, `Closed.typed_T_identity`, so the index describes
 the denotation exactly rather than bounding it. The
 member index is fuel-free (`μG`, read from the operation of a node, with `μG_sound` tying the
@@ -116,7 +115,7 @@ meaning to it).
   entry of the scope is a body that reads the entries. The meaning is the solution of that scope. The guard `Flat.Guarded` puts each entry under a
   `down` and no entry under a `wall`, and a guarded system is contractive
   (`contractive_of_guarded`). The graph that the host prints for a closed codec has no leaf
-  under a wall, and the guard of the graph is `graphGuard` (`SSys.graphGuard`). From
+  under a wall, and the guard of the graph is `graphGuard`. From
   the guard alone the solution is a fixed point (`solve_fix`), and lawful stages give a lawful
   solution (`lawful_solve`, `System.lean`). `optBad_not_confluent` shows that the obligation
   that every admitter agrees is not free. The construction does not need that obligation,

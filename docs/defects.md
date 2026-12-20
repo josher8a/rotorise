@@ -25,7 +25,7 @@ direction, each guarded by the encode being defined. The docstring of `IsoCancel
 domain-restricted form the laws actually need.
 
 **Effect.** A caller pays a premise the proof does not use. The theorems that consume the premise,
-`Lawful.held1` through `Obl1`, `LawfulCore.through` and `Lawful.through`, close on the restricted
+`Lawful.held1` through `Obl1`, close on the restricted
 form alone, so the totality the specification asks for is never appealed to. This is the mirror of a
 premise that is too weak, and the same defect class: a rule and its mechanization disagree about the
 strength of an obligation, and the disagreement is in the direction that costs a user rather than

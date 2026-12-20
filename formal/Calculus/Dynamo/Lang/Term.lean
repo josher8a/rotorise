@@ -20,17 +20,14 @@ namespace Calculus
     A refinement accepts a part of what its inner term accepts, so the disjointness test reads
     through a refinement, and no declaration compares two predicates. A finite set at a ground
     kind is a union of literals, and a literal is the singleton. The emitted vectors print a
-    refinement predicate as `Pred.closure q`, so the constructor stays.
-
-    `Pred` mentions no `Term`, so it is the universe's predicate type (`Alg.Syn.Pred`), and
-    `Pred.eval` below is its meaning (`Alg.Syn.eval`). -/
+    refinement predicate as `Pred.closure q`, so the constructor stays. -/
 inductive Pred where
   | closure (q : Value → Bool)
 
 /-- Whether a value is of one ground base. -/
 def inBase (k : GroundKind) (v : Value) : Bool := decide (v.member = k.member)
 
-/-- **What a `Pred` means.** The universe's `Alg.Syn.eval`, beside the type. -/
+/-- **What a `Pred` means.** -/
 def Pred.eval : Pred → Value → Bool
   | .closure q => q
 

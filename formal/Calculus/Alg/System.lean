@@ -21,7 +21,7 @@ A system that has no leaf under a wall and no cycle of unguarded edges has one s
 ε-elimination substitutes the system into its own leaves, and after `n` rounds each entry is
 guarded. `graphGuard` decides the condition. The stratified form `SSys` names a leaf above every
 guard only below its own entry, so the condition holds by construction, and `nf` folds the
-system into a guarded one. The graph form of a stratified system passes `graphGuard`.
+system into a guarded one.
 
 A flat scope is a stratified system. Its graph form has no leaf below a wall and no cycle of
 unguarded edges, and it has one solution at the maps (`scope_solution`), `solve` of its normal
@@ -135,64 +135,8 @@ end Laws
 
 section Concrete
 
-/-- The depth of the concrete carrier. -/
-abbrev dN : Nat → Nat := fun v => v + 1
-
 /-- A codec that sends every input to itself. -/
 def idc : Codec Nat Unit := { T := fun _ => True, μ := none, f := fun _ x => some x }
-
-/-- **Uniqueness needs the guard**: the identity body has every vector as a fixed point. -/
-theorem unique_fails_id :
-    ¬ ∀ e : Fin 1 → Codec Nat Unit, (∀ i o x, (e i).f o x = ((fun e => e) e i).f o x) →
-      ∀ d, AgreeLeV dN d e (solve dN (fun e => e)) := by
-  intro h
-  have := (h (fun _ => idc) (fun _ _ _ => rfl) 1 0).f Orient.host 0 (by decide)
-  have hs : ∀ k, sysStage (n := 1) (V := Nat) (M := Unit) (fun e => e) k 0 = .empty := by
-    intro k; induction k with
-    | zero => rfl
-    | succ k ih => exact ih
-  simp only [solve, idc, hs, Codec.empty] at this
-  cases this
-
-/-- The system where each entry is the other entry. -/
-def swapB : (Fin 2 → Codec Nat Unit) → Fin 2 → Codec Nat Unit := fun e i => e (Fin.rev i)
-
-/-- The swap system is not contractive. -/
-theorem swap_not_contractive : ¬ ContractiveV dN swapB := by
-  intro h
-  have := (h 0 (fun _ => idc) (fun _ => .empty) (fun _ => ⟨fun _ x hx => by
-    simp [dN] at hx⟩) 0).f Orient.host 0 (by decide)
-  simp [swapB, idc, Codec.empty] at this
-
-/-- The swap system has a fixed point that the solution does not agree with. -/
-theorem swap_unique_fails :
-    ¬ ∀ e : Fin 2 → Codec Nat Unit, (∀ i o x, (e i).f o x = (swapB e i).f o x) →
-      ∀ d, AgreeLeV dN d e (solve dN swapB) := by
-  intro h
-  have := (h (fun _ => idc) (fun _ _ _ => rfl) 1 0).f Orient.host 0 (by decide)
-  have hs : ∀ k i, sysStage swapB k i = .empty := by
-    intro k; induction k with
-    | zero => intro _; rfl
-    | succ k ih => intro i; exact ih _
-  simp only [solve, idc, hs, Codec.empty] at this
-  cases this
-
-/-- A body that reads its argument one layer down: `0` maps to itself, `x + 1` reads `x`. -/
-def shift (c : Codec Nat Unit) : Codec Nat Unit :=
-  { T := fun _ => True, μ := none, f := fun o x => match x with | 0 => some 0 | x + 1 => c.f o x }
-
-/-- Entry 0 is `shift` of entry 1, and entry 1 is entry 0. The cycle has a guard, but entry 1
-    reads entry 0 at its own depth, so the system is not `ContractiveV`. -/
-def triB : (Fin 2 → Codec Nat Unit) → Fin 2 → Codec Nat Unit :=
-  fun e i => match i with
-    | ⟨0, _⟩ => shift (e 1)
-    | ⟨_ + 1, _⟩ => e 0
-
-/-- **`solve` needs `ContractiveV`, not a guarded cycle**: on `triB`, the solution breaks the
-    fixpoint law. The ε-elimination solves this shape. -/
-theorem tri_solve_not_fix :
-    (solve dN triB 1).f Orient.host 0 ≠ (triB (solve dN triB) 1).f Orient.host 0 := by
-  decide
 
 end Concrete
 
@@ -387,11 +331,6 @@ theorem altCodec_assoc_heldSet (o₁ o₂ o₃ : Codec V M) (μa μb : Option M)
 `agreeLe_altCodec` and `agreeLe_refine2` are the `keep` law of the join and of the two-sided
 restriction. The restriction is one instance. -/
 
-/-- A restriction keeps agreement below `d`. -/
-theorem agreeLe_restrict {d : Nat} {c₁ c₂ : Codec V M} (h : AgreeLe depth d c₁ c₂) (q : V → Bool) :
-    AgreeLe depth d (c₁.restrict q) (c₂.restrict q) :=
-  agreeLe_refine2 h q _
-
 /-! ## The restriction distributes over the join -/
 
 /-- An option that reads `0` to `1`, and `1` to `0`. With `idc`, two options read `0` to two values. -/
@@ -411,16 +350,6 @@ end Join
 /-! ## The ε-elimination and the graph guard -/
 
 section Graph
-
-/-- `all` over `List.finRange k` holds exactly where the predicate holds at every position. -/
-theorem all_finRange {k : Nat} {f : Fin k → Bool} :
-    (List.finRange k).all f = true ↔ ∀ p, f p = true := by
-  simp [List.all_eq_true, List.mem_finRange]
-
-/-- `any` over `List.finRange k` holds exactly where the predicate holds at one position. -/
-theorem any_finRange {k : Nat} {f : Fin k → Bool} :
-    (List.finRange k).any f = true ↔ ∃ p, f p = true := by
-  simp [List.any_eq_true, List.mem_finRange]
 
 /-- `all` over the positions of an operation holds exactly where the predicate holds at each. -/
 theorem all_pos {o : S.Op} {f : S.Pos o → Bool} : (S.pos o).all f = true ↔ ∀ p, f p = true := by
@@ -605,12 +534,6 @@ theorem walk_cons {i j : Fin n} {k : Nat} (h : UEdge S sys i j) :
       | 0 => by show UEdge S sys i (w 0); rw [h0]; exact h
       | t + 1 => hw t (by omega)⟩
 
-/-- A walk of `k + 1` edges is an unguarded edge before a walk of `k` edges. -/
-theorem walk_tail {i : Fin n} {k : Nat} :
-    WalkFrom S sys (k + 1) i → ∃ j, UEdge S sys i j ∧ WalkFrom S sys k j
-  | ⟨w, h0, hw⟩ => ⟨w 1, by rw [← h0]; exact hw 0 (by omega), fun t => w (t + 1), rfl,
-      fun t ht => hw (t + 1) (by omega)⟩
-
 /-- A walk of `k + 1` edges contains a walk of `k` edges. -/
 theorem walk_mono {i : Fin n} {k : Nat} : WalkFrom S sys (k + 1) i → WalkFrom S sys k i
   | ⟨w, h0, hw⟩ => ⟨w, h0, fun t ht => hw t (by omega)⟩
@@ -661,22 +584,6 @@ theorem cycle_of_walk {i : Fin n} (h : WalkFrom S sys n i) : Cycle S sys := by
     rw [show a + (t + 1) = a + t + 1 by omega]
     exact hw _ (by omega)
 
-/-- A cycle gives an entry with a walk of every length. -/
-theorem walks_of_cycle : Cycle S sys → ∃ i, ∀ k, WalkFrom S sys k i := by
-  rintro ⟨w, m, hm, hwm, hw⟩
-  have key : ∀ k s, s < m → WalkFrom S sys k (w s) := by
-    intro k
-    induction k with
-    | zero => intro s _; exact ⟨fun _ => w s, rfl, fun _ ht => absurd ht (Nat.not_lt_zero _)⟩
-    | succ k ih =>
-      intro s hs
-      rcases Nat.lt_or_ge (s + 1) m with h | h
-      · exact walk_cons (hw s hs) (ih (s + 1) h)
-      · have hsm : s + 1 = m := by omega
-        have he : UEdge S sys (w s) (w 0) := by rw [← hwm, ← hsm]; exact hw s hs
-        exact walk_cons he (ih 0 hm)
-  exact ⟨w 0, fun k => key k 0 hm⟩
-
 /-! ### The graph guard -/
 
 /-- A walk of `k` unguarded edges from `i`, as a decision. Structural recursion on `k`. -/
@@ -684,35 +591,9 @@ def walkB (S : Container) (sys : Fin n → Flat S.Op S.Pos n) : Nat → Fin n �
   | 0 => fun _ => true
   | k + 1 => fun i => (List.finRange n).any fun j => (sys i).ulv S j && walkB S sys k j
 
-/-- The decision of a walk is sound and complete. -/
-theorem walkB_iff (sys : Fin n → Flat S.Op S.Pos n) :
-    ∀ k i, walkB S sys k i = true ↔ WalkFrom S sys k i
-  | 0, i => ⟨fun _ => ⟨fun _ => i, rfl, fun _ ht => absurd ht (Nat.not_lt_zero _)⟩, fun _ => rfl⟩
-  | k + 1, i => by
-      simp only [walkB, any_finRange, Bool.and_eq_true]
-      constructor
-      · rintro ⟨j, hj, hw⟩; exact walk_cons hj ((walkB_iff sys k j).mp hw)
-      · intro h
-        obtain ⟨j, hj, hw⟩ := walk_tail h
-        exact ⟨j, hj, (walkB_iff sys k j).mpr hw⟩
-
 /-- **The graph guard**: no leaf under a wall, and no walk of `n` unguarded edges. -/
 def graphGuard (S : Container) (sys : Fin n → Flat S.Op S.Pos n) : Bool :=
   (List.finRange n).all (fun i => (sys i).okB S) && (List.finRange n).all (fun i => !walkB S sys n i)
-
-/-- **The law of the graph guard**: the guard holds exactly where no leaf sits under a wall and no
-    cycle of unguarded edges exists. -/
-theorem graphGuard_iff (sys : Fin n → Flat S.Op S.Pos n) :
-    graphGuard S sys = true ↔ (∀ i, (sys i).okB S = true) ∧ ¬ Cycle S sys := by
-  simp only [graphGuard, Bool.and_eq_true, all_finRange]
-  refine and_congr Iff.rfl ⟨fun h hc => ?_, fun h i => ?_⟩
-  · obtain ⟨i, hi⟩ := walks_of_cycle hc
-    have := h i
-    rw [(walkB_iff sys n i).mpr (hi n)] at this
-    exact nomatch this
-  · cases hw : walkB S sys n i
-    · rfl
-    · exact absurd (cycle_of_walk ((walkB_iff sys n i).mp hw)) h
 
 /-! ### The ε-elimination solves the system -/
 
@@ -766,172 +647,17 @@ theorem fix_iff_elim (hd : ∀ v, 0 < depth v) (hS : R.Lawful depth) (hok : ∀ 
   rw [hes i, (elim_solution hd hS hok hg).1 i]
   exact sysB_congr hS hok (fun j => (hes j).symm) i
 
-/-- **The theorem**: a system with no leaf under a wall and no cycle of unguarded edges has a
-    solution, and only one. -/
-theorem graph_solution (hd : ∀ v, 0 < depth v) (hS : R.Lawful depth)
-    (hok : ∀ i, (sys i).okB S = true) (hnc : ¬ Cycle S sys) :
-    ∃ s, IsFix (sysB R sys) s ∧ ∀ e, IsFix (sysB R sys) e → ∀ i, (e i).f = (s i).f :=
-  ⟨_, elim_solution hd hS (fun i => Flat.ok_of_okB _ (hok i)) (elim_guarded hok hnc)⟩
-
-/-- A system that passes `graphGuard` has a solution, and only one, at the maps. -/
-theorem graphGuard_solution (hd : ∀ v, 0 < depth v) (hS : R.Lawful depth)
-    (h : graphGuard S sys = true) :
-    ∃ s, IsFix (sysB R sys) s ∧ ∀ e, IsFix (sysB R sys) e → ∀ i, (e i).f = (s i).f :=
-  let ⟨hok, hnc⟩ := (graphGuard_iff sys).mp h
-  graph_solution hd hS hok hnc
-
 end Graph
 
 /-! ## The step with the join and the restriction -/
 
 section WithJoin
 
-/-- A relation at each element relates the two images of a list pointwise. -/
-theorem forall₂_map_of {α β : Type} {R : β → β → Prop} {f g : α → β} (h : ∀ a, R (f a) (g a)) :
-    ∀ l : List α, List.Forall₂ R (l.map f) (l.map g)
-  | [] => .nil
-  | a :: l => .cons (h a) (forall₂_map_of h l)
-
-/-- The arity of the extended step. -/
-def joinArity (S : Container) (V M : Type) : S.Op ⊕ (Nat × Option M) ⊕ (V → Bool) → Type
-  | .inl o => S.Pos o
-  | .inr (.inl (k, _)) => Fin k
-  | .inr (.inr _) => Unit
-
-/-- The positions of the extended step, enumerated. -/
-def joinPos (S : Container) (V M : Type) : (o : S.Op ⊕ (Nat × Option M) ⊕ (V → Bool)) → List (joinArity S V M o)
-  | .inl o => S.pos o
-  | .inr (.inl (k, _)) => List.finRange k
-  | .inr (.inr _) => [()]
-
-/-- The enumeration of the extended step holds every position. -/
-theorem joinPos_complete (S : Container) (V M : Type) : ∀ o (p : joinArity S V M o), p ∈ joinPos S V M o
-  | .inl o, p => S.pos_complete o p
-  | .inr (.inl (_, _)), p => List.mem_finRange p
-  | .inr (.inr _), () => List.mem_singleton_self ()
-
-/-- The step with the join (`altCodec` of `k` options, member `μ`) and the restriction
-    (`Codec.restrict q`). Both are `keep`. -/
-def Container.withJoin (S : Container) (V M : Type) : Container where
-  A := S.Op ⊕ (Nat × Option M) ⊕ (V → Bool)
-  B := joinArity S V M
-  pos := joinPos S V M
-  pos_complete := joinPos_complete S V M
-  kind
-    | .inl o => S.kind o
-    | .inr _ => .keep
-
-/-- The algebra with the join and the restriction. -/
-def Step.withJoin (R : Step S V M) : Step (S.withJoin V M) V M where
-  run
-    | .inl o, a => R.run o a
-    | .inr (.inl (k, μ)), a => altCodec ((List.finRange k).map a) μ
-    | .inr (.inr _q), a => (a ()).restrict _q
-
-/-- The extension with the join and the restriction keeps the laws of the step. -/
-theorem Step.Lawful.withJoin (hS : R.Lawful depth) : (R.withJoin).Lawful depth where
-  keep := by
-    intro o hk d a₁ a₂ h
-    cases o with
-    | inl o => exact hS.keep o hk d a₁ a₂ h
-    | inr o =>
-      cases o with
-      | inl kμ => exact agreeLe_altCodec _ _ (forall₂_map_of h _)
-      | inr q => exact agreeLe_restrict (h _) q
-  down := by
-    intro o hk d a₁ a₂ h
-    cases o with
-    | inl o => exact hS.down o hk d a₁ a₂ h
-    | inr o => exact nomatch hk
-
 end WithJoin
 
 /-! ## A guarded cycle with an unguarded edge passes, and an unguarded cycle is refused -/
 
 section Shapes
-
-/-- One `down` operation: `shift`. -/
-abbrev triSig : Container where
-  A := Unit
-  B _ := Fin 1
-  pos _ := List.finRange 1
-  pos_complete _ := List.mem_finRange
-  kind _ := .down
-
-/-- One `down` operation: `shift`, as an algebra. -/
-def triStep : Step triSig Nat Unit where
-  run _ a := shift (a 0)
-
-/-- `shift` reads its argument one layer down. -/
-theorem triStep_lawful : triStep.Lawful dN where
-  keep _ h := nomatch h
-  down _ _ d a₁ a₂ h := ⟨fun ori x hx => match x with
-    | 0 => rfl
-    | x + 1 => (h ⟨0, Nat.one_pos⟩).f ori x (by show x + 1 ≤ d; simp only [dN] at hx; omega)⟩
-
-/-- `X = shift Y`, `Y = X`: `triB` as a flat system. -/
-def triSys : Fin 2 → Flat triSig.Op triSig.Pos 2 := fun i => match i with
-  | ⟨0, _⟩ => .node () fun _ => .leaf 1
-  | ⟨_ + 1, _⟩ => .leaf 0
-
-/-- The interpretation of `triSys` is `triB`. -/
-theorem triSys_eq : sysB triStep triSys = triB := by
-  funext e i
-  match i with
-  | ⟨0, _⟩ => rfl
-  | ⟨1, _⟩ => rfl
-
-/-- `triSys` passes the graph guard. -/
-theorem tri_guard : graphGuard triSig triSys = true := by decide
-
-/-- **`triB` has one solution**, where `solve` of `triB` breaks the fixpoint law
-    (`tri_solve_not_fix`). -/
-theorem tri_solution : ∃ s, IsFix triB s ∧ ∀ e, IsFix triB e → ∀ i, (e i).f = (s i).f :=
-  triSys_eq ▸ graphGuard_solution (fun v => Nat.succ_pos v) triStep_lawful tri_guard
-
-/-- The same shape with the join: `X = shift Y`, `Y = join [X, shift Y]`. -/
-def triJ : Fin 2 → Flat (triSig.withJoin Nat Unit).Op (triSig.withJoin Nat Unit).Pos 2 := fun i => match i with
-  | ⟨0, _⟩ => .node (.inl ()) fun _ => .leaf 1
-  | ⟨_ + 1, _⟩ => .node (.inr (.inl (2, none))) fun p => match p with
-    | ⟨0, _⟩ => .leaf 0
-    | ⟨_ + 1, _⟩ => .node (.inl ()) fun _ => .leaf 1
-
-/-- `triJ` passes the graph guard. -/
-theorem triJ_guard : graphGuard (triSig.withJoin Nat Unit) triJ = true := by decide
-
-/-- `triJ` has one solution, at the maps. -/
-theorem triJ_solution : ∃ s, IsFix (sysB triStep.withJoin triJ) s ∧
-    ∀ e, IsFix (sysB triStep.withJoin triJ) e → ∀ i, (e i).f = (s i).f :=
-  graphGuard_solution (fun v => Nat.succ_pos v) triStep_lawful.withJoin triJ_guard
-
-/-- An unguarded cycle: `Y = join [Y, ⊥]`. -/
-def ctlSys : Fin 1 → Flat (triSig.withJoin Nat Unit).Op (triSig.withJoin Nat Unit).Pos 1 := fun _ =>
-  .node (.inr (.inl (2, none))) fun p => match p with
-    | ⟨0, _⟩ => .leaf 0
-    | ⟨_ + 1, _⟩ => .node (.inr (.inl (0, none))) Fin.elim0
-
-/-- The graph guard refuses `ctlSys`. -/
-theorem ctl_refused : graphGuard (triSig.withJoin Nat Unit) ctlSys = false := by decide
-
-/-- `ctlSys` has a cycle of unguarded edges. -/
-theorem ctl_cycle : Cycle (triSig.withJoin Nat Unit) ctlSys :=
-  ⟨fun _ => 0, 1, Nat.one_pos, rfl, fun _ _ => rfl⟩
-
-/-- `idc` is a fixed point of `ctlSys`. -/
-theorem ctl_fix_id : IsFix (sysB triStep.withJoin ctlSys) (fun _ => idc) := by
-  intro i; funext o x; rfl
-
-/-- The empty codec is a fixed point of `ctlSys`. -/
-theorem ctl_fix_empty : IsFix (sysB triStep.withJoin ctlSys) (fun _ => .empty) := by
-  intro i; funext o x; rfl
-
-/-- **The graph guard is necessary**: `ctlSys` has two fixed points with two maps. -/
-theorem ctl_unique_fails :
-    ¬ ∃ s : Fin 1 → Codec Nat Unit, ∀ e, IsFix (sysB triStep.withJoin ctlSys) e → ∀ i, (e i).f = (s i).f := by
-  rintro ⟨s, hs⟩
-  have h := (hs _ ctl_fix_id 0).trans (hs _ ctl_fix_empty 0).symm
-  have := congrFun (congrFun h Orient.host) 0
-  exact nomatch this
 
 end Shapes
 
@@ -1054,29 +780,6 @@ theorem Flat.guarded_node {o : S.Op} {g : S.Pos o → Flat S.Op S.Pos n}
   | down => exact hd h
   | wall => exact hw h
 
-/-- A node has no leaf under a wall where each argument meets the condition of the kind. -/
-theorem Flat.ok_node {o : S.Op} {g : S.Pos o → Flat S.Op S.Pos n}
-    (hk : S.kind o ≠ .wall → ∀ p, (g p).Ok S)
-    (hw : S.kind o = .wall → ∀ p, (g p).Closed S) : (Flat.node o g).Ok S := by
-  simp only [Flat.Ok]
-  cases h : S.kind o with
-  | keep => exact hk (by simp [h])
-  | down => exact hk (by simp [h])
-  | wall => exact hw h
-
-/-- Inlining terms with no leaf under a wall keeps no leaf under a wall. -/
-theorem SFlat.inl_ok {n w k : Nat} : ∀ (t : SFlat S.Op S.Pos S.kind w k)
-    (σw : Fin w → Flat S.Op S.Pos n) (σk : Fin k → Flat S.Op S.Pos n),
-    (∀ j, (σw j).Ok S) → (∀ j, (σk j).Ok S) → (t.inl σw σk).Ok S
-  | .leaf j, _, _, _, hk => hk j
-  | .node _ h args, σw, σk, hw, hk =>
-      Flat.ok_node (fun _ p => SFlat.inl_ok (args p) σw σk hw hk)
-        (fun h' => nomatch h.symm.trans h')
-  | .down _ h args, _, _, hw, _ =>
-      Flat.ok_node (fun _ p => hw (args p)) (fun h' => nomatch h.symm.trans h')
-  | .wall _ h args, _, _, _, _ =>
-      Flat.ok_node (fun h' => absurd h h') (fun _ p => Flat.closed_lift (args p))
-
 /-- **Inlining guarded terms at the unguarded leaves gives a guarded term.** -/
 theorem SFlat.inl_guarded {n w k : Nat} : ∀ (t : SFlat S.Op S.Pos S.kind w k)
     (σw : Fin w → Flat S.Op S.Pos n) (σk : Fin k → Flat S.Op S.Pos n),
@@ -1179,41 +882,6 @@ theorem strat_solution (hd : ∀ v, 0 < depth v) (hS : R.Lawful depth) (sys : SS
 
 end StratFix
 
-/-! ## The shape of `triJ`, stratified -/
-
-section StratShapes
-
-/-- The shape of `triJ` as a stratified system, X before Y: `X = shift Y` names `Y` below the guard,
-    and `Y = join [X, shift Y]` names `X` above it. -/
-def triS : SSys (triSig.withJoin Nat Unit) 2 := fun i => match i with
-  | ⟨0, _⟩ => .down (.inl ()) rfl fun _ => 1
-  | ⟨1, _⟩ => .node (.inr (.inl (2, none))) rfl fun p => match p with
-    | ⟨0, _⟩ => .leaf 0
-    | ⟨_ + 1, _⟩ => .down (.inl ()) rfl fun _ => 1
-
-/-- `triS` has one solution, at the maps. -/
-theorem triS_solution :
-    SIsFix triStep.withJoin triS (solve dN (sysB triStep.withJoin (nf _ triS))) ∧
-      ∀ e, SIsFix triStep.withJoin triS e →
-        ∀ i, (e i).f = (solve dN (sysB triStep.withJoin (nf _ triS)) i).f :=
-  strat_solution (fun v => Nat.succ_pos v) triStep_lawful.withJoin triS
-
-/-- The graph form of `triS` is `triJ`. -/
-theorem triS_graph : ∀ i, (triS.graph i).interp triStep.withJoin = (triJ i).interp triStep.withJoin := by
-  intro i
-  funext e
-  match i with
-  | ⟨0, _⟩ => rfl
-  | ⟨1, _⟩ =>
-    simp only [SSys.graph, triS, triJ, SFlat.inl, Flat.interp]
-    congr 1
-    funext p
-    match p with
-    | ⟨0, _⟩ => rfl
-    | ⟨1, _⟩ => rfl
-
-end StratShapes
-
 
 /-! ## The stratified form and the graph guard -/
 
@@ -1229,11 +897,6 @@ theorem Flat.ulv_node_iff {o : S.Op} {g : S.Pos o → Flat S.Op S.Pos n} {j : Fi
   | down => simp
   | wall => simp
 
-/-- A node has no leaf exactly where no argument has a leaf. -/
-theorem Flat.closedB_node_iff {o : S.Op} {g : S.Pos o → Flat S.Op S.Pos n} :
-    (Flat.node o g).closedB S = true ↔ ∀ p, (g p).closedB S = true := by
-  simp only [Flat.closedB, all_pos]
-
 /-- The decision of no leaf under a wall, at a node. -/
 theorem Flat.okB_node_iff {o : S.Op} {g : S.Pos o → Flat S.Op S.Pos n} :
     (Flat.node o g).okB S = true ↔
@@ -1243,23 +906,6 @@ theorem Flat.okB_node_iff {o : S.Op} {g : S.Pos o → Flat S.Op S.Pos n} :
   | keep => simp [S.pos_complete]
   | down => simp [S.pos_complete]
   | wall => simp [S.pos_complete]
-
-/-- The decision of no leaf is complete. -/
-theorem Flat.closedB_of_closed : ∀ t : Flat S.Op S.Pos n, t.Closed S → t.closedB S = true
-  | .leaf _, h => h.elim
-  | .node _ args, h => Flat.closedB_node_iff.mpr fun p => Flat.closedB_of_closed (args p) (h p)
-
-/-- The decision of no leaf under a wall is complete. -/
-theorem Flat.okB_of_ok : ∀ t : Flat S.Op S.Pos n, t.Ok S → t.okB S = true
-  | .leaf _, _ => rfl
-  | .node o args, h => by
-      simp only [Flat.Ok] at h
-      refine Flat.okB_node_iff.mpr ⟨fun hκ p => ?_, fun hκ p => ?_⟩
-      · rw [hκ] at h; exact Flat.closedB_of_closed _ (h p)
-      · cases hk : S.kind o with
-        | keep => rw [hk] at h; exact Flat.okB_of_ok _ (h p)
-        | down => rw [hk] at h; exact Flat.okB_of_ok _ (h p)
-        | wall => exact absurd hk hκ
 
 /-- An unguarded leaf of an inlined term is an unguarded leaf of a nameable entry's term. -/
 theorem SFlat.ulv_inl {n w k : Nat} {j : Fin n} : ∀ (t : SFlat S.Op S.Pos S.kind w k)
@@ -1279,27 +925,6 @@ theorem SSys.ulv_graph (sys : SSys S n) {i j : Fin n} (h : (sys.graph i).ulv S j
   simp only [Flat.ulv, decide_eq_true_eq] at hl
   rw [← hl]
   exact l.isLt
-
-/-- A stratified system has no cycle of unguarded edges. -/
-theorem SSys.no_cycle (sys : SSys S n) : ¬ Cycle S sys.graph := by
-  rintro ⟨w, m, hm, hwm, hw⟩
-  have key : ∀ t, t ≤ m → (w t).val + t ≤ (w 0).val := by
-    intro t
-    induction t with
-    | zero => intro _; omega
-    | succ t ih =>
-      intro ht
-      have h1 := sys.ulv_graph (hw t (by omega))
-      have h2 := ih (by omega)
-      omega
-  have := key m le_rfl
-  rw [hwm] at this
-  omega
-
-/-- The graph form of a stratified system passes the graph guard. -/
-theorem SSys.graphGuard (sys : SSys S n) : graphGuard S sys.graph = true :=
-  (graphGuard_iff _).mpr ⟨fun _ => Flat.okB_of_ok _
-    (SFlat.inl_ok _ _ _ (fun _ => trivial) fun _ => trivial), sys.no_cycle⟩
 
 end Bridge
 
@@ -1485,33 +1110,6 @@ end AtSolution
 
 section WallLeaf
 variable {S : Container} {R : Step S V M}
-
-/-- A renaming keeps a term with no leaf. -/
-theorem Flat.closedB_rename (π : Fin n → Fin n) : ∀ t : Flat S.Op S.Pos n,
-    (t.bind fun j => .leaf (π j)).closedB S = t.closedB S
-  | .leaf _ => rfl
-  | .node o args => by
-      simp only [Flat.bind, Flat.closedB]
-      congr 1
-      funext p
-      exact Flat.closedB_rename π (args p)
-
-/-- A renaming keeps a term with no leaf under a wall. -/
-theorem Flat.okB_rename (π : Fin n → Fin n) : ∀ t : Flat S.Op S.Pos n,
-    (t.bind fun j => .leaf (π j)).okB S = t.okB S
-  | .leaf _ => rfl
-  | .node o args => by
-      simp only [Flat.bind, Flat.okB]
-      cases S.kind o <;> simp only [Flat.closedB_rename, Flat.okB_rename]
-
-/-- **A leaf below a wall has no stratified form**: no renaming of a term with a leaf below a wall
-    is an entry of the graph form of a stratified system. -/
-theorem wall_leaf_no_strat (ssys : SSys S n) (π : Fin n → Fin n) (t : Flat S.Op S.Pos n)
-    (ht : t.okB S = false) (m : Fin n) : ssys.graph m ≠ t.bind fun j => .leaf (π j) := by
-  intro h
-  have hok := ((graphGuard_iff _).mp ssys.graphGuard).1 m
-  rw [h, Flat.okB_rename, ht] at hok
-  exact nomatch hok
 
 end WallLeaf
 

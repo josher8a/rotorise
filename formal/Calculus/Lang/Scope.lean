@@ -478,29 +478,7 @@ through its own factor, and a union of agreeing merges is their join. -/
 section Product
 variable {B : Sig} {w k : Nat}
 
-/-- The closed object of a slot table: the rule `(object)` with no open block. -/
-def Term.closed (m : MapOf (ObjectSlot B w)) : Term B w k := Term.object m.keys m.get none
-
 variable [Mean B] (τ : (s : Bool) → TableAt B s)
-
-/-- The field table of a slot table, at the environment `ρ` of the width. -/
-def slotSems (ρ : Fin w → Mean.C B) (m : MapOf (ObjectSlot B w)) :
-    MapOf (FieldSem (Mean.V (B := B)) (Mean.Mem (B := B))) :=
-  m.map fun s => mkField s.1 (ρ s.2)
-
-/-- **The meaning of a merge of two closed objects with disjoint names** reads the payload map of
-    the first object at its names and the payload map of the second at the other names. -/
-theorem Term.closed_union_f {F : MapA (Mean.V (B := B)) (Mean.Mem (B := B)) Mean.mem Mean.d}
-    (hF : Mean.map (B := B) = some F) {m m' : MapOf (ObjectSlot B w)} (h : Disjoint m.keys m'.keys)
-    (ρw : Fin w → Mean.C B) (ρk : Fin k → Mean.C B) (o : Orient) (x : Mean.V (B := B)) :
-    ((Term.closed (m.union m') : Term B w k).interp (TStep τ) ρw ρk).f o x =
-      ((F.toSummand.p.out x).bind (objPair (objAt (slotSems ρw m) none o)
-        (objAt (slotSems ρw m') none o) m.keys)).map F.toSummand.p.into := by
-  have e : objAt (slotSems ρw (m.union m')) none o =
-      objPair (objAt (slotSems ρw m) none o) (objAt (slotSems ρw m') none o) m.keys :=
-    (congrArg (objAt · none o) (MapOf.map_union _ m m')).trans (objAt_union h o)
-  simp only [Term.closed, Term.object, SFlat.interp, TStep_run, TOp.run, hF]
-  exact congrArg (fun g => ((F.toSummand.p.out x).bind g).map F.toSummand.p.into) e
 
 end Product
 

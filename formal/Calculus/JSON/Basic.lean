@@ -12,7 +12,7 @@ The carrier is `Json`, and the member of a value is its JSON kind. A number is a
 `Int`, so that no numeral parser enters the module.
 
 The module instantiates these parts of the generic layer: the record `Alg.Codec`, the laws
-`Alg.Lawful`, the refinement by `Alg.Lawful.restrict`, the adapter by `Alg.Lawful.through`, and the signature `jsonSyn` with its meaning and its tables. A
+`Alg.Lawful`, the refinement by `Alg.Lawful.restrict`, and the signature `jsonSyn` with its meaning and its tables. A
 closed codec over `jsonSig` is lawful by `Alg.Scoped.Closed.meaning_lawful`, and two kinds are
 compatible because the identity codec bounds each ground codec.
 

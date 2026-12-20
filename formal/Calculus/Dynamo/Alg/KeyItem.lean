@@ -4,7 +4,7 @@ import Calculus.Dynamo.Alg.DerivedItem
 /-!
 # The row of an item, built from the keys
 
-The graph of an item (`Split.graph`) joins a key part to the row that the codec writes. Its key
+The graph of an item joins a key part to the row that the codec writes. Its key
 function is free and total. The host key function is `keyOf`, which refuses: an absent part, a
 segment that holds the separator, a spec that selects nothing, an empty value. This file builds the
 key part from `keyOf`, at the member of each key name, and states the row that results.

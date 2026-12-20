@@ -60,8 +60,7 @@ accepts. -/
 /-! ## The numeral domain `Numerals`, checked
 
 `Domain.lean` carries the predicate `Numeral.WF`, with the grammar, the 38 significant digits and the
-magnitude range, and `decimalCodec` gates on it. `Closed.carrier` reports whether a codec
-respects the predicate, so here is that report.
+magnitude range, and `decimalCodec` gates on it.
 
 The carrier is not unrestricted either: `Attr.n` carries `WFNumeral`, so `⟨N, "abc"⟩` is not
 an attribute and `decimal`'s report below is about a codec whose target is exactly the numeral domain. That

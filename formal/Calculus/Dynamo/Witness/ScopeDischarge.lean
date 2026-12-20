@@ -35,10 +35,4 @@ theorem Closed.json_vectors :
     ∧ (jsonClosed.meaning α).p (.l [.s "a", .l []]) = some (.arr [.str "a", .arr []]) :=
   ⟨rfl, rfl, rfl⟩
 
-/-! ## The shapes that have no stratified form
-
-Each shape is a flat graph. A stratified term names an entry above every guard only below its own
-position, and below a wall it names no entry: the type of a stratified term holds no other leaf. A
-graph that `graphGuard` refuses has no stratified form. -/
-
 end Calculus

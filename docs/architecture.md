@@ -61,7 +61,7 @@ instance, and JSON is a second instance.
 | `Alg/Codec.lean` | the record `Codec` and its laws `Lawful` and `LawfulCore`, over the carrier `V` and the members `M` |
 | `Alg/Combinators.lean`, `Alg/Relations.lean` | the combinators, the union computed by the first admitter, the order, the equivalence, and `Sub` |
 | `Alg/Lists.lean`, `Alg/Positions.lean`, `Alg/Maps.lean` | the traversal, the positional theory, the image of a function over a key set, and `MapOf`, which keeps the namespace `Calculus`, with the union of two records `MapOf.union` |
-| `Alg/Containers.lean`, `Alg/Recursion.lean` | `listCodec` and `objectCodec` over prisms, the pairing `objAt_union` of two closed objects, and `AgreeLe` over one depth function |
+| `Alg/Containers.lean`, `Alg/Recursion.lean` | `listCodec` and `objectCodec` over prisms, and `AgreeLe` over one depth function |
 | `Alg/Agree.lean` | agreement `Agree` at an orientation, whose two halves are the host and the dual, one lemma per combinator, and the join law of a union `altCodec_eq_join` |
 | `Lang/Term.lean` | the signature `Sig`, the syntax `Syn`, the meaning `Mean`, and the tables of adapters |
 | `Alg/System.lean` | the solution of a system of codecs, `contractive_of_guarded`, and the flat scope with `scope_solution` |
@@ -418,7 +418,7 @@ child of a wall is a closed `Flat` term. So no measure appears in a statement, i
 `Obligations` or in a rule. That is the whole difference between it and a fuel parameter.
 
 A recursive codec recurses on its input, not on the term. The solution of a closed codec reads each
-input at the stage that the input's own depth names, by the depth of the universe: `Syn.d`, which
+input at the stage that the input's own depth names, by the depth of the universe, which
 is `Attr.depth` at DynamoDB. The depth reads no orientation, so a stage is one stage at both
 orientations. That budget is a structural recursion on the input, so the meaning of a closed codec
 still reduces in the kernel, and the bridge states its vectors. A well-founded budget evaluates and does not reduce in
@@ -439,7 +439,7 @@ stage its own depth names.
 **The guard is a checked condition on the graph.** `Flat.Guarded` asks that each entry occurs
 below a container and below no `held` and no older reader. The guard of a graph, `Graph.guarded`, is
 `graphGuard`: no leaf under a wall, and no cycle of unguarded edges. The graph that the host prints for a
-closed codec has no leaf under a wall (`SSys.graphGuard`). The guard refuses two shapes:
+closed codec has no leaf under a wall. The guard refuses two shapes:
 
 - an entry that reads its own input, as an entry whose body is `ref 0` or `union [ref 0, string]`.
   The stages of such a term never grow;
@@ -862,7 +862,7 @@ inverse law holds for a table with no fill (`noFill`).
 
 **A product of two closed objects reads each name through the factor that declares the name.** A
 closed object refuses a name that it does not declare. So where two closed objects declare disjoint
-names, the payload map of the merged table is the pairing of the two payload maps (`objAt_union`).
+names, the payload map of the merged table is the pairing of the two payload maps.
 The merge is the union of two records (`MapOf.union`), the left value first at a shared name, so the
 merge is associative with no premise. A factor is a sum of closed objects, and the product of two
 factors holds each merge of an option of the first factor with an option of the
@@ -878,7 +878,7 @@ intersection of the two graphs at each orientation (`Codec.meet`): the greatest 
 `Sub`, and lawful where both sides are lawful. The model holds no codec at the open block of a
 closed factor: a codec is a partial map, so no codec lies above two codecs that send one input to
 two outputs, and the model's `opaque` is the identity. So the model states the product of two closed
-objects as the pairing of two payload maps (`objAt_union`), and not as `Codec.meet`. At a shared
+objects as the pairing of two payload maps, and not as `Codec.meet`. At a shared
 name, a required side makes the slot required. A `fill(...)` side makes the slot required, except
 where both sides are fills of one value, because a fill value and an absence share no absent row.
 `optional` with `undefinable(...)` is `undefinable(...)`. A factor
