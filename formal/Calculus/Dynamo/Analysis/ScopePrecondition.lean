@@ -16,8 +16,7 @@ bound on the unfoldings. A cycle spends the bound and refuses. The exactness rea
 through the fixed point of the stored view.
 
 `Closed.preconditionOfC_exact` states that the precondition holds on an item exactly where the
-stored view of the clause admits the attribute at the path. `Closed.narrow_law_precondition` is
-the narrowing law over closed codecs with the precondition in place of the admission.
+stored view of the clause admits the attribute at the path.
 -/
 
 namespace Calculus
@@ -541,35 +540,6 @@ theorem Closed.preconditionOfC_exact {φ : Closed} {π : List Seg} {gs : List Co
   · exact nomatch h
 
 /-! ## The narrowing law with the precondition -/
-
-/-- **The narrowing law at DynamoDB over closed codecs, with the precondition in place of the
-    admission.** Take an item whose attribute at the path of the union is `A`, and on which the
-    precondition of the clause holds, where the guard excludes each dropped option. No option that narrowing drops reads `A`. A write at a path
-    whose frontier the kept options give keeps `A` readable by the options. -/
-theorem Closed.narrow_law_precondition {φ : Closed} {os : List Closed}
-    (hg : Alg.Scoped.guardedC (S := dynSyn) φ.rooted (os.map Closed.rooted) = true)
-    (hty : ∀ x ∈ narrowC (S := dynSyn) .host φ.rooted (os.map Closed.rooted),
-      Alg.Scoped.Closed.Typed (Alg.tables dynSyn.o α dynTableA) x.d ∧
-        Alg.Scoped.Closed.Obligations (Alg.tables dynSyn.o α dynTableA) x.d)
-    (π : List Seg) (res : List (GFrame dynSig))
-    (hat : Alg.atG (GFrame.child (S := dynSyn)) π
-      ((narrowC (S := dynSyn) .host φ.rooted (os.map Closed.rooted)).map Rooted.frame) = some res)
-    (w : Codec)
-    (hw : ∀ g ∈ res, ∀ x a, w.e x = some a →
-      ((Alg.Scoped.GFrame.sem (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) g).p a).isSome)
-    {pre : List Seg} {gs : List Cond} (hgs : φ.preconditionOfC pre = some gs)
-    {R A A' x a : Attr} (hitem : ∃ keys g, R = .m keys g) (hR : readPath pre R = some A)
-    (hG : gs.all (·.eval R) = true)
-    (hA : (select (os.map (·.meaning α)) (·.p) A).isSome)
-    (hx : w.e x = some a) (hput : Alg.putPath (S := dynSyn) π a A = some A') :
-    (∀ y ∈ os.map Closed.rooted, y ∉ narrowC (S := dynSyn) .host φ.rooted (os.map Closed.rooted) →
-        (Alg.Scoped.Rooted.meaning (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) y).p A = none) ∧
-      (select (os.map (·.meaning α)) (·.p) A').isSome := by
-  have hφ : φ.admAt α pre R = true := by
-    rw [← Closed.preconditionOfC_exact α hgs R hitem]; exact hG
-  unfold Closed.admAt rowAt at hφ
-  rw [hR] at hφ
-  exact Closed.narrowC_law α hg hty π res hat w hw hφ hA hx hput
 
 end Root
 

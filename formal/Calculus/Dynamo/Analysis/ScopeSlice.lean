@@ -103,22 +103,6 @@ def certAllC : List Closed → Bool
 
 /-! ## The selection -/
 
-/-- **Two clauses select the join of their extracts.** -/
-theorem mem_extractC_or (c c' : AltClause) (os : List Closed) (x : Closed) :
-    x ∈ os.filter (fun y => c.admitsC y || c'.admitsC y) ↔
-      x ∈ c.extractC os ∨ x ∈ c'.extractC os := by
-  simp [AltClause.extractC, List.mem_filter, and_or_left]
-
-/-- The extraction keeps options and reorders none. -/
-theorem AltClause.extractC_sublist (c : AltClause) (os : List Closed) :
-    (c.extractC os).Sublist os := List.filter_sublist
-
-/-- **A property of each option survives the slice**: each kept option is an option. Typing and
-    the obligations of each closed option are such a property, and so is lawfulness. -/
-theorem AltClause.forall_extractC (c : AltClause) {os : List Closed} {P : Closed → Prop}
-    (h : ∀ x ∈ os, P x) : ∀ x ∈ c.extractC os, P x :=
-  fun x hx => h x (List.mem_of_mem_filter hx)
-
 /-- **A property of each pair of options survives the slice**, because a sub-selection of pairs is
     a selection of pairs. Compatibility of the meanings is such a property, which is the obligation
     of the union. -/

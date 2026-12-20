@@ -24,10 +24,6 @@ open Alg.Scoped (Rooted GFrame narrowC)
 /-- **A closed codec at DynamoDB, at its root.** -/
 def Closed.rooted (t : Closed) : Rooted dynSig := ⟨t.N, t.scope, t.root⟩
 
-/-- The rooted form keeps the meaning. -/
-theorem Closed.rooted_meaning (α : Table) (t : Closed) :
-    Alg.Scoped.Rooted.meaning (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) t.rooted = t.meaning α := rfl
-
 /-- **The narrowing law at DynamoDB, over closed codecs.** The host narrows on the values. Take an
     item that the stored view of the clause reads, where the guard excludes each dropped option. No
     option that narrowing drops reads the item. Where each kept option is typed

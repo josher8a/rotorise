@@ -5,8 +5,8 @@ import Calculus.Dynamo.Lang.ScopeEquations
 # Separation of closed codecs, and what the meaning does not record
 
 The closed counterparts of the builders, of separation on the pair, and of the negative results.
-`array` is the degenerate `tuple`, so the two closed codecs are one. `Closed.SepJV` and
-`Closed.SepJA` state separation on the write domain and the read row of the meaning. A predicate on
+`array` is the degenerate `tuple`, so the two closed codecs are one. `Closed.SepJV` states
+separation on the write domain of the meaning. A predicate on
 the meaning does not say how a term is written: `string` and `refine(string, ⊤)` move the same data.
 
 The meaning holds its own domains, so no Boolean row stands beside it. A rewrite of the adapter of
@@ -19,15 +19,6 @@ variable {α : Table}
 
 /-! ## `array` is the degenerate `tuple` -/
 
-/-- `array` **is** the degenerate `tuple`: both builders write the same `list`, so the two closed
-    codecs have one meaning. -/
-theorem Closed.arrayRow (e : Scoped.Term 2 1) :
-    (Closed.two (.array 1) e).meaning α = (Closed.two (.tuple [] (some 1)) e).meaning α := rfl
-
-/-- The same on the read row, and for the same reason. -/
-theorem Closed.arrayRowA (e : Scoped.Term 2 1) (a : Attr) :
-    (Closed.two (.array 1) e).AdmA α a = (Closed.two (.tuple [] (some 1)) e).AdmA α a := rfl
-
 /-! ## `refine t ⊤` and `t` move the same data -/
 
 /-! ## Separation on the meaning -/
@@ -36,16 +27,6 @@ variable (α) in
 /-- **Separation on the write domain**: where `x` writes, `y` refuses. -/
 def Closed.SepJV (x y : Closed) : Prop :=
   ∀ v, ((x.meaning α).e v).isSome = true → ((y.meaning α).e v).isSome = false
-
-variable (α) in
-/-- **…and on the read row.** -/
-def Closed.SepJA (x y : Closed) : Prop := ∀ a, x.AdmA α a = true → y.AdmA α a = false
-
-/-- An adapter never widens the read domain. -/
-theorem adapt_p_le {c : Codec} {f g : Value → Option Value} {a : Attr} :
-    ((c.adapt f g).p a).isSome = true → (c.p a).isSome = true := by
-  simp only [Alg.Codec.adapt, Alg.Codec.ofEP_p]
-  exact Option.isSome_of_isSome_bind
 
 
 /-! ## Separation of sets, and of arrays -/
@@ -94,12 +75,6 @@ theorem Closed.sepJV_set_literals :
     obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hv
     exact absurd (literal_e_isSome (setAt_elem ha x hx)) (by simp)
   all_goals exact nomatch hv
-
-/-- **The array pair does not separate**: both options write `[]`. -/
-theorem Closed.not_sepJV_array_literals :
-    ¬ Closed.SepJV α (Closed.two (.array 1) (.literal .string "A"))
-      (Closed.two (.array 1) (.literal .string "B")) :=
-  fun h => Bool.false_ne_true ((h (.arr []) rfl).symm.trans rfl)
 
 /-! ## Admission reads the meaning, not the structure -/
 

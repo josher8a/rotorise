@@ -664,8 +664,7 @@ admits the attribute at the path of the union (`Closed.preconditionOfC_exact`). 
 of literals at one base, a base, `opaque`, an older reader (an alternate reader, whose stored view
 is `opaque`) and an open object whose slots are each required give a precondition. An entry gives the
 precondition of its body. Every other stored view refuses, and so does a clause with no key below
-the root. `Closed.narrow_law_precondition` is the narrowing law with the precondition in
-place of the admission. The precondition of the clause is the guard of a narrowing at a union with
+the root. The precondition of the clause is the guard of a narrowing at a union with
 no tag only. That guard holds on no item of a dropped option, and it can refuse an item of a kept
 option.
 Rotorise states the precondition as data and builds no expression string. An expression library
@@ -918,8 +917,7 @@ and admissible sets are ways of building those families rather than four separat
 
 The meaning of a closed codec holds its own domains: the write domain is where `e` is defined, and
 the read row `Closed.AdmA` is where `p` is defined. No Boolean row stands beside the meaning. The
-value-side separation predicate `Closed.SepJV` is one clause, and the attribute-side predicate
-`Closed.SepJA` is one clause. An alternate reader cannot add a structural exception, because the
+value-side separation predicate `Closed.SepJV` is one clause. An alternate reader cannot add a structural exception, because the
 read row asks the meaning of the alternate reader's own codec.
 
 **One test decides both.** `select` attempts every option, so option admission *is* the domain of
