@@ -48,9 +48,7 @@ statement exists, the re-founding pays the whole term language for a guarantee t
 already give.
 
 **What names the guarantee instead today.** The guarantee is the agreement of the option
-meanings at each orientation, one `Prop` over the list. `Closed.pagree_of_compatPair` discharges it through
-the decision, and `Closed.pagree_of_separated` with `Closed.separated_of_certAllC` through the
-certificate.
+meanings at each orientation, one `Prop` over the list.
 
 ---
 
@@ -239,8 +237,7 @@ DynamoDB.
 
 **What the tree carries today.** `Scoped.disjoint`, its soundness and its exactness
 (`Scoped.disjoint_exact`), and `Scoped.compatPair` are generic. A universe supplies its leaves, its
-shape classes and the laws `Scoped.Laws` that the decision reads, and JSON supplies each. `Closed.viewsDisjoint`, `certAllC`, `Closed.Separates` and
-`Closed.pagree_of_separated` read the closed codecs of DynamoDB, and JSON has none of them.
+shape classes and the laws `Scoped.Laws` that the decision reads, and JSON supplies each. `Closed.viewsDisjoint`, `certAllC` and `Closed.Separates` read the closed codecs of DynamoDB, and JSON has none of them.
 
 **What decides it.** A second universe that needs a union of separated options.
 

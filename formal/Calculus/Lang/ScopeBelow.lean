@@ -3,15 +3,14 @@ import Calculus.Lang.ScopeCompat
 /-!
 # Containment over the graph of a closed codec
 
-`Scoped.below` decides the containment of two closed codecs: at the orientation, each datum that
+`Scoped.belowAt` decides the containment of two closed codecs: at the orientation, each datum that
 the left meaning accepts, the right meaning accepts too. This is extraction (`extractF`) read on
 two closed codecs. The decision reads the flat graph of each closed codec, with one row per
 operation of the left operand (`rowSpecS`). The bottom is below each term. A union is below a term
 where each option is, and a refinement is below a term where its inner term is. Any other left
 term reads the right operand through `rightS`: a union on the right accepts what one option
 accepts, and an `opaq` on the right accepts each datum. An object is below a right term by the
-product rule only. The absence of a name depends on the orientation, so the row reads the orientation, and `below` runs the walk at
-both orientations. The walk is the walk of `Scoped.disjoint`. A fuel bounds the walk, and an empty
+product rule only. The absence of a name depends on the orientation, so the row reads the orientation. The walk is the walk of `Scoped.disjoint`. A fuel bounds the walk, and an empty
 fuel answers `false`.
 
 A set is below a set where the left element is below the right element, and the right element
@@ -48,7 +47,7 @@ slot refuses the entry, and the rule at that map gives a position whose pair tes
 own: the pair test of the field reads the union of the slots, and the row of the primitive splits
 the primitive there. The open block and a spread read many names or elements, so they do not split.
 
-`Scoped.below_sound` states the soundness against `Closed.meaning`. The pairs that the walk visits
+`Scoped.belowAt_sound` states the soundness against `Closed.meaning`. The pairs that the walk visits
 form one relation (`Vis`), and the relation is post-fixed up to the unfolding of two entries
 (`vis_postW`). The proof is a rule induction on the derivation of the left answer (`Eval`). The
 right side has no derivation, because the proof must produce the right answer. So the proof reads
@@ -339,12 +338,6 @@ end Rows
 def belowAt [LeafLe B] {NL NR : Nat} (o : Orient) (dL : Closed B NL) (rL : Fin NL)
     (dR : Closed B NR) (rR : Fin NR) : Bool :=
   belowG dL.graph dR.graph o (fuel NL NR) [] (.leaf rL) (.leaf rR)
-
-/-- **Whether each datum of the left closed codec is a datum of the right closed codec**, at
-    their roots and at both orientations. -/
-def below [LeafLe B] {NL NR : Nat} (dL : Closed B NL) (rL : Fin NL) (dR : Closed B NR)
-    (rR : Fin NR) : Bool :=
-  belowAt .host dL rL dR rR && belowAt .dual dL rL dR rR
 
 /-! ## Two objects -/
 
@@ -1379,7 +1372,7 @@ theorem node_at {R : Graph S.sig NL → Graph S.sig NR → Prop}
   have hrows := rows_at hR (fun _ h => by cases h) hfam heq
   ⟨hrows, rformS hR hrows fun _ _ h => nomatch h⟩
 
-/-- **Soundness of `below` by rule induction on the left derivation**, over a relation post-fixed
+/-- **Soundness of `belowAt` by rule induction on the left derivation**, over a relation post-fixed
     up to unfolding: where the left term accepts the datum, each term that the relation pairs with
     the left term accepts the datum too. -/
 theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR → Prop}
@@ -1609,17 +1602,5 @@ theorem belowAt_sound {S : Syn} [Sem S] [LeafLe S.sig]
   exact (post_soundS (cL := dL) (cR := dR) laws (vis_postW (rowSpecS dL.graph dR.graph o))
     (eval_of_mng (Closed.toG τ dL) (.leaf rL) o v) rfl w hw).2 _
     (vis_root dL.graph dR.graph _ h)
-
-/-- **Soundness of containment**: where `below` answers `true`, each datum that the left meaning
-    accepts at an orientation, the right meaning accepts too. -/
-theorem below_sound {S : Syn} [Sem S] [LeafLe S.sig]
-    {τ : (s : Bool) → TableAt S.sig s} {o : Orient} (laws : SLaws S o) {NL NR : Nat}
-    {dL : Closed S.sig NL} {dR : Closed S.sig NR} {rL : Fin NL} {rR : Fin NR}
-    (h : below dL rL dR rR = true) (v : Mean.V (B := S.sig)) :
-    ((Closed.meaning τ dL rL).f o v).isSome = true →
-      ((Closed.meaning τ dR rR).f o v).isSome = true := by
-  simp only [below, Bool.and_eq_true] at h
-  exact belowAt_sound (τ := τ) laws
-    (Orient.both (P := fun o => belowAt o dL rL dR rR = true) h.1 h.2 o) v
 
 end Calculus.Alg.Scoped

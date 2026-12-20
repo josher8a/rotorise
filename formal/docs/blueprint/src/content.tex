@@ -576,7 +576,7 @@ then \texttt{IsoCancels} on the pair of the caller word. In the rest of this doc
 
 \begin{definition}[(alternate reader)]
 \label{rule:legacy}
-\lean{Calculus.Alg.Codec.extendRead, Calculus.Alg.ReadsCoherently}
+\lean{Calculus.Alg.Codec.extendRead}
 \leanok
 \begin{verbatim}
 ⊢ c : T ⇝ μ    r : 𝔸 ⇀ T    ran(r) ⊆ dom(e)    a ∈ dom(r) ∩ dom(p) ∧ r(a) ∈ dom(e) ⟹ r(a) = p(a)
@@ -881,8 +881,7 @@ compatibility is the condition under which it leaves. A value that two compatibl
 no owner, because no operation can observe one.
 
 A set is the rule that reads the obligations: its element writes injectively and at one member. An empty
-option is the unit of the sum: it is compatible with every option (\texttt{Closed.pagree\_never\_left},
-\texttt{Closed.pagree\_never\_right}).
+option is the unit of the sum: it is compatible with every option.
 
 \begin{definition}[(union)]
 \label{rule:union}
@@ -924,7 +923,7 @@ reader who has the tag still cannot say which shape they hold without consulting
 
 The join decides real schemas, and the next example is one.
 \texttt{union(array(literal("A")),\ array(literal("B")))} has both options admitting \texttt{{[}{]}}, and both write
-\texttt{⟨L,\ {[}{]}⟩}. So the options are compatible (\texttt{pagree\_array\_literals}), and the union writes
+\texttt{⟨L,\ {[}{]}⟩}. So the options are compatible, and the union writes
 the empty array and reads it back.
 
 \subsection{The dischargers}\label{the-dischargers}
@@ -938,11 +937,10 @@ unions it covers:
 \toprule
 Discharger & Covers & From \\
 \midrule
-the decision & each half of agreement at each component: the two terms are disjoint there, or one codec bounds both there & \texttt{Closed.pagree\_of\_compatPair}, over \texttt{Scoped.compatPair} and \texttt{Scoped.compatPair\_sound} \\
+the decision & each half of agreement at each component: the two terms are disjoint there, or one codec bounds both there & \texttt{Scoped.compatPair} and \texttt{Scoped.compatPair\_sound} \\
 held-free options & every pair of terms that reach no adapter & both sit below \texttt{opaque}, which reads each value from one attribute (\texttt{sub\_of\_belowTop}) \\
 a common bound & two restrictions of one adapter & \texttt{agree\_bound} \\
-separation & two options that no input reaches both of & the certificate below (\texttt{Closed.pagree\_of\_separated}) \\
-an empty option & a pair with \texttt{never} on a side & \texttt{Closed.pagree\_never\_left}, \texttt{Closed.pagree\_never\_right} \\
+separation & two options that no input reaches both of & the certificate below \\
 tag disjointness & \rulelink{rule:dunion}{\texttt{(dunion)}}, outright & the discriminator literals \\
 a slice & a sublist of a compatible union & \texttt{AltClause.pairs\_extractC} \\
 \bottomrule
@@ -1021,7 +1019,7 @@ both total.
 
 \begin{theorem}[a term's admissible sets are exact]
 \label{thm:admissible-exact}
-\lean{Calculus.Closed.AdmA, Calculus.Closed.AdmA_eq_isSome}
+\lean{Calculus.Closed.AdmA}
 \leanok
 A codec is a pair, and an admissible set is a claim about one half of it at a time, so there are two
 and not one: the values \texttt{e} accepts, and the attributes \texttt{p} accepts. Each is a \textbf{domain

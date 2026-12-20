@@ -41,14 +41,6 @@ theorem Closed.legacyOk_sound {c s : Closed} (h : c.legacyOk s = true) (α : Tab
   (Alg.Scoped.compat_sound (S := dynSyn) (dynLaws .dual)
     (Alg.Scoped.identSound_twoScopes _ _) h) a w z hw hz
 
-/-- **A decided `legacy` reads coherently.** The stored term reads the attribute that it reads,
-    as `TOp.run` gives it, and at an attribute that both terms read the two values are one
-    value. -/
-theorem Closed.legacyOk_coherent {c s : Closed} (h : c.legacyOk s = true) (α : Table) :
-    Alg.ReadsCoherently (c.meaning α) (s.meaning α).p :=
-  (Alg.readsCoherently_iff _ _).mpr fun a v hr _ v' hp => by
-    rw [Closed.legacyOk_sound h α a v' v hp hr]
-
 /-- **Two options of one scope**: two roots of one table of bodies. An entry that both roots reach
     is one entry, so the decision identifies it with itself. A closed codec with itself is the pair
     of one root twice. -/

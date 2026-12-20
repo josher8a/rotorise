@@ -20,9 +20,7 @@ file states selection as the three functors along `π` on the subsets of the opt
 * `narrowS o B` selects on the stored leg. Along the image of the family, it is `narrowV`
   (`narrowS_image`): one map `π`, read at either leg.
 * A pattern that is a codec `P` gives two sets: the values that `P` writes and the attributes that `P`
-  reads. Where `P` agrees with each option, the selection on the attributes of `P` is the selection on
-  the values of `P` (`narrowS_ran_pattern`). Where `P` does not agree, the two differ
-  (`pattern_reading_off_compat`).
+  reads.
 * A refinement of the options into pieces keeps `∃` and `∀` along the refinement map
   (`narrowV_refine`, `extractF_refine`).
 -/
@@ -115,77 +113,6 @@ theorem preS_image {o : I → Codec V M} (hl : ∀ i, Lawful member (o i))
     exact ⟨i, hK, by rw [(hl i).retract hia]; rfl⟩
 
 /-! ## A pattern that is a codec -/
-
-/-- The attributes that a codec reads. -/
-def ranSet (P : Codec V M) (a : V) : Prop := (P.p a).isSome = true
-
-/-- The values that a codec writes. -/
-def domSet (P : Codec V M) (v : V) : Prop := (P.e v).isSome = true
-
-/-- **A compatible pattern selects the same options at either leg.** Where the pattern agrees with each
-    option at both orientations, the options that read an attribute of the pattern are the options
-    that write a value of the pattern. -/
-theorem narrowS_ran_pattern {o : I → Codec V M} {P : Codec V M} (hP : Lawful member P)
-    (hl : ∀ i, Lawful member (o i))
-    (hag : ∀ i, Agree Orient.host P (o i) ∧ Agree Orient.dual P (o i)) (i : I) :
-    narrowS o (ranSet P) i ↔ narrowV o (domSet P) i := by
-  constructor
-  · rintro ⟨a, hai, hPa⟩
-    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hai
-    obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp hPa
-    have huw : u = w := (hag i).2 a u w hu hw
-    subst huw
-    exact ⟨u, by rw [(hl i).canon hw]; rfl, by
-      show (P.e u).isSome = true
-      rw [hP.canon hu]; rfl⟩
-  · rintro ⟨v, hiv, hPv⟩
-    obtain ⟨a, hea⟩ := Option.isSome_iff_exists.mp hiv
-    obtain ⟨b, heb⟩ := Option.isSome_iff_exists.mp hPv
-    have hba : b = a := (hag i).1 v b a heb hea
-    subst hba
-    exact ⟨b, by rw [(hl i).retract hea]; rfl, by
-      show (P.p b).isSome = true
-      rw [hP.retract heb]; rfl⟩
-
-/-- The codec of one pair: it writes `x` as `y`, and reads `y` as `x`. -/
-def pointCodec (x y : Nat) : Codec Nat Unit :=
-  Codec.ofEP (fun v => v = x) none (fun v => if v = x then some y else none)
-    (fun a => if a = y then some x else none)
-
-/-- The codec of one pair is lawful. -/
-theorem lawful_pointCodec (x y : Nat) : Lawful (fun _ => ()) (pointCodec x y) :=
-  Lawful.ofRC
-    (fun {t a} h => by
-      simp only [pointCodec, Codec.ofEP_e, Codec.ofEP_p] at h ⊢
-      split at h
-      · cases h
-        rename_i heq
-        subst heq
-        simp
-      · cases h)
-    (fun {a t} h => by
-      simp only [pointCodec, Codec.ofEP_e, Codec.ofEP_p] at h ⊢
-      split at h
-      · cases h
-        rename_i heq
-        subst heq
-        simp
-      · cases h)
-    (fun hμ => nomatch hμ)
-
-/-- **An incompatible pattern selects different options at the two legs.** One option writes the value
-    `0` as the attribute `2`, as `number(1)` writes `1` as `N "1"`. The pattern writes the value `1` as
-    the same attribute, as `decimal('1')` writes `'1'` as `N "1"`. The two read one attribute, so the
-    stored leg keeps the option. The two write no common value, so the value leg drops the option. -/
-theorem pattern_reading_off_compat :
-    narrowS (fun (_ : Unit) => pointCodec 0 2) (ranSet (pointCodec 1 2)) () ∧
-      ¬ narrowV (fun (_ : Unit) => pointCodec 0 2) (domSet (pointCodec 1 2)) () :=
-  ⟨⟨2, by decide, by show ((pointCodec 1 2).p 2).isSome = true; decide⟩, fun ⟨v, h1, h2⟩ => by
-    cases v with
-    | zero => exact absurd h2 (by show ¬ ((pointCodec 1 2).e 0).isSome = true; decide)
-    | succ n =>
-      simp only [pointCodec, Codec.ofEP_e, Nat.add_one_ne_zero, if_false, Option.isSome_none] at h1
-      exact Bool.false_ne_true h1⟩
 
 /-! ## A refinement of the options -/
 

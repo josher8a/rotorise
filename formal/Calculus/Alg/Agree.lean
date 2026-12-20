@@ -227,42 +227,6 @@ theorem altCodec_order :
     (altCodec [wrOne, wrTwo] none).mig 1 = some 1 ∧ (altCodec [wrTwo, wrOne] none).mig 1 = some 2 :=
   ⟨rfl, rfl⟩
 
-/-- **The older option of a `legacy`.** The option writes nothing. The option reads through `r` at
-    an attribute where `c` writes the answer. The held set is the write domain of `c`, because the
-    option reads only such values: a held set must hold each value that the read gives. -/
-def readOnly (c : Codec V M) (r : V → Option V) : Codec V M :=
-  Codec.ofEP (fun v => (c.e v).isSome = true) c.μ (fun _ => none)
-    (fun a => (r a).filter fun v => (c.e v).isSome)
-
-/-- The coherence of the rule `(alternate reader)`: the current codec and the older option read one
-    value at each attribute that both read. The older option reads only an answer that the current
-    codec can write, so the premise asks nothing of another answer. This is the premise of
-    order-freedom. -/
-def ReadsCoherently (c : Codec V M) (r : V → Option V) : Prop := Agree .dual c (readOnly c r)
-
-/-- **The pointwise form of the coherence.** Where `r` answers a value that `c` can write, and `c`
-    reads the attribute, the two answers are one value. -/
-theorem readsCoherently_iff (c : Codec V M) (r : V → Option V) :
-    ReadsCoherently c r ↔
-      ∀ a v, r a = some v → (c.e v).isSome → ∀ v', c.p a = some v' → v = v' :=
-  ⟨fun h a v hr he v' hp => (h a v' v hp (by simp [readOnly, hr, he])).symm,
-    fun h a y z hy hz =>
-      have ⟨hr, he⟩ := Option.filter_eq_some_iff.mp hz
-      (h a z hr he y hy).symm⟩
-
-/-- Every codec agrees with itself at each orientation. -/
-theorem agree_self (o : Orient) (c : Codec V M) : Agree o c c :=
-  fun _ _ _ hy hz => Option.some.inj (hy.symm.trans hz)
-
-/-- **Agreement of a family of two** is the four agreements of the two pairs. -/
-theorem pagree_pair {o : Orient} {c d : Codec V M} (hcc : Agree o c c) (hcd : Agree o c d)
-    (hdc : Agree o d c) (hdd : Agree o d d) : PAgree o [c, d] :=
-  List.forall_mem_cons.mpr
-    ⟨List.forall_mem_cons.mpr ⟨hcc, List.forall_mem_cons.mpr ⟨hcd, fun _ h => nomatch h⟩⟩,
-      List.forall_mem_cons.mpr
-        ⟨List.forall_mem_cons.mpr ⟨hdc, List.forall_mem_cons.mpr ⟨hdd, fun _ h => nomatch h⟩⟩,
-          fun _ h => nomatch h⟩⟩
-
 end Agree
 
 end Calculus.Alg

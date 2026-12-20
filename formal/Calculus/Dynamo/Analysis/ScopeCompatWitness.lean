@@ -23,14 +23,6 @@ namespace Calculus
 
 variable {α : Table}
 
-/-- **The decision discharges the obligation of a union** of two closed options. -/
-theorem Closed.pagree_of_compatPair {x y : Closed} (h : x.compatPair y = true) :
-    ∀ o, Alg.PAgree o ([x, y].map (Closed.meaning α)) := by
-  have hc := Closed.compatPair_sound h α
-  have hxy : ∀ o, Alg.Agree o (x.meaning α) (y.meaning α) := Alg.Orient.both hc.1 hc.2
-  exact fun o => Alg.pagree_pair (Alg.agree_self o _) (hxy o)
-    (fun v a b ha hb => (hxy o v b a hb ha).symm) (Alg.agree_self o _)
-
 /-- **A primitive is typed** at every environment. -/
 theorem Scoped.typed_prim {w k : Nat} (τ : (s : Bool) → Alg.TableAt dynSig s)
     (ρw : Fin w → Codec) (ρk : Fin k → Codec) (g : Ground) :
@@ -91,13 +83,6 @@ theorem Closed.lawful_arrayPrim (g : Ground) : Lawful ((arrayPrimClosed g).meani
     fun _ _ i => match i with
       | ⟨0, _⟩ => trivial
       | ⟨1, _⟩ => ⟨fun p => p.elim, trivial⟩
-
-/-- **A schema people write, discharged with no certificate**: both options write `[]` as one
-    attribute, so the decision accepts the pair. -/
-theorem Closed.pagree_array_literals :
-    ∀ o, Alg.PAgree o ([arrayPrimClosed (.literal .string "A"),
-      arrayPrimClosed (.literal .string "B")].map (Closed.meaning α)) :=
-  Closed.pagree_of_compatPair (by decide)
 
 /-- **`refine t Q` is below `t`**, over a scope term, at every environment. -/
 theorem Scoped.sub_interp_refine {w k : Nat} (τ : (s : Bool) → Alg.TableAt dynSig s)

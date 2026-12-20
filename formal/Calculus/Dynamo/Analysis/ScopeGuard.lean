@@ -31,18 +31,6 @@ def Closed.narrowKeepsC (φ x : Closed) : Bool :=
     (Alg.Scoped.viewSys x.scope.graph .host) (Alg.Scoped.fuel φ.N x.N) [] (.leaf φ.root)
     (.leaf x.root)
 
-/-- **The options that a narrowing keeps**, as closed options. -/
-def Closed.narrowKeptC (φ : Closed) (os : List Closed) : List Closed :=
-  os.filter φ.narrowKeepsC
-
-/-- The kept options, rooted, are the options that `narrowC` keeps. -/
-theorem Closed.narrowKeptC_rooted (φ : Closed) (os : List Closed) :
-    (φ.narrowKeptC os).map Closed.rooted =
-      Alg.Scoped.narrowC (S := dynSyn) .host φ.rooted (os.map Closed.rooted) := by
-  unfold Closed.narrowKeptC Closed.narrowKeepsC Alg.Scoped.narrowC
-  rw [List.filter_map]
-  rfl
-
 /-! ## The certificate of a guard
 
 The guard of a selection is `preS o K` of `Alg/Select.lean`: the items of the kept options. The host

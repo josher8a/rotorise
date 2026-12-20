@@ -8,9 +8,6 @@ Each pair below is a pair of closed codecs, and the kernel checks the verdict of
 of `Closed.viewsDisjoint` or of `certAllC`. A refinement over a recursive codec reads the
 recursion as an earlier entry of the scope (`Closed.over`), so the recursion keeps its own entry
 below the refinement. A wall reaches no cycle, so a `held` reads no recursion.
-
-A certified union is separated (`Closed.separated_of_certAllC`): no value has two writers, and no
-attribute has two readers.
 -/
 
 namespace Calculus
@@ -141,16 +138,5 @@ theorem Closed.viewsDisjoint_heldBelowMu_meets :
 /-! ## A certified union is separated -/
 
 variable {α : Table}
-
-/-- **A certified union is separated**, which is the premise of
-    `Closed.pagree_of_separated` and of `Closed.admitsAtMostOne_of_separated`. -/
-theorem Closed.separated_of_certAllC {os : List Closed} (h : certAllC os = true) :
-    Closed.Separated α os :=
-  (pairwise_of_certAllC h).imp fun hxy => by
-    refine ⟨fun v hx hy => ?_, fun a hx hy => ?_⟩
-    · have := (Closed.viewsDisjoint_sound hxy α).1 v
-      rw [hx, hy] at this; exact nomatch this
-    · have := (Closed.viewsDisjoint_sound hxy α).2 a
-      rw [← Closed.AdmA_eq_isSome, ← Closed.AdmA_eq_isSome, hx, hy] at this; exact nomatch this
 
 end Calculus

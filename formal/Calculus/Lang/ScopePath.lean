@@ -12,9 +12,7 @@ the first step. A term that stores one member apart from the container of the se
 frame, because the store refuses the segment there.
 
 `narrowC` keeps the options whose views the graph decision does not separate from the view of a
-clause. Each option is a closed codec with its own root, as the host roots it. A dropped option
-reads no datum that the view of the clause reads (`narrowC_drops`), and the narrowed options read
-what the options read where the view of the clause reads (`narrowC_reads`).
+clause. Each option is a closed codec with its own root, as the host roots it.
 
 The strong law over a closed codec (`Closed.strong_law`) reads the lawfulness of each frame from
 `Closed.sound`: a typed closed codec that meets its obligations is lawful at each node of its
@@ -199,23 +197,6 @@ def childN (sys : Fin N → Graph S.sig N) (n : Nat) (s : Seg) (t : Graph S.sig 
     Option (List (Graph S.sig N)) :=
   unfolding sys (fun _ => none) (childG sys · s) n t
 
-/-- **The segment reads an entry only at an unguarded position.** A union reads the entry of each
-    option, and any other node reads none. -/
-theorem childG_local (sys : Fin N → Graph S.sig N) (s : Seg)
-    (k k' : Fin N → Option (List (Graph S.sig N))) :
-    ∀ t : Graph S.sig N, (∀ j, t.ulv (TSig S.sig) j = true → k j = k' j) →
-      childG sys k s t = childG sys k' s t := by
-  intro t
-  induction t with
-  | leaf j => intro h; exact h j (by simp [Flat.ulv])
-  | node o a ih =>
-    intro h
-    cases o with
-    | union m =>
-      exact congrArg (fun f => joinAll (List.ofFn f)) (funext fun p =>
-        ih p fun j hj => h j (Flat.ulv_node_iff.mpr ⟨rfl, p, hj⟩))
-    | _ => rfl
-
 end Frontier
 
 /-- **A closed codec at a root entry.** -/
@@ -246,13 +227,6 @@ def Rooted.frame {B : Sig} (r : Rooted B) : GFrame B := ⟨r.N, r.d, .leaf r.roo
     count of the entries plus the first step: an unguarded chain of entries visits each entry once. -/
 def GFrame.child (s : Seg) (f : GFrame S.sig) : Option (List (GFrame S.sig)) :=
   (childN f.d.graph (f.N + 1) s f.t).map (·.map fun t => ⟨f.N, f.d, t⟩)
-
-/-- **The bound of a frame is adequate.** A higher bound gives the children that the bound of the
-    frame gives. An unguarded chain of entries lowers the entry at each edge. -/
-theorem GFrame.child_adequate (f : GFrame S.sig) (s : Seg) (m : Nat) (hm : f.N + 1 ≤ m) :
-    childN f.d.graph m s f.t = childN f.d.graph (f.N + 1) s f.t :=
-  unfolding_adequate f.d.graph _ _
-    (fun _ k k' h => childG_local f.d.graph s k k' _ h) (SSys.order f.d).1 f.t m hm
 
 /-- **The frames at a path** into a closed codec. A refusal is `none`. -/
 def Rooted.at (r : Rooted S.sig) (π : List Seg) : Option (List (GFrame S.sig)) :=
@@ -312,14 +286,6 @@ theorem decG_of_dropped {φ x : Rooted S.sig} {os : List (Rooted S.sig)} (hx : x
 
 variable [Shapes S] [TopLaws S] {τ : (s : Bool) → TableAt S.sig s}
 
-/-- **Narrowing drops only what the clause excludes**: an option that narrowing drops reads no
-    datum that the view of the clause reads. -/
-theorem narrowC_drops (laws : Laws S o) {φ x : Rooted S.sig} {os : List (Rooted S.sig)}
-    (hx : x ∈ os) (hd : x ∉ narrowC o φ os) {v : Mean.V (B := S.sig)}
-    (hφ : (((Closed.viewToG τ o φ.d).e φ.root).f o v).isSome = true) :
-    ((x.meaning τ).f o v).isSome = false :=
-  view_apart laws (decG_of_dropped hx hd) hφ
-
 omit [Sem S] [Leaf S.sig] [Shapes S] [TopLaws S] in
 /-- A first match over the options that a filter keeps is the first match over all options, where
     each dropped option reads nothing at the input. -/
@@ -340,17 +306,6 @@ theorem select_filterR {V M X Y : Type} {run : Codec V M → X → Option Y} {x 
         split
         · rfl
         · exact ih
-
-/-- **Narrowing is the restriction to the clause**: where the view of the clause reads a datum,
-    the narrowed options read what the options read. -/
-theorem narrowC_reads (laws : Laws S o) (φ : Rooted S.sig) (os : List (Rooted S.sig))
-    {v : Mean.V (B := S.sig)} (hφ : (((Closed.viewToG τ o φ.d).e φ.root).f o v).isSome = true) :
-    select ((narrowC o φ os).map (·.meaning τ)) (·.f o) v = select (os.map (·.meaning τ)) (·.f o) v :=
-  select_filterR os fun x hx hk => by
-    have hd : x ∉ narrowC o φ os := fun h => by
-      unfold narrowC at h; rw [List.mem_filter] at h; rw [h.2] at hk; exact nomatch hk
-    exact Option.not_isSome_iff_eq_none.mp (by
-      rw [narrowC_drops laws hx hd hφ]; exact Bool.false_ne_true)
 
 end Narrow
 

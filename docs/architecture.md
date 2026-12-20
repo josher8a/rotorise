@@ -70,7 +70,7 @@ instance, and JSON is a second instance.
 | `Lang/Universe.lean`, `Lang/ScopeDisjoint.lean` | the class `Leaf`, the one walk of the decisions (`Scoped.Row`, `Scoped.walk`) over pairs of terms, the structural disjointness decision `Scoped.disjoint` over two closed codecs with its soundness `Scoped.disjoint_sound`, the view `viewG` at an orientation, and `views_apart` |
 | `Lang/ScopeFuel.lean`, `Lang/ScopeExact.lean` | the adequacy of the fuel of the walk on a flat system, for each row that meets `Scoped.RowMono` and `Scoped.RowNever`, the witness laws `Scoped.WLaws`, the fragment `Scoped.Frag`, and the exactness `Scoped.disjoint_exact`; `Dynamo/Analysis/ScopeExact.lean` and `JSON/ScopeExact.lean` give the two universes |
 | `Lang/ScopeCompat.lean` | the compatibility decision `Scoped.compatPair` over two closed codecs under an identification of their entries, the row of agreement on the one walk, and `Scoped.compatPair_sound` |
-| `Lang/ScopeBelow.lean` | the containment decision `Scoped.belowAt` over two closed codecs at an orientation, the row of containment on the one walk, `Scoped.below` at both orientations, and the soundness `Scoped.belowAt_sound`; the class `Scoped.LeafLe` gives the order and the split of the primitives, and `Scoped.SLaws` gives their laws; `Dynamo/Analysis/ScopeBelow.lean` gives the universe of DynamoDB and `Closed.belowAt_sound` |
+| `Lang/ScopeBelow.lean` | the containment decision `Scoped.belowAt` over two closed codecs at an orientation, the row of containment on the one walk, and the soundness `Scoped.belowAt_sound`; the class `Scoped.LeafLe` gives the order and the split of the primitives, and `Scoped.SLaws` gives their laws; `Dynamo/Analysis/ScopeBelow.lean` gives the universe of DynamoDB and `Closed.belowAt_sound` |
 | `Lang/CodecPath.lean`, `Lang/ScopePath.lean` | the write of the store at a path `putPath` with `path_law`, the frontier of a closed codec `Rooted.at`, the strong law `Closed.strong_law`, and narrowing `narrowC` with `narrowC_law` |
 
 `Rows.lean` is generic too, in the namespace `Calculus`. It states the row combinators of the
@@ -403,9 +403,7 @@ element is an entry, so it keeps the core laws at the solution, and the obligati
 at each stage, so the element keeps each member at the solution (`Closed.migKeeps_set`).
 
 An alternate reader is `Codec.extendRead` at the codec layer. Its read passes only what the current
-codec writes. `ReadsCoherently` is the coherence of the alternate reader:
-where both readers read an attribute, and the current codec can write the older answer, the two
-answers agree.
+codec writes.
 
 Choosing wrong is not a build error. A semantic premise in `Scoped.Typed` makes the judgement
 undecidable; a syntactic premise in `Scoped.Obligations` becomes a burden every caller carries.
@@ -556,8 +554,7 @@ The precondition of a read is the stored admission, and the stored view admits e
 attribute that its term admits (`views_apart` at the dual). The decision reads a raw `held` as
 disjoint from the bottom alone, so a tag behind an adapter separates only under the stored view. At
 each orientation, on a datum that the view of the clause admits, the narrowed options read what the
-options read (`narrowC_reads`), and a dropped option reads nothing that the view of the clause reads
-(`narrowC_drops`). The slice of a certified union (`AltClause.extractC`) keeps fewer options: the
+options read, and a dropped option reads nothing that the view of the clause reads. The slice of a certified union (`AltClause.extractC`) keeps fewer options: the
 options that the clause describes.
 
 **The host takes the clause as a codec.** `extract(codec, pattern)` keeps the options of the codec
@@ -931,8 +928,7 @@ read row asks the meaning of the alternate reader's own codec.
 
 **One test decides both.** `select` attempts every option, so option admission *is* the domain of
 the meaning of the option, with no premise on the codec and no exception for an object. So the
-joint predicate and the admission a discharger consumes are one test, and
-`Closed.pagree_of_separated` proves that a separated union meets its obligation.
+joint predicate and the admission a discharger consumes are one test.
 
 **The direction has a standard name.** It is the abstract interpretation of Cousot and Cousot,
 1977: a coarse test that over-approximates a precise one transfers disjointness downward, and a
@@ -942,13 +938,11 @@ entry accepts (`view_entries`), so two closed codecs whose views are disjoint ac
 (`views_apart`).
 
 **The outer carrier has a separate read-side fact.** An alternate reader can read an attribute
-outside the current term's member. `Closed.extendRead_reads_n` records a string core that reads a numeric
-attribute through its alternate reader. The structural classifier has no row for the outer
+outside the current term's member. The structural classifier has no row for the outer
 carrier.
 
 `ScopeOrthogonality.lean` states the discharge on what the resolver consults. `Closed.Separates`
-reads the write domain and the read row of each meaning, and `Closed.pagree_of_separated`
-is the discharger stated on what `select` actually decides by.
+reads the write domain and the read row of each meaning.
 
 ### The classifier, and what it is the specification of
 
@@ -997,9 +991,8 @@ bottom agrees with every term. Two terms below
 the top are bounded by the top (`belowTop`). The decision over
 closed codecs, `Closed.compatPair`, takes no oracle. A `held` whose
 half, or the half of the `held` inside it, is disjoint from the partner agrees there.
-`Scoped.compat_sound` proves each half, `Scoped.compatPair_sound` proves both halves at every
-table, and `Closed.pagree_of_compatPair` discharges the union's obligation of two closed
-codecs.
+`Scoped.compat_sound` proves each half, and `Scoped.compatPair_sound` proves both halves at every
+table.
 
 **The meaning of a union is the join of its options.** The union sends a value to a result
 exactly where some option does (`IsJoin`). The join is defined where the options agree at each
@@ -1013,8 +1006,7 @@ The `union` combinator in `src/` accepts a pair where `agrees(x, y)` holds, whic
 `Closed.compatPair`, per half and per component. The two options sit in one term, so lexical scope
 binds each name once for both. A node that both options hold is one entry of one scope, and there
 `agrees(x, y)` is the model's `Closed.Shared.compatPair`: two roots of one table of bodies.
-`Closed.pagree_of_compatPair` proves each accepted pair compatible. The combinator refuses
-every other pair, because the pair is not shown compatible.
+The combinator refuses every other pair, because the pair is not shown compatible.
 
 **Two `held`s of one adapter agree where their inner terms agree.** A `held` carries an adapter
 word at one side, and a table gives each word its two functions, so two `held`s of one side and
@@ -1064,8 +1056,7 @@ decision reaches such a pair through the held row: `decimal('1', '2.5')` beside
 `decimal('2.5', '3')` is accepted, because the two `held`s carry one adapter and their inner
 terms agree.
 
-`Closed.Separated` is what names the separation guarantee over the option list, with
-`Closed.separated_of_certAllC` as the certificate's bridge into it.
+`Closed.Separated` is what names the separation guarantee over the option list.
 
 ---
 

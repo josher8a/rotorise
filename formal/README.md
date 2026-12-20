@@ -9,7 +9,7 @@ definition it touches.
 | Module | Content |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Calculus/Alg/Codec.lean` | The generic layer starts here, in the namespace `Calculus.Alg`. The record `Codec` and its laws `Lawful`/`LawfulCore` over carriers `V`, `A` and `M`, with the member of an attribute as a parameter of `Lawful`. The module imports nothing |
-| `Calculus/Alg/Combinators.lean` | `restrict`, `through`, `extendRead`, `fiberCodec`, the union by the first admitter (`select`, `altCodec`), the side conditions (`Carrier`, `IsoCancels`, `ReadsCoherently`), and the law of each, over any carriers |
+| `Calculus/Alg/Combinators.lean` | `restrict`, `through`, `extendRead`, `fiberCodec`, the union by the first admitter (`select`, `altCodec`), the side conditions (`Carrier`, `IsoCancels`), and the law of each, over any carriers |
 | `Calculus/Alg/Relations.lean` | `Sub` (graph inclusion and the information order), `Codec.Equiv`, the meet of the order (`Codec.meet`), the value order on held sets (`VSub`) with its laws (`vsub_altCodec_left`, `vsub_altCodec_right`, `vsub_of_sub`, `vsub_meet`, `vsub_iff_meet`), the laws of the join (`lawful_altCodec`), over any carriers |
 | `Calculus/Alg/Lists.lean` | `traverse` and its laws off the pivot `traverse_eq_some`, the `filter` facts, and `carriedCodec`, over any carriers |
 | `Calculus/Alg/Positions.lean` | The positional theory: `align`, `slots`, `alignL`, `slotsL`, the zip laws and `list_retract`, over any carriers |
@@ -137,8 +137,7 @@ meaning to it).
   its own numeric type to a caller adapts that type to `WFNumeral` in the port. IEEE-754 facts
   are not this calculus's theorems, and nothing here assumes them.
 - **Semantic rule premises live beside the carrier**, not in `Typed`: the doc's
-  `(held)` side condition lives in `Obligations`. The alternate-reader
-  condition is `ReadsCoherently`. Each definition has
+  `(held)` side condition lives in `Obligations`. Each definition has
   its denotation in scope.
   `Obligations` is **structural, not fuel-indexed**. The null point is not in the list either: the point is a union option,
   so what was the wrapper's honesty premise is now the sum's compatibility.

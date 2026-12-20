@@ -126,14 +126,6 @@ theorem AltClause.pairs_extractC (c : AltClause) {os : List Closed} {R : Closed 
     (h : ∀ x ∈ os, ∀ y ∈ os, R x y) : ∀ x ∈ c.extractC os, ∀ y ∈ c.extractC os, R x y :=
   fun x hx y hy => h x (List.mem_of_mem_filter hx) y (List.mem_of_mem_filter hy)
 
-/-- The certificate of closed options, in the pairwise form. -/
-theorem pairwise_of_certAllC : ∀ {os : List Closed}, certAllC os = true →
-    List.Pairwise (fun x y => x.viewsDisjoint y = true) os
-  | [], _ => .nil
-  | _ :: _, h => by
-      simp only [certAllC, Bool.and_eq_true, List.all_eq_true] at h
-      exact .cons (fun u hu => h.1 u hu) (pairwise_of_certAllC h.2)
-
 /-! ## The clause and the options -/
 
 /-! ## The slice partitions the union -/

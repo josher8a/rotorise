@@ -94,26 +94,6 @@ attributes go in a function's codomain, a strictly positive position that the ke
 Unordered, unique-keyed and total-on-its-keys are facts about the type. No canonical order
 exists, and `e` has nothing to choose between. -/
 
-/-- Two "orderings" of one map's names are one name set — there is nothing to quotient. -/
-theorem mapKeys_order_irrelevant : ({"a", "b"} : Finset Name) = {"b", "a"} :=
-  Finset.ext fun x => by
-    simp only [Finset.mem_insert, Finset.mem_singleton]
-    exact ⟨fun h => h.elim (fun e => Or.inr e) (fun e => Or.inl e),
-           fun h => h.elim (fun e => Or.inr e) (fun e => Or.inl e)⟩
-
-/-- …so the codec has one answer. Equal key sets and pointwise-equal entries are one
-    attribute (`MapOf.ext`), and one attribute is one reading, so no reading depends on an
-    order. -/
-theorem record_p_order_irrelevant
-    (g : {k // k ∈ ({"a", "b"} : Finset Name)} → Attr)
-    (g' : {k // k ∈ ({"b", "a"} : Finset Name)} → Attr)
-    (h : ∀ k (h₁ : k ∈ ({"a", "b"} : Finset Name)) (h₂ : k ∈ ({"b", "a"} : Finset Name)),
-      g ⟨k, h₁⟩ = g' ⟨k, h₂⟩) :
-    (recordCodec (baseCodec .string)).p (.m {"a", "b"} g)
-      = (recordCodec (baseCodec .string)).p (.m {"b", "a"} g') :=
-  congrArg (fun p : MapOf Attr => (recordCodec (baseCodec .string)).p (.m p.1 p.2))
-    (MapOf.ext (p := ⟨{"a", "b"}, g⟩) (q := ⟨{"b", "a"}, g'⟩) mapKeys_order_irrelevant h)
-
 /-- A repeated key is not an inhabitant: the map that was supposed to carry `"a"` twice is
     the map that carries it once. -/
 theorem mapKeys_no_duplicates : ({"a", "a"} : Finset Name) = {"a"} :=
