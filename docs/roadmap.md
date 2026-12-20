@@ -237,7 +237,8 @@ DynamoDB.
 
 **What the tree carries today.** `Scoped.disjoint`, its soundness and its exactness
 (`Scoped.disjoint_exact`), and `Scoped.compatPair` are generic. A universe supplies its leaves, its
-shape classes and the laws `Scoped.Laws` that the decision reads, and JSON supplies each. `Closed.viewsDisjoint`, `certAllC` and `Closed.Separates` read the closed codecs of DynamoDB, and JSON has none of them.
+shape classes and the laws `Scoped.Laws` that the decision reads. JSON supplies its leaves and its shape
+classes, and no laws. `Closed.viewsDisjoint`, `certAllC` and `Closed.Separates` read the closed codecs of DynamoDB, and JSON has none of them.
 
 **What decides it.** A second universe that needs a union of separated options.
 

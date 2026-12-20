@@ -161,7 +161,7 @@ laws split cleanly along that seam: the prism is discharged once, here, and each
 is left with only its payload map's own inverse law and agreement.
 
 A ground codec is not carried: it is the identity on one fiber (`fiberCodec`).
-The products below are `tuple` (`align`, then a traversal) and `object` (a guard, a filter, then a
+The products below are `tuple` (a pairing of positions, then a traversal) and `object` (a guard, a filter, then a
 traversal).
 
 `set` is the one product that is *not* an instance, and for a reason worth stating: its

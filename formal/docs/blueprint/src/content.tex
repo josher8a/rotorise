@@ -236,35 +236,19 @@ Both extensions can be driven to zero, and asking what it takes is the cleanest 
 each one is really for. They do not have the same answer, and one term alone answers both at
 once.
 
-\textbf{The quotient collapses} when \texttt{ker\ p} (\texttt{Codec.Ker}) is equality — when no two distinct attributes
+\textbf{The quotient collapses} when \texttt{ker\ p} is equality — when no two distinct attributes
 read to one value. \textbf{Every lawful codec collapses it.} By \rulelink{cond:C}{\textbf{(C)}} an attribute that reads to
 \texttt{t} is \texttt{e(t)}, so two attributes that read to one value are one attribute. So every term
-whose obligations hold collapses it. A held-free closed codec collapses it with no law as a premise: \texttt{Closed.confluence\_R} puts its
-reading inside \texttt{opaque}'s, and \texttt{opaque}'s reading is the identity, which is injective. Outside the
+whose obligations hold collapses it. Outside the
 term algebra, \texttt{extendRead} keeps a quotient, and \texttt{e\_comp\_p\_ne\_id} is its witness.
-
-\begin{theorem}[a lawful codec has \texttt{ker\ p} equality]
-\label{thm:ker-heldfree}
-\lean{Calculus.Lawful.ker_eq, Calculus.Closed.ker_eq_of_HF}
-\leanok
-At a lawful codec, two attributes that read to one value are equal. At a held-free closed codec the
-same holds with no law as a premise.
-\end{theorem}
 
 \textbf{The store is not a quotient of the codec.} \texttt{η}, the store's own normalisation of a stored
 numeral (§3), rewrites \texttt{N}. This is the medium, and it is the calculus's one concession to something it
-does not model. A codec survives the store when \texttt{η} lies inside \texttt{ker\ p} (\texttt{SurvivesStore}), and that
+does not model. A codec survives the store when \texttt{η} lies inside \texttt{ker\ p}, and that
 buys \rulelink{cond:R}{\textbf{(R)}} through the store. With \texttt{ker\ p} equality, the inclusion
 asks \texttt{η} to fix every canonical attribute. \texttt{number} writes \texttt{1.500}, which the store rewrites, so \texttt{number} does not
 survive. The DynamoDB port's \texttt{decimalCodec} is gated at \texttt{Stored}, the
 numerals \texttt{η} leaves alone. Its \texttt{ker\ p} is equality as well, and it survives. The gate absorbs the store, and no kernel does.
-
-\begin{theorem}[a lawful codec survives the store only at a fixed point]
-\label{thm:store-heldfree}
-\lean{Calculus.Lawful.survivesStore_fix}
-\leanok
-A lawful codec survives the store only where \texttt{η} fixes each canonical attribute.
-\end{theorem}
 
 \textbf{Partiality collapses} when \texttt{dom(p)\ =\ 𝔸} — when every attribute the domain admits is one this
 codec reads. And here the answer is structural rather than a matter of care: \textbf{§1 fixes one \texttt{𝔸}
@@ -1398,15 +1382,6 @@ lawful current encoding only off the canonical set, and the premise it needs is 
 \lean{Calculus.Alg.equiv_altCodec_single}
 \leanok
 \texttt{union(c)\ ≡\ c}. Choice of one.
-\end{theorem}
-
-\begin{theorem}[union is associative]
-\label{eq:union-assoc}
-\uses{rule:union}
-\lean{Calculus.equiv_altCodec_assoc}
-\leanok
-\texttt{union(c₁,\ union(c₂,\ c₃))\ ≡\ union(c₁,\ c₂,\ c₃)}. Associative, with no side condition: the first
-admitter of the nested union is the first admitter of the flat one, so nesting is flattening.
 \end{theorem}
 
 \begin{theorem}[wrappers preserve the member]

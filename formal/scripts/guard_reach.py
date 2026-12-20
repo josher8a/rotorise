@@ -56,7 +56,7 @@ IMPORT = re.compile(r"^import\s+(Calculus(?:\.[^\s]+)?)\s*$")
 
 
 def module_of(path):
-    """`Calculus/Dynamo/Lang/ScopeHeldSet.lean` -> `Calculus.Dynamo.Lang.ScopeHeldSet`; `Calculus.lean` -> `Calculus`."""
+    """`Calculus/Dynamo/Lang/ScopeSound.lean` -> `Calculus.Dynamo.Lang.ScopeSound`; `Calculus.lean` -> `Calculus`."""
     return os.path.splitext(path)[0].replace(os.sep, ".")
 
 

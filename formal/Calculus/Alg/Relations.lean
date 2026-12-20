@@ -54,9 +54,6 @@ at each orientation grows from undefined, with `Codec.empty` at the bottom. -/
 theorem sub_empty {u : Codec V M} : Sub Codec.empty u :=
   fun _ _ _ h => nomatch h
 
-/-- The growing option, before unfolding: undefined everywhere. -/
-def optBot : Codec V M := Codec.empty
-
 /-! ### The meet
 
 The meet of the information order is the intersection of the two graphs at each orientation.
@@ -158,14 +155,6 @@ end MeetValue
 The definition takes the first admitter and never compares attributes, so no `DecidableEq`
 on the attributes is needed. The obligation says that the choice did not matter, and
 order-independence is recovered as a theorem. -/
-
-/-- First-match resolution, value side. Total on the union of the options' domains. -/
-def selectF (os : List (Codec V M)) (v : V) : Option V :=
-  select os (·.e) v
-
-/-- The obligation at one input: every admitter writes the same attribute. -/
-def ConfluentAt (os : List (Codec V M)) (v : V) : Prop :=
-  ∀ o ∈ os, ∀ o' ∈ os, (o.e v).isSome = true → (o'.e v).isSome = true → o.e v = o'.e v
 
 /-- A family has a first option that answers at the orientation `o`, wherever one of its options
     answers there. -/

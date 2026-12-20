@@ -7,8 +7,7 @@ A lawful codec is a canonical partial bijection, so each fibre of `p` holds at m
 attribute (`Lawful.fmt_subsingleton`): two attributes that read to one value are equal. This is
 non-malleability in its equality form, the form the verified-formats community states for CBOR.
 
-* **`Fmt` is derived, not assumed.** It is the fibre of `p`, so it is `Codec.Ker` seen from the
-  other side, and `fmt_forced` shows that the two relational decode directions pin it.
+* **`Fmt` is derived, not assumed.** It is the fibre of `p`, and `fmt_forced` shows that the two relational decode directions pin it.
 * **`η` is stated against fibres.** Under
   a canonical codec a fibre is one attribute, so the store must fix each attribute the codec
   writes. That is why `decimal`'s held set is the numerals the store returns unchanged.
@@ -22,8 +21,7 @@ namespace Calculus
 
 /-! ## The fibre of `p`, and why it is not a choice -/
 
-/-- **`Codec.Ker`, seen from the other side.** `Ker` says two attributes share a fibre;
-    `Fmt c v` is that fibre. A relational format `fmt : Value → Set Attr` is not a rival
+/-- **The fibre of `p`.** `Fmt c v` is the fibre of `v`. A relational format `fmt : Value → Set Attr` is not a rival
     presentation of a codec — it is this function, and `fmt_forced` says so. -/
 def Fmt (c : Codec) (v : Value) : Set Attr := {a | c.p a = some v}
 
@@ -48,7 +46,7 @@ theorem fmt_forced {c : Codec} {fmt : Value → Set Attr}
 
 /-! ## The store premise, restated against fibres
 
-`SurvivesStore` concedes that the store is not the identity
+The store premise concedes that the store is not the identity
 on attributes, and all a codec needs is that it moves within a fibre. Under a relational
 format that sentence is unchanged — which is the point. -/
 

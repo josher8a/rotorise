@@ -1,4 +1,3 @@
-import Calculus.Dynamo.Alg.Lists
 import Calculus.Dynamo.Domain
 import Calculus.Alg.Codec
 import Calculus.Alg.Combinators
@@ -27,11 +26,6 @@ import Calculus.Lang.ScopePath
 import Calculus.Lang.ScopeHeldFree
 import Calculus.JSON.Basic
 import Calculus.JSON.Disjoint
-import Calculus.JSON.Compat
-import Calculus.JSON.ScopeBasic
-import Calculus.JSON.ScopeDisjoint
-import Calculus.JSON.ScopeExact
-import Calculus.JSON.ScopeCompat
 import Calculus.Dynamo.Alg.Codec
 import Calculus.Dynamo.Alg.DerivedKey
 import Calculus.Dynamo.Alg.KeyMatch
@@ -51,12 +45,9 @@ import Calculus.Dynamo.Lang.Term
 import Calculus.Dynamo.Alg.Recursion
 import Calculus.Dynamo.Lang.ScopeSound
 import Calculus.Dynamo.Lang.ScopeRetract
-import Calculus.Dynamo.Lang.ScopeHeldSet
 import Calculus.Dynamo.Lang.ScopeHeldFree
 import Calculus.Dynamo.Witness.ScopeDischarge
-import Calculus.Dynamo.Lang.Equations
 import Calculus.Dynamo.Lang.ScopeEquations
-import Calculus.Dynamo.Alg.Continuity
 import Calculus.Dynamo.Alg.Opaque
 import Calculus.Dynamo.Witness.Nesting
 import Calculus.Dynamo.Witness.ScopeNesting
@@ -77,7 +68,6 @@ import Calculus.Dynamo.Analysis.ScopePath
 import Calculus.Dynamo.Analysis.ScopeSlice
 import Calculus.Dynamo.Analysis.ScopeUniversal
 import Calculus.Dynamo.Analysis.ScopeConfluence
-import Calculus.Dynamo.Analysis.ScopeKernel
 import Calculus.Dynamo.Analysis.ScopeDisjointWitness
 import Calculus.Bridge.Vectors
 import Calculus.Dynamo.Analysis.ScopePrecondition

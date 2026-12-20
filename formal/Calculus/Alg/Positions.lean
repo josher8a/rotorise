@@ -5,7 +5,7 @@ import Calculus.Alg.Lists
 
 `tuple` and `list` pair each position of a row with its own codec before the traversal. The
 codec row that a shape assigns to a row of `n` positions (`slots`, `slotsL`) depends on the
-position alone, never on what stands there. The pairing (`align`, `alignL`) is then a `zip` with
+position alone, never on what stands there. The pairing (`alignL`) is then a `zip` with
 that row, and the clauses of the codec laws run position by position over it. Each fact reads only the pair, so
 each one takes the carrier `V` and the members `M` as parameters.
 -/
@@ -14,43 +14,16 @@ namespace Calculus.Alg
 
 variable {V M : Type} {member : V → M}
 
-/-- Pair each position with its codec: the fixed head positionally, the tail
-    uniformly; length mismatches refuse. `tuple` is then `align` + `traverse`. -/
-def align {α : Type} : List (Codec V M) → Option (Codec V M)
-    → List α → Option (List (Codec V M × α))
-  | [], _, [] => some []
-  | [], tail, x :: xs =>
-    match tail with
-    | some c => (align [] tail xs).map ((c, x) :: ·)
-    | none => none
-  | _ :: _, _, [] => none
-  | c :: cs, tail, x :: xs => (align cs tail xs).map ((c, x) :: ·)
-
 /-! #### The codec row a shape assigns -/
 
 /-- The codec row for a row of `n` positions: the fixed head, then the tail codec as
-    often as needed. `none` is the length mismatch `align` refuses on. -/
+    often as needed. `none` is the length mismatch that the pairing refuses on. -/
 def slots : List (Codec V M) → Option (Codec V M) → Nat → Option (List (Codec V M))
   | [], _, 0 => some []
   | [], none, _ + 1 => none
   | [], some c, n + 1 => (slots [] (some c) n).map (c :: ·)
   | _ :: _, _, 0 => none
   | c :: cs, tail, n + 1 => (slots cs tail n).map (c :: ·)
-
-theorem align_eq_zip {α : Type} : ∀ (cs : List (Codec V M)) (tail : Option (Codec V M))
-    (xs : List α),
-    align cs tail xs = (slots cs tail xs.length).map (·.zip xs)
-  | [], tail, [] => by cases tail <;> rfl
-  | [], none, _ :: _ => rfl
-  | [], some c, x :: xs => by
-      show (align [] (some c) xs).map ((c, x) :: ·) = _
-      rw [align_eq_zip [] (some c) xs]
-      cases hs : slots [] (some c) xs.length <;> simp [slots, hs, List.zip]
-  | _ :: _, tail, [] => by cases tail <;> rfl
-  | c :: cs, tail, x :: xs => by
-      show (align cs tail xs).map ((c, x) :: ·) = _
-      rw [align_eq_zip cs tail xs]
-      cases hs : slots cs tail xs.length <;> simp [slots, hs, List.zip]
 
 theorem slots_length : ∀ (cs : List (Codec V M)) (tail : Option (Codec V M)) (n : Nat) (ds),
     slots cs tail n = some ds → ds.length = n
@@ -77,40 +50,6 @@ theorem slots_mem : ∀ (cs : List (Codec V M)) (tail : Option (Codec V M)) (n :
       rcases List.mem_cons.mp hm with rfl | hm'
       · exact .inl (List.mem_cons_self)
       · exact (slots_mem cs tail n ds' h' d hm').imp (List.mem_cons_of_mem _) id
-
-/-- **The pivot for `align`.** An alignment is the codec row zipped with the row: which
-    codec a position gets depends on the position alone, never on what stands there. -/
-theorem align_eq_some {α : Type} {cs : List (Codec V M)} {tail : Option (Codec V M)}
-    {xs : List α} {ps} :
-    align cs tail xs = some ps ↔
-      ∃ ds, slots cs tail xs.length = some ds ∧ ds.length = xs.length ∧ ps = ds.zip xs := by
-  rw [align_eq_zip]
-  constructor
-  · intro h
-    obtain ⟨ds, h', rfl⟩ := Option.map_eq_some_iff.mp h
-    exact ⟨ds, h', slots_length _ _ _ _ h', rfl⟩
-  · rintro ⟨ds, h', _, rfl⟩
-    rw [h']; rfl
-
-/-- **A position past the declared ones reads the tail.** The row is the tail's codec at the
-    first value, in front of the row of the rest. -/
-theorem align_nil_some_cons {α : Type} {c : Codec V M} {x : α} {xs : List α} {ps} :
-    align [] (some c) (x :: xs) = some ps ↔
-      ∃ ps', align [] (some c) xs = some ps' ∧ ps = (c, x) :: ps' := by
-  exact Option.map_eq_some_iff.trans (exists_congr fun _ => and_congr_right fun _ => eq_comm)
-
-/-- **A declared position reads its own codec**, in front of the row of the rest. -/
-theorem align_cons_cons {α : Type} {c : Codec V M} {cs : List (Codec V M)}
-    {tail : Option (Codec V M)} {x : α} {xs : List α} {ps} :
-    align (c :: cs) tail (x :: xs) = some ps ↔
-      ∃ ps', align cs tail xs = some ps' ∧ ps = (c, x) :: ps' := by
-  exact Option.map_eq_some_iff.trans (exists_congr fun _ => and_congr_right fun _ => eq_comm)
-
-/-- …so any row of the same length aligns against the same codecs. -/
-theorem align_of_slots {α : Type} {cs : List (Codec V M)} {tail : Option (Codec V M)} {n ds}
-    (h : slots cs tail n = some ds) {xs : List α} (hn : xs.length = n) :
-    align cs tail xs = some (ds.zip xs) := by
-  rw [align_eq_zip, hn, h]; rfl
 
 /-! #### The clauses of the codec laws, position by position over the codec row -/
 
@@ -147,8 +86,7 @@ def slotsL (pre : List (Codec V M)) (spread : Option (Codec V M)) (suf : List (C
   if n < suf.length then none
   else (slots pre spread (n - suf.length)).map (· ++ suf)
 
-/-- `align` for a `list`: the row zipped with the positions, exactly as `align_eq_zip`
-    shows `align` itself to be. -/
+/-- The pairing for a `list`: the row zipped with the positions. -/
 def alignL {α : Type} (pre : List (Codec V M)) (spread : Option (Codec V M))
     (suf : List (Codec V M))
     (xs : List α) : Option (List (Codec V M × α)) :=
@@ -190,7 +128,7 @@ theorem slotsL_all {Q : Codec V M → Prop} {pre : List (Codec V M)} {sp : Optio
   (slotsL_mem pre sp suf n ds hs c hc).elim (hpre c)
     (fun h => h.elim (fun he => hsp c he) (hsuf c))
 
-/-- **The pivot for `alignL`**, and it says what `align_eq_some` says: which codec a
+/-- **The pivot for `alignL`**: which codec a
     position gets depends on the position alone, never on what stands there. -/
 theorem alignL_eq_some {α : Type} {pre : List (Codec V M)} {sp : Option (Codec V M)}
     {suf : List (Codec V M)}
@@ -231,37 +169,7 @@ theorem slotsL_split (pre : List (Codec V M)) (sp : Option (Codec V M))
     obtain ⟨dsF, h', rfl⟩ := Option.map_eq_some_iff.mp h
     exact ⟨dsF, h', rfl, slots_length _ _ _ _ h', by omega⟩
 
-/-- **The split for `alignL`.** An alignment of a `list` is an alignment of its prefix and
-    spread against the left part, and the suffix zipped with the right part. This is what
-    lets every `align` fact serve the `list` unchanged. -/
-theorem alignL_split {α : Type} (pre : List (Codec V M)) (sp : Option (Codec V M))
-    (suf : List (Codec V M))
-    (xs : List α) (ps) (h : alignL pre sp suf xs = some ps) :
-    ∃ front back psF, xs = front ++ back ∧ back.length = suf.length
-      ∧ align pre sp front = some psF ∧ ps = psF ++ suf.zip back := by
-  obtain ⟨ds, hs, hlen, rfl⟩ := alignL_eq_some.mp h
-  obtain ⟨dsF, hsF, rfl, hlenF, hle⟩ := slotsL_split pre sp suf xs.length ds hs
-  refine ⟨xs.take (xs.length - suf.length), xs.drop (xs.length - suf.length),
-    dsF.zip (xs.take (xs.length - suf.length)),
-    (List.take_append_drop _ _).symm, by simp; omega,
-    align_of_slots hsF (by simp), ?_⟩
-  conv_lhs => rw [← List.take_append_drop (xs.length - suf.length) xs]
-  rw [List.zip_append (by simp; omega)]
 
-
-
-/-- …and the split built rather than read: a row long enough for the suffix aligns. -/
-theorem alignL_of_split {α : Type} {pre : List (Codec V M)} {sp : Option (Codec V M)}
-    {suf : List (Codec V M)}
-    {front back : List α} {psF} (hb : back.length = suf.length)
-    (h : align pre sp front = some psF) :
-    alignL pre sp suf (front ++ back) = some (psF ++ suf.zip back) := by
-  obtain ⟨ds, hs, hlen, rfl⟩ := align_eq_some.mp h
-  unfold alignL slotsL
-  rw [if_neg (by simp [hb]), show (front ++ back).length - suf.length = front.length by
-    simp [hb], hs]
-  simp only [Option.map_some]
-  rw [List.zip_append (by omega)]
 
 /-- A row shorter than the suffix aligns against nothing. -/
 theorem alignL_short {α : Type} (pre : List (Codec V M)) (sp : Option (Codec V M))

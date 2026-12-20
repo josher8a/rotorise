@@ -410,7 +410,7 @@ def Term.held (s : Bool) (inner outer : Graph B 0) (k₀ : B.G s × Bool)
 
 /-- **The options that one option adds to a union**: the options of a union of at least one
     option, and the option itself otherwise. A union of no option stores no member, so its splice
-    would change the member of the outer union (`unanimous_flat`). -/
+    would change the member of the outer union. -/
 def Term.spliced : Term B w k → List (Term B w k)
   | .node (.union (_ + 1)) _ a => List.ofFn a
   | t => [t]

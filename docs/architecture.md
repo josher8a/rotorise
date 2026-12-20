@@ -68,7 +68,7 @@ instance, and JSON is a second instance.
 | `Alg/Retract/` | the retract `Retract`: two decidable subsets of the carrier, a write from the first to the second, and a read back that inverts the write, with its encoding `Retract.codec`. The order by restriction, and the core `Retract.core` of a codec: the greatest retract inside the codec, whose maps are the maps of the codec exactly where the codec meets the retraction and the canonicity. |
 | `Lang/Scope.lean`, `Lang/ScopeSound.lean`, `Lang/ScopeHeldFree.lean` | the closed codec `Scoped.Closed` and its meaning, the judgement `Scoped.Typed` and `Scoped.Obligations`, `Scoped.Closed.sound`, `Scoped.Closed.meaning_sub` |
 | `Lang/Universe.lean`, `Lang/ScopeDisjoint.lean` | the class `Leaf`, the one walk of the decisions (`Scoped.Row`, `Scoped.walk`) over pairs of terms, the structural disjointness decision `Scoped.disjoint` over two closed codecs with its soundness `Scoped.disjoint_sound`, the view `viewG` at an orientation, and `views_apart` |
-| `Lang/ScopeFuel.lean`, `Lang/ScopeExact.lean` | the adequacy of the fuel of the walk on a flat system, for each row that meets `Scoped.RowMono` and `Scoped.RowNever`, the witness laws `Scoped.WLaws`, the fragment `Scoped.Frag`, and the exactness `Scoped.disjoint_exact`; `Dynamo/Analysis/ScopeExact.lean` and `JSON/ScopeExact.lean` give the two universes |
+| `Lang/ScopeFuel.lean`, `Lang/ScopeExact.lean` | the adequacy of the fuel of the walk on a flat system, for each row that meets `Scoped.RowMono` and `Scoped.RowNever`, the witness laws `Scoped.WLaws`, the fragment `Scoped.Frag`, and the exactness `Scoped.disjoint_exact`; `Dynamo/Analysis/ScopeExact.lean` gives the universe of DynamoDB |
 | `Lang/ScopeCompat.lean` | the compatibility decision `Scoped.compatPair` over two closed codecs under an identification of their entries, the row of agreement on the one walk, and `Scoped.compatPair_sound` |
 | `Lang/ScopeBelow.lean` | the containment decision `Scoped.belowAt` over two closed codecs at an orientation, the row of containment on the one walk, and the soundness `Scoped.belowAt_sound`; the class `Scoped.LeafLe` gives the order and the split of the primitives, and `Scoped.SLaws` gives their laws; `Dynamo/Analysis/ScopeBelow.lean` gives the universe of DynamoDB and `Closed.belowAt_sound` |
 | `Lang/CodecPath.lean`, `Lang/ScopePath.lean` | the write of the store at a path `putPath` with `path_law`, the frontier of a closed codec `Rooted.at`, the strong law `Closed.strong_law`, and narrowing `narrowC` with `narrowC_law` |
@@ -121,8 +121,8 @@ top reads every datum and sends each datum to itself.
 | the top laws: each primitive, and the set lift, below the top, and the set lift over a restriction of the top acts where its element acts | `TopLaws`, a class with one instance for each universe | `Ω_topLaws` | `id_topLaws` |
 | the admission row of a primitive, and its exactness | `PrimAdm` | `inBase` and `inL` (`dynPrimAdm`), and each primitive is self-dual (`ground_selfdual`) | the kind test (`jsonPrimAdm`) |
 | the leaf: two primitives apart | `Leaf` | `dynLeaf`: `Ground.apart` | `jsonLeaf`: one kind |
-| the law of the leaf | the primitive law of `Scoped.Laws` | `dynLaws`, at each orientation | `jsonLaws`, at each orientation |
-| the set law that the decision reads | the set law of `Scoped.Laws` | `dynLaws`, at each orientation | `jsonLaws`, at each orientation |
+| the law of the leaf | the primitive law of `Scoped.Laws` | `dynLaws`, at each orientation | none |
+| the set law that the decision reads | the set law of `Scoped.Laws` | `dynLaws`, at each orientation | none |
 | the former class of each value and attribute, and where each former lands | `Shapes` | `dynShapes`: the root constructor | `jsonShapes`: every value is a primitive |
 
 **The member of a node is the meaning's member, at every universe (`μG_sound`).** `μG` reads
@@ -476,7 +476,7 @@ codec `Alg.idCodec`, and it owes no compatibility and no contraction.
 **A held-free closed codec is a restriction of `opaque`.** An adapter reads its argument through
 caller code: a `held`, an older reader, or an object with a fill slot. A closed codec is held-free
 (`Closed.HF`) where its root reaches no adapter on its graph (`belowTop`). Such a codec reads only what `opaque`
-reads (`Closed.confluence_R`). A `held` re-indexes the values of the caller, so
+reads. A `held` re-indexes the values of the caller, so
 the inclusion does not reach a `held`.
 
 **The analyses read a recursive codec through its meaning.** The read row `Closed.AdmA` reads the

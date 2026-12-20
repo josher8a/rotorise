@@ -297,25 +297,6 @@ theorem objAt_isSome {o : Orient} {p : MapOf V} :
     · rw [MapOf.at_none hkp]
       exact ha k ((Finset.mem_union.mp hk).resolve_right hkp) hkp
 
-/-- **The held set of the slot product**: every absent declared name lets absence be on the
-    write, and every present entry is in its entry's set. -/
-theorem slotT_all_iff {p : MapOf V} :
-    (∀ k, slotT sems rc? k (p.at k)) ↔
-      (∀ k ∈ sems.keys, k ∉ p.keys → (absentOf .host (sems.at k)).isSome) ∧
-        ∀ k : {k // k ∈ p.keys}, objEntryT sems rc? (k.1, p.get k) := by
-  constructor
-  · intro h
-    refine ⟨fun k _ hkp => ?_, fun k => ?_⟩
-    · have := h k; rwa [MapOf.at_none hkp] at this
-    · have := h k.1; rwa [MapOf.at_of_mem k] at this
-  · rintro ⟨ha, he⟩ k
-    rcases Decidable.em (k ∈ p.keys) with hkp | hkp
-    · rw [MapOf.at_of_mem ⟨k, hkp⟩]; exact he ⟨k, hkp⟩
-    · rw [MapOf.at_none hkp]
-      rcases Decidable.em (k ∈ sems.keys) with hk | hk
-      · exact ha k hk hkp
-      · simp only [slotT, MapOf.at_none hk, absentOf, Option.isSome_some]
-
 /-- Every name, declared or not, sends its lookup. -/
 theorem objAt_at {o : Orient} {p q : MapOf V} (h : objAt sems rc? o p = some q) (k : String) :
     liftTable sems rc? k o (p.at k) = some (q.at k) := by

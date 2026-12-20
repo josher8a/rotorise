@@ -27,10 +27,7 @@ exactly when **`η` lies inside `ker p`** — the codec equivalence `≈c`, the 
 identity on the digits, so `ker p` is equality and `η` would have to be too.
 
 So `decimal`'s held set is not `Numerals`. It is the numerals the store returns unchanged,
-and that is what this predicate is.
-
-`η ⊆ ker p` is not only prose. `Codec.Ker` names the codec equivalence `≈c` and `SurvivesStore` names
-the inclusion, both in `Codec.lean`. -/
+and that is what this predicate is. -/
 
 /-- Digits with no leading zero — or exactly `"0"`. -/
 def normalInt : List Char → Bool

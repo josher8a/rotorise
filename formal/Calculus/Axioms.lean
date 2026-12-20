@@ -1,13 +1,10 @@
 import Calculus.Dynamo.Lang.ScopeSound
 import Calculus.Lang.ScopeFuel
 import Calculus.Lang.ScopeExact
-import Calculus.JSON.ScopeExact
 import Calculus.Dynamo.Analysis.ScopeExact
-import Calculus.Dynamo.Lang.ScopeHeldSet
 import Calculus.Dynamo.Lang.ScopeHeldFree
 import Calculus.Dynamo.Lang.ScopeEquations
 import Calculus.Dynamo.Witness.ScopeDischarge
-import Calculus.Dynamo.Alg.Continuity
 import Calculus.Alg.Derive
 import Calculus.Dynamo.Alg.DerivedKey
 import Calculus.Dynamo.Alg.KeyMatch
@@ -18,7 +15,6 @@ import Calculus.Dynamo.Alg.DerivedItem
 import Calculus.Dynamo.Alg.KeyItem
 import Calculus.Dynamo.Witness.Refutations
 import Calculus.Dynamo.Witness.ScopeRefutations
-import Calculus.Dynamo.Lang.Equations
 import Calculus.Dynamo.Analysis.Separation
 import Calculus.Dynamo.Analysis.ScopeDisjoint
 import Calculus.Dynamo.Analysis.ScopeCompat
@@ -30,7 +26,6 @@ import Calculus.Dynamo.Analysis.ScopePath
 import Calculus.Dynamo.Analysis.ScopeSlice
 import Calculus.Dynamo.Analysis.ScopeUniversal
 import Calculus.Dynamo.Analysis.ScopeConfluence
-import Calculus.Dynamo.Analysis.ScopeKernel
 import Calculus.Dynamo.Analysis.ScopeDisjointWitness
 import Calculus.Lang.ScopeDisjoint
 import Calculus.Lang.ScopeCompat
@@ -49,10 +44,6 @@ import Calculus.Bridge.Rows
 import Calculus.Bridge.ScopePaths
 import Calculus.JSON.Basic
 import Calculus.JSON.Disjoint
-import Calculus.JSON.Compat
-import Calculus.JSON.ScopeBasic
-import Calculus.JSON.ScopeDisjoint
-import Calculus.JSON.ScopeCompat
 import Calculus.Alg.Lists
 import Calculus.Alg.Positions
 import Calculus.Alg.Containers

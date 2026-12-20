@@ -115,13 +115,7 @@ instance jsonSem : Alg.Mean jsonSig where
   set := none
   const := id
 
-/-- **The one table of JSON**: the universe names no generator, so it has no `held`. -/
-def jsonTable : Alg.Table jsonSyn := fun g => nomatch g
-
 variable {α : Alg.Table jsonSyn}
-
-/-- **The one stored table of JSON**: the store names no generator. -/
-def jsonTableA : Alg.Table jsonSyn.op := fun g => nomatch g
 
 variable {β : Alg.Table jsonSyn.op}
 

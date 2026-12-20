@@ -4,9 +4,7 @@ import Calculus.Dynamo.Lang.Adapters
 /-!
 # The DynamoDB port
 
-The facts of the store, which the core algebra does not state. The core keeps the general
-law: `SurvivesStore c η` and `Codec.Ker` hold for every store
-normalisation `η`. This module holds the instances at DynamoDB:
+The facts of the store, which the core algebra does not state. This module holds the instances at DynamoDB:
 
 * the nesting bound and `storeCodec`, the write gated at the bound and at the stored numerals;
 * `Numeral.Normal` and `Numeral.Stored`, the numerals the store hands back unchanged;

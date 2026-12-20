@@ -53,16 +53,6 @@ theorem can_iff_image {c : Codec V M} (h : Carrier c) {a : V} :
   · rintro ⟨v, hv⟩; exact ⟨v, h.domE hv, hv⟩
   · rintro ⟨v, -, hv⟩; exact ⟨v, hv⟩
 
-/-! ## The store, as a premise
-
-The codec laws compose `e` and `p` directly. In use there is a store between them and it is not the
-identity on attributes. This is the premise itself, for every store. -/
-
-/-- **`η ⊆ ker p`** — the concession to the store, as a proposition. Quantified over `Can(c)` because
-    `η` only ever sees what `e` wrote. -/
-def SurvivesStore (c : Codec V M) (η : V → V) : Prop :=
-  ∀ a, Can c a → c.Ker (η a) a
-
 variable {member : V → M}
 
 /-! ## Constructors as prisms -/
@@ -173,11 +163,6 @@ theorem refine2_f {c : Codec V M} {qV : V → Bool} {qA : V → Bool} {o : Orien
 theorem refine2_e_def (c : Codec V M) (qV : V → Bool) (qA : V → Bool) :
     (refine2 c qV qA).e =
       fun v => if qV v then (c.e v).bind (fun a => if qA a then some a else none) else none := rfl
-
-/-- The write of a restriction: the predicate guards the write of the base. -/
-theorem restrict_e_def (c : Codec V M) (q : V → Bool) :
-    (c.restrict q).e = fun v => if q v then c.e v else none := by
-  simp only [Codec.restrict, refine2_e_def, if_true, Option.bind_fun_some]
 
 /-- **The combinator `held` and `refine` both are.** A partial iso either side of the
     pair: `f` in front of the writing, `g` behind the reading, both allowed to refuse.

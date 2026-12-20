@@ -35,10 +35,9 @@ abbrev LawfulCore := Alg.LawfulCore (V := Value) Attr.member
    notation, and Lean then refuses the argument of the abbreviation. So only the names that no
    caller reaches by field notation get an alias. Field notation reaches the others through the
    abbreviation. -/
-export Alg (Can IsoCancels Carrier SurvivesStore Ctor through_p refine2_f
-  length_le_one_of_pairwise_false AdmitsAtMostOne select altCodec select_admits altCodec_f
-  carrier_restrict carrier_altCodec funImage funImage_eq Sub sub_restrict_self optBot selectF
-  ConfluentAt lawful_altCodec)
+export Alg (Can IsoCancels Carrier Ctor through_p refine2_f length_le_one_of_pairwise_false
+  AdmitsAtMostOne select altCodec select_admits altCodec_f carrier_restrict carrier_altCodec
+  funImage funImage_eq Sub sub_restrict_self lawful_altCodec)
 
 namespace Codec
 export Alg.Codec (ext empty Equiv)

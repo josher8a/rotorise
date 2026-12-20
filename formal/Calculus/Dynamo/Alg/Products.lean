@@ -426,7 +426,7 @@ theorem setMove_member {f : Attr → Option Attr} {m mS : Member} {X Y : Attr}
   subst hm
   exact (Option.some.inj (hmS.symm.trans (k'.wire_member T))).symm
 
-export Alg (align align_eq_some align_of_slots zip_canonS alignL alignL_of_split)
+export Alg (zip_canonS alignL)
 
 
 /-! #### `list` — one prefix, at most one spread, one suffix

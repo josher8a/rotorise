@@ -132,11 +132,6 @@ def Codec.empty : Codec V M :=
 
 /-! ## The two derived sets of a codec -/
 
-/-- The codec equivalence `≈c`: the kernel of the reading, `a ≈c a′ ⟺ p(a) = p(a′)`. The equivalence `e ∘ p`
-    canonizes modulo — forced by `p`, not chosen.
-
-    Not `Codec.Equiv`, which relates two *codecs* and is not transitive (`not_equiv_trans`). -/
-def Codec.Ker (c : Codec V M) (a a' : V) : Prop := c.p a = c.p a'
 
 /-- The canonical set `Can(c) = e[T]`: the attributes some value actually writes. `e ∘ p` is total here
     and merely partial on `A`; the `≈` rows of the equations are stated on it. -/

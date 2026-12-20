@@ -273,58 +273,9 @@ end OneEntry
 
 section Join
 
-/-- The first answer of an appended list is the first answer of the head, else of the tail. -/
-theorem select_append {X Y : Type} (run : Codec V M → X → Option Y) (x : X) :
-    ∀ os rest : List (Codec V M),
-      select (os ++ rest) run x = (select os run x).or (select rest run x)
-  | [], _ => rfl
-  | o :: os, rest => by
-      rw [List.cons_append, select_cons, select_cons, select_append run x os rest]
-      cases run o x <;> simp
-
-/-- The first answer of `o :: os` is the answer of `o`, else the first answer of `os`. -/
-theorem select_cons_or {X Y : Type} (o : Codec V M) (os : List (Codec V M))
-    (run : Codec V M → X → Option Y) (x : X) :
-    select (o :: os) run x = (run o x).or (select os run x) := by
-  rw [select_cons]; cases run o x <;> rfl
-
 /-- The map of the join is the first answer of its options. -/
 theorem altCodec_f_eq (ps : List (Codec V M)) (μ : Option M) (o : Orient) (x : V) :
     (altCodec ps μ).f o x = select ps (·.f o) x := rfl
-
-/-- **The join is flat**: an inner join at any position is its options at that position. No
-    hypothesis. The member of the inner join drops out. -/
-theorem join_flat (os ps qs : List (Codec V M)) (μ μ' : Option M) :
-    altCodec (os ++ altCodec ps μ' :: qs) μ = altCodec (os ++ ps ++ qs) μ := by
-  have hf : ∀ o : Orient,
-      (altCodec (os ++ altCodec ps μ' :: qs) μ).f o = (altCodec (os ++ ps ++ qs) μ).f o := by
-    intro o; funext x
-    simp only [altCodec_f_eq, select_append, select_cons_or]
-    cases select os (·.f o) x <;> cases select ps (·.f o) x <;> rfl
-  refine Codec.ext ?_ rfl (hf .host) (hf .dual)
-  funext v
-  apply propext
-  simp only [altCodec, List.mem_append, List.mem_cons]
-  constructor
-  · rintro ⟨c, hc | rfl | hc, hT⟩
-    · exact ⟨c, Or.inl (Or.inl hc), hT⟩
-    · obtain ⟨d, hd, hT'⟩ := hT
-      exact ⟨d, Or.inl (Or.inr hd), hT'⟩
-    · exact ⟨c, Or.inr hc, hT⟩
-  · rintro ⟨c, (hc | hc) | hc, hT⟩
-    · exact ⟨c, Or.inl hc, hT⟩
-    · exact ⟨_, Or.inr (Or.inl rfl), c, hc, hT⟩
-    · exact ⟨c, Or.inr (Or.inr hc), hT⟩
-
-/-- A nested union sends as the flat union, at each orientation. -/
-theorem altCodec_nest (o₁ o₂ o₃ : Codec V M) (μ μ' μf : Option M) {o : Orient} (x : V) :
-    (altCodec [o₁, (altCodec [o₂, o₃] μ')] μ).f o x = (altCodec [o₁, o₂, o₃] μf).f o x := by
-  rw [show [o₁, altCodec [o₂, o₃] μ'] = [o₁] ++ altCodec [o₂, o₃] μ' :: [] from rfl, join_flat]; rfl
-
-/-- The held sets coincide. Nesting a union changes how it resolves, never what it holds. -/
-theorem altCodec_assoc_heldSet (o₁ o₂ o₃ : Codec V M) (μa μb : Option M) (v : V) :
-    (altCodec [o₁, (altCodec [o₂, o₃] μb)] μa).T v ↔ (altCodec [o₁, o₂, o₃] μa).T v := by
-  rw [show [o₁, altCodec [o₂, o₃] μb] = [o₁] ++ altCodec [o₂, o₃] μb :: [] from rfl, join_flat]; rfl
 
 /-! ## The join and the restriction add no depth
 
