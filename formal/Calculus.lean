@@ -1,7 +1,6 @@
 import Calculus.Dynamo.Domain
 import Calculus.Alg.Codec
 import Calculus.Alg.Combinators
-import Calculus.Alg.Derive
 import Calculus.Alg.Relations
 import Calculus.Alg.Maps
 import Calculus.Alg.Lists

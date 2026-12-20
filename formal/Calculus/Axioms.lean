@@ -5,7 +5,6 @@ import Calculus.Dynamo.Analysis.ScopeExact
 import Calculus.Dynamo.Lang.ScopeHeldFree
 import Calculus.Dynamo.Lang.ScopeEquations
 import Calculus.Dynamo.Witness.ScopeDischarge
-import Calculus.Alg.Derive
 import Calculus.Alg.DerivedKey
 import Calculus.Dynamo.Alg.DerivedKey
 import Calculus.Alg.KeyMatch
