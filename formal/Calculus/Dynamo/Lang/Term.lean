@@ -27,16 +27,6 @@ namespace Calculus
 inductive Pred where
   | closure (q : Value → Bool)
 
-/-- **A set of alternatives**: some alternative is the value, which is `inL` at each. The pin of a
-    clause reads a set of alternatives. -/
-def inLs (k : GroundKind) (ls : NEFinset k.Carrier) (v : Value) : Bool :=
-  decide (∃ x ∈ ls.1, inL k x v = true)
-
-/-- A value is in a set of alternatives exactly where one alternative holds at it. -/
-theorem inLs_eq_true {k : GroundKind} {ls : NEFinset k.Carrier} {v : Value} :
-    inLs k ls v = true ↔ ∃ x ∈ ls.1, inL k x v = true := by
-  simp only [inLs, decide_eq_true_eq]
-
 /-- Whether a value is of one ground base. -/
 def inBase (k : GroundKind) (v : Value) : Bool := decide (v.member = k.member)
 

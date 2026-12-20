@@ -16,11 +16,11 @@ them. The comparator selects the arm that
 the item reaches (`KeyMatch.select`), and states that `DerivedKey.build` gives the segments that
 the host joined, that the join of the segments is the key, and that the read of the key gives the
 segments back exactly where the row says so. The host refuses a segment that holds the separator,
-because the join of that list is also the join of another list (`DerivedKey.join_collision`). So a
+because the join of that list is also the join of another list. So a
 row of a key holds no such segment, and a row of that refusal states that the model's segments hold
 the separator. The empty segment list is the one list that the host joins and the read does not
 give back. A full key of one attribute is not empty, so the host refuses an empty value and the
-model gives a refusal (`Arm.key_attr_empty`). A tree can nest a match inside an arm, and the host
+model gives a refusal. A tree can nest a match inside an arm, and the host
 builds one: the arm of a match is selected by recursion, as `KeyMatch.select` states.
 -/
 

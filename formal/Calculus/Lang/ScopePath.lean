@@ -588,11 +588,6 @@ theorem Closed.νG_meaning (d : Closed S.sig N) (root : Fin N) {m : Mean.Mem (B 
   νG_sound (d.sol (TStep τ) Mean.d) (d.graph root) h v (by
     simpa only [Codec.e, congrFun (congrFun (Closed.meaning_f (τ := τ) d root) .host) v] using hv)
 
-/-- The term at a child of a container has the map of the child. -/
-theorem mng_bodyAt (d : GSys τ N) : ∀ t, (mng τ d (bodyAt d.sys t)).f = (mng τ d t).f
-  | .leaf j => (mng_leaf d j).symm
-  | .node _ _ => rfl
-
 /-- **The codec of the element of a set**: a lawful codec of the member that `μG` names at the
     body of the entry, with the map of the element. -/
 theorem elem_codec (d : GSys τ N) (hsys : ∀ j, HL τ d.e (d.sys j)) :

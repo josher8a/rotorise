@@ -208,9 +208,6 @@ def WFNumeral.of (x : Numeral) (h : Numeral.WF x = true := by decide) : WFNumera
 def NEFinset.of {α : Type} [DecidableEq α] (x : α) (S : Finset α) : NEFinset α :=
   ⟨insert x S, Finset.insert_nonempty x S⟩
 
-theorem NEFinset.mem_of {α : Type} [DecidableEq α] (x : α) (S : Finset α) :
-    x ∈ (NEFinset.of x S).1 := Finset.mem_insert_self x S
-
 /-- …and its carrier is the `insert`, so `simp` sees through a literal without every
     call site naming `NEFinset.of` in its own simp set. -/
 @[simp] theorem NEFinset.of_val {α : Type} [DecidableEq α] (x : α) (S : Finset α) :

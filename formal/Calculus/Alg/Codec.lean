@@ -308,14 +308,6 @@ theorem Lawful.write_of_read {c : Codec V M} (h : Lawful member c) {a v}
     (hp : c.p a = some v) : ∃ a', c.e v = some a' ∧ member a' = member a :=
   ⟨a, h.canon hp, rfl⟩
 
-/-- `(R)` makes `e` injective on its domain — the Lemma of the soundness proof, consumed by the
-    `set` case. -/
-theorem Lawful.e_injective {c : Codec V M} (h : Lawful member c) {t t' a}
-    (he : c.e t = some a) (he' : c.e t' = some a) : t = t' := by
-  have h2 := h.retract he'
-  rw [h.retract he] at h2
-  exact Option.some.inj h2
-
 /-- The empty codec is lawful, vacuously. -/
 theorem Lawful.empty : Lawful member (Codec.empty : Codec V M) where
   inv h := nomatch h

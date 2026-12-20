@@ -73,24 +73,6 @@ theorem Split.graph_p {a t : V} :
 
 variable {member : V → M} {c k}
 
-/-- **The graph is lawful in both orientations.** The premises on `c` are the law of `c` and that the
-    write of `c` is a row with no key part. The premise on `k` is none. -/
-theorem Split.graph_lawful (hc : Lawful member c)
-    (hw : ∀ {t r}, c.e t = some r → s.rows r ∧ s.drop r = r) :
-    Lawful member (s.graph c k) := by
-  refine Lawful.ofRC ?_ ?_ ?_
-  · intro t a he
-    obtain ⟨r, hr, rfl⟩ := (s.graph_e c k).mp he
-    obtain ⟨hrow, hd⟩ := hw hr
-    refine (s.graph_p c k).mpr ⟨?_, s.keep_join hrow _⟩
-    rw [s.drop_join hrow, hd]
-    exact hc.retract hr
-  · intro a t hp
-    obtain ⟨hr, hk⟩ := (s.graph_p c k).mp hp
-    exact (s.graph_e c k).mpr ⟨s.drop a, hc.canon hr, (s.join_keep hk).symm⟩
-  · intro μ hμ
-    exact nomatch hμ
-
 /-- **The derived item.** The graph, with the read that deletes the key part as the second reader.
     The write is the write of the graph. -/
 def Split.derive (c : Codec V M) (k : V → κ) : Codec V M :=
@@ -99,13 +81,6 @@ def Split.derive (c : Codec V M) (k : V → κ) : Codec V M :=
 /-- The derived item writes as the graph writes. -/
 theorem Split.derive_e {t a : V} : (s.derive c k).e t = some a ↔ (s.graph c k).e t = some a :=
   extendRead_e
-
-/-- **The derived item meets the core laws.** The statement is `LawfulCore.extendRead` on the core of
-    the lawful graph. -/
-theorem Split.derive_core (hc : Lawful member c)
-    (hw : ∀ {t r}, c.e t = some r → s.rows r ∧ s.drop r = r) :
-    LawfulCore member (s.derive c k) :=
-  (s.graph_lawful hc hw).core.extendRead
 
 /-- **The two readers agree.** Where the graph reads an item, the read that deletes the key part
     reads the same item. -/
@@ -121,35 +96,12 @@ theorem Split.derive_p_union {a v : V} :
       (s.graph c k).p a = some v ∨ (c.p (s.drop a) = some v ∧ ((s.graph c k).e v).isSome) :=
   extendRead_p_union.mp (s.derive_coherent) a v
 
-/-- **A row with no key part reads through the read that deletes the key part alone.** The graph
-    refuses the row, so the derived item reads the outside part. -/
-theorem Split.derive_p_no_keypart {a v : V} (h : s.keep a = none) :
-    (s.derive c k).p a = some v ↔ c.p (s.drop a) = some v ∧ ((s.graph c k).e v).isSome := by
-  rw [s.derive_p_union]
-  constructor
-  · rintro (hg | hr)
-    · obtain ⟨-, hk⟩ := (s.graph_p c k).mp hg
-      rw [h] at hk
-      exact nomatch hk
-    · exact hr
-  · exact .inr
-
 /-- A row whose outside part reads as a writable item reads as that item, with any key part. -/
 theorem Split.derive_p_of_drop {a t : V} (hp : c.p (s.drop a) = some t) (hw : (c.e t).isSome) :
     (s.derive c k).p a = some t := by
   obtain ⟨r, he⟩ := Option.isSome_iff_exists.mp hw
   refine (s.derive_p_union).mpr (.inr ⟨hp, ?_⟩)
   exact Option.isSome_iff_exists.mpr ⟨_, (s.graph_e c k).mpr ⟨r, he, rfl⟩⟩
-
-/-- **A row of `t` with a stale key reads as `t`.** The row joins the row of `t` to any key part `y`,
-    and `y` need not be the key part of `t`. -/
-theorem Split.derive_p_stale (hc : Lawful member c)
-    (hw : ∀ {t r}, c.e t = some r → s.rows r ∧ s.drop r = r)
-    {t r : V} (he : c.e t = some r) (y : κ) : (s.derive c k).p (s.join r y) = some t := by
-  obtain ⟨hrow, hd⟩ := hw he
-  refine s.derive_p_of_drop ?_ (by rw [he]; rfl)
-  rw [s.drop_join hrow, hd]
-  exact hc.retract he
 
 /-- **A row of `t` with no key reads as `t`.** The row is the row of `t` and holds no key part. -/
 theorem Split.derive_p_absent (hc : Lawful member c)

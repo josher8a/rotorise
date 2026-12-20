@@ -318,20 +318,15 @@ constructive entry a component that can print the separator is a refusal at cons
 **What the tree carries today.** `key(name, attributes)` and `toEntry(item)` in `src/Rotorise.ts`
 build key strings and refuse a segment that holds the separator, a transform that prints it
 included. `fromEntry(entry)` removes the keys and returns the entity. `fromItem(item)` removes
-the keys and returns the result of the item decode. Neither reads a key. The model states the key
-as a codec from a list of segments to a string, `DerivedKey.keyCodec`, lawful on the
-lists that have a segment and hold no separator (`DerivedKey.keyCodec_lawful`). A segment that holds
-the separator gives two lists one key (`DerivedKey.rawWrite_not_lawful`). The vector bridge puts
+the keys and returns the result of the item decode. Neither reads a key. The vector bridge puts
 the run-time builder to `DerivedKey.build` and `DerivedKey.join` on a pool of specs, items and
 options, and states where a segment holds the separator. The model states a match as a tree whose
-arms are a function of the literal (`KeyMatch.select`). A nested match selects the arm that one flat
-match selects at the path of the literals (`KeyMatch.select_eq_flat`). Two arms with one leaf give
-one key to two items, and no function of the key gives back the literal (`KeyMatch.not_decodable`).
+arms are a function of the literal (`KeyMatch.select`).
 The key rows select the arm before they build, nested matches included. The run-time builder
 selects the arm by recursion, and reads each arm as an own property of the match. A component and
 a discriminator read a path of names, and the key input is the deep pick of the paths that the key
 reads. A match can group literals in cases, an unordered partition that construction expands into
-the map of one arm for each literal (`KeyMatch.KeySpec.ofCases`, `KeyMatch.ofCases_eq_ofList`).
+the map of one arm for each literal (`KeyMatch.KeySpec.ofCases`).
 `item(codec)`, `at(codec, path)` and `extract(codec, pattern)` give the codec of an item, of a path,
 and of the options of a union that a pattern names.
 
@@ -358,15 +353,11 @@ can select items outside the prefix. Services also build prefix strings by hand,
 followed by a separator, because the spec form cannot state a prefix that holds only a tag.
 
 **What the tree carries today.** The run-time key builder in `src/Rotorise.ts` reads the three
-options, and the type of its result reads the same options. The model states the prefix law: a
-partial key with a trailing separator is a prefix of a key exactly where the key extends its
-segments (`DerivedKey.prefix_iff`), and without the separator it selects more
-(`DerivedKey.prefix_without_separator`). The key builder appends the boundary of
+options, and the type of its result reads the same options. The model states that a partial key
+without the trailing separator selects more (`DerivedKey.prefix_without_separator`). The key builder appends the boundary of
 `key(name, attributes, { enforceBoundary: true })` where the print stops before the last component
 of the spec, through an absent value or a depth, which the model states as `DerivedKey.boundary`.
-The boundary follows the tag of the next component, so the key selects the items that agree on the
-leading components (`DerivedKey.build_closed_ends_with_tag`), and the type of the result reads the
-same option.
+The type of the result reads the same option.
 
 **What decides it.** A query by a derived partial key that returns an item outside its prefix, or a
 hand-built prefix in a service that the derived form cannot state.

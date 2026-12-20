@@ -952,7 +952,7 @@ separation & two options that no input reaches both of & the certificate below (
 an empty option & a pair with \texttt{never} on a side & \texttt{Closed.pagree\_never\_left}, \texttt{Closed.pagree\_never\_right} \\
 orthogonality & a recursive union whose options share no datum whatever the element, as \texttt{jsonClosed} & \texttt{agree\_string\_array}, in \texttt{obligations\_jsonBody} \\
 tag disjointness & \rulelink{rule:dunion}{\texttt{(dunion)}}, outright & the discriminator literals \\
-a slice & a sublist of a compatible union & \texttt{AltClause.pairs\_extractC}, \texttt{AltClause.pairs\_excludeC}, and \texttt{certAllC\_sublist} for the certificate \\
+a slice & a sublist of a compatible union & \texttt{AltClause.pairs\_extractC} \\
 \bottomrule
 \end{tabular}
 
@@ -1234,14 +1234,11 @@ premise is that sum's \rulelink{cond:compat}{\textbf{(Compat)}}, and the sugar p
 \begin{lemma}[injectivity]
 \label{lem:injectivity}
 \uses{cond:R}
-\lean{Calculus.Alg.Lawful.e_injective}
-\leanok
 \rulelink{cond:R}{\textbf{(R)}} makes \texttt{e} injective on \texttt{dom(e)}.
 \end{lemma}
 
 \begin{proof}
 \uses{cond:R}
-\leanok
 If \texttt{e(t)\ =\ e(t′)} then \texttt{t\ =\ p(e(t))\ =\ p(e(t′))\ =\ t′}.
 \end{proof}
 

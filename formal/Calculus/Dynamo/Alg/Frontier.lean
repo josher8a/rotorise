@@ -266,13 +266,6 @@ The slots, the entry steps, the rest policy and the two clauses of the codec rec
 constructor, so they are the generic layer's. The two laws below are the generic ones at the `M`
 prism. -/
 
-/-- The keyed product — the doc's current-schema `object`. -/
-theorem lawful_objectCodec {sems : MapOf FieldSem} {rest : RestSem} (hnf : Alg.noFill sems = true)
-    (hf : ∀ k, Lawful (sems.2 k).codec)
-    (hrest : ∀ c, rest = .codec c → Lawful c) :
-    Lawful (objectCodec sems rest) :=
-  Alg.lawful_objectCodec hnf hf hrest
-
 end
 
 end Calculus

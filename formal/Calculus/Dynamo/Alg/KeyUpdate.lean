@@ -8,8 +8,7 @@ reads the names under every arm, because the item has not chosen one. Where the 
 discriminator, the key reads the names under the chosen arm. `KeySpec.ReadsAt g` is that footprint
 at the item `g`, and the host function componentsOf is its computation. An item that knows more
 reads less (`ReadsAt.mono`), and two items that agree on the footprint of the first give one key
-(`keyOf_congr_at`). The static footprint `KeySpec.Reads` is the footprint at the item that knows
-nothing (`readsAt_none_iff`), so `keyOf_congr` is a corollary and not a second theorem.
+(`keyOf_congr_at`).
 
 A key update is a function of the keys of the schema, the values that the codec decides, and the
 change. The change is the written attributes: a written attribute has a value, or the change removes
@@ -54,23 +53,6 @@ inductive KeySpec.ReadsAt {N : Type} (g : Item N) : KeySpec N → N → Prop
       (g d = none ∨ g d = some v) → KeySpec.ReadsAt g (arms v) n →
         KeySpec.ReadsAt g (.match_ d arms) n
 
-/-- **The footprint at an item is inside the static footprint.** -/
-theorem KeySpec.ReadsAt.reads {g : Item N} {s : KeySpec N} {n : N} (h : s.ReadsAt g n) :
-    s.Reads n := by
-  induction h with
-  | arm hn => exact .arm hn
-  | disc => exact .disc
-  | under v _ _ ih => exact .under v ih
-
-/-- **The static footprint is the footprint at the item that knows nothing.** -/
-theorem readsAt_none_iff {s : KeySpec N} {n : N} :
-    s.ReadsAt (fun _ => none) n ↔ s.Reads n := by
-  refine ⟨KeySpec.ReadsAt.reads, fun h => ?_⟩
-  induction h with
-  | arm hn => exact .arm hn
-  | disc => exact .disc
-  | under v _ ih => exact .under v (Or.inl rfl) ih
-
 /-- **Antitone.** Where `y` extends `g`, the footprint at `y` is inside the footprint at `g`: an
     item that knows less reads more. -/
 theorem KeySpec.ReadsAt.mono {g y : Item N} (hy : ∀ n v, g n = some v → y n = some v)
@@ -103,12 +85,6 @@ theorem keyOf_congr_at {s : KeySpec N} (h : ∀ n, s.ReadsAt i n → i n = i' n)
       | some v =>
           rw [keyOf_match hi, keyOf_match (hd ▸ hi)]
           exact ih v fun n hn => h n (.under v (Or.inr hi) hn)
-
-/-- **The static congruence is the dynamic congruence at the static footprint.** Two items that
-    agree on each name that the spec reads give one key. -/
-theorem keyOf_congr {s : KeySpec N} (h : ∀ n, s.Reads n → i n = i' n) :
-    keyOf allowPartial enforce i s = keyOf allowPartial enforce i' s :=
-  keyOf_congr_at fun n hn => h n hn.reads
 
 /-! ## The key update -/
 
@@ -665,43 +641,6 @@ def KeyDef.ofTree {N : Type} (name : String) (mem : M) (t : Tree N) (ofTable : B
 
 /-! ## The blocks -/
 
-/-- The change off the decided names: the names that the change reaches and the codec does not
-    decide. -/
-def Written (d : Item N) (ch : Change N) (n : N) : Prop := reached ch n = true ∧ d n = none
-
-/-- Two names are tied where one key reads both at the given item, and the codec decides neither. -/
-def Tie (keys : List (KeyDef N M)) (d : Item N) (ch : Change N) (n m : N) : Prop :=
-  ∃ k ∈ keys, n ∈ k.foot (given d ch) ∧ m ∈ k.foot (given d ch) ∧ d n = none ∧ d m = none
-
-/-- The block of a name is the names that the ties reach from the name. -/
-inductive Tied (keys : List (KeyDef N M)) (d : Item N) (ch : Change N) : N → N → Prop
-  | refl (n : N) : Tied keys d ch n n
-  | step {n m o : N} : Tie keys d ch n m → Tied keys d ch m o → Tied keys d ch n o
-
-/-- A set of names is a union of blocks where the set holds the block of each name that it holds. -/
-def UnionOfBlocks (keys : List (KeyDef N M)) (d : Item N) (ch : Change N) (W : N → Prop) : Prop :=
-  ∀ n m, Tied keys d ch n m → W n → W m
-
-omit [PathName N] in
-/-- **A union of blocks is a set that one tie does not leave.** -/
-theorem unionOfBlocks_iff {keys : List (KeyDef N M)} {d : Item N} {ch : Change N} {W : N → Prop} :
-    UnionOfBlocks keys d ch W ↔ ∀ n m, Tie keys d ch n m → W n → W m := by
-  refine ⟨fun h n m ht hn => h n m (.step ht (.refl m)) hn, fun h n m hs => ?_⟩
-  induction hs with
-  | refl => exact id
-  | step ht _ ih => exact fun hn => ih (h _ _ ht hn)
-
-/-- A key is touched where the footprint at the given item holds a name of the change. -/
-theorem KeyDef.touched_iff {k : KeyDef N M} {d : Item N} {ch : Change N} :
-    k.touched d ch = true ↔ ∃ n ∈ k.foot (given d ch), Written d ch n := by
-  simp [KeyDef.touched, Written, List.any_eq_true]
-
-/-- A key lacks a component where the footprint holds a name that the change does not reach and the
-    codec does not decide. -/
-theorem KeyDef.lacks_iff {k : KeyDef N M} {d : Item N} {ch : Change N} :
-    k.lacks d ch = true ↔ ∃ n ∈ k.foot (given d ch), reached ch n = false ∧ d n = none := by
-  simp [KeyDef.lacks, List.any_eq_true]
-
 omit [PathName N] in
 /-- **The given item lacks a name where the change removes it, or neither the change nor the codec
     holds it.** A removal is the one write that leaves the name without a value. -/
@@ -712,128 +651,7 @@ theorem given_eq_none {d : Item N} {ch : Change N} {n : N} :
   | none => simp
   | some v => cases v <;> simp
 
-/-- **No touched key lacks a component exactly where the change is a union of blocks.** The
-    refusal of a touched key that lacks a component says that the change cuts a block. -/
-theorem noLacks_iff_unionOfBlocks {keys : List (KeyDef N M)} {d : Item N} {ch : Change N} :
-    (∀ k ∈ keys, k.touched d ch = true → k.lacks d ch = false) ↔
-      UnionOfBlocks keys d ch (Written d ch) := by
-  rw [unionOfBlocks_iff]
-  constructor
-  · rintro h n m ⟨k, hk, hn, hm, dn, dm⟩ wn
-    have hl := h k hk (KeyDef.touched_iff.mpr ⟨n, hn, wn⟩)
-    have hh : ¬ (reached ch m = false ∧ d m = none) := fun e =>
-      absurd (KeyDef.lacks_iff.mpr ⟨m, hm, e⟩) (by simp [hl])
-    refine ⟨?_, dm⟩
-    cases hr : reached ch m with
-    | true => rfl
-    | false => exact absurd ⟨hr, dm⟩ hh
-  · intro h k hk ht
-    obtain ⟨n, hn, wn⟩ := KeyDef.touched_iff.mp ht
-    cases hl : k.lacks d ch with
-    | false => rfl
-    | true =>
-        obtain ⟨m, hm, hrm, hdm⟩ := KeyDef.lacks_iff.mp hl
-        have := (h n m ⟨k, hk, hn, hm, wn.2, hdm⟩ wn).1
-        rw [hrm] at this
-        cases this
-
-/-- **The refusal rule is: the change is a union of blocks, and no block of the change holds a
-    component of a key of the table.** A touched key of the table is a refusal, and a touched key
-    that lacks a component is a refusal. The block of a name of a union of blocks is inside the
-    union, so the second clause reads the change itself. -/
-theorem noRewrite_iff {keys : List (KeyDef N M)} {d : Item N} {ch : Change N} :
-    (∀ k ∈ keys, ¬ (k.touched d ch = true ∧ (k.ofTable || k.lacks d ch) = true)) ↔
-      UnionOfBlocks keys d ch (Written d ch) ∧
-        ∀ k ∈ keys, k.ofTable = true → ∀ n ∈ k.foot (given d ch), ¬ Written d ch n := by
-  rw [← noLacks_iff_unionOfBlocks]
-  constructor
-  · intro h
-    refine ⟨fun k hk ht => ?_, fun k hk hT n hn wn => ?_⟩
-    · cases hl : k.lacks d ch with
-      | false => rfl
-      | true => exact absurd ⟨ht, by simp [hl]⟩ (h k hk)
-    · exact h k hk ⟨KeyDef.touched_iff.mpr ⟨n, hn, wn⟩, by simp [hT]⟩
-  · rintro ⟨h1, h2⟩ k hk ⟨ht, hr⟩
-    cases hT : k.ofTable with
-    | true =>
-        obtain ⟨n, hn, wn⟩ := KeyDef.touched_iff.mp ht
-        exact h2 k hk hT n hn wn
-    | false =>
-        rw [hT] at hr
-        simp only [Bool.false_or] at hr
-        simp [h1 k hk ht] at hr
-
 /-! ## A removal -/
-
-/-- **A strict print stops at an absent part.** A list with an absent part prints nothing. -/
-theorem printed_false_of_none : ∀ {ps : List (Option Comp)}, none ∈ ps → printed false ps = none
-  | [], h => by simp at h
-  | none :: _, _ => rfl
-  | some _ :: r, h => by
-      have hr : none ∈ r := by simpa using h
-      simp [printed, printed_false_of_none hr]
-
-/-- A leaf of plain parts: a part prints nothing where the attribute that it reads has no value. -/
-def Leaf.Plain (l : Leaf N) : Prop := ∀ p ∈ l.comps, p.print none = none
-
-omit [DecidableEq N] [PathName N] in
-/-- **A leaf of plain parts gives no key at an item that lacks an attribute that a part reads.** The
-    strict build prints each part, so an absent part is a refusal. -/
-theorem keyOf_leaf_removed {l : Leaf N} (hp : l.Plain) {p : Part N} (hpm : p ∈ l.comps) {n : N}
-    (hn : p.name = some n) (hi : i n = none) :
-    keyOf false enforce i (.arm (.leaf l)) = .refused := by
-  have hmem : none ∈ l.parts i :=
-    List.mem_map.mpr ⟨p, hpm, by simp [Part.eval, hn, hi, hp p hpm]⟩
-  simp [keyOf, select, Arm.key, build, printed_false_of_none hmem]
-
-/-- **A removal of a component of a leaf of plain parts is the refusal of the build of the changed
-    item.** The change removes the attribute that a part reads, the codec does not decide it, and
-    the key is not a key of the table and lacks no other component. The item that the update reads
-    has no value there, so the key of that item is a refusal, and the update answers as that key
-    does: the build throws. -/
-theorem KeyDef.step_removal_leaf {print : M → Out → Option (Option A)}
-    (hprint : ∀ m, print m .refused = none) {d : Item N} {ch : Change N} {k : KeyDef N M}
-    {l : Leaf N} (hs : k.spec = .arm (.leaf l))
-    (hp : l.Plain) {p : Part N} (hpm : p ∈ l.comps) {n : N} (hn : p.name = some n)
-    (hch : ch n = some none) (hd : d n = none) (hT : k.ofTable = false)
-    (hl : k.lacks d ch = false) : k.step print d ch = .refused (.unbuilt k.name) := by
-  have hmem : n ∈ k.foot (given d ch) :=
-    (k.foot_iff _ n).mp (hs ▸ KeySpec.ReadsAt.arm (by
-      simp only [Arm.reads, Leaf.reads, List.mem_flatMap]
-      exact ⟨p, hpm, by simp [hn]⟩))
-  have ht : k.touched d ch = true :=
-    KeyDef.touched_iff.mpr ⟨n, hmem, by simp [Written, reached_of_apply hch, hd]⟩
-  have hg : given d ch n = none := by simp [given, hch]
-  have hk : keyOf false false (given d ch) k.spec = .refused := by
-    rw [hs]; exact keyOf_leaf_removed hp hpm hn hg
-  simp [KeyDef.step, ht, hT, hl, hk, hprint]
-
-/-- **A removal of a key of one attribute is a removal of the key.** The change removes the
-    attribute, and the codec does not decide it. The key of the item that the update reads is no
-    key, so the update answers as that key does: a removal. -/
-theorem KeyDef.step_removal_attr {print : M → Out → Option (Option A)}
-    (hprint : ∀ m, print m .nothing = some none) {d : Item N} {ch : Change N} {k : KeyDef N M}
-    {n : N}
-    (hs : k.spec = .arm (.attr n)) (hch : ch n = some none) (hd : d n = none)
-    (hT : k.ofTable = false) : k.step print d ch = .written none := by
-  have hmem : n ∈ k.foot (given d ch) :=
-    (k.foot_iff _ n).mp (hs ▸ KeySpec.ReadsAt.arm (by simp [Arm.reads]))
-  have ht : k.touched d ch = true :=
-    KeyDef.touched_iff.mpr ⟨n, hmem, by simp [Written, reached_of_apply hch, hd]⟩
-  have hl : k.lacks d ch = false := by
-    simp only [KeyDef.lacks, List.any_eq_false]
-    intro m hm
-    have hm' : KeySpec.ReadsAt (given d ch) k.spec m := (k.foot_iff _ m).mpr hm
-    rw [hs] at hm'
-    cases hm' with
-    | arm h =>
-        have : m = n := by simpa [Arm.reads] using h
-        subst this
-        simp [reached_of_apply hch]
-  have hg : given d ch n = none := by simp [given, hch]
-  have hk : keyOf false false (given d ch) k.spec = .nothing := by
-    rw [hs]; simp [keyOf, select, Arm.key, hg]
-  simp [KeyDef.step, ht, hT, hl, hk, hprint]
 
 end DerivedKey
 
