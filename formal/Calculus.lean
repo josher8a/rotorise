@@ -27,6 +27,7 @@ import Calculus.Lang.ScopeHeldFree
 import Calculus.JSON.Basic
 import Calculus.JSON.Disjoint
 import Calculus.Dynamo.Alg.Codec
+import Calculus.Alg.DerivedKey
 import Calculus.Dynamo.Alg.DerivedKey
 import Calculus.Dynamo.Alg.KeyMatch
 import Calculus.Dynamo.Alg.KeyUpdate
