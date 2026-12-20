@@ -29,10 +29,10 @@ import Calculus.JSON.Disjoint
 import Calculus.Dynamo.Alg.Codec
 import Calculus.Alg.DerivedKey
 import Calculus.Dynamo.Alg.DerivedKey
-import Calculus.Dynamo.Alg.KeyMatch
-import Calculus.Dynamo.Alg.KeyUpdate
-import Calculus.Dynamo.Alg.KeyCondition
-import Calculus.Dynamo.Alg.KeyUpdate
+import Calculus.Alg.KeyMatch
+import Calculus.Alg.KeyUpdate
+import Calculus.Alg.KeyCondition
+import Calculus.Alg.KeyUpdate
 import Calculus.Dynamo.Alg.DerivedItem
 import Calculus.Dynamo.Alg.KeyItem
 import Calculus.Dynamo.Alg.Prisms

@@ -1,4 +1,4 @@
-import Calculus.Dynamo.Alg.DerivedKey
+import Calculus.Alg.DerivedKey
 
 /-!
 # The condition on a sort key

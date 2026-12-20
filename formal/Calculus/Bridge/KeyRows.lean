@@ -1,6 +1,6 @@
 import Calculus.Bridge.Verdicts
 import Calculus.Dynamo.Alg.DerivedKey
-import Calculus.Dynamo.Alg.KeyMatch
+import Calculus.Alg.KeyMatch
 
 /-!
 # The rows of a derived key

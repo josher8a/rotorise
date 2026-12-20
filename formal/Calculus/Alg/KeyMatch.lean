@@ -1,4 +1,4 @@
-import Calculus.Dynamo.Alg.DerivedKey
+import Calculus.Alg.DerivedKey
 
 /-!
 # The key match

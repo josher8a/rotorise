@@ -1,4 +1,5 @@
-import Calculus.Dynamo.Alg.KeyMatch
+import Calculus.Alg.KeyMatch
+import Calculus.Dynamo.Alg.DerivedKey
 import Calculus.Dynamo.Alg.DerivedItem
 
 /-!

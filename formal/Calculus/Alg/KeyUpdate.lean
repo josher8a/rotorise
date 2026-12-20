@@ -1,4 +1,5 @@
-import Calculus.Dynamo.Alg.KeyMatch
+import Calculus.Alg.KeyMatch
+import Mathlib.Data.List.Nodup
 
 /-!
 # The footprint at a partial item, and the key update

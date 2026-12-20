@@ -1,5 +1,5 @@
 import Calculus.Bridge.KeyRows
-import Calculus.Dynamo.Alg.KeyCondition
+import Calculus.Alg.KeyCondition
 
 /-!
 # The rows of a sort condition

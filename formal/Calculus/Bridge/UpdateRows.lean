@@ -1,5 +1,5 @@
 import Calculus.Bridge.Verdicts
-import Calculus.Dynamo.Alg.KeyUpdate
+import Calculus.Alg.KeyUpdate
 import Calculus.Bridge.ItemRows
 
 /-!
