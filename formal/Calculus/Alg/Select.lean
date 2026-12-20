@@ -21,8 +21,6 @@ file states selection as the three functors along `π` on the subsets of the opt
   (`narrowS_image`): one map `π`, read at either leg.
 * A pattern that is a codec `P` gives two sets: the values that `P` writes and the attributes that `P`
   reads.
-* A refinement of the options into pieces keeps `∃` and `∀` along the refinement map
-  (`narrowV_refine`, `extractF_refine`).
 -/
 
 namespace Calculus.Alg
@@ -115,31 +113,5 @@ theorem preS_image {o : I → Codec V M} (hl : ∀ i, Lawful member (o i))
 /-! ## A pattern that is a codec -/
 
 /-! ## A refinement of the options -/
-
-/-- **Narrowing commutes with a refinement.** Pieces `q` refine the options along `ρ` where the values
-    that an option writes are the values that its pieces write. Then `∃_π = ∃_ρ ∘ ∃_π'`: an option is
-    kept exactly when one of its pieces is kept. -/
-theorem narrowV_refine {J : Type} {o : I → Codec V M} {q : J → Codec V M} {ρ : J → I}
-    (cover : ∀ i v, ((o i).e v).isSome ↔ ∃ j, ρ j = i ∧ ((q j).e v).isSome) (A : V → Prop) (i : I) :
-    narrowV o A i ↔ ∃ j, ρ j = i ∧ narrowV q A j := by
-  constructor
-  · rintro ⟨v, hv, hA⟩
-    obtain ⟨j, hj, hq⟩ := (cover i v).mp hv
-    exact ⟨j, hj, v, hq, hA⟩
-  · rintro ⟨j, hj, v, hq, hA⟩
-    exact ⟨v, (cover i v).mpr ⟨j, hj, hq⟩, hA⟩
-
-/-- **Extraction commutes with a refinement, through `∀`.** Under the same cover, `∀_π = ∀_ρ ∘ ∀_π'`:
-    an option is kept exactly when each of its pieces is kept. A selection that keeps the pieces inside
-    the pattern is `∀_π'`, at the grain of the pieces, and not `∀_π`. -/
-theorem extractF_refine {J : Type} {o : I → Codec V M} {q : J → Codec V M} {ρ : J → I}
-    (cover : ∀ i v, ((o i).e v).isSome ↔ ∃ j, ρ j = i ∧ ((q j).e v).isSome) (A : V → Prop) (i : I) :
-    extractF o A i ↔ ∀ j, ρ j = i → extractF q A j := by
-  constructor
-  · intro h j hj v hq
-    exact h v ((cover i v).mpr ⟨j, hj, hq⟩)
-  · intro h v hv
-    obtain ⟨j, hj, hq⟩ := (cover i v).mp hv
-    exact h j hj v hq
 
 end Calculus.Alg

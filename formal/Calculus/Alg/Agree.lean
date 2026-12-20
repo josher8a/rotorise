@@ -29,21 +29,9 @@ theorem agree_of_agreeS {c d c' d' : Codec V M}
     (h : ∀ side, AgreeS side c d → AgreeS side c' d') : ∀ o, Agree o c d → Agree o c' d' :=
   Orient.both (P := fun o => Agree o c d → Agree o c' d') (h true) (h false)
 
-/-- **Agreement at an orientation and at its dual is agreement at every orientation.** -/
-theorem agree_all {c d : Codec V M} :
-    ∀ {o : Orient}, Agree o c d → Agree o.op c d → ∀ o', Agree o' c d
-  | ⟨(false, true), _⟩, h, h', o' => Orient.both (P := fun o' => Agree o' c d) h h' o'
-  | ⟨(true, false), _⟩, h, h', o' => Orient.both (P := fun o' => Agree o' c d) h' h o'
-  | ⟨(false, false), hn⟩, _, _, _ => absurd rfl hn
-  | ⟨(true, true), hn⟩, _, _, _ => absurd rfl hn
-
 /-- The empty codec agrees with every codec at each orientation. -/
 theorem agree_empty_left (o : Orient) (d : Codec V M) : Agree o .empty d :=
   fun _ _ _ h => nomatch h
-
-/-- …on the right as well. -/
-theorem agree_empty_right (o : Orient) (c : Codec V M) : Agree o c .empty :=
-  fun _ _ _ _ h => nomatch h
 
 /-- Agreement is antitone on the left. -/
 theorem agree_sub_left {o : Orient} {c c' d : Codec V M} (hs : Sub c c')
@@ -65,18 +53,6 @@ theorem agree_bound {o : Orient} {c d u : Codec V M} (hc : Sub c u) (hd : Sub d 
 theorem agree_apart {o : Orient} {c d : Codec V M}
     (h : ∀ x, ((c.f o x).isSome && (d.f o x).isSome) = false) : Agree o c d := by
   intro x y z hy hz; have := h x; rw [hy, hz] at this; exact nomatch this
-
-/-- A union agrees with a partner where each option does. -/
-theorem agree_alt_left {o : Orient} {os : List (Codec V M)} {μ : Option M} {d : Codec V M}
-    (h : ∀ c ∈ os, Agree o c d) : Agree o (altCodec os μ) d := fun x y z hy hz =>
-  let ⟨c, hc, _, hcy⟩ := altCodec_admits hy
-  h c hc x y z hcy hz
-
-/-- …and on the right. -/
-theorem agree_alt_right {o : Orient} {os : List (Codec V M)} {μ : Option M} {c : Codec V M}
-    (h : ∀ d ∈ os, Agree o c d) : Agree o c (altCodec os μ) := fun x y z hy hz =>
-  let ⟨d, hd, _, hdz⟩ := altCodec_admits hz
-  h d hd x y z hy hdz
 
 /-- Two carried codecs over one prism agree at an orientation where their payload maps agree
     there. -/
@@ -176,15 +152,6 @@ theorem mig_altCodec {os : List (Codec V M)} {μA : Option M} {member : V → M}
   obtain ⟨b', hb'⟩ := Option.isSome_iff_exists.mp ((h o ho).canon hop)
   rw [hh w hwm o ho t b b' hwe hb']
   exact Codec.mig_of hop hb'
-
-/-- A predicate that the migration of each option keeps, the migration of the union keeps. -/
-theorem MigKeeps.altCodec {os : List (Codec V M)} {μA : Option M} {member : V → M}
-    (h : ∀ o ∈ os, LawfulCore member o) (hh : PAgree .host os) (hd : PAgree .dual os)
-    {q : V → Prop}
-    (hq : ∀ o ∈ os, MigKeeps o q) : MigKeeps (altCodec os μA) q := fun hqa hm => by
-  obtain ⟨t, hp, _⟩ := Codec.mig_eq_some.mp hm
-  obtain ⟨r, hr, hrs, -⟩ := altCodec_admits hp
-  exact hq r hr hqa (mig_altCodec h hh hd hm hr hrs)
 
 /-- An option with the core laws that reads `1` and `2` as `0`, and writes `0` to `1`. -/
 def wrOne : Codec Nat Unit :=

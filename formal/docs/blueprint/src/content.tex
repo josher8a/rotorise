@@ -1358,32 +1358,6 @@ everywhere both are defined.
 
 \subsection{Hold}\label{hold}
 
-\begin{theorem}[isos compose]
-\label{eq:held-comp}
-\uses{rule:held}
-\lean{Calculus.Alg.equiv_through_comp}
-\leanok
-\texttt{held(held(c,\ f,\ g),\ f′,\ g′)\ ≡\ held(c,\ f\ ∘\ f′,\ g′\ ∘\ g)}. Isos compose; note the
-reversal on the reading half.
-\end{theorem}
-
-\begin{theorem}[a migration agrees on the canonical set]
-\label{eq:legacy-can}
-\uses{rule:legacy,cond:R}
-\lean{Calculus.Alg.extendRead_eq_on_can}
-\leanok
-\texttt{extendRead(c,\ r)\ ≈\ c} on \texttt{Can(c)}, for lawful \texttt{c}. A migration differs from a
-lawful current encoding only off the canonical set, and the premise it needs is \rulelink{cond:R}{\textbf{(R)}}.
-\end{theorem}
-
-\begin{theorem}[choice of one]
-\label{eq:union-single}
-\uses{rule:union}
-\lean{Calculus.Alg.equiv_altCodec_single}
-\leanok
-\texttt{union(c)\ ≡\ c}. Choice of one.
-\end{theorem}
-
 \begin{theorem}[wrappers preserve the member]
 \label{eq:wrapper-member}
 \leanok

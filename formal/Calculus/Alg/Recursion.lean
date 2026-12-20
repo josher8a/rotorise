@@ -81,25 +81,6 @@ theorem lawful_of_approx {c : Codec V M}
     have he' : c'.e t = some a := (ha.f Orient.host t le_rfl).symm.trans he
     exact hl.writes (hμ m hm) he'
 
-/-- **A codec that core codecs approximate at every depth keeps the core laws**, where each
-    approximant keeps the member of the codec. -/
-theorem lawfulCore_of_approx {c : Codec V M}
-    (h : ∀ d, ∃ c', LawfulCore member c' ∧ AgreeLe depth d c c' ∧
-      ∀ m, c.μ = some m → c'.μ = some m) :
-    LawfulCore member c where
-  retract {t a} he := by
-    obtain ⟨c', hl, ha, -⟩ := h (max (depth t) (depth a))
-    have he' : c'.e t = some a := (ha.f Orient.host t (Nat.le_max_left _ _)).symm.trans he
-    exact (ha.f Orient.dual a (Nat.le_max_right _ _)).trans (hl.retract he')
-  canon {a t} hp := by
-    obtain ⟨c', hl, ha, -⟩ := h (max (depth a) (depth t))
-    have hq : c'.p a = some t := (ha.f Orient.dual a (Nat.le_max_left _ _)).symm.trans hp
-    exact (congrArg Option.isSome (ha.f Orient.host t (Nat.le_max_right _ _))).trans (hl.canon hq)
-  writes {m} hm {t a} he := by
-    obtain ⟨c', hl, ha, hμ⟩ := h (depth t)
-    have he' : c'.e t = some a := (ha.f Orient.host t le_rfl).symm.trans he
-    exact hl.writes (hμ m hm) he'
-
 /-! ## The combinators keep agreement -/
 
 /-- First-match resolution reads each option at the input only. -/
@@ -479,16 +460,6 @@ theorem LawfulLe.altCodec {n : Nat} {os : List (Codec V M)} {μA : Option M}
     exact (select_eq_join hd a v).2 ⟨c, hc, (h c hc).retract hce⟩
   writes hμ _ _ he := let ⟨c, hc, _, hce⟩ := altCodec_admits he; hW _ hμ c hc _ _ hce
   sloc := union_sloc μA fun c hc => (h c hc).sloc
-
-/-- **A union keeps the core laws** over options with the core laws that agree at the read. The
-    write reads back through the first reader, which the read agreement makes answer the same
-    value, and the first writer writes each value that an option reads. The core laws need no
-    write agreement. -/
-theorem lawfulCore_altCodec {os : List (Codec V M)} {μA : Option M}
-    (h : ∀ o ∈ os, LawfulCore member o) (hd : PAgree .dual os)
-    (hW : ∀ m, μA = some m → ∀ o ∈ os, ∀ t a, o.e t = some a → member a = m) :
-    LawfulCore member (altCodec os μA) :=
-  lawfulCore_of_le (depth := fun _ => 0) fun n => LawfulLe.altCodec (fun c hc => (h c hc).le n) hd hW
 
 /-- **A `list` moves the invariant one layer up.** The universe supplies the depth of its list
     prism, so the core law of a list over any summand keeps its own proof. -/

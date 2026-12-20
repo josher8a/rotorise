@@ -41,18 +41,6 @@ structure Carrier (c : Codec V M) : Prop where
   /-- `p : 𝔸 ⇀ T` — nothing outside the held set is read. -/
   ranP : ∀ {a v}, c.p a = some v → c.T v
 
-/-- The empty codec is on its (empty) carrier, vacuously. -/
-theorem Carrier.empty : Carrier (Codec.empty : Codec V M) := by
-  refine ⟨?_, ?_⟩ <;> intro _ _ h <;> exact nomatch h
-
-/-- `Can(c)` is the image `e[T]` — and it takes `Carrier` to say so: without `domE` a codec could
-    write from a value it does not hold, making `Can` larger than the image. -/
-theorem can_iff_image {c : Codec V M} (h : Carrier c) {a : V} :
-    Can c a ↔ ∃ v, c.T v ∧ c.e v = some a := by
-  constructor
-  · rintro ⟨v, hv⟩; exact ⟨v, h.domE hv, hv⟩
-  · rintro ⟨v, -, hv⟩; exact ⟨v, hv⟩
-
 variable {member : V → M}
 
 /-! ## Constructors as prisms -/
@@ -188,10 +176,6 @@ def Codec.adapt (c : Codec V M) (f g : V → Option V) : Codec V M :=
     (e := fun v => (f v).bind c.e)
     (p := fun a => (c.p a).bind g)
 
-/-- `held` writes as `adapt` with a total adapter. -/
-theorem through_e_adapt {c : Codec V M} (f g : V → V) :
-    (c.through f g).e = (c.adapt (some ∘ f) (some ∘ g)).e := rfl
-
 /-! ### The stored-side gate -/
 
 /-- **The stored-side gate**: the partial map sends the input, and the predicate admits the
@@ -263,13 +247,6 @@ variable {c : Codec V M}
 theorem through_p {f g : V → V} {a v} :
     (c.through f g).p a = some v ↔ ∃ w, c.p a = some w ∧ v = g w := by
   simp [Codec.through, Option.map_eq_some_iff, eq_comm (a := v)]
-
-/-- The read side of `restrict_e_isSome`. Without it, every literal row unfolds `Codec.restrict`
-    by hand. One codec is stated once for both sides, so both halves are `@[simp]`. -/
-@[simp] theorem restrict_p_isSome {c : Codec V M} {q : V → Bool} (a : V) :
-    ((c.restrict q).p a).isSome = ((c.p a).elim false q) := by
-  rw [Codec.restrict, refine2_p_isSome, Bool.true_and]
-  simp only [gate]; cases c.p a <;> rfl
 
 /-- `alternate reader` does not touch the writing at all — that is its whole point. -/
 theorem extendRead_e {r : V → Option V} {v a} :
@@ -345,12 +322,6 @@ theorem select_admits {X Y : Type} {os : List (Codec V M)} {run : Codec V M → 
   obtain ⟨o, hf, hr⟩ := select_eq_some.mp h
   exact ⟨o, List.mem_of_find?_eq_some hf, List.find?_some (p := fun c => (run c x).isSome) hf, hr⟩
 
-/-- **What a union sends**: the first option that acts at the input sent the input. -/
-theorem altCodec_f {os : List (Codec V M)} {μA : Option M} {o : Orient} {x : V}
-    {y : V} :
-    (altCodec os μA).f o x = some y ↔
-      ∃ c, os.find? (fun c => (c.f o x).isSome) = some c ∧ c.f o x = some y := select_eq_some
-
 /-- A sum routes through an option that acts, at each orientation. -/
 theorem altCodec_admits {os : List (Codec V M)} {μA : Option M} {o : Orient}
     {x : V} {y : V} (h : (altCodec os μA).f o x = some y) :
@@ -384,27 +355,6 @@ theorem carrier_refine2 {c : Codec V M} (h : Carrier c) (qV : V → Bool) (qA : 
 theorem carrier_restrict {c : Codec V M} (hc : Carrier c) (q : V → Bool) :
     Carrier (c.restrict q) :=
   carrier_refine2 hc q _
-
-/-- `alternate reader`: the migration lands in `T`, because the read passes only what `c`
-    writes, and `e`'s domain is `T`. -/
-theorem carrier_extendRead {c : Codec V M} {r : V → Option V} (hc : Carrier c) :
-    Carrier (c.extendRead r) where
-  domE he := hc.domE (extendRead_e.mp he)
-  ranP hp := by
-    rcases extendRead_p.mp hp with hcv | ⟨-, -, hw⟩
-    · exact hc.ranP hcv
-    · obtain ⟨a', ha'⟩ := Option.isSome_iff_exists.mp hw
-      exact hc.domE ha'
-
-theorem carrier_altCodec {os : List (Codec V M)} {μA : Option M}
-    (h : ∀ o ∈ os, Carrier o) : Carrier (altCodec os μA) := by
-  refine ⟨?_, ?_⟩
-  · intro v a he
-    obtain ⟨o, ho, -, hoe⟩ := altCodec_admits he
-    exact ⟨o, ho, (h o ho).domE hoe⟩
-  · intro a v hp
-    obtain ⟨o, ho, -, hop⟩ := altCodec_admits hp
-    exact ⟨o, ho, (h o ho).ranP hop⟩
 
 /-! ## Lawfulness — proved -/
 
@@ -449,37 +399,14 @@ theorem Lawful.refine2 {c : Codec V M} (hc : Lawful member c) (qV : V → Bool)
 def MigKeeps (c : Codec V M) (q : V → Prop) : Prop :=
   ∀ {a b}, q a → c.mig a = some b → q b
 
-/-- A lawful codec migrates each attribute to itself, so its migration keeps every predicate. -/
-theorem Lawful.migKeeps {c : Codec V M} (h : Lawful member c) (q : V → Prop) : MigKeeps c q :=
-  fun hq hm => by
-    obtain ⟨_, hp, he⟩ := Codec.mig_eq_some.mp hm
-    rw [h.canon hp] at he
-    cases he
-    exact hq
-
 /-- **The square of the restriction**: the restriction migrates inside its codec. -/
 theorem mig_refine2 {c : Codec V M} {qV qA : V → Bool} {a b : V}
     (hm : (refine2 c qV qA).mig a = some b) : c.mig a = some b :=
   let ⟨_, hp, he⟩ := Codec.mig_eq_some.mp hm
   Codec.mig_of (refine2_f.mp hp).2.1 (refine2_f.mp he).2.1
 
-/-- A predicate that the migration of a codec keeps, the migration of its restriction keeps. -/
-theorem MigKeeps.refine2 {c : Codec V M} {q : V → Prop} (h : MigKeeps c q) (qV qA : V → Bool) :
-    MigKeeps (refine2 c qV qA) q :=
-  fun hq hm => h hq (mig_refine2 hm)
-
 theorem Lawful.restrict {c : Codec V M} (h : Lawful member c) (q : V → Bool) :
     Lawful member (c.restrict q) :=
   h.refine2 q _
-
-/-- An older reading keeps a predicate that its codec keeps, where each older pair that the codec
-    can write keeps the predicate too. -/
-theorem MigKeeps.extendRead {c : Codec V M} {r : V → Option V} {q : V → Prop} (h : MigKeeps c q)
-    (hr : ∀ {a t b}, q a → r a = some t → c.e t = some b → q b) : MigKeeps (c.extendRead r) q :=
-  fun hq hm => by
-    obtain ⟨t, hp, he⟩ := Codec.mig_eq_some.mp hm
-    rcases extendRead_p.mp hp with hp' | ⟨-, hrt, -⟩
-    · exact h hq (Codec.mig_of hp' (extendRead_e.mp he))
-    · exact hr hq hrt (extendRead_e.mp he)
 
 end Calculus.Alg

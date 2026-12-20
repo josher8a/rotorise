@@ -7,7 +7,7 @@ import Calculus.Alg.Agree
 first function acts on the value that enters from the side, and the second on the value that exits
 to the side. `held1 s` is the one-sided `held`: the adapter with a pair at the side `s` and the
 identity at the other side, restricted at `s` by an outer codec. A two-sided adapter is two nested
-one-sided ones (`held1_nest`). `Obl1` is the obligation of the one-sided adapter: one `IsoCancelsAt`
+one-sided ones. `Obl1` is the obligation of the one-sided adapter: one `IsoCancelsAt`
 at its side, and the member fact where its side holds the attributes.
 
 The object codec reads the map payload at each orientation (`objectCodec_f`).
@@ -70,39 +70,6 @@ theorem held1_true_e {M₁ : Type} {c : Codec V M} {P : Codec V M₁} {w : PairA
   rw [adapt2_f] at hf
   obtain ⟨z, hz, -⟩ := Option.map_eq_some_iff.mp hf
   exact Option.isSome_iff_exists.mpr ⟨z, hz⟩
-
-/-- **A two-sided adapter is two nested one-sided ones**: the side `false` inside, and the side
-    `true` outside. The pairs of the two sides and the two outers stay apart. -/
-theorem held1_nest {M₁ M₂ : Type} (c : Codec V M) (oV : Codec V M₁) (oA : Codec V M₂)
-    (wV : PairAt V) (wA : PairAt V) :
-    held1 true (held1 false c oV wV) oA wA =
-      refine2 (adapt2 c (Orient.place (X := fun _ => PairAt V) .host wV wA))
-        (fun v => (oV.e v).isSome) (fun a => (oA.p a).isSome) := by
-  refine Codec.ext ?_ rfl ?_ ?_
-  · funext v
-    show ((c.T (wV.1 v) ∧ (oV.e v).isSome = true) ∧ true = true) =
-      (c.T (wV.1 v) ∧ (oV.e v).isSome = true)
-    simp
-  · funext v
-    show (if true = true then
-        (Option.map wA.2 (if (oV.e v).isSome = true then
-          (Option.map id (c.e (wV.1 v))).bind fun a => if true = true then some a else none
-          else none)).bind fun a => if (oA.p a).isSome = true then some a else none
-        else none) =
-      if (oV.e v).isSome = true then
-        (Option.map wA.2 (c.e (wV.1 v))).bind fun a => if (oA.p a).isSome = true then some a else none
-      else none
-    cases (oV.e v).isSome <;> cases c.e (wV.1 v) <;> simp
-  · funext a
-    show (if (oA.p a).isSome = true then
-        (Option.map id (if true = true then
-          (Option.map wV.2 (c.p (wA.1 a))).bind fun v => if (oV.e v).isSome = true then some v else none
-          else none)).bind fun v => if true = true then some v else none
-        else none) =
-      if (oA.p a).isSome = true then
-        (Option.map wV.2 (c.p (wA.1 a))).bind fun v => if (oV.e v).isSome = true then some v else none
-      else none
-    cases (oA.p a).isSome <;> cases c.p (wA.1 a) <;> simp
 
 /-- A gate that passes sees an output. -/
 theorem gate_isSome {X Y : Type} {m : X → Option Y} {q : Y → Bool} {x : X}

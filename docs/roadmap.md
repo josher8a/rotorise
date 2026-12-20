@@ -180,9 +180,7 @@ form a monoid, so the order inside a run carries everything. A run carried as wr
 certificate. A string refined by two closures that hold together nowhere admits no value, and
 `Scoped.disjoint` does not find the pair disjoint from a string.
 
-**What the tree carries today.** The equations of a run hold up to `Codec.Equiv`:
-`equiv_through_comp` composes two adapters. No
-function reduces a run. `not_equiv_trans` shows that `Codec.Equiv` does not chain, so the
+**What the tree carries today.** No function reduces a run. `not_equiv_trans` shows that `Codec.Equiv` does not chain, so the
 equations do not compose into a normal form one step at a time.
 
 **What decides it.** A pair that the test misses because a run is spelled as written, in a term

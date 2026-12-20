@@ -290,8 +290,7 @@ quietly succeeding.
 
 /-! ## `≡` is not transitive
 
-Not a row of the table of `≡` — a property of `≡` itself. `Codec.Equiv.symm` is
-proved over any carriers; `trans` is absent, and this is why. `≡` is presented as an
+Not a row of the table of `≡` — a property of `≡` itself. `trans` is absent, and this is why. `≡` is presented as an
 equational theory and the conformance standard asks a port to exhibit `Codec.Equiv`, so a
 reader is entitled to assume the relation chains. It does not,
 and nothing said so.

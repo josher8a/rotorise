@@ -82,17 +82,6 @@ theorem traverse_length :
     ∀ (xs : List α) (ys : List β), traverse f xs = some ys → xs.length = ys.length :=
   fun _ _ ht => (traverse_eq_some.mp ht).length_eq
 
-/-- A traversal of two parts is defined exactly where both parts are. `list`'s alignment
-    splits at the suffix, so the two halves are traversed independently. -/
-theorem traverse_append_isSome :
-    ∀ (xs ys : List α),
-      (traverse f (xs ++ ys)).isSome = ((traverse f xs).isSome && (traverse f ys).isSome)
-  | [], ys => by simp
-  | x :: xs, ys => by
-      simp only [List.cons_append, traverse_cons]
-      rw [show (traverse f (xs ++ ys)) = (traverse f (xs ++ ys)) from rfl]
-      cases hx : f x <;> simp [traverse_append_isSome xs ys]
-
 /-- **The relator law along a row of indices**: where each `R d` relates `P` to `P'` inside the
     converse of `S d`, the lift of `R` at `ds.zip xs` lies inside the converse of the lift of `S` at
     `ds.zip ys`. A row of codecs is the index of the zip laws. -/
@@ -143,12 +132,6 @@ theorem forall₂_of_traverse_zip {F : γ × α → Option β} {cs : List γ} {x
     traverse_mem_input (P := fun p => (F p).isSome) (fun _ _ hy => by simp [hy]) hys _ hp⟩
 
 end Traverse
-
-/-- A property of each image under `g` holds at each element of `x?.map g`. A uniform tail is
-    carried by `Option.map`. -/
-theorem forall_mem_map_option {α β : Type} {x? : Option α} {g : α → β} {P : β → Prop}
-    (h : ∀ x ∈ x?, P (g x)) : ∀ y ∈ x?.map g, P y := by
-  cases x? <;> simp_all
 
 
 variable {V M : Type} {member : V → M}
@@ -232,15 +215,6 @@ theorem mig_carried (a : V) :
   | some y =>
     simp only [Option.bind_some]
     cases F .dual y <;> simp [s.p.out_into]
-
-/-- **A carried codec keeps the member**: it reads and writes attributes of its summand only, and
-    the summand stamps one member. -/
-theorem MigKeeps.carried_member (m : M) : MigKeeps (carriedCodec s P F) (member · = m) :=
-  fun hq hm => by
-    obtain ⟨t, hp, he⟩ := Codec.mig_eq_some.mp hm
-    obtain ⟨_, y, _, _, rfl⟩ := carried_e.mp he
-    obtain ⟨x, _, hx, _, _⟩ := carried_p.mp hp
-    exact (s.hμ y).trans ((Summand.member_of_out (by rw [hx]; rfl)).symm.trans hq)
 
 /-- **A carried codec writes values of its summand's member only**: it writes only a value that
     the prism of the summand matches. -/

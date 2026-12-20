@@ -66,14 +66,6 @@ theorem lawful_comp {c a : Codec V M} (hc : Lawful member c)
       obtain ⟨w, -, hcw⟩ := Option.bind_eq_some_iff.mp h
       exact hc.writes hμ hcw)
 
-/-- **Composition is associative** at each orientation. The held sets agree as propositions only,
-    so the statement reads the maps. -/
-theorem Codec.comp_assoc_f (c a b : Codec V M) :
-    ∀ o, ((c.comp a).comp b).f o = (c.comp (a.comp b)).f o :=
-  Orient.both (P := fun o => ((c.comp a).comp b).f o = (c.comp (a.comp b)).f o)
-    (by funext v; simp only [Codec.comp, Codec.ofEP_e]; cases b.e v <;> rfl)
-    (by funext x; simp only [Codec.comp, Codec.ofEP_p]; cases c.p x <;> rfl)
-
 /-! ## The two legs -/
 
 /-- **The domain** of a codec: the partial identity on the values that the codec writes. -/
@@ -104,50 +96,6 @@ theorem Codec.ran_e (c : Codec V M) : c.ran.e = fun a => if (c.p a).isSome then 
 theorem Codec.ran_p (c : Codec V M) : c.ran.p = fun a => if (c.p a).isSome then some a else none :=
   rfl
 
-/-- **The domain is below the identity.** -/
-theorem Codec.dom_sub_id (c : Codec V M) : Sub c.dom idCodec := fun _ x y h => by
-  simp only [Codec.dom] at h
-  split at h
-  · cases h; rfl
-  · cases h
-
-/-- **The range is below the identity.** -/
-theorem Codec.ran_sub_id (c : Codec V M) : Sub c.ran idCodec := fun _ x y h => by
-  simp only [Codec.ran] at h
-  split at h
-  · cases h; rfl
-  · cases h
-
-/-- **A lawful codec starts at its domain**: `c ∘ dom c = c`, at each orientation. -/
-theorem Codec.comp_dom {c : Codec V M} (hc : Lawful member c) :
-    ∀ o, (c.comp c.dom).f o = c.f o :=
-  Orient.both (P := fun o => (c.comp c.dom).f o = c.f o)
-    (show (c.comp c.dom).e = c.e by
-      funext v
-      simp only [Codec.comp, Codec.ofEP_e, Codec.dom_e]
-      cases h : c.e v <;> simp [h])
-    (show (c.comp c.dom).p = c.p by
-      funext x
-      simp only [Codec.comp, Codec.ofEP_p, Codec.dom_p]
-      cases h : c.p x with
-      | none => rfl
-      | some w => simp [hc.canon h])
-
-/-- **A lawful codec ends at its range**: `ran c ∘ c = c`, at each orientation. -/
-theorem Codec.ran_comp {c : Codec V M} (hc : Lawful member c) :
-    ∀ o, (c.ran.comp c).f o = c.f o :=
-  Orient.both (P := fun o => (c.ran.comp c).f o = c.f o)
-    (show (c.ran.comp c).e = c.e by
-      funext v
-      simp only [Codec.comp, Codec.ofEP_e, Codec.ran_e]
-      cases h : c.e v with
-      | none => rfl
-      | some a => simp [hc.retract h])
-    (show (c.ran.comp c).p = c.p by
-      funext x
-      simp only [Codec.comp, Codec.ofEP_p, Codec.ran_p]
-      cases h : c.p x <;> simp [h])
-
 /-! ## The inverse -/
 
 /-- **The inverse** of a codec: the same pair, with the two orientations swapped. The held set is the
@@ -162,12 +110,6 @@ theorem Codec.inv_e (c : Codec V M) : c.inv.e = c.p := rfl
 
 /-- The read of the inverse is the write of the codec. -/
 theorem Codec.inv_p (c : Codec V M) : c.inv.p = c.e := rfl
-
-/-- **The inverse of a lawful codec is lawful.** The inverse names no member, so it writes under no
-    premise. -/
-theorem lawful_inv {c : Codec V M} (hc : Lawful member c) : Lawful member c.inv where
-  inv h := hc.inv h
-  writes hμ := nomatch hμ
 
 /-- **The domain is `c⁻¹ ∘ c`**, at each orientation. -/
 theorem Codec.inv_comp {c : Codec V M} (hc : Lawful member c) :
@@ -204,87 +146,6 @@ theorem Codec.comp_inv {c : Codec V M} (hc : Lawful member c) :
       | some v => simp [hc.canon h])
 
 /-! ## The inverse monoid -/
-
-/-- **The identity is a right unit**, at each orientation. -/
-theorem Codec.comp_id_f (c : Codec V M) : ∀ o, (c.comp idCodec).f o = c.f o :=
-  Orient.both (P := fun o => (c.comp idCodec).f o = c.f o) rfl
-    (by funext x; change (c.p x).bind (fun y => some y) = c.p x; cases c.p x <;> rfl)
-
-/-- **The identity is a left unit**, at each orientation. -/
-theorem Codec.id_comp_f (c : Codec V M) : ∀ o, (idCodec.comp c).f o = c.f o :=
-  Orient.both (P := fun o => (idCodec.comp c).f o = c.f o)
-    (by funext x; change (c.e x).bind (fun y => some y) = c.e x; cases c.e x <;> rfl) rfl
-
-/-- **The inverse is an involution**, at each orientation. -/
-theorem Codec.inv_inv_f (c : Codec V M) : ∀ o, c.inv.inv.f o = c.f o := fun _ => rfl
-
-/-- **The inverse reverses a composite**: `(c ∘ a)⁻¹ = a⁻¹ ∘ c⁻¹`, at each orientation. -/
-theorem Codec.inv_comp_rev_f (c a : Codec V M) :
-    ∀ o, (c.comp a).inv.f o = (a.inv.comp c.inv).f o :=
-  Orient.both (P := fun o => (c.comp a).inv.f o = (a.inv.comp c.inv).f o) rfl rfl
-
-/-- **A composite of two lawful codecs is lawful.** -/
-theorem lawful_comp_lawful {c a : Codec V M} (hc : Lawful member c) (ha : Lawful member a) :
-    Lawful member (c.comp a) := lawful_comp hc ha.inv
-
-/-- **A lawful codec is regular**: `c ∘ c⁻¹ ∘ c = c`, at each orientation. -/
-theorem Codec.comp_inv_comp {c : Codec V M} (hc : Lawful member c) :
-    ∀ o, (c.comp (c.inv.comp c)).f o = c.f o :=
-  Orient.both (P := fun o => (c.comp (c.inv.comp c)).f o = c.f o)
-    (by funext v; change ((c.e v).bind c.p).bind c.e = c.e v
-        cases h : c.e v with
-        | none => rfl
-        | some a => simp [hc.retract h, h])
-    (by funext a; change (c.p a).bind (fun x => (c.e x).bind c.p) = c.p a
-        cases h : c.p a with
-        | none => rfl
-        | some v => simp [hc.canon h, h])
-
-/-- **The inverse of a lawful codec is unique**: a lawful `d` with `c ∘ d ∘ c = c` and
-    `d ∘ c ∘ d = d` is `c⁻¹`, at each orientation. -/
-theorem Codec.inv_unique {c d : Codec V M} (hc : Lawful member c) (hd : Lawful member d)
-    (h1 : ∀ o, (c.comp (d.comp c)).f o = c.f o) (h2 : ∀ o, (d.comp (c.comp d)).f o = d.f o) :
-    ∀ o, d.f o = c.inv.f o := by
-  have key : ∀ a v, d.e a = some v ↔ c.p a = some v := by
-    intro a v; constructor
-    · intro h
-      have := congrFun (h2 Orient.host) a
-      change ((d.e a).bind c.e).bind d.e = d.e a at this
-      rw [h] at this
-      change (c.e v).bind d.e = some v at this
-      cases hcv : c.e v with
-      | none => rw [hcv] at this; cases this
-      | some u =>
-        rw [hcv] at this
-        change d.e u = some v at this
-        have : u = a := Option.some.inj ((hd.retract this).symm.trans (hd.retract h))
-        subst this; exact hc.retract hcv
-    · intro h
-      have hv := hc.canon h
-      have := congrFun (h1 Orient.host) v
-      change ((c.e v).bind d.e).bind c.e = c.e v at this
-      rw [hv] at this
-      change (d.e a).bind c.e = some a at this
-      cases hda : d.e a with
-      | none => rw [hda] at this; cases this
-      | some w =>
-        rw [hda] at this
-        change c.e w = some a at this
-        have : w = v := Option.some.inj ((hc.retract this).symm.trans (hc.retract hv))
-        subst this; rfl
-  refine Orient.both (P := fun o => d.f o = c.inv.f o) ?_ ?_
-  · funext a; change d.e a = c.p a
-    cases h : c.p a with
-    | none => cases h' : d.e a with
-      | none => rfl
-      | some v => rw [(key a v).mp h'] at h; cases h
-    | some v => exact (key a v).mpr h
-  · funext v; change d.p v = c.e v
-    cases h : c.e v with
-    | none => cases h' : d.p v with
-      | none => rfl
-      | some a => rw [hc.canon ((key a v).mp (hd.canon h'))] at h; cases h
-    | some a => exact hd.retract ((key a v).mpr (hc.retract h))
 
 /-- **A held-free codec is its own domain.** A lawful codec below the identity sends a datum only
     to itself, so its write and its read act at the same data. -/
@@ -438,86 +299,7 @@ theorem Codec.sub_iff_comp_dom {c d : Codec V M} (hc : Lawful member c) (hd : La
         exact hw
       · cases hif
 
-/-- **`Sub` is antisymmetric on the maps**: two codecs below each other have one map at each
-    orientation. The held set and the member can differ. -/
-theorem Codec.sub_antisymm_f {c d : Codec V M} (h : Sub c d) (h' : Sub d c) :
-    ∀ o, c.f o = d.f o :=
-  fun o => funext fun x => by
-    cases hc : c.f o x with
-    | none => cases hd : d.f o x with
-      | none => rfl
-      | some y => rw [h' o x y hd] at hc; cases hc
-    | some y => exact (h o x y hc).symm
-
-/-- **Composition keeps the order**: `c ≤ c'` and `a ≤ a'` give `c ∘ a ≤ c' ∘ a'`. -/
-theorem Codec.sub_comp {c c' a a' : Codec V M} (hc : Sub c c') (ha : Sub a a') :
-    Sub (c.comp a) (c'.comp a') := by
-  refine Orient.both
-    (P := fun o => ∀ x y, (c.comp a).f o x = some y → (c'.comp a').f o x = some y) ?_ ?_
-  · intro x y h
-    change (a.e x).bind c.e = some y at h; change (a'.e x).bind c'.e = some y
-    obtain ⟨w, hw, hcw⟩ := Option.bind_eq_some_iff.mp h
-    have h' : a'.e x = some w := ha Orient.host x w hw
-    rw [h']; exact hc Orient.host w y hcw
-  · intro x y h
-    change (c.p x).bind a.p = some y at h; change (c'.p x).bind a'.p = some y
-    obtain ⟨w, hw, haw⟩ := Option.bind_eq_some_iff.mp h
-    have h' : c'.p x = some w := hc Orient.dual x w hw
-    rw [h']; exact ha Orient.dual w y haw
-
-/-- **The inverse keeps the order.** -/
-theorem Codec.sub_inv {c d : Codec V M} (h : Sub c d) : Sub c.inv d.inv := fun o => h o.op
-
 /-! ## The idempotents -/
-
-/-- **Two domains commute**, at each orientation, with no law. -/
-theorem Codec.dom_comm (c d : Codec V M) :
-    ∀ o, (c.dom.comp d.dom).f o = (d.dom.comp c.dom).f o :=
-  Orient.both (P := fun o => (c.dom.comp d.dom).f o = (d.dom.comp c.dom).f o)
-    (by funext v; simp only [Codec.comp, Codec.ofEP_e, Codec.dom_e]
-        cases h1 : (c.e v).isSome <;> cases h2 : (d.e v).isSome <;> simp [h1, h2])
-    (by funext v; simp only [Codec.comp, Codec.ofEP_p, Codec.dom_p]
-        cases h1 : (c.e v).isSome <;> cases h2 : (d.e v).isSome <;> simp [h1, h2])
-
-/-- **A codec below the identity is idempotent**, at each orientation, with no law. -/
-theorem idem_of_sub_id {c : Codec V M} (hs : Sub c idCodec) : ∀ o, (c.comp c).f o = c.f o := by
-  have fix : ∀ {o x y}, c.f o x = some y → y = x := fun {o x y} h => by
-    have := hs o x y h; simp only [idCodec, Option.some.injEq] at this; exact this.symm
-  refine Orient.both (P := fun o => (c.comp c).f o = c.f o) ?_ ?_
-  · funext x; change (c.e x).bind c.e = c.e x
-    cases h : c.e x with
-    | none => rfl
-    | some y => have := fix (o := Orient.host) h; subst this; simp [h]
-  · funext x; change (c.p x).bind c.p = c.p x
-    cases h : c.p x with
-    | none => rfl
-    | some y => have := fix (o := Orient.dual) h; subst this; simp [h]
-
-/-- **A lawful idempotent is below the identity**, so the identity is the top of the lawful
-    idempotents. -/
-theorem sub_id_of_idem {c : Codec V M} (hc : Lawful member c)
-    (hi : ∀ o, (c.comp c).f o = c.f o) : Sub c idCodec := by
-  have he : ∀ x y, c.e x = some y → y = x := fun x y h => by
-    have h2 : ((c.e x).bind c.e) = c.e x := congrFun (hi Orient.host) x
-    rw [h] at h2
-    have h3 : c.e y = some y := by simpa using h2
-    exact Option.some.inj ((hc.retract h3).symm.trans (hc.retract h))
-  refine Orient.both (P := fun o => ∀ x y, c.f o x = some y → idCodec.f o x = some y) ?_ ?_
-  · intro x y h; rw [he x y h]; rfl
-  · intro x y h
-    have := he y x (hc.canon h); subst this; rfl
-
-/-- **A union of idempotents is their join.** Two codecs below the identity send a datum only to
-    itself, so every family of them agrees at each orientation, and the first admitter is the
-    join. -/
-theorem isJoin_of_sub_id {os : List (Codec V M)} (hs : ∀ c ∈ os, Sub c idCodec) (μ : Option M) :
-    IsJoin os (altCodec os μ) := by
-  have agree : ∀ o, PAgree o os := fun o c hc d hd x y z hy hz => by
-    have h1 := hs c hc o x y hy
-    have h2 := hs d hd o x z hz
-    simp only [idCodec, Option.some.injEq] at h1 h2
-    exact h1.symm.trans h2
-  exact altCodec_eq_join μ (agree Orient.host) (agree Orient.dual)
 
 /-! ## The composite and the join
 
@@ -525,72 +307,7 @@ The composite distributes over a join on each side, with no premise: a join is a
 and the composite of graphs distributes over a union. So the composite of a union is the union of
 the composites, on the maps. -/
 
-/-- **The composite distributes over a join from the right.** -/
-theorem comp_join_right {os : List (Codec V M)} {j a : Codec V M} (h : IsJoin os j) :
-    IsJoin (os.map (·.comp a)) (j.comp a) := by
-  refine Orient.both (P := fun o => ∀ x y, (j.comp a).f o x = some y ↔
-    ∃ c ∈ os.map (·.comp a), c.f o x = some y) ?_ ?_
-  · intro x y
-    constructor
-    · intro hy
-      have hy' : (a.e x).bind j.e = some y := hy
-      obtain ⟨w, hw, hj⟩ := Option.bind_eq_some_iff.mp hy'
-      obtain ⟨c, hc, hcy⟩ := (h Orient.host w y).1 hj
-      refine ⟨c.comp a, List.mem_map.mpr ⟨c, hc, rfl⟩, ?_⟩
-      show (a.e x).bind c.e = some y
-      rw [hw]; exact hcy
-    · rintro ⟨d, hd, hy⟩
-      obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hd
-      have hy' : (a.e x).bind c.e = some y := hy
-      obtain ⟨w, hw, hcw⟩ := Option.bind_eq_some_iff.mp hy'
-      show (a.e x).bind j.e = some y
-      rw [hw]; exact (h Orient.host w y).2 ⟨c, hc, hcw⟩
-  · intro x y
-    constructor
-    · intro hy
-      have hy' : (j.p x).bind a.p = some y := hy
-      obtain ⟨w, hj, hw⟩ := Option.bind_eq_some_iff.mp hy'
-      obtain ⟨c, hc, hcy⟩ := (h Orient.dual x w).1 hj
-      refine ⟨c.comp a, List.mem_map.mpr ⟨c, hc, rfl⟩, ?_⟩
-      show (c.p x).bind a.p = some y
-      have hcy' : c.p x = some w := hcy
-      rw [hcy']; exact hw
-    · rintro ⟨d, hd, hy⟩
-      obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hd
-      have hy' : (c.p x).bind a.p = some y := hy
-      obtain ⟨w, hcw, hw⟩ := Option.bind_eq_some_iff.mp hy'
-      show (j.p x).bind a.p = some y
-      have hjw : j.p x = some w := (h Orient.dual x w).2 ⟨c, hc, hcw⟩
-      rw [hjw]; exact hw
-
-/-- The right composite keeps the agreement, at each orientation. -/
-theorem agree_comp_right (a : Codec V M) {d d' : Codec V M} :
-    ∀ o, Agree o d d' → Agree o (d.comp a) (d'.comp a) :=
-  Orient.both (P := fun o => Agree o d d' → Agree o (d.comp a) (d'.comp a))
-    (fun h x y z hy hz => by
-      have hy' : (a.e x).bind d.e = some y := hy
-      have hz' : (a.e x).bind d'.e = some z := hz
-      obtain ⟨w, hw, hdw⟩ := Option.bind_eq_some_iff.mp hy'
-      obtain ⟨w', hw', hdw'⟩ := Option.bind_eq_some_iff.mp hz'
-      have := Option.some.inj (hw.symm.trans hw')
-      subst this
-      exact h w y z hdw hdw')
-    (fun h x y z hy hz => by
-      have hy' : (d.p x).bind a.p = some y := hy
-      have hz' : (d'.p x).bind a.p = some z := hz
-      obtain ⟨w, hw, haw⟩ := Option.bind_eq_some_iff.mp hy'
-      obtain ⟨w', hw', haw'⟩ := Option.bind_eq_some_iff.mp hz'
-      have := h x w w' hw hw'
-      subst this
-      exact Option.some.inj (haw.symm.trans haw'))
-
 /-! ## The held set against the domain -/
-
-/-- **Under `Carrier`, the domain is inside the held set.** -/
-theorem Carrier.vsub_dom {c : Codec V M} (h : Carrier c) : VSub c.dom c := fun v hv => by
-  simp only [Codec.dom] at hv
-  obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hv
-  exact h.domE ha
 
 /-- **The held set can be larger than the domain.** A codec that holds every datum and writes none
     is lawful and on its carrier. So the order of the held sets (`VSub`) is not the order of the

@@ -233,7 +233,7 @@ side.
 The empty word is the identity at every table. A `held` carries one
 absolute side `s` and a non-empty word at `s`. The other side has no adapter and no restriction.
 A `held` with the empty word has no representation, and a restriction with no adapter is a
-`refine`. A two-sided adapter is two nested `held`s (`held1_nest`). The obligation of a `held` is
+`refine`. A two-sided adapter is two nested `held`s. The obligation of a `held` is
 `Obl1`: `IsoCancelsAt` on the pair of the word at the orientation whose caller side is `s`, and
 the member fact of the exit function where `s` is the side of the attributes. A `held` owes one
 obligation for one half, because caller code is opaque. The store of DynamoDB names no generator,
@@ -368,7 +368,7 @@ and at the dual, as the host's `union` asks. The obligation states that the join
 exists. Without the write half, a typed union reads the order of its options (`altCodec_order`). A constructor that reads an observation of the stored
 value owes the obligation that the migration `Codec.mig` keeps that observation (`MigKeeps`): the
 predicate of a `refine`, the member of a set element, and the outer domain of a `held` at the
-stored side. A lawful child meets each one (`Lawful.migKeeps`). `refine2_breaks_core` shows that
+stored side. `refine2_breaks_core` shows that
 the premise of `refine` is needed. `LawfulCore` is not self-dual: at the dual orientation its
 retract is the strong canon. So `soundCore` holds at the host orientation, and the converse of a
 term with a `legacy` can break the core laws.
@@ -376,10 +376,7 @@ term with a `legacy` can break the core laws.
 **Each constructor carries the migration of its children.** The migration of `through` is the
 migration of its codec (`mig_through`). The adapter conjugates the migration of its codec by the
 pair at the stored side (`mig_adapt2`). A restriction migrates inside its codec (`mig_refine2`). A
-union migrates as each option that reads the attribute (`mig_altCodec`), under write agreement. So
-`MigKeeps` passes from the children to the constructor (`MigKeeps.refine2`, `MigKeeps.altCodec`,
-`MigKeeps.extendRead`), and a carried codec keeps the member with no premise
-(`MigKeeps.carried_member`). A carried codec migrates as its payload map, read then written,
+union migrates as each option that reads the attribute (`mig_altCodec`), under write agreement. A carried codec migrates as its payload map, read then written,
 conjugated by the prism (`mig_carried`). So a list migrates position by position,
 and an object migrates slot by slot, at each name of its table and each present
 name (`mig_objectCodecCore`). The square of the object has no premise, because an undeclared name
@@ -808,8 +805,7 @@ current term writes that value as another attribute, so two attributes read as o
 read halves of the two terms join, and the write half is the write half of the current term. The
 composite `e ∘ p` on attributes is the migration (`Codec.mig`): it sends an older attribute to the
 current attribute, and it fixes each canonical attribute (`LawfulCore.mig_fix`). The retraction
-alone makes the migration idempotent (`LawfulCore.mig_idem`), and the read factors through it
-(`LawfulCore.p_mig`). `Lawful` is the core laws with the identity migration on the read domain
+alone makes the migration idempotent (`LawfulCore.mig_idem`). `Lawful` is the core laws with the identity migration on the read domain
 (`lawful_iff_core`).
 `LawfulCore` asks no more of the migration, so the migration need not be injective: a `held` of a
 caller can read two older literals as one value, and the migration sends both to one current

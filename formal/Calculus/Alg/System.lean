@@ -257,11 +257,6 @@ theorem contractive_of_guarded (hS : R.Lawful depth) (sys : Fin n → Flat S.Op 
     (hg : ∀ i, (sys i).Guarded S) : ContractiveV depth fun e i => (sys i).interp R e :=
   fun _ _ _ he i => Flat.guarded_agree hS he (sys i) (hg i)
 
-/-- The guard refuses the system where each entry is the other entry. -/
-theorem swap_refused (S : Container) :
-    ¬ ∀ i, ((fun i => .leaf (Fin.rev i)) : Fin 2 → Flat S.Op S.Pos 2) i |>.Guarded S :=
-  fun h => h 0
-
 /-! ## An entry of the solution is fixed by its map -/
 
 section OneEntry
@@ -556,11 +551,6 @@ theorem elim_guarded (hok : ∀ i, (sys i).okB S = true) (hnc : ¬ Cycle S sys) 
     · rfl
     · exact absurd (cycle_of_walk (walk_mono (ulv_elim_walk sys n i j h))) hnc
 
-/-- After `n` rounds, the system is contractive. -/
-theorem elim_contractive (hS : R.Lawful depth) (hok : ∀ i, (sys i).okB S = true)
-    (hnc : ¬ Cycle S sys) : ContractiveV depth (sysB R (elim S sys n)) :=
-  contractive_of_guarded hS _ (elim_guarded hok hnc)
-
 /-- With no leaf under a wall, environments with the same maps give entries with the same maps. -/
 theorem sysB_congr (hS : R.Lawful depth) (hok : ∀ i, (sys i).Ok S) {e₁ e₂ : Fin n → Codec V M}
     (he : ∀ j, (e₁ j).f = (e₂ j).f) : ∀ i, (sysB R sys e₁ i).f = (sysB R sys e₂ i).f :=
@@ -586,17 +576,6 @@ theorem elim_solution (hd : ∀ v, 0 < depth v) (hS : R.Lawful depth) (hok : ∀
   exact ⟨fun i => (solve_fusion hd hC (sysB R sys) (fun _ _ => sysB_congr hS hok)
       (fun e j => by rw [sysB_elim_comm]) hfix i).symm,
     fun e he => solve_fusion hd hC id (fun _ _ h => h) (fun _ _ => rfl) (fix_elim_of_fix hS hok he k)⟩
-
-/-- Where round `k` is guarded, the system and its round `k` have the same fixed points. -/
-theorem fix_iff_elim (hd : ∀ v, 0 < depth v) (hS : R.Lawful depth) (hok : ∀ i, (sys i).Ok S)
-    {k : Nat} (hg : ∀ i, (elim S sys k i).Guarded S) (e : Fin n → Codec V M) :
-    IsFix (sysB R sys) e ↔ IsFix (sysB R (elim S sys k)) e := by
-  refine ⟨fun he => fix_elim_of_fix hS hok he k, fun he i => ?_⟩
-  have hC : ContractiveV depth (sysB R (elim S sys k)) := contractive_of_guarded hS _ hg
-  have hes : ∀ j, (e j).f = (solve depth (sysB R (elim S sys k)) j).f :=
-    solve_fusion hd hC id (fun _ _ h => h) (fun _ _ => rfl) he
-  rw [hes i, (elim_solution hd hS hok hg).1 i]
-  exact sysB_congr hS hok (fun j => (hes j).symm) i
 
 end Graph
 
@@ -947,23 +926,6 @@ variable {N : Nat}
 theorem Flat.lv_lift {j : Fin N} : ∀ t : Flat S.Op S.Pos 0, (t.lift (n := N)).lv S j = false
   | .leaf l => l.elim0
   | .node _ args => Bool.eq_false_iff.mpr fun h => by
-      obtain ⟨p, hp⟩ := Flat.lv_node.mp h
-      rw [Flat.lv_lift (args p)] at hp
-      exact nomatch hp
-
-/-- A leaf of an inlined scope term is an entry of the width or a nameable entry. -/
-theorem SFlat.lv_inl {j : Fin N} {w k : Nat} : ∀
-    (t : SFlat S.Op S.Pos S.kind w k) (ρw : Fin w → Fin N) (ρk : Fin k → Fin N),
-    (t.inl (fun l => .leaf (ρw l)) (fun l => .leaf (ρk l))).lv S j = true →
-      (∃ l, ρw l = j) ∨ ∃ l, ρk l = j
-  | .leaf l, _, _, h => .inr ⟨l, by simpa [SFlat.inl, Flat.lv] using h⟩
-  | .node _ _ args, ρw, ρk, h => by
-      obtain ⟨p, hp⟩ := Flat.lv_node.mp h
-      exact SFlat.lv_inl (args p) ρw ρk hp
-  | .down _ _ args, _, _, h => by
-      obtain ⟨p, hp⟩ := Flat.lv_node.mp h
-      exact .inl ⟨args p, by simpa [Flat.lv] using hp⟩
-  | .wall _ _ args, _, _, h => by
       obtain ⟨p, hp⟩ := Flat.lv_node.mp h
       rw [Flat.lv_lift (args p)] at hp
       exact nomatch hp

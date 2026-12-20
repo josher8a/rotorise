@@ -171,12 +171,6 @@ theorem slotsL_split (pre : List (Codec V M)) (sp : Option (Codec V M))
 
 
 
-/-- A row shorter than the suffix aligns against nothing. -/
-theorem alignL_short {α : Type} (pre : List (Codec V M)) (sp : Option (Codec V M))
-    (suf : List (Codec V M))
-    (xs : List α) (h : xs.length < suf.length) : alignL pre sp suf xs = none := by
-  unfold alignL slotsL; rw [if_pos h]; rfl
-
 section ListShape
 variable {pre : List (Codec V M)} {sp : Option (Codec V M)} {suf : List (Codec V M)}
 

@@ -29,9 +29,6 @@ abbrev Orient.host : Orient := ⟨(false, true), Bool.false_ne_true⟩
 /-- The dual of the host. -/
 abbrev Orient.dual : Orient := Orient.host.op
 
-/-- **The dual of the dual is the orientation, on the nose.** -/
-theorem Orient.op_op (o : Orient) : o.op.op = o := rfl
-
 /-- **A property of every orientation** from the property at the host and at the dual. The two
     are the only orientations. -/
 theorem Orient.both {P : Orient → Prop} (host : P Orient.host) (dual : P Orient.dual) :
@@ -57,12 +54,6 @@ def Orient.place {X : Bool → Type} : (o : Orient) → X o.c → X o.s → (s :
   | ⟨(true, false), _⟩, x, y => fun | false => y | true => x
   | ⟨(false, false), h⟩, _, _ => absurd rfl h
   | ⟨(true, true), h⟩, _, _ => absurd rfl h
-
-/-- **The dual orientation with the two values swapped places them at the same sides.** -/
-theorem Orient.place_op {X : Bool → Type} : ∀ (o : Orient) (x : X o.c) (y : X o.s),
-    Orient.place o.op y x = Orient.place o x y :=
-  Orient.both (P := fun o => ∀ (x : X o.c) (y : X o.s), Orient.place o.op y x = Orient.place o x y)
-    (fun _ _ => funext fun s => by cases s <;> rfl) (fun _ _ => funext fun s => by cases s <;> rfl)
 
 /-- **A function at each absolute side**: `fV` at the side `false`, and `fA` at the side `true`.
     A predicate of each side is such a function. -/
@@ -217,20 +208,6 @@ theorem LawfulCore.mig_idem {c : Codec V M} (h : LawfulCore member c) {a b : V}
     (hm : c.mig a = some b) : c.mig b = some b :=
   h.mig_fix (Codec.mig_can hm)
 
-/-- **The migration is defined on the read domain**: each read value is writable. -/
-theorem LawfulCore.mig_isSome {c : Codec V M} (h : LawfulCore member c) {a t : V}
-    (hp : c.p a = some t) : (c.mig a).isSome := by
-  obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (h.canon hp)
-  exact Option.isSome_iff_exists.mpr ⟨b, Codec.mig_of hp hb⟩
-
-/-- **The read factors through the migration**: `p = p ∘ (e ∘ p)` on the read domain. -/
-theorem LawfulCore.p_mig {c : Codec V M} (h : LawfulCore member c) {a b t : V}
-    (hp : c.p a = some t) (hm : c.mig a = some b) : c.p b = some t := by
-  obtain ⟨t', hp', he⟩ := Codec.mig_eq_some.mp hm
-  rw [hp] at hp'
-  cases hp'
-  exact h.retract he
-
 /-- **`Lawful` is the core laws with the identity migration** on the read domain. -/
 theorem lawful_iff_core {c : Codec V M} :
     Lawful member c ↔ LawfulCore member c ∧ ∀ {a t : V}, c.p a = some t → c.mig a = some a := by
@@ -256,13 +233,6 @@ theorem Lawful.no_read_without_write {c : Codec V M} (h : Lawful member c) {m : 
     c.p a ≠ some v := by
   intro hp
   exact hw (h.canon hp) hm
-
-/-- The contrapositive, in the form a port checks: if a member is readable, it is writable.
-    `C1`'s audit list asks which terms touch a refined member; this asks the prior question
-    of *any* member, and a `⊤`-membered term is where it has teeth. -/
-theorem Lawful.write_of_read {c : Codec V M} (h : Lawful member c) {a v}
-    (hp : c.p a = some v) : ∃ a', c.e v = some a' ∧ member a' = member a :=
-  ⟨a, h.canon hp, rfl⟩
 
 /-- The empty codec is lawful, vacuously. -/
 theorem Lawful.empty : Lawful member (Codec.empty : Codec V M) where

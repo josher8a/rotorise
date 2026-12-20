@@ -8,7 +8,6 @@ domain `B`, a write from `A` to `B`, and a read from `B` to `A` that inverts the
 carries no held set and no member. The encoding `Retract.codec` stamps the write domain as the held
 set and the top as the member.
 
-* `Retract.ofCodec` reads a retract off a codec with the core laws.
 * `Retract.Le` orders two retracts by restriction: the domains grow, and the maps agree on the
   smaller domains.
 * `Retract.core`: the greatest retract inside a codec (`Retract.le_core`). Its maps are the maps of
@@ -117,17 +116,6 @@ theorem codec_e_isSome {v : V} : ((r.codec (M := M)).e v).isSome = r.A v := by
   simp only [codec, Codec.ofEP_e]
   rcases Bool.eq_false_or_eq_true (r.A v) with h | h <;> simp [h]
 
-/-- **The retract of a codec with the core laws**: the write domain and the read domain are the
-    domains of the two maps. -/
-def ofCodec (c : Codec V M) {member : V → M} (h : LawfulCore member c) : Retract V where
-  A v := (c.e v).isSome
-  B a := (c.p a).isSome
-  e s := ⟨(c.e s.1).get s.2, by rw [h.retract (Option.some_get s.2).symm]; rfl⟩
-  p d := ⟨(c.p d.1).get d.2, h.canon (Option.some_get d.2).symm⟩
-  retract s := Subtype.ext (by
-    show (c.p ((c.e s.1).get s.2)).get _ = s.1
-    simp [h.retract (Option.some_get s.2).symm])
-
 /-! ## The order by restriction -/
 
 /-- **The order by restriction**: the domains of the smaller retract are inside the domains of the
@@ -215,24 +203,6 @@ theorem core_p (c : Codec V M) (a : V) :
     rw [core_pt h, hp]
     rfl
   · rfl
-
-/-- **The core lies inside the codec**: each pair of the core is a pair of the codec. -/
-theorem core_sub (c : Codec V M) :
-    ∀ o x y, ((core c).codec (M := M)).f o x = some y → c.f o x = some y := by
-  intro o
-  cases o using Orient.both
-  · intro x y h
-    have h' : ((core c).codec (M := M)).e x = some y := h
-    rw [core_e] at h'
-    split at h'
-    · exact h'
-    · exact nomatch h'
-  · intro x y h
-    have h' : ((core c).codec (M := M)).p x = some y := h
-    rw [core_p] at h'
-    split at h'
-    · exact h'
-    · exact nomatch h'
 
 /-- **The coreflection**: a retract whose pairs are pairs of `c` is below `core c`. -/
 theorem le_core (c : Codec V M) (r : Retract V)
