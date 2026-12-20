@@ -62,11 +62,6 @@ def Normal (s : Numeral) : Bool :=
 /-- `decimal`'s held set: accepted *and* returned unchanged. -/
 def Stored (s : Numeral) : Bool := WF s && Normal s
 
-/-- What the store hands back, it also accepts — so a `Stored` numeral is a `WFNumeral`
-    without further checking. `decimal` needs this because `Attr.n` carries the proof. -/
-theorem stored_wf {s : Numeral} (h : Stored s = true) : WF s = true := by
-  simp only [Stored, Bool.and_eq_true] at h; exact h.1
-
 /-- The measured table's left column — written, and returned as something else. Every row
     that changed is a row `Stored` must reject. -/
 theorem stored_rejects_denormal :

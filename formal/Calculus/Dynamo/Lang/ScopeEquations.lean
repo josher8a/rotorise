@@ -23,27 +23,6 @@ theorem interp_refine (t : Term w k) (p : Pred) (ρw : Fin w → Codec) (ρk : F
       (Alg.SFlat.interp (Alg.Scoped.TStep τ) t ρw ρk).restrict p.eval :=
   rfl
 
-/-- The rule `(opt)`: an optional slot names the member of its term. -/
-theorem optional_μ (t : Term w k) (ρw : Fin w → Codec) (ρk : Fin k → Codec) :
-    (Alg.Scoped.mkField (B := dynSig) .opt
-        (Alg.SFlat.interp (Alg.Scoped.TStep τ) t ρw ρk)).codec.μ =
-      (Alg.SFlat.interp (Alg.Scoped.TStep τ) t ρw ρk).μ :=
-  rfl
-
-/-- `μ(held(c)) = μ(c)` over a scope term: the inner term names the member. -/
-theorem held_μ (t P : Graph.Term 0) (k₀ : DynGen × Bool) (ks : List (DynGen × Bool))
-    (ρw : Fin w → Codec) (ρk : Fin k → Codec) :
-    (Alg.SFlat.interp (Alg.Scoped.TStep τ)
-        (Term.held false t P k₀ ks : Term w k) ρw ρk).μ =
-      (Alg.Flat.interp (Alg.Scoped.TStep τ) Fin.elim0 t).μ :=
-  rfl
-
-/-- `μ(refine(c)) = μ(c)` over a scope term. -/
-theorem refine_μ (t : Term w k) (p : Pred) (ρw : Fin w → Codec) (ρk : Fin k → Codec) :
-    (Alg.SFlat.interp (Alg.Scoped.TStep τ) (Term.refine t p ()) ρw ρk).μ =
-      (Alg.SFlat.interp (Alg.Scoped.TStep τ) t ρw ρk).μ :=
-  rfl
-
 end Scoped
 
 end Calculus

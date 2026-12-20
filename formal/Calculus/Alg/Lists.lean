@@ -30,7 +30,7 @@ namespace Calculus.Alg
 
 /-! ## Traversal — the Lemma, clause by clause
 
-This section **is** the Lemma (traversal), which five rules — `array`, `tuple`, `record`,
+This section **is** the Lemma (traversal), which five rules — `array`, `tuple`, (record),
 `object`, `set` — are instantiations of.
 
 > *Let a step be an entrywise pair between the entries of two lists, and lift it entrywise —

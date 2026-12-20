@@ -64,28 +64,6 @@ The carrier is not unrestricted either: `Attr.n` carries `WFNumeral`, so `⟨N, 
 an attribute and `decimal`'s report below is about a codec whose target is exactly the numeral domain. That
 a port sees the embedding as partial is a fact about the port's types, not the model's. -/
 
-/-- `decimal`'s held set is exactly `Numerals`. -/
-theorem decimal_T (v : Value) :
-    decimalCodec.T v ↔ ∃ x : WFNumeral, v = .num x ∧ Numeral.Stored x.1 = true := by
-  constructor
-  · rintro ⟨hm, h⟩; cases v <;> first | exact ⟨_, rfl, h⟩ | exact nomatch hm
-  · rintro ⟨x, rfl, h⟩; exact ⟨rfl, h⟩
-
-/-- Dually, it reads only well-formed numerals — which is not a nicety: a `p` accepting an
-    ill-formed `N` would name a value `e` then refuses, and that is **(C)** failing. -/
-theorem decimal_reads_stored {a : Attr} {v : Value}
-    (hp : decimalCodec.p a = some v) :
-    ∃ x : WFNumeral, a = .n x ∧ Numeral.Stored x.1 = true := by
-  cases a with
-  | n x =>
-    replace hp : (if Numeral.Stored x.1 = true then some (Value.num x) else none) = some v := hp
-    by_cases hw : Numeral.Stored x.1 = true
-    · exact ⟨x, rfl, hw⟩
-    · rw [if_neg hw] at hp; exact nomatch hp
-  | _ =>
-    replace hp : (none : Option Value) = some v := hp
-    exact nomatch hp
-
 /-! ### The gate at the store
 
 `decimal` writes an `N` only for a numeral the store hands back unchanged. No reading of the

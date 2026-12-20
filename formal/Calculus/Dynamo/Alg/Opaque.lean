@@ -5,7 +5,7 @@ import Calculus.Dynamo.Alg.Recursion
 # `opaque` is the identity
 
 The rule `(opaque)` states the recursive union of everything self-identifying: the five bases, and
-`set`, `array` and `record` over `opaque`. With one carrier, each datum identifies itself, so that
+`set`, `array` and (record) over `opaque`. With one carrier, each datum identifies itself, so that
 union sends each datum to itself at each orientation. `opaque` is therefore the identity codec of
 the carrier, by definition.
 -/

@@ -174,11 +174,6 @@ structure Body (w : Nat) where
 /-- The rule `(object)`. -/
 abbrev Term.object (b : Body w) : Term w k := Alg.Scoped.Term.object b.fields b.slot b.wild
 
-/-- The rule `(record)`: the object that declares no name and takes every key at one codec. It is
-    not a constructor, because the open block is a block like any other. -/
-abbrev Term.record (val : Fin w) : Term w k :=
-  Term.object (.mk ∅ (fun x => absurd x.2 (Finset.notMem_empty x.1)) (some val))
-
 end Builders
 
 end Scoped
