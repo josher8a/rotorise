@@ -652,16 +652,6 @@ theorem list_below {n m n' m' : Nat} {s s' : Fin 2}
   · exact fun _ hv => nomatch hv
 
 omit [Sem S] in
-/-- A relation over an append splits the right list at the length of the first part. -/
-theorem forall₂_append_inv {X Y : Type} {R : X → Y → Prop} :
-    ∀ {l₁ l₂ : List X} {ys : List Y}, List.Forall₂ R (l₁ ++ l₂) ys →
-      ∃ ys₁ ys₂, ys = ys₁ ++ ys₂ ∧ List.Forall₂ R l₁ ys₁ ∧ List.Forall₂ R l₂ ys₂
-  | [], _, ys, h => ⟨[], ys, rfl, .nil, h⟩
-  | _ :: _, _, _, .cons hxy h =>
-    let ⟨ys₁, ys₂, e, h₁, h₂⟩ := forall₂_append_inv h
-    ⟨_ :: ys₁, ys₂, by rw [e]; rfl, .cons hxy h₁, h₂⟩
-
-omit [Sem S] in
 /-- A graph that `noLeafB` admits has no leaf. -/
 theorem noLeaf_of_noLeafB {N : Nat} {t : Graph S.sig N} (h : noLeafB t = true) : NoLeaf t :=
   fun j => by simpa using List.all_eq_true.mp h j (List.mem_finRange j)

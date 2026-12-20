@@ -226,13 +226,6 @@ theorem setEl_of_elemFrag {N : Nat} (d : GSys τ N) (t : Graph S.sig N) :
       exact ih p (List.all_eq_true.mp h p (List.mem_finRange p))
     | _ => simp [elemFrag] at h
 
-omit [Sem S] [Leaf S.sig] in
-/-- A pair below a guard with a closed side runs the row at the same fuel. -/
-theorem pairX_node {NL NR : Nat} (sL : Fin NL → Graph S.sig NL) (sR : Fin NR → Graph S.sig NR)
-    (prev : Tbl NL NR → Graph S.sig NL → Graph S.sig NR → Bool) (A : Tbl NL NR) {op : (TSig S.sig).Op}
-    {a : (TSig S.sig).Pos op → Graph S.sig NL} (self : Graph S.sig NR → Bool) (y : Graph S.sig NR) :
-    pairX (sL := sL) (sR := sR) prev A (.node op a) self y = self y := rfl
-
 omit [Leaf S.sig] in
 /-- The meaning of a set node is the lift of the meaning of its element. -/
 theorem mng_set {N : Nat} (d : GSys τ N)

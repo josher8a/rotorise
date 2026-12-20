@@ -242,48 +242,11 @@ def TOp.run : (o : TOp B) → (o.Pos → Mean.C B) → Mean.C B
 def TStep : Step (TSig B) (Mean.V (B := B)) (Mean.Mem (B := B)) where
   run := TOp.run τ
 
-/-- The algebra runs each operation by `TOp.run`. -/
-theorem TStep_run : (TStep τ).run = TOp.run τ := rfl
-
 /-- **The member of a `legacy` is the member that its two terms agree on.** A `legacy` stores the
     member of its current term, and it reads the stored term, so the member is `unanimous` over
     the two. A set refuses an element whose member is none, as it refuses a union of two members. -/
 theorem TOp.run_legacy_μ (a : Bool → Mean.C B) :
     (TOp.run τ (.legacy) a).μ = unanimous [(a false).μ, (a true).μ] := rfl
-
-/-- **A `legacy` over two members stores none.** The current term stores `m` and the stored term
-    stores `n`, which is another member. -/
-theorem TOp.run_legacy_μ_split {a : Bool → Mean.C B}
-    {m n : Mean.Mem (B := B)} (hm : (a false).μ = some m) (hn : (a true).μ = some n)
-    (hne : m ≠ n) : (TOp.run τ (.legacy) a).μ = none := by
-  rw [TOp.run_legacy_μ, hm, hn]
-  simp [unanimous, Ne.symm hne]
-
-/-- **A `legacy` reads the stored term as it is.** The stored term `opaq` reads each attribute as
-    itself, so it adds no read of its own to the current term. -/
-theorem TOp.run_legacy_none (c : Mean.C B) :
-    TOp.run τ (.legacy) (fun | true => idCodec | false => c) =
-      { c.extendRead some with μ := unanimous [c.μ, (idCodec : Mean.C B).μ] } := rfl
-
-/-- **A `legacy` is apart from a codec on the read side where its current term and its stored term
-    are.** The filter of `extendRead` only removes reads, so the reads of `legacy` lie in the reads
-    of the two terms. -/
-theorem TOp.run_legacy_apart (a : Bool → Mean.C B) (y : Mean.C B)
-    (hc : ∀ v, (((a false).p v).isSome && (y.p v).isSome) = false)
-    (hs : ∀ v, (((a true).p v).isSome && (y.p v).isSome) = false) :
-    ∀ v, (((TOp.run τ (.legacy) a).p v).isSome && (y.p v).isSome) = false := by
-  intro v
-  cases hy : (y.p v).isSome
-  · exact Bool.and_false _
-  · have h1 := hc v
-    have h2 := hs v
-    rw [hy, Bool.and_true] at h1 h2
-    rw [Bool.and_true]
-    have e1 : (a false).p v = none := by simpa using h1
-    have e2 : (a true).p v = none := by simpa using h2
-    show (((a false).extendRead (a true).p).p v).isSome = false
-    simp only [Codec.extendRead, Codec.ofEP_p, e1, e2]
-    rfl
 
 end Step
 

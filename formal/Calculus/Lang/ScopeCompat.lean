@@ -227,16 +227,6 @@ theorem AgB.down {op op' : TOp S.sig} (hk : op.kind = .down) (hk' : op'.kind = .
   PW.down (Φ := fun a b => ∀ y z, a = some y → b = some z → y = z) hk hk' fun v => h v
 
 omit [Sem S] in
-/-- A codec at a position of a list shape is the codec of one position. -/
-theorem mem_listSlots {X : Type} {n m : Nat} {s : Fin 2} (a : (TOp.list n s m (B := S.sig)).Pos → X)
-    {c : X} (h : c ∈ List.ofFn (fun p => a (.inl p)) ∨ optOf s (fun p => a (.inr (.inl p))) = some c ∨
-      c ∈ List.ofFn (fun p => a (.inr (.inr p)))) : ∃ p, a p = c := by
-  rcases h with h | h | h
-  · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp h; exact ⟨_, rfl⟩
-  · obtain ⟨p, hp⟩ := optOf_mem s _ c h; exact ⟨_, hp⟩
-  · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp h; exact ⟨_, rfl⟩
-
-omit [Sem S] in
 /-- The codec row of a list node is the map of the position row through the codecs of the
     positions. -/
 theorem rowOfG_listPartsX {X : Type} {n m : Nat} {s : Fin 2}
@@ -408,27 +398,6 @@ theorem absentAgree_sound {m m' : SlotMode S.sig} {c c' : Mean.C S.sig} {y₁ y�
       absentAgreeG.eq_def, Bool.not_true, Bool.not_false, Bool.true_or, Bool.false_or,
       decide_eq_true_eq, SlotMode.fill.injEq] at h e1 e2 <;>
     first | exact e1.symm.trans e2 | (subst h; exact e1.symm.trans e2)
-
-omit [Sem S] [Leaf S.sig] [Shapes S] [TopLaws S] in
-/-- A slot of an object node is the bottom or a child. -/
-theorem slot_mem {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig} {s : Fin 2}
-    (a : (TOp.obj fs md s).Pos → Graph S.sig N) (n : String) :
-    (slotAtG (md := md) a n).2 = Graph.never ∨ ∃ p, a p = (slotAtG (md := md) a n).2 := by
-  unfold slotAtG
-  rcases Decidable.em (n ∈ fs) with hn | hn
-  · rw [dif_pos hn]; exact Or.inr ⟨_, rfl⟩
-  · rw [dif_neg hn]
-    match s, a with
-    | ⟨0, _⟩, _ => exact Or.inl rfl
-    | ⟨1, _⟩, _ => exact Or.inr ⟨_, rfl⟩
-
-omit [Sem S] [Leaf S.sig] [Shapes S] [TopLaws S] in
-/-- The open block of an object node is the bottom or a child. -/
-theorem block_mem {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig} :
-    ∀ (s : Fin 2) (a : (TOp.obj fs md s).Pos → Graph S.sig N),
-      blockG (md := md) s a = Graph.never ∨ ∃ p, a p = blockG (md := md) s a
-  | ⟨0, _⟩, _ => Or.inl rfl
-  | ⟨1, _⟩, _ => Or.inr ⟨_, rfl⟩
 
 omit [Leaf S.sig] [Shapes S] [TopLaws S] in
 /-- A slot that `slotK` tests agrees: the slot of a left object at a name, against a term. -/

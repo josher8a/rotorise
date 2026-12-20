@@ -240,9 +240,6 @@ def GFrame.sem (f : GFrame S.sig) : Mean.C S.sig := mng τ (Closed.toG τ f.d) f
 /-- The codec of a closed codec at its root. -/
 def Rooted.meaning (r : Rooted S.sig) : Mean.C S.sig := Closed.meaning τ r.d r.root
 
-/-- The frame of the root denotes the closed codec. -/
-theorem Rooted.frame_sem (r : Rooted S.sig) : r.frame.sem τ = r.meaning τ := rfl
-
 end Walk
 
 
@@ -321,15 +318,6 @@ def HL {N : Nat} (e : Fin N → Mean.C S.sig) : Graph S.sig N → Prop
   | .node o a => Lawful Mean.mem ((Flat.node o a).interp (TStep τ) e) ∧ ∀ p, HL e (a p)
 
 variable {τ}
-
-/-- A renaming of the entries keeps each node lawful. -/
-theorem HL.bind {n m : Nat} (π : Fin n → Fin m) (e : Fin m → Mean.C S.sig) :
-    ∀ t : Graph S.sig n, HL τ (fun j => e (π j)) t → HL τ e (t.bind fun j => .leaf (π j))
-  | .leaf _, _ => trivial
-  | .node o a, h => by
-      refine ⟨?_, fun p => HL.bind π e (a p) (h.2 p)⟩
-      exact (congrArg (Lawful Mean.mem)
-        (Flat.interp_bind (R := TStep τ) e (fun j => .leaf (π j)) (.node o a))).mpr h.1
 
 /-- **Each node of a lifted closed term is lawful.** The term is typed and meets its obligations,
     which read no entry. -/

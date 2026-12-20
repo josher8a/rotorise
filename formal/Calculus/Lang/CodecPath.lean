@@ -155,11 +155,6 @@ theorem _root_.Calculus.MapOf.put_at {V : Type} (m : MapOf V) (k : String) (x : 
   have hm : j ∉ m.keys := fun h => hj (Finset.mem_insert.mpr (Or.inr h))
   rw [if_neg hk, MapOf.at_none hm]
 
-/-- **PutGet at the store**: the name reads the value that the write put there. -/
-theorem _root_.Calculus.MapOf.put_at_self {V : Type} (m : MapOf V) (k : String) (x : V) :
-    (m.put k x).at k = some x := by
-  rw [MapOf.put_at, if_pos rfl]
-
 /-- The value at a segment, where the attribute is the container and holds the entry. -/
 def getSeg : Seg → S.V → Option S.V
   | .name k, a =>

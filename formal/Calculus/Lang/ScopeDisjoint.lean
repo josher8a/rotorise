@@ -858,15 +858,6 @@ theorem noLeaf_child {op : TOp B} {a : op.Pos → Graph B N} (h : NoLeaf (.node 
   fun j => Bool.eq_false_iff.mpr fun h' =>
     Bool.false_ne_true ((h j).symm.trans (Flat.lv_node.mpr ⟨p, h'⟩))
 
-/-- An entry is a leaf. -/
-theorem not_noLeaf_leaf (j : Fin N) : ¬ NoLeaf (.leaf j : Graph B N) := fun h => by
-  have := h j
-  simp [Flat.lv] at this
-
-/-- The bottom has no leaf. -/
-theorem noLeaf_never (a' : (TSig B).Pos TOp.never → Graph B N) : NoLeaf (.node .never a' : Graph B N) :=
-  fun j => by simp [Flat.lv, TSig, TOp.pos]
-
 end NoLeaf
 
 /-! ## Soundness -/

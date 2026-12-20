@@ -62,9 +62,6 @@ instance : CoeOut Syn Sig := ⟨Syn.sig⟩
 /-- **The dual syntax**: the signature, at the dual orientation. -/
 abbrev Syn.op (S : Syn) : Syn := ⟨S.sig, S.o.op⟩
 
-/-- **The dual of the dual is the syntax, on the nose.** -/
-theorem Syn.op_op (S : Syn) : S.op.op = S := rfl
-
 /-- The primitives of a universe. -/
 abbrev Syn.Ground (S : Syn) : Type := S.sig.Ground
 
@@ -241,11 +238,6 @@ theorem lawfulLe {n : Nat} {c : Codec V M} (h : LawfulLe mem depth n c)
     exact L.move_cancel h.retract he'
   writes := L.lift_writes h.writes
   sloc := L.sloc h.sloc h.retract hk
-
-/-- **The lift keeps the core laws** where the migration of the element keeps its member. -/
-theorem lawfulCore {c : Codec V M} (h : LawfulCore mem c) (hk : ∀ m, MigKeeps c (mem · = m)) :
-    LawfulCore mem (L.lift c) :=
-  lawfulCore_of_le fun n => (L.lawfulLe (h.le n) hk).mono (Nat.le_succ n)
 
 /-- **The lift agrees one layer down**: a set is one layer above its elements. -/
 theorem agree {d : Nat} {c₁ c₂ : Codec V M} (h : AgreeLe depth d c₁ c₂) :
