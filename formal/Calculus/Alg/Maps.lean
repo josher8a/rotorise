@@ -25,30 +25,6 @@ def funImage {κ β : Type} {keys : Finset κ}
     (g : {k // k ∈ keys} → Option β) : Option ({k // k ∈ keys} → β) :=
   if h : ∀ k, (g k).isSome = true then some (fun k => (g k).get (h k)) else none
 
-theorem funImage_some {κ β : Type} {keys : Finset κ} {g : {k // k ∈ keys} → Option β}
-    {f : {k // k ∈ keys} → β} (h : funImage g = some f) : ∀ k, g k = some (f k) := by
-  unfold funImage at h
-  split at h
-  · next hall =>
-      intro k
-      have := Option.some.inj h
-      subst this
-      exact (Option.some_get (hall k)).symm
-  · exact nomatch h
-
-theorem funImage_isSome {κ β : Type} {keys : Finset κ} {g : {k // k ∈ keys} → Option β}
-    (hall : ∀ k, (g k).isSome = true) : (funImage g).isSome = true := by
-  unfold funImage; rw [dif_pos hall]; rfl
-
-/-- …and exactly when, which is what the exactness rows need: `funImage` is defined at a
-    key set precisely where every entry is. -/
-theorem funImage_isSome_iff {κ β : Type} {keys : Finset κ}
-    {g : {k // k ∈ keys} → Option β} :
-    (funImage g).isSome = true ↔ ∀ k, (g k).isSome = true := by
-  refine ⟨fun h k => ?_, funImage_isSome⟩
-  obtain ⟨f, hf⟩ := Option.isSome_iff_exists.mp h
-  rw [funImage_some hf k]; rfl
-
 theorem funImage_eq {κ β : Type} {keys : Finset κ} {g : {k // k ∈ keys} → Option β}
     {f : {k // k ∈ keys} → β} (h : ∀ k, g k = some (f k)) : funImage g = some f := by
   unfold funImage
@@ -65,8 +41,7 @@ variable {V M : Type} {member : V → M}
 /-- **The set image.** Map a finite set through a partial function, refusing if an element
     fails. Two elements that map to one value give one element of the image.
 
-    A write never merges two elements: the retraction makes the write injective, so `setImage_inv`
-    inverts the image. A read merges two stored elements where an alternate reader reads both as
+    A write never merges two elements: the retraction makes the write injective. A read merges two stored elements where an alternate reader reads both as
     one value, and the merge is the migration. The image is `Finset.image`, whose membership
     reaches `Classical.choice` through the same `Finset` routes as `Finset.attach`. -/
 def setImage {α β : Type} [DecidableEq β]
@@ -125,28 +100,6 @@ theorem setImage_eq {α β : Type} [DecidableEq β] {f : α → Option β} {S : 
     exact ⟨x.1, x.2, by rw [← hxy]; exact (Option.some_get (hall x.1 x.2)).symm⟩
   · rintro ⟨x, hx, hfx⟩
     exact ⟨⟨x, hx⟩, Finset.mem_attach _ _, by rw [Option.get_of_mem (hall x hx) hfx]⟩
-
-/-- **Inversion.** If the element map has a left inverse on its image, the set image
-    inverts too. This is (R) lifted from elements to sets. The left inverse makes the map
-    injective, so no two elements merge, and the image of the image is the source. -/
-theorem setImage_inv {α β : Type} [DecidableEq α] [DecidableEq β]
-    {f : α → Option β} {g : β → Option α} {S : Finset α} {T : Finset β}
-    (hfg : ∀ x y, f x = some y → g y = some x)
-    (h : setImage f S = some T) : setImage g T = some S := by
-  refine setImage_eq ?_ ?_
-  · intro y hy
-    obtain ⟨x, hx, hfx⟩ := (mem_setImage h y).mp hy
-    rw [hfg x y hfx]; rfl
-  · intro x
-    constructor
-    · intro hx
-      obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (setImage_some h x hx)
-      exact ⟨y, (mem_setImage h y).mpr ⟨x, hx, hy⟩, hfg x y hy⟩
-    · rintro ⟨y, hy, hgy⟩
-      obtain ⟨x', hx', hf'⟩ := (mem_setImage h y).mp hy
-      rw [hfg x' y hf'] at hgy
-      cases Option.some.inj hgy
-      exact hx'
 
 /-- One failing element sinks the image. -/
 theorem setImage_none_of {α β : Type} [DecidableEq β] {f : α → Option β} {S : Finset α}
@@ -419,11 +372,6 @@ theorem MapOf.at_union {α : Type} (m m' : MapOf α) (k : String) :
     rw [MapOf.at_none fun h => hk (Finset.mem_union.mpr (Or.inl h)),
       MapOf.at_none fun h => hk (Finset.mem_union.mpr (Or.inr h))]; rfl) k
 
-/-- **The union is associative**, on the nose. -/
-theorem MapOf.union_assoc {α : Type} (m₁ m₂ m₃ : MapOf α) :
-    (m₁.union m₂).union m₃ = m₁.union (m₂.union m₃) :=
-  MapOf.ext_at fun k => by simp only [MapOf.at_union, Option.or_assoc]
-
 /-- The entries of a map at the names where `P` holds. -/
 def MapOf.keep {α : Type} (m : MapOf α) (P : String → Bool) : MapOf α :=
   MapOf.ofFun m.keys fun k => (m.at k).filter fun _ => P k
@@ -457,17 +405,5 @@ theorem MapOf.at_map {α β : Type} (g : α → β) (m : MapOf α) (k : String) 
 theorem MapOf.map_union {α β : Type} (g : α → β) (m m' : MapOf α) :
     (m.union m').map g = (m.map g).union (m'.map g) :=
   MapOf.ext_at fun k => by simp only [MapOf.at_map, MapOf.at_union, Option.map_or]
-
-/-- **The product of two sums of records**: every record of the first beside every record of the
-    second, outer over the first. It distributes over each sum by construction. -/
-def MapOf.prod {α : Type} (A B : List (MapOf α)) : List (MapOf α) :=
-  A.flatMap fun a => B.map a.union
-
-/-- **The product is associative**, on the nose and in order. -/
-theorem MapOf.prod_assoc {α : Type} (A B C : List (MapOf α)) :
-    MapOf.prod (MapOf.prod A B) C = MapOf.prod A (MapOf.prod B C) := by
-  simp only [MapOf.prod, List.flatMap_assoc, List.flatMap_map, List.map_flatMap, List.map_map]
-  congr 1; funext a; congr 1; funext b; congr 1; funext c
-  exact MapOf.union_assoc a b c
 
 end Calculus

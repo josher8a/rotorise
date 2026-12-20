@@ -298,12 +298,6 @@ def Attr.nestingL : List Attr → Nat
 
 end
 
-/-- **`𝔸` as a store with a nesting bound has it.** The `Attr` above is what the calculus
-    writes into; this is the subset a store accepts when it nests at most `bound` document
-    types. Everything else in `𝔸` is exact, so this predicate is the whole of the difference —
-    and `ran(e) ⊆ 𝔸` is only the guarantee it reads as when the two agree. -/
-def Attr.Storable (bound : Nat) (a : Attr) : Prop := Attr.nesting a ≤ bound
-
 /-- **The caller carrier is the stored carrier.** DynamoDB has one datum shape, `Attr`, and
     `Value` names that shape at the caller side. No law reads a difference between the two
     sides, so the two sides hold one type, and a codec is a partial map of `Attr` to itself.

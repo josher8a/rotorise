@@ -39,21 +39,6 @@ theorem Closed.soundCore {α : Table} {t : Closed} (hty : t.Typed α) (hob : t.O
     LawfulCore (t.meaning α) :=
   Alg.Scoped.Closed.soundCore _ t.scope hty hob t.root
 
-/-- **A typed closed codec is on its carrier**: it writes and reads only values of its held set. -/
-theorem Closed.carrier {α : Table} {t : Closed} (hty : t.Typed α) (hob : t.Obligations α) :
-    Carrier (t.meaning α) := by
-  have e := congrArg Alg.Codec.T (Alg.SSys.sol_eq (R := Alg.Scoped.TStep (Alg.tables dynSyn.o α dynTableA))
-    (depth := Alg.Mean.d) t.scope t.root
-    (c := ⟨fun v => ((t.meaning α).e v).isSome = true, none, (t.meaning α).f⟩) (fun _ => rfl) rfl rfl)
-  refine ⟨fun {v a} he => ?_, fun {a v} hp => ?_⟩
-  · exact (congrFun e v).mpr (Option.isSome_iff_exists.mpr ⟨a, he⟩)
-  · exact (congrFun e v).mpr (Option.isSome_iff_exists.mpr ⟨a, (Closed.sound hty hob).canon hp⟩)
-
-/-- **The rule `(alternate reader)`** over a typed closed codec keeps the three core laws. -/
-theorem Closed.extendRead_lawfulCore {α : Table} {t : Closed} (hty : t.Typed α)
-    (hob : t.Obligations α) (r : Attr → Option Value) : LawfulCore ((t.meaning α).extendRead r) :=
-  Alg.LawfulCore.extendRead (Closed.sound hty hob).core
-
 /-- **A closed codec of one entry**: one scope of one entry. -/
 def Closed.one (t : Scoped.Term 1 0) : Closed :=
   ⟨1, fun i => match i with | ⟨0, _⟩ => t, 0⟩

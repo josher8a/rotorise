@@ -58,13 +58,7 @@ layer's. Here it sits at `Attr.depth`.
 The aliases give the names that callers write in full; field notation (`h.mono`, `h.trans`)
 reaches the generic lemmas through the abbreviation. -/
 
-/-- Two codecs agree on every input of depth at most `d`, on both sides. -/
-abbrev AgreeLe (d : Nat) (c₁ c₂ : Codec) : Prop := Alg.AgreeLe Attr.depth d c₁ c₂
-
 namespace AgreeLe
-/-- Every input has depth at least one, so any two codecs agree below depth zero. -/
-theorem zero (c₁ c₂ : Codec) : AgreeLe 0 c₁ c₂ :=
-  Alg.AgreeLe.zero Attr.depth_pos c₁ c₂
 
 end AgreeLe
 
@@ -75,15 +69,6 @@ export Alg (agreeLe_altCodec)
 A container reads its element codecs one layer down, so it turns agreement below `d` into
 agreement below `d + 1`. A sum, a restriction and a relabelling read the same input, so they
 keep the depth. -/
-
-/-- A `list` reads each element one layer down, so it turns agreement below `d` into agreement
-    below `d + 1`. -/
-theorem agreeLe_listCodec {d : Nat} {pre₁ pre₂ suf₁ suf₂ : List Codec}
-    {sp₁ sp₂ : Option Codec} (hpre : List.Forall₂ (AgreeLe d) pre₁ pre₂)
-    (hsp : Option.Rel (AgreeLe d) sp₁ sp₂) (hsuf : List.Forall₂ (AgreeLe d) suf₁ suf₂) :
-    AgreeLe (d + 1) (listCodec pre₁ sp₁ suf₁) (listCodec pre₂ sp₂ suf₂) :=
-  Alg.agreeLe_listCodec (sL := lS)
-    (fun _ _ hx => Nat.succ_le_succ (Attr.depth_le_depthL hx)) hpre hsp hsuf
 
 /-- An element of a wire set is one layer below the set. -/
 theorem setElem_depth {x X : Attr} (h : setElem x X) : Attr.depth x + 1 ≤ Attr.depth X := by

@@ -11,8 +11,8 @@ definition it touches.
 | `Calculus/Alg/Codec.lean` | The generic layer starts here, in the namespace `Calculus.Alg`. The record `Codec` and its laws `Lawful`/`LawfulCore` over carriers `V`, `A` and `M`, with the member of an attribute as a parameter of `Lawful`. The module imports nothing |
 | `Calculus/Alg/Combinators.lean` | `restrict`, `through`, `extendRead`, `fiberCodec`, the union by the first admitter (`select`, `altCodec`), the side conditions (`Carrier`, `IsoCancels`, `ReadsCoherently`), and the law of each, over any carriers |
 | `Calculus/Alg/Relations.lean` | `Sub` (graph inclusion and the information order), `Codec.Equiv`, the meet of the order (`Codec.meet`), the value order on held sets (`VSub`) with its laws (`vsub_altCodec_left`, `vsub_altCodec_right`, `vsub_of_sub`, `vsub_meet`, `vsub_iff_meet`), the laws of the join (`lawful_altCodec`), over any carriers |
-| `Calculus/Alg/Lists.lean` | `traverse` and its laws off the pivot `traverse_eq_some`, the `filter` facts, and `carriedCodec` with its instance at a traversal, `entrywise` (`lawful_entrywise`), over any carriers |
-| `Calculus/Alg/Positions.lean` | The positional theory: `align`, `slots`, `alignL`, `slotsL`, the zip laws, `tuple_retract` and `list_retract`, over any carriers |
+| `Calculus/Alg/Lists.lean` | `traverse` and its laws off the pivot `traverse_eq_some`, the `filter` facts, and `carriedCodec`, over any carriers |
+| `Calculus/Alg/Positions.lean` | The positional theory: `align`, `slots`, `alignL`, `slotsL`, the zip laws and `list_retract`, over any carriers |
 | `Calculus/Alg/Maps.lean` | `funImage` and `setImage` over any key type, `FieldSem` and `RestSem`, and the keyed map `MapOf`, which keeps the namespace `Calculus` so that field notation reaches its extensions |
 | `Calculus/Alg/Containers.lean` | `listCodec` and `objectCodec` over the list and keyed-map prisms of a universe, with their laws and carriers |
 | `Calculus/Alg/Recursion.lean` | `AgreeLe` and `lawful_of_approx` over one depth function of the carrier, and the agreement lemmas of the combinators |
@@ -32,7 +32,7 @@ definition it touches.
 | `Calculus/Dynamo/Alg/Codec.lean` | `Codec`, `Lawful` (a canonical partial bijection) and `LawfulCore` as abbreviations of the generic record and laws at `Value`, `Attr` and `Member`, and the aliases of the generic combinators |
 | `Calculus/Dynamo/Alg/DerivedKey.lean` | The derived key as a codec of the model: `join` and `split` over the segments and one separator, the refutation `prefix_without_separator` of a prefix law for a partial key without its trailing separator, the segments of a component and the boundary rule `boundary`, which the key builder follows against the length of the spec and the parts that a depth leaves, and the null arm as `Codec.empty` |
 | `Calculus/Dynamo/Alg/Prisms.lean` | The entry point of the certified combinator algebra, opening with `Ctor` — a constructor as a partial iso onto its image, the prism of the specification. Each ground codec is `fiberCodec`, the identity on the fiber of its member, and the bases share its one lawfulness proof. Then `through`/`restrict` (iso/prism) and `extendRead` (alternate reading). `Ctor`, `fiberCodec` and the three wrappers are stated generically in `Alg/Combinators.lean`; this file instantiates them at the DynamoDB carriers |
-| `Calculus/Dynamo/Alg/Products.lean` | `carriedCodec` — a payload map carried by one prism, the shape underneath every product: `entrywise` is it at a traversal (`array`, `record`), `tupleCodec` it at `align` + a traversal over `slots`, the codec row a shape assigns to a row of *n* positions, which is what makes alignment depend on length alone. `setCodec` is argued on its own. `carriedCodec` and `entrywise` are stated generically in `Alg/Lists.lean`, and `align` and `slots` in `Alg/Positions.lean`; this file instantiates them at the DynamoDB carriers |
+| `Calculus/Dynamo/Alg/Products.lean` | `carriedCodec` — a payload map carried by one prism, the shape underneath every product. `setCodec` is argued on its own. `carriedCodec` is stated generically in `Alg/Lists.lean`, and `align` and `slots` in `Alg/Positions.lean`; this file instantiates them at the DynamoDB carriers |
 | `Calculus/Dynamo/Alg/Objects.lean` | The field table as a map rather than a row, and the object taken apart through it. `objectCodec` is cashed as an equation by `objectCodecCore_eq` rather than argued on its own |
 | `Calculus/Dynamo/Alg/Sums.lean` | `altCodec` (the sum, resolved by the first admitter) |
 | `Calculus/Dynamo/Alg/Carriers.lean` | One `Carrier` lemma per combinator, so the judgement's held-set index is the domain of the pair |
@@ -41,21 +41,21 @@ definition it touches.
 | `Calculus/Dynamo/Lang/Term.lean` | The DynamoDB signature: `Pred`, `SetElem`, the primitives `Ground` with `groundCodec`, the formers `dList`, `dMap` and `dSet`, `dynSyn` and `dynSem`, the stored table `dynTableA`, and the abbreviations `Table` and `Word` at `dynSyn` |
 | `Calculus/Dynamo/Alg/Recursion.lean` | The depth of a datum (`Attr.depth`), `AgreeLe` at that depth, and each container keeps agreement one layer down |
 | `Calculus/Dynamo/Lang/Scope.lean` | The closed codec of DynamoDB `Closed`: one flat scope over the term container, and a root entry. Its meaning `Closed.meaning` at a caller table is the solution of that scope at the root, and the read row `Closed.AdmA` is the domain of the read of the meaning |
-| `Calculus/Dynamo/Lang/ScopeSound.lean` | The judgement `Closed.Typed` and the obligations `Closed.Obligations` of a closed codec at the DynamoDB tables, the theorem `Closed.sound`, the carrier bridge `Closed.carrier` (a typed closed codec writes and reads only values of its held set), and `Closed.extendRead_lawfulCore` |
-| `Calculus/Dynamo/Lang/ScopeRetract.lean` | `Closed.meaning_core`: the maps of the core of the meaning are the maps of the meaning, from `Closed.soundCore`. The instances `kidsClosed_core` (one recursive entry), `petStore_core` (two names that reach each other) and `aliasClosed_core` (an alias above every guard) each have a control that the kernel decides |
-| `Calculus/Dynamo/Lang/Equations.lean` | `union` associativity, which needs none of the conditions that the specification states (`equiv_altCodec_assoc`). The other "Hold" nodes of the specification's equations are the combinator rows of `Codec.Equiv` (the specification's `≡`) in `Alg/Relations.lean` (`held`'s identity `equiv_through_id`, `Codec.extendRead` with its own reader as the alternate reader and `≈` on `Can(c)`, `union` of one and its commutativity) and the term rows of `ScopeEquations.lean`. The null-point node went with the wrapper: the point is a union option, so idempotence is the union's |
-| `Calculus/Dynamo/Lang/ScopeEquations.lean` | The rows of `≡` that read a term, over the codec of a scope term: `held`'s composition (`Scoped.equiv_held_comp`; its identity is `equiv_through_id` at the codecs, because a `held` of the empty word has no term), `refine`'s meet and full case (`Scoped.equiv_refine_meet`, `Scoped.equiv_refine_full`), and wrapper member preservation (`Scoped.optional_μ`, `Scoped.held_μ`, `Scoped.refine_μ`) |
+| `Calculus/Dynamo/Lang/ScopeSound.lean` | The judgement `Closed.Typed` and the obligations `Closed.Obligations` of a closed codec at the DynamoDB tables, the theorem `Closed.sound`, the carrier bridge `Closed.carrier` (a typed closed codec writes and reads only values of its held set) |
+| `Calculus/Dynamo/Lang/ScopeRetract.lean` | `Closed.meaning_core`: the maps of the core of the meaning are the maps of the meaning, from `Closed.soundCore` |
+| `Calculus/Dynamo/Lang/Equations.lean` | `union` associativity, which needs none of the conditions that the specification states (`equiv_altCodec_assoc`). The other "Hold" nodes of the specification's equations are the combinator rows of `Codec.Equiv` (the specification's `≡`) in `Alg/Relations.lean` (`Codec.extendRead` with its own reader as the alternate reader and `≈` on `Can(c)`, `union` of one and its commutativity) and the term rows of `ScopeEquations.lean`. The null-point node went with the wrapper: the point is a union option, so idempotence is the union's |
+| `Calculus/Dynamo/Lang/ScopeEquations.lean` | The rows of `≡` that read a term, over the codec of a scope term: wrapper member preservation (`Scoped.optional_μ`, `Scoped.held_μ`, `Scoped.refine_μ`) |
 | `Calculus/Dynamo/Alg/Opaque.lean` | `opaque` as the identity codec `Alg.idCodec`, with `lawful_opaq` and `carrier_opaq`; the union of everything self-identifying (`opaqUnfoldClosed`) is a theorem in `ScopeUniversal.lean` |
 | `Calculus/Dynamo/Lang/ScopeHeldSet.lean` | `T` as an identity: `Closed.typed_T_identity` ((A) at every entry of a typed closed codec, from `TOp.rule_T` at every operation) |
-| `Calculus/Dynamo/Alg/Continuity.lean` | `Sub` as the information order that any ccpo must extend, and first-match resolution monotone (`selectF_mono_list`) and continuous (`selectF_continuous_list`) under the obligation that every admitter agrees |
-| `Calculus/Dynamo/Witness/Nesting.lean` | **The one place `𝔸` is bigger in the model than in the store.** `Attr.Storable` (`Domain.lean`) is the nesting bound of the store, a parameter, counting `L` and `M` only — a different function from `Attr.depth`, which is a termination measure and charges a wire set a layer. The ground fragment writes nesting `0`, containers add exactly one, and `Closed.not_storable_of_typed` (`ScopeNesting.lean`) exhibits a **typed** closed codec whose encoding the store refuses: the bound is absent from the rules of the judgement rather than a premise someone failed to discharge |
-| `Calculus/Dynamo/Lang/Store.lean` | The DynamoDB port: `DynamoDB.maxNesting` instantiates the nesting bound at the store's 32 levels; `decimalCodec` over `Numeral.Stored` and its `SurvivesStore` instance, `not_survivesStore_numberCodec`, the numeral-domain report (`decimal_writes_stored`/`decimal_reads_stored` with worked boundary cases) |
+| `Calculus/Dynamo/Alg/Continuity.lean` | `Sub` as the information order that any ccpo must extend |
+| `Calculus/Dynamo/Witness/Nesting.lean` | **The one place `𝔸` is bigger in the model than in the store.** The ground fragment writes nesting `0`, and containers add exactly one |
+| `Calculus/Dynamo/Lang/Store.lean` | The DynamoDB port: `DynamoDB.maxNesting` instantiates the nesting bound at the store's 32 levels; `decimalCodec` over `Numeral.Stored`, the numeral-domain report (`decimal_reads_stored` with worked boundary cases) |
 | `Calculus/Dynamo/Lang/Adapters.lean` | `Numeral.Normal`/`Numeral.Stored`, the text adapter `numeralOfStoredText`/`textOfNumeral`, and the table of the library `libTable` |
 | `Calculus/Dynamo/Lang/Universe.lean` | DynamoDB as a universe: `dynPrimAdm`, `ground_selfdual`, `dynLeaf`, `dynShapes` and `Ω_topLaws`, with the lemmas on literals and sets that they read |
 | `Calculus/Dynamo/Lang/Clause.lean` | The data of a clause: `Pin`, `NameSpec`, `AltClause` with `altsSub` and `litSubAt`, and the conditions of a precondition `Cond` with `readPath` |
 | `Calculus/Dynamo/Witness/Refutations.lean` | The six "Do not hold" nodes of the specification's equations, all settled: `Closed.not_equiv_union_array`, `Closed.not_equiv_tupleTail_tuple` and `Closed.not_equiv_tupleTail_array`, `Closed.not_equiv_refine_held` and `Closed.not_equiv_union_extend` in `ScopeRefutations.lean`, `legacy_breaks_MP` for an alternate reader, `e_comp_p_ne_id`, plus `optional` nesting, which the syntax rules out, and `set(union(…))`, which the DynamoDB set obligation refuses (`Scoped.setElem_union_refused`) |
 | `Calculus/Axioms.lean` | `#assert_axioms`, and the headline theorems run through it — the advertised axiom base (`propext`, `Classical.choice`, `Quot.sound`; **no `sorryAx`**) as a build error rather than a claim in prose |
-| `Calculus/Dynamo/Witness/ScopeDischarge.lean` | The host's recursive schema for JSON as a closed codec (`jsonClosed`), lawful through `Closed.sound` (`Closed.lawful_json`), and each shape that the guard refuses as a graph with no stratified form |
+| `Calculus/Dynamo/Witness/ScopeDischarge.lean` | The host's recursive schema for JSON as a closed codec (`jsonClosed`), lawful through `Closed.sound`, and each shape that the guard refuses as a graph with no stratified form |
 | `Calculus/Dynamo/Analysis/ScopePath.lean` | The frontier of a path into a closed codec and narrowing at DynamoDB, as vectors that reduce in the kernel: the store refuses a segment, and an entry that a cycle returns to is one entry. `Closed.narrowC_law` is the narrowing law at DynamoDB |
 | `Calculus/Dynamo/Analysis/ScopePrecondition.lean` | The precondition of a closed clause as data for the store: a conjunction of `in`, `type` and `exists` tests at paths into the item. `Closed.preconditionOfC` reads the stored view of the clause and states the precondition exactly or refuses (`Closed.preconditionOfC_exact`), and `Closed.narrow_law_precondition` is the narrowing law with the precondition in place of the admission |
 | `Calculus/JSON/Carrier.lean` | The carrier `Json` of the second universe, and the decidable equality of `Json` |
@@ -116,34 +116,29 @@ meaning to it).
   entry of the scope is a body that reads the entries. The meaning is the solution of that scope. The guard `Flat.Guarded` puts each entry under a
   `down` and no entry under a `wall`, and a guarded system is contractive
   (`contractive_of_guarded`). The graph that the host prints for a closed codec has no leaf
-  under a wall, and the guard of the graph is `graphGuard`. A graph that `graphGuard` refuses has
-  no stratified form (`graphGuard_of_rename`, `SSys.graphGuard`). From
+  under a wall, and the guard of the graph is `graphGuard` (`SSys.graphGuard`). From
   the guard alone the solution is a fixed point (`solve_fix`), and lawful stages give a lawful
-  solution (`lawful_solve`, `System.lean`). `Continuity.lean` proves that first-match
-  resolution is monotone (`selectF_mono_list`, the `mono` obligation of a ccpo construction)
-  and continuous (`selectF_continuous_list`) under
-  the obligation that every admitter agrees, and `optBad_not_confluent` shows the obligation is
-  not free. The construction does not need that obligation, because it budgets each input.
+  solution (`lawful_solve`, `System.lean`). `optBad_not_confluent` shows that the obligation
+  that every admitter agrees is not free. The construction does not need that obligation,
+  because it budgets each input.
 - **One construction, one place — and one proof per law.** Each construction's
   definition, its two inversion lemmas, its carrier and its lawfulness sit together.
   Soundness needs only `Lawful`, so a core lemma exists only where a `Lawful` lemma or
-  the alternate reader cites it, and the two share their clauses (`tuple_retract`,
-  `set_writes`). The shape underneath is `carriedCodec`, a payload map carried by one
-  summand; `entrywise` (hence `array`, `record`), `tuple` and
+  the alternate reader cites it, and the two share their clauses. The shape underneath is `carriedCodec`, a payload map carried by one
+  summand; `tuple` and
   `object` are all instances, so the two prism halves of a codec are discharged once for all of them.
   `set` is the one product that is not, and the reason is stated where it is argued:
   its attribute side is a choice among three wire sets, not one constructor.
 - **A recursive union's compatibility is decided by orthogonality, not argued per option.**
-  A string and an array share no value and no attribute whatever the element, so the two codecs
-  agree at both orientations (`agree_string_array`). So the two options of `jsonClosed` meet
-  their obligation at every element (`obligations_jsonBody`), and the compatibility needs
+  A string and an array share no value and no attribute whatever the element, so the two options
+  of `jsonClosed` meet their obligation at every element, and the compatibility needs
   nothing from the recursive call.
 - **`N` is carried exactly, and no numeric type is axiomatized.** A target language that hands
   its own numeric type to a caller adapts that type to `WFNumeral` in the port. IEEE-754 facts
   are not this calculus's theorems, and nothing here assumes them.
 - **Semantic rule premises live beside the carrier**, not in `Typed`: the doc's
   `(held)` side condition lives in `Obligations`. The alternate-reader
-  condition is `ReadsCoherently`, which `extendRead_p_union` proves equivalent to order-freedom. Each definition has
+  condition is `ReadsCoherently`. Each definition has
   its denotation in scope.
   `Obligations` is **structural, not fuel-indexed**. The null point is not in the list either: the point is a union option,
   so what was the wrapper's honesty premise is now the sum's compatibility.
@@ -156,12 +151,9 @@ in isolation. That reading is finished and its record is in the commits, which i
 audit's findings belong: an audit is not load bearing.
 
 **One of its findings is still open, and it lives in `docs/defects.md`**: the wrapper rule
-demands a total iso where the proof consumes only the domain-restricted one. Two others closed
+demands a total iso where the proof consumes only the domain-restricted one. One other closed
 in the tree rather than on paper. The set carrier's nonemptiness and uniqueness are properties
-of its own type, so the omission the reading found is not there to state. And the commutativity
-node holds at any permutation of pairwise agreeing options, by `altCodec_perm`, which is a stronger claim
-than the node asked for: reordering the options yields the same codec rather than an equivalent
-one.
+of its own type, so the omission the reading found is not there to state.
 
 ## Do the documents still name what exists?
 
@@ -203,9 +195,7 @@ reads by equality, as the `.string` row does. Each primitive is self-dual, so `i
 the row at both orientations, and it is `dom(p)` exactly, which is what separates two disjoint
 numeric literals from each other.
 The store observation lives in the DynamoDB port. `10²¹` is written `1e+21` and handed back
-normalised, and `not_survivesStore_numberCodec` shows that `number` does not survive the
-normalisation. `Lawful.retract_through_store` is (R) asked through any transformation the store
-may apply, and `survivesStore_decimalCodec` discharges its premise for `decimal`.
+normalised.
 
 ## Building
 

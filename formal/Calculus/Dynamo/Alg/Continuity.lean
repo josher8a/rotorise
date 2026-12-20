@@ -6,9 +6,8 @@ import Calculus.Dynamo.Alg.Frontier
 
 Every least-fixpoint construction discharges a **monotonicity obligation**: unfolding may only
 add information. `altCodec` resolves by the first admitter, so growth of an option changes the
-union's answer only where two admitters disagree. Under the obligation that every admitter agrees
-(`ConfluentAt`), first-match resolution is monotone (`selectF_mono_list`) and continuous
-(`selectF_continuous_list`). A codec built to break the obligation (`optBad_not_confluent`) shows
+union's answer only where two admitters disagree. A codec built to break the obligation that every
+admitter agrees (`ConfluentAt`, `optBad_not_confluent`) shows
 that the obligation is not free.
 -/
 

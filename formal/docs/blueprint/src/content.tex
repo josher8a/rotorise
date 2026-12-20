@@ -147,14 +147,11 @@ weaker form, and the equivalence it works modulo is not a parameter a programmer
 
 \begin{corollary}[Q — stability]
 \label{cor:Q}
-\lean{Calculus.Alg.Lawful.stable}
-\leanok
 \texttt{∀\ a\ ∈\ dom(p).\ e(p(a))\ ≈c\ a}.
 \end{corollary}
 
 \begin{proof}
 \uses{cond:C,cond:R}
-\leanok
 By \rulelink{cond:C}{\textbf{(C)}}, \texttt{p(a)\ ∈\ dom(e)}. Put \texttt{t\ =\ p(a)}. By \rulelink{cond:R}{\textbf{(R)}}, \texttt{p(e(t))\ =\ t}. Substituting,
 \texttt{p(e(p(a)))\ =\ p(a)}, which is \texttt{e(p(a))\ ≈c\ a} by definition of \texttt{≈c}.
 \end{proof}
@@ -257,11 +254,10 @@ same holds with no law as a premise.
 \textbf{The store is not a quotient of the codec.} \texttt{η}, the store's own normalisation of a stored
 numeral (§3), rewrites \texttt{N}. This is the medium, and it is the calculus's one concession to something it
 does not model. A codec survives the store when \texttt{η} lies inside \texttt{ker\ p} (\texttt{SurvivesStore}), and that
-buys \rulelink{cond:R}{\textbf{(R)}} through the store (\texttt{Lawful.retract\_through\_store}). With \texttt{ker\ p} equality, the inclusion
+buys \rulelink{cond:R}{\textbf{(R)}} through the store. With \texttt{ker\ p} equality, the inclusion
 asks \texttt{η} to fix every canonical attribute. \texttt{number} writes \texttt{1.500}, which the store rewrites, so \texttt{number} does not
-survive (\texttt{not\_survivesStore\_numberCodec}). The DynamoDB port's \texttt{decimalCodec} is gated at \texttt{Stored}, the
-numerals \texttt{η} leaves alone. Its \texttt{ker\ p} is equality as well (\texttt{ker\_decimalCodec}), and it survives
-(\texttt{survivesStore\_decimalCodec}). The gate absorbs the store, and no kernel does.
+survive. The DynamoDB port's \texttt{decimalCodec} is gated at \texttt{Stored}, the
+numerals \texttt{η} leaves alone. Its \texttt{ker\ p} is equality as well, and it survives. The gate absorbs the store, and no kernel does.
 
 \begin{theorem}[a lawful codec survives the store only at a fixed point]
 \label{thm:store-heldfree}
@@ -279,8 +275,7 @@ free algebra, a fixed-width binary layout, or a memory image, as long as more th
 one \texttt{𝔸}. What removes it is one schema per store, which is a different architecture rather than a
 better encoding.
 
-\textbf{They collapse together at \texttt{opaque} alone.} \texttt{opaque} reads every attribute of \texttt{𝔸}
-(\texttt{opaqA\_total}). Its pair is the identity of the one carrier (\texttt{lawful\_idCodec}), so its
+\textbf{They collapse together at \texttt{opaque} alone.} \texttt{opaque} reads every attribute of \texttt{𝔸}. Its pair is the identity of the one carrier (\texttt{lawful\_idCodec}), so its
 \texttt{ker\ p} is equality. Its held set is every \texttt{Value}, so one \texttt{T} lives in \texttt{𝔸}, which is the
 condition the paragraph above names. \texttt{opaque} pays with \texttt{μ\ =\ ⊤}. Every term with a schema keeps one deviation at least:
 every term whose obligations hold kills the quotient and keeps partiality, and §1 is why.
@@ -620,8 +615,7 @@ condition on the graph of the scope. Each entry occurs below a list or an object
 older reader. The guard refuses an entry whose body is \texttt{ref\ 0}, and an entry whose body is
 \texttt{union(ref\ 0,\ string)}. It also refuses a \texttt{held} between an entry and its reference, because the
 conversion of a \texttt{held} can make the input deeper.
-Each refused shape is a graph with no stratified form
-(\texttt{Graph.unguarded\_no\_strat}, \texttt{Graph.option\_at\_input\_no\_strat}, \texttt{Graph.held\_on\_path\_no\_strat}).
+Each refused shape is a graph with no stratified form.
 
 \begin{theorem}[guarded recursion]
 \label{thm:guarded-recursion}
@@ -655,9 +649,8 @@ named are the whole obligation.)
 closed under the containers}, of shape
 \texttt{union(string,\ boolean,\ binary,\ ⟨NULL⟩,\ number,\ set(opaque),\ array(opaque),\ record(opaque))}.
 With one carrier, each datum identifies itself, so that union sends each datum to itself at each
-orientation. The model denotes \texttt{opaque} by the identity codec (\texttt{lawful\_opaq}), and the
-union is a theorem (\texttt{Closed.Adm\_opaqUnfold}, \texttt{Closed.AdmA\_opaqUnfold}). The held set is every
-\texttt{Value} (\texttt{Closed.opaq\_total}): a numeral is such a value, and \texttt{number\ ⇄\ N} keeps the member
+orientation. The model denotes \texttt{opaque} by the identity codec (\texttt{lawful\_opaq}). The held set is every
+\texttt{Value}: a numeral is such a value, and \texttt{number\ ⇄\ N} keeps the member
 and the digits on both halves.
 
 \textbf{\texttt{opaque} has no numeric policy.} A host whose numeric type is not exact, a binary64 float for
@@ -868,7 +861,7 @@ option writes, at the attribute that option writes.
 \begin{theorem}[the order of the options is unobservable]
 \label{thm:join-perm}
 \uses{cond:compat}
-\lean{Calculus.Alg.altCodec_perm, Calculus.Alg.altCodec_eq_join}
+\lean{Calculus.Alg.altCodec_eq_join}
 \leanok
 The meaning of a union is the join of its options, defined where the options agree at each
 orientation. Over pairwise agreeing options, a permutation of the options gives the same codec,
@@ -950,7 +943,6 @@ held-free options & every pair of terms that reach no adapter & both sit below \
 a common bound & two restrictions of one adapter & \texttt{agree\_bound} \\
 separation & two options that no input reaches both of & the certificate below (\texttt{Closed.pagree\_of\_separated}) \\
 an empty option & a pair with \texttt{never} on a side & \texttt{Closed.pagree\_never\_left}, \texttt{Closed.pagree\_never\_right} \\
-orthogonality & a recursive union whose options share no datum whatever the element, as \texttt{jsonClosed} & \texttt{agree\_string\_array}, in \texttt{obligations\_jsonBody} \\
 tag disjointness & \rulelink{rule:dunion}{\texttt{(dunion)}}, outright & the discriminator literals \\
 a slice & a sublist of a compatible union & \texttt{AltClause.pairs\_extractC} \\
 \bottomrule
@@ -1017,25 +1009,8 @@ and the obligation says that the choice did not matter. Over lawful, compatible 
 obligation holds, because each option that admits a value writes it at one attribute
 (\rulelink{thm:join-lawful}{the lawful-join Theorem}).
 
-\begin{theorem}[first-match resolution is monotone]
-\label{thm:confluent-mono}
-\uses{cond:compat}
-\lean{Calculus.Alg.selectF_mono, Calculus.Alg.selectF_mono_list}
-\leanok
-Monotone, given that the options that admit agree.
-\end{theorem}
-
-\begin{theorem}[first-match resolution is continuous]
-\label{thm:confluent-continuous}
-\uses{cond:compat}
-\lean{Calculus.Alg.selectF_continuous_list, Calculus.Alg.selectF_continuous}
-\leanok
-Continuous, and in general this needs the obligation \textbf{at each stage} too. The two-option case
-escapes it by putting the growing option first, which makes it automatically the first admitter.
-\end{theorem}
-
-These are the obligations of a least-fixpoint construction, and the model's recursion does not need
-them. \rulelink{thm:guarded-recursion}{Guarded recursion} reads each input at the stage its own depth names, so it builds
+Monotonicity and continuity of first-match resolution are the obligations of a least-fixpoint
+construction, and the model's recursion does not need them. \rulelink{thm:guarded-recursion}{Guarded recursion} reads each input at the stage its own depth names, so it builds
 no chain. The guard alone makes the stages agree past the depth of the input.
 
 \subsection{The machinery of admission}\label{the-machinery-of-admission}
@@ -1211,7 +1186,7 @@ decide a question about attributes.
 \begin{theorem}[soundness]
 \label{thm:soundness}
 \uses{cond:R,cond:C,cond:W,cond:compat,rule:union,rule:dunion,rule:opaque,rule:scope,thm:guarded-recursion}
-\lean{Calculus.Closed.sound, Calculus.Alg.Scoped.Closed.sound, Calculus.Closed.carrier}
+\lean{Calculus.Closed.sound, Calculus.Alg.Scoped.Closed.sound}
 \leanok
 Every derivable \texttt{⊢\ c\ :\ T\ ⇝\ μ}, and every \texttt{⊢\ f\ :\ T\ ⊗\ π\ ⇝\ μ}, whose obligations hold, denotes a pair
 satisfying \rulelink{cond:R}{\textbf{(R)}}, \rulelink{cond:C}{\textbf{(C)}} and \rulelink{cond:W}{\textbf{(W)}}. The obligations are each
@@ -1220,7 +1195,7 @@ satisfying \rulelink{cond:R}{\textbf{(R)}}, \rulelink{cond:C}{\textbf{(C)}} and 
 set element from the syntax, and a row that states \texttt{true} gives the square of the set (\texttt{setElemOk\_natural}). The
 dischargers of this section settle \rulelink{cond:compat}{\textbf{(Compat)}} at the declaration wherever they decide
 a pair, \rulelink{rule:dunion}{\texttt{(dunion)}} and \texttt{opaque} outright. A \rulelink{rule:scope}{\texttt{(scope)}} is a closed codec, and each
-entry owes the obligations of its scope at each stage, given that the stage before is lawful. The host's recursive schema for JSON is derived and lawful through it (\texttt{lawful\_json}).
+entry owes the obligations of its scope at each stage, given that the stage before is lawful. The host's recursive schema for JSON is derived and lawful through it.
 The theorem holds at every universe signature. A universe supplies the laws of its primitives, of its
 formers and of its top, and the generic combinators supply the rest.
 \end{theorem}
@@ -1245,8 +1220,6 @@ If \texttt{e(t)\ =\ e(t′)} then \texttt{t\ =\ p(e(t))\ =\ p(e(t′))\ =\ t′}
 \begin{lemma}[traversal]
 \label{lem:traversal}
 \uses{cond:R,cond:C}
-\lean{Calculus.Alg.entrywise, Calculus.Alg.lawful_entrywise, Calculus.Alg.carrier_entrywise}
-\leanok
 One proof shape serves every product. Let a \emph{step} be an entrywise pair
 between the entries of two lists, and lift it entrywise — defined where every entry is, positions
 preserved. If the step satisfies a law pointwise, the lift satisfies it listwise.
@@ -1254,7 +1227,6 @@ preserved. If the step satisfies a law pointwise, the lift satisfies it listwise
 
 \begin{proof}
 \uses{cond:R,cond:C}
-\leanok
 \rulelink{cond:R}{\textbf{(R)}} because
 positions re-read in place, \rulelink{cond:C}{\textbf{(C)}} because each entry re-encodes at the attribute it
 was read from, and lengths survive both directions. Keyed products need no extra clause: \texttt{M} is
@@ -1404,46 +1376,13 @@ everywhere both are defined.
 
 \subsection{Hold}\label{hold}
 
-\begin{theorem}[held(c, id, id) ≡ c]
-\label{eq:held-id}
-\uses{rule:held}
-\lean{Calculus.Alg.equiv_through_id}
-\leanok
-\texttt{held(c,\ id,\ id)\ ≡\ c}. Identity.
-\end{theorem}
-
 \begin{theorem}[isos compose]
 \label{eq:held-comp}
 \uses{rule:held}
-\lean{Calculus.Alg.equiv_through_comp, Calculus.Scoped.equiv_held_comp}
+\lean{Calculus.Alg.equiv_through_comp}
 \leanok
 \texttt{held(held(c,\ f,\ g),\ f′,\ g′)\ ≡\ held(c,\ f\ ∘\ f′,\ g′\ ∘\ g)}. Isos compose; note the
 reversal on the reading half.
-\end{theorem}
-
-\begin{theorem}[prisms meet]
-\label{eq:refine-meet}
-\uses{rule:refine}
-\lean{Calculus.Alg.equiv_restrict_meet, Calculus.Scoped.equiv_refine_meet}
-\leanok
-\texttt{refine(refine(c,\ q),\ q′)\ ≡\ refine(c,\ q\ ∩\ q′)}. Prisms meet.
-\end{theorem}
-
-\begin{theorem}[a full refinement is none]
-\label{eq:refine-full}
-\uses{rule:refine}
-\lean{Calculus.Alg.equiv_restrict_full, Calculus.Scoped.equiv_refine_full}
-\leanok
-\texttt{refine(c,\ T)\ ≡\ c} for \texttt{⊢\ c\ :\ T\ ⇝\ μ}. A refinement admitting everything is no
-refinement.
-\end{theorem}
-
-\begin{theorem}[a legacy reading that is the current one]
-\label{eq:legacy-self}
-\uses{rule:legacy}
-\lean{Calculus.Alg.equiv_extendRead_self}
-\leanok
-\texttt{extendRead(c,\ p\_c)\ ≡\ c}. An older reading that is the current one adds nothing.
 \end{theorem}
 
 \begin{theorem}[a migration agrees on the canonical set]
@@ -1470,16 +1409,6 @@ lawful current encoding only off the canonical set, and the premise it needs is 
 \leanok
 \texttt{union(c₁,\ union(c₂,\ c₃))\ ≡\ union(c₁,\ c₂,\ c₃)}. Associative, with no side condition: the first
 admitter of the nested union is the first admitter of the flat one, so nesting is flattening.
-\end{theorem}
-
-\begin{theorem}[union is commutative]
-\label{eq:union-perm}
-\uses{rule:union,cond:compat}
-\lean{Calculus.Alg.equiv_altCodec_perm, Calculus.Alg.altCodec_perm, Calculus.Alg.equiv_altCodec_swap}
-\leanok
-\texttt{union(c₁\ …\ cₙ)\ ≡\ union(c\_σ(1)\ …\ c\_σ(n))} for any permutation \texttt{σ}, over pairwise
-agreeing options. Commutative: the first-admitter rule reads declaration order, and agreement of
-the options at each orientation makes the order unobservable.
 \end{theorem}
 
 \begin{theorem}[wrappers preserve the member]

@@ -60,13 +60,13 @@ instance, and JSON is a second instance.
 | --- | --- |
 | `Alg/Codec.lean` | the record `Codec` and its laws `Lawful` and `LawfulCore`, over the carrier `V` and the members `M` |
 | `Alg/Combinators.lean`, `Alg/Relations.lean` | the combinators, the union computed by the first admitter, the order, the equivalence, and `Sub` |
-| `Alg/Lists.lean`, `Alg/Positions.lean`, `Alg/Maps.lean` | the traversal and `entrywise`, the positional theory, the image of a function over a key set, and `MapOf`, which keeps the namespace `Calculus`, with the union of two records `MapOf.union` and the product of two sums of records `MapOf.prod` |
+| `Alg/Lists.lean`, `Alg/Positions.lean`, `Alg/Maps.lean` | the traversal, the positional theory, the image of a function over a key set, and `MapOf`, which keeps the namespace `Calculus`, with the union of two records `MapOf.union` |
 | `Alg/Containers.lean`, `Alg/Recursion.lean` | `listCodec` and `objectCodec` over prisms, the pairing `objAt_union` of two closed objects, and `AgreeLe` over one depth function |
 | `Alg/Agree.lean` | agreement `Agree` at an orientation, whose two halves are the host and the dual, one lemma per combinator, and the join law of a union `altCodec_eq_join` |
 | `Lang/Term.lean` | the signature `Sig`, the syntax `Syn`, the meaning `Mean`, and the tables of adapters |
 | `Alg/System.lean` | the solution of a system of codecs, `contractive_of_guarded`, and the flat scope with `scope_solution` |
 | `Alg/Retract/` | the retract `Retract`: two decidable subsets of the carrier, a write from the first to the second, and a read back that inverts the write, with its encoding `Retract.codec`. The order by restriction, and the core `Retract.core` of a codec: the greatest retract inside the codec, whose maps are the maps of the codec exactly where the codec meets the retraction and the canonicity. |
-| `Lang/Scope.lean`, `Lang/ScopeSound.lean`, `Lang/ScopeHeldFree.lean` | the closed codec `Scoped.Closed` and its meaning, the judgement `Scoped.Typed` and `Scoped.Obligations`, `Scoped.Closed.sound`, `Scoped.Closed.meaning_sub`, and the product of closed objects `Scoped.Term.product` |
+| `Lang/Scope.lean`, `Lang/ScopeSound.lean`, `Lang/ScopeHeldFree.lean` | the closed codec `Scoped.Closed` and its meaning, the judgement `Scoped.Typed` and `Scoped.Obligations`, `Scoped.Closed.sound`, `Scoped.Closed.meaning_sub` |
 | `Lang/Universe.lean`, `Lang/ScopeDisjoint.lean` | the class `Leaf`, the one walk of the decisions (`Scoped.Row`, `Scoped.walk`) over pairs of terms, the structural disjointness decision `Scoped.disjoint` over two closed codecs with its soundness `Scoped.disjoint_sound`, the view `viewG` at an orientation, and `views_apart` |
 | `Lang/ScopeFuel.lean`, `Lang/ScopeExact.lean` | the adequacy of the fuel of the walk on a flat system, for each row that meets `Scoped.RowMono` and `Scoped.RowNever`, the witness laws `Scoped.WLaws`, the fragment `Scoped.Frag`, and the exactness `Scoped.disjoint_exact`; `Dynamo/Analysis/ScopeExact.lean` and `JSON/ScopeExact.lean` give the two universes |
 | `Lang/ScopeCompat.lean` | the compatibility decision `Scoped.compatPair` over two closed codecs under an identification of their entries, the row of agreement on the one walk, and `Scoped.compatPair_sound` |
@@ -222,8 +222,7 @@ DynamoDB names.
 **The DynamoDB meaning is the generic meaning of a closed codec.** `Closed.meaning` reads the
 solution of the scope of a closed codec at the DynamoDB tables, and `μG` reads the member of a
 graph term. A proof at DynamoDB reads `baseCodec`, `setCodec` and `listCodec` by name.
-`Scoped.interp_held` and `Scoped.interp_refine` state the rows of `held` and `refine` over a
-scope term.
+`Scoped.interp_refine` states the row of `refine` over a scope term.
 
 **A `held` carries an adapter word, and the meaning reads a table.** A word is a list of signed
 generators. The sign `true` names the converse of a generator: the pair of the generator with its
@@ -231,11 +230,7 @@ two functions swapped. A table `α` gives each generator its caller-side functio
 stored-side function, and the meaning of a closed codec reads the tables of the two absolute sides.
 `TableAt.word` interprets a word by composition, with the first letter outermost on the caller
 side.
-The empty word is the identity at every table. The pair of two words in sequence is the composite
-of the two pairs (`TableAt.word_append`). So two nested `held`s are one `held` of the concatenated
-word, under a `refine` by the inner caller-side restriction (`Scoped.equiv_held_comp`). The dagger
-of a word (`Word.dagger`) reverses the letters and flips each sign. The dagger law states that the
-pair of the dagger is the pair of the word, swapped (`Table.word_dagger`). A `held` carries one
+The empty word is the identity at every table. A `held` carries one
 absolute side `s` and a non-empty word at `s`. The other side has no adapter and no restriction.
 A `held` with the empty word has no representation, and a restriction with no adapter is a
 `refine`. A two-sided adapter is two nested `held`s (`held1_nest`). The obligation of a `held` is
@@ -357,7 +352,7 @@ premises only.
 | A premise that is | goes in | consumed by |
 | --- | --- | --- |
 | decidable from the term | `Scoped.Typed` | the judgement itself |
-| about what a codec does: its write half, its read half, an iso, a resolution | `Scoped.Obligations`, as the compatibility of a union and `IsoCancels` are (`TOp.obl`) | `Scoped.Closed.sound`, and `Closed.extendRead_lawfulCore` through `Closed.sound` |
+| about what a codec does: its write half, its read half, an iso, a resolution | `Scoped.Obligations`, as the compatibility of a union and `IsoCancels` are (`TOp.obl`) | `Scoped.Closed.sound` |
 | about what a migration keeps: the predicate of a `refine`, the member of a set element, the outer domain of a stored `held` | `Scoped.ObligationsCore`, as `MigKeeps` (`TOp.oblCore`) | `Scoped.Closed.soundCore` |
 | about what the solution writes: the constant of a fill slot | `Scoped.Closed.ObligationsCore`, as `TOp.fills`, owed at the solution through `Fills`, and at each node of a closed graph | `Scoped.Closed.soundCore` |
 | a rule of one universe on a set element | the bridge row `setElemOk`, which reads `μG` and `νG` from the syntax | `setElemOk_natural`: a row that states `true` gives the square of the set |
@@ -368,7 +363,7 @@ the member that its two terms agree on. Two inductions read the one rule table.
 the host, canon at the dual) and writes, for every typed closed codec whose obligations hold. At a
 `legacy`, the obligation is that the stored reader adds no pair. `Scoped.Closed.soundCore` proves
 `LawfulCore` for every typed closed codec whose core obligations hold, with a `legacy` at any
-depth. A `legacy` owes no core obligation. A fill is typed: its slot holds the held set of a required slot, because the write refuses absence. Its typing is that the slot codec writes the constant, owed at the solution, because a stage below the solution can lose a write. The full laws refuse a fill (`TOp.obl`): a fill reads absence as its constant, so the read is no inverse (`fillClosed_not_obligations`). A union owes the agreement of its options at the host
+depth. A `legacy` owes no core obligation. A fill is typed: its slot holds the held set of a required slot, because the write refuses absence. Its typing is that the slot codec writes the constant, owed at the solution, because a stage below the solution can lose a write. The full laws refuse a fill (`TOp.obl`): a fill reads absence as its constant, so the read is no inverse. A union owes the agreement of its options at the host
 and at the dual, as the host's `union` asks. The obligation states that the join of the options
 exists. Without the write half, a typed union reads the order of its options (`altCodec_order`). A constructor that reads an observation of the stored
 value owes the obligation that the migration `Codec.mig` keeps that observation (`MigKeeps`): the
@@ -408,11 +403,9 @@ element is an entry, so it keeps the core laws at the solution, and the obligati
 at each stage, so the element keeps each member at the solution (`Closed.migKeeps_set`).
 
 An alternate reader is `Codec.extendRead` at the codec layer. Its read passes only what the current
-codec writes, so `Closed.extendRead_lawfulCore` proves `LawfulCore` for it over a typed closed
-codec that meets its obligations, with no premise. `ReadsCoherently` is the coherence of the alternate reader:
+codec writes. `ReadsCoherently` is the coherence of the alternate reader:
 where both readers read an attribute, and the current codec can write the older answer, the two
-answers agree. `extendRead_p_union` proves the premise equivalent to order-freedom: the first-match
-presentation equals the order-free union of `p` and the gated `r`.
+answers agree.
 
 Choosing wrong is not a build error. A semantic premise in `Scoped.Typed` makes the judgement
 undecidable; a syntactic premise in `Scoped.Obligations` becomes a burden every caller carries.
@@ -448,14 +441,11 @@ stage its own depth names.
 **The guard is a checked condition on the graph.** `Flat.Guarded` asks that each entry occurs
 below a container and below no `held` and no older reader. The guard of a graph, `Graph.guarded`, is
 `graphGuard`: no leaf under a wall, and no cycle of unguarded edges. The graph that the host prints for a
-closed codec has no leaf under a wall. The graph form of a stratified system passes `graphGuard` under each
-renaming of its entries (`graphGuard_of_rename`, `SSys.graphGuard`). So a graph that `Graph.guarded` refuses
-has no stratified form. The guard refuses two shapes, and each is a graph with no stratified form:
+closed codec has no leaf under a wall (`SSys.graphGuard`). The guard refuses two shapes:
 
-- an entry that reads its own input, as an entry whose body is `ref 0`
-  (`Graph.unguarded_no_strat`) or `union [ref 0, string]` (`Graph.option_at_input_no_strat`).
+- an entry that reads its own input, as an entry whose body is `ref 0` or `union [ref 0, string]`.
   The stages of such a term never grow;
-- a `held` between an entry and its reference (`Graph.held_on_path_no_strat`). The caller-side
+- a `held` between an entry and its reference. The caller-side
   function of a `held` can make the input deeper, so a container on the path does not bound the
   depth.
 
@@ -479,17 +469,15 @@ these.
 **Soundness runs over the scope.** `Scoped.Closed.Obligations` asks the obligations of the scope at
 each stage of its normal form, given that the stage before is lawful. `sound_term` proves
 `Lawful` for a term of a scope whose entries are lawful, and `lawful_strat` carries the laws to
-the solution (`Scoped.Closed.sound`). An entry of the solution has its write domain as its held set
-(`SSys.sol_eq`), so the held-set theorems stay closed.
+the solution (`Scoped.Closed.sound`).
 
 **`opaque` is the identity.** With one carrier, each datum identifies itself, so the union of
 everything self-identifying (`opaqUnfoldClosed`) sends each datum to itself. `opaque` denotes the identity
-codec `Alg.idCodec`, and it owes no compatibility and no contraction. The union is a theorem:
-`Closed.Adm_opaqUnfold` and `Closed.AdmA_opaqUnfold` state that the union admits what `opaque` admits.
+codec `Alg.idCodec`, and it owes no compatibility and no contraction.
 
 **A held-free closed codec is a restriction of `opaque`.** An adapter reads its argument through
 caller code: a `held`, an older reader, or an object with a fill slot. A closed codec is held-free
-(`Closed.HF`) where its root reaches no adapter on its graph (`belowTop`). Such a codec writes only what `opaque` writes (`Closed.confluence_W`), and reads only what `opaque`
+(`Closed.HF`) where its root reaches no adapter on its graph (`belowTop`). Such a codec reads only what `opaque`
 reads (`Closed.confluence_R`). A `held` re-indexes the values of the caller, so
 the inclusion does not reach a `held`.
 
@@ -651,7 +639,7 @@ so a `fill(...)` slot lies below only a slot of the same fill value. `narrow(...
 pattern that no option fits is an answer: the extraction is `never`, and the exclusion is the whole
 codec. The extraction of `never` is `never`. A pattern that holds a refinement is a refusal, because
 no function decides whether an option lies inside a predicate. An object with a union at a field is
-the union of the objects (`Term.product_join`), and a fixed list is the same product over its
+the union of the objects, and a fixed list is the same product over its
 positions. The slice goes into that field or position, and the result stays compact, as the Extract
 of TypeScript reads it. An option with a union at a field keeps the part of the union that fits the
 pattern, in place. So the extraction has no option that the original lacks. The rejection has one
@@ -817,7 +805,7 @@ so two terms that share no stored attribute pass with no second test.
 **An alternate reader is a retraction, and no partial isomorphism.** `Lawful` is the inverse law at
 both orientations, so a lawful codec is a partial isomorphism. `LawfulCore` keeps the retraction
 `p ∘ e = id` where `e` is defined, and asks only that each value that the codec reads is writable.
-An alternate reader meets `LawfulCore` (`Closed.extendRead_lawfulCore`). The inverse law at the
+The inverse law at the
 dual breaks at each attribute that the stored term reads and the current term does not write: the
 current term writes that value as another attribute, so two attributes read as one value. The
 read halves of the two terms join, and the write half is the write half of the current term. The
@@ -873,20 +861,15 @@ takes the slot's behavior at the orientation (`absentOf`). The product runs over
 and the present names (`objP`), and its inverse law is the inverse law of each slot (`objP_inv`).
 The payload map `objAt` is that product, for every table. A fill reads an absent name as its
 constant and the write sends the constant to a present name, so a fill is not an inverse: the
-inverse law holds for a table with no fill (`noFill`). The core laws hold for a table whose fill
-slots write their constants (`FillWrites`). A table that reads and writes no map meets every law
-whatever its fill, so neither premise is necessary (`lawful_fillEmptyTable`).
+inverse law holds for a table with no fill (`noFill`).
 
 **A product of two closed objects reads each name through the factor that declares the name.** A
 closed object refuses a name that it does not declare. So where two closed objects declare disjoint
 names, the payload map of the merged table is the pairing of the two payload maps (`objAt_union`).
 The merge is the union of two records (`MapOf.union`), the left value first at a shared name, so the
 merge is associative with no premise. A factor is a sum of closed objects, and the product of two
-factors (`MapOf.prod`) holds each merge of an option of the first factor with an option of the
-second, outer over the first. The product is associative on terms (`Scoped.Term.product_assoc`), so
-the two nestings of three factors give one term. The term of a product is the union of the merges,
-so the meaning of a product is the join of the meanings of the merges where the merges agree
-(`Scoped.Term.product_join`). The host operation is `meet`, as TypeScript reads `A & B`: two closed
+factors holds each merge of an option of the first factor with an option of the
+second, outer over the first. The term of a product is the union of the merges. The host operation is `meet`, as TypeScript reads `A & B`: two closed
 objects at disjoint names meet as this product, and at a shared name the host meets the two fields.
 Each factor reads open, so two objects meet on the alignment of the names: a name that one factor
 declares meets the open block of the other factor, which is `opaque` where that factor is closed,
@@ -1021,8 +1004,7 @@ codecs.
 **The meaning of a union is the join of its options.** The union sends a value to a result
 exactly where some option does (`IsJoin`). The join is defined where the options agree at each
 orientation, and the first admitter is how the host computes the join (`altCodec_eq_join`). So
-over pairwise agreeing options a permutation of the options denotes the same codec
-(`altCodec_perm`), and a value that two options admit has no owner. The law reads no
+a value that two options admit has no owner. The law reads no
 lawfulness. Agreement at the dual alone does not give the join: the union of `wrOne` and `wrTwo`
 agrees at the dual (`agree_wr`), keeps the core laws, and migrates by its order (`altCodec_order`).
 
@@ -1393,19 +1375,10 @@ Each of these is a decision with a price, not a gap, and each has a witness.
 
 **The nesting bound.** `Nesting.lean` and `ScopeNesting.lean` state the one place the attribute
 algebra is larger in the model than in the store, deliberately. The list and map constructors nest
-without limit by construction, so a typed closed codec can write an attribute the store refuses,
-and `Closed.not_storable_of_typed` is the witness: a typed closed codec, a value that it writes, an
-encoding outside `Attr.Storable`. The model must be able to **state** this, because a target certified
-against a specification that cannot say it is certified against a weaker claim than its users
-read. The honest repair is not a carrier refinement, because the witness violates no premise: the
-rules do not mention depth. The indexed-family alternative is accepted by the kernel only in
-mutual form, so every list position needs a hand-rolled companion indexed alongside it, which is
-the price. `Attr.Storable` counts the two nesting constructors and is a different function from
-`Attr.depth`, which is a termination measure. Do not unify them.
+without limit by construction, so a typed closed codec can write an attribute the store refuses.
 
 **The DynamoDB set rules, outside the set algebra.** `set` is the finite-powerset lift of any
-element term, and a lawful element gives a lawful set (`SetF.lawful`). An element that meets
-`LawfulCore` and writes one member gives a set that meets `LawfulCore` (`lawfulCore_setCodec`). The
+element term, and a lawful element gives a lawful set (`SetF.lawful`). The
 set read is the image of the members, so two members that read as one value give one element. A
 write never merges two elements, because the retraction makes the write injective. Three rules of
 a stored set are DynamoDB facts and not rules of the algebra. The element types `S`, `N` and `B` and the

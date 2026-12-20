@@ -365,18 +365,6 @@ end Laws
 
 /-! ## The union is flat -/
 
-/-- **The union is flat**: a union of at least one option, with the member of its options, at any
-    position, is its options at that position. `join_flat` gives the codec and `unanimous_flat` the
-    member, so the rule `(union)` can splice an inner union. -/
-theorem union_flat {V M : Type} [DecidableEq M] (os ps qs : List (Codec V M)) (hp : ps ≠ []) :
-    altCodec (os ++ altCodec ps (unanimous (ps.map (·.μ))) :: qs)
-        (unanimous ((os ++ altCodec ps (unanimous (ps.map (·.μ))) :: qs).map (·.μ))) =
-      altCodec (os ++ ps ++ qs) (unanimous ((os ++ ps ++ qs).map (·.μ))) := by
-  rw [join_flat]
-  congr 1
-  simp only [List.map_append, List.map_cons]
-  exact unanimous_flat _ _ _ (by simpa using hp)
-
 /-! ## The carrier -/
 
 section Carrier
@@ -429,7 +417,7 @@ def Term.spliced : Term B w k → List (Term B w k)
 
 /-- The rule `(union)`, from a list of options. Each option that is a union of at least one option
     gives its options in its place, so a union holds no direct union of options, and a nested union
-    and its flattening are one term. The two mean one codec (`union_flat`). -/
+    and its flattening are one term. -/
 def Term.union (os : List (Term B w k)) : Term B w k :=
   .node (.union (os.flatMap Term.spliced).length) rfl (os.flatMap Term.spliced).get
 
@@ -476,71 +464,12 @@ section Union
 variable {B : Sig} [Mean B] (τ : (s : Bool) → TableAt B s) {w k : Nat}
   (ρw : Fin w → Mean.C B) (ρk : Fin k → Mean.C B)
 
-/-- The options that one option adds to a union mean the option, in place. -/
-theorem Term.interp_spliced (xs R : List (Mean.C B)) (t : Term B w k) :
-    altCodec (xs ++ ((t.spliced.map fun u => u.interp (TStep τ) ρw ρk) ++ R))
-        (unanimous ((xs ++ ((t.spliced.map fun u => u.interp (TStep τ) ρw ρk) ++ R)).map (·.μ))) =
-      altCodec (xs ++ t.interp (TStep τ) ρw ρk :: R)
-        (unanimous ((xs ++ t.interp (TStep τ) ρw ρk :: R).map (·.μ))) := by
-  cases t with
-  | node o h a =>
-    cases o with
-    | union n =>
-      cases n with
-      | zero => rfl
-      | succ m =>
-        have hp : ∀ f : Fin (m + 1) → Term B w k,
-            (List.ofFn f).map (fun u => u.interp (TStep τ) ρw ρk) ≠ [] := fun _ => by simp
-        have hi : (SFlat.node (TOp.union (m + 1)) h a : Term B w k).interp (TStep τ) ρw ρk =
-            altCodec ((List.ofFn a).map fun u => u.interp (TStep τ) ρw ρk)
-              (unanimous (((List.ofFn a).map fun u => u.interp (TStep τ) ρw ρk).map (·.μ))) := by
-          have gen : ∀ f : Fin (m + 1) → Term B w k,
-              altCodec (List.ofFn fun p => (f p).interp (TStep τ) ρw ρk)
-                  (unanimous (List.ofFn fun p => ((f p).interp (TStep τ) ρw ρk).μ)) =
-                altCodec ((List.ofFn f).map fun u => u.interp (TStep τ) ρw ρk)
-                  (unanimous (((List.ofFn f).map fun u => u.interp (TStep τ) ρw ρk).map (·.μ))) :=
-            fun f => by simp only [List.map_ofFn]; rfl
-          simp only [SFlat.interp, TStep_run, TOp.run]
-          exact gen a
-        rw [hi, union_flat _ _ _ (hp a), List.append_assoc]; rfl
-    | _ => rfl
-  | _ => rfl
-
-/-- **The rule `(union)` means the union of its options as written**: the splice of an inner union
-    changes no codec. -/
-theorem Term.interp_union (os : List (Term B w k)) :
-    (Term.union os).interp (TStep τ) ρw ρk =
-      altCodec (os.map fun u => u.interp (TStep τ) ρw ρk)
-        (unanimous ((os.map fun u => u.interp (TStep τ) ρw ρk).map (·.μ))) := by
-  have flat : ∀ (os : List (Term B w k)) (xs : List (Mean.C B)),
-      altCodec (xs ++ (os.flatMap Term.spliced).map fun u => u.interp (TStep τ) ρw ρk)
-          (unanimous ((xs ++ (os.flatMap Term.spliced).map fun u => u.interp (TStep τ) ρw ρk).map (·.μ))) =
-        altCodec (xs ++ os.map fun u => u.interp (TStep τ) ρw ρk)
-          (unanimous ((xs ++ os.map fun u => u.interp (TStep τ) ρw ρk).map (·.μ))) := by
-    intro os
-    induction os with
-    | nil => intro xs; rfl
-    | cons t rest ih =>
-      intro xs
-      rw [List.flatMap_cons, List.map_append, ← List.append_assoc, ih, List.append_assoc,
-        Term.interp_spliced]
-      rfl
-  have hg : ∀ (l : List (Term B w k)) {X : Type} (f : Term B w k → X),
-      List.ofFn (fun p => f (l.get p)) = l.map f := fun _ _ _ =>
-    List.ext_getElem (by simp) fun _ _ _ => by simp
-  have := flat os []
-  simp only [List.nil_append] at this
-  rw [← this]
-  simp only [Term.union, SFlat.interp, TStep_run, TOp.run]
-  exact congr (congrArg altCodec (hg _ fun u => u.interp (TStep τ) ρw ρk))
-    (congrArg unanimous ((hg _ fun u => (u.interp (TStep τ) ρw ρk).μ).trans (List.map_map ..).symm))
-
 end Union
 
 /-! ## The product of closed objects
 
 A factor of a product is a sum of closed objects, held as the list of their slot tables. The
-product of two factors is `MapOf.prod` of the two lists: each merge of a table of the first factor
+product of two factors is each merge of a table of the first factor
 with a table of the second, outer over the first. The merge is the union of the two tables, so
 the product is associative by construction, and the distribution over a sum is the construction
 itself. The meaning reads two facts: a merge of two tables with disjoint names reads each name
@@ -551,27 +480,6 @@ variable {B : Sig} {w k : Nat}
 
 /-- The closed object of a slot table: the rule `(object)` with no open block. -/
 def Term.closed (m : MapOf (ObjectSlot B w)) : Term B w k := Term.object m.keys m.get none
-
-/-- An object adds itself to a union, so a union of closed objects splices nothing. -/
-theorem Term.spliced_closed (L : List (MapOf (ObjectSlot B w))) :
-    (L.map Term.closed : List (Term B w k)).flatMap Term.spliced = L.map Term.closed := by
-  induction L with
-  | nil => rfl
-  | cons m L ih => simp only [List.map_cons, List.flatMap_cons, ih]; rfl
-
-/-- A union whose options splice nothing holds its options as written. -/
-theorem Term.union_unspliced {os : List (Term B w k)} (h : os.flatMap Term.spliced = os) :
-    Term.union os = .node (.union os.length) rfl os.get := by
-  unfold Term.union; rw [h]
-
-/-- **The term of a factor**: the union of its closed objects. -/
-def Term.product (A : List (MapOf (ObjectSlot B w))) : Term B w k := Term.union (A.map Term.closed)
-
-/-- **The product is associative on terms**: the two nestings of three factors give one term. -/
-theorem Term.product_assoc (A₁ A₂ A₃ : List (MapOf (ObjectSlot B w))) :
-    (Term.product (MapOf.prod (MapOf.prod A₁ A₂) A₃) : Term B w k) =
-      Term.product (MapOf.prod A₁ (MapOf.prod A₂ A₃)) := by
-  rw [MapOf.prod_assoc]
 
 variable [Mean B] (τ : (s : Bool) → TableAt B s)
 
@@ -593,34 +501,6 @@ theorem Term.closed_union_f {F : MapA (Mean.V (B := B)) (Mean.Mem (B := B)) Mean
     (congrArg (objAt · none o) (MapOf.map_union _ m m')).trans (objAt_union h o)
   simp only [Term.closed, Term.object, SFlat.interp, TStep_run, TOp.run, hF]
   exact congrArg (fun g => ((F.toSummand.p.out x).bind g).map F.toSummand.p.into) e
-
-/-- **The product distributes over a sum**: the product of two factors sends `x` to `y` exactly
-    where the merge of an option of the first factor with an option of the second does, when the
-    merges agree. -/
-theorem Term.product_join (A₁ A₂ : List (MapOf (ObjectSlot B w))) (ρw : Fin w → Mean.C B)
-    (ρk : Fin k → Mean.C B)
-    (hh : PAgree .host ((MapOf.prod A₁ A₂).map fun m =>
-      (Term.closed m : Term B w k).interp (TStep τ) ρw ρk))
-    (hd : PAgree .dual ((MapOf.prod A₁ A₂).map fun m =>
-      (Term.closed m : Term B w k).interp (TStep τ) ρw ρk))
-    (o : Orient) (x y : Mean.V (B := B)) :
-    ((Term.product (MapOf.prod A₁ A₂) : Term B w k).interp (TStep τ) ρw ρk).f o x = some y ↔
-      ∃ a ∈ A₁, ∃ a' ∈ A₂,
-        ((Term.closed (a.union a') : Term B w k).interp (TStep τ) ρw ρk).f o x = some y := by
-  have mem : ∀ (L : List (MapOf (ObjectSlot B w))) c,
-      c ∈ List.ofFn (fun p => ((L.map Term.closed).get p : Term B w k).interp (TStep τ) ρw ρk) ↔
-        c ∈ L.map fun m => (Term.closed m : Term B w k).interp (TStep τ) ρw ρk := fun L c => by
-    have hl : List.ofFn (fun p => ((L.map Term.closed).get p : Term B w k).interp (TStep τ) ρw ρk) =
-        L.map fun m => (Term.closed m : Term B w k).interp (TStep τ) ρw ρk :=
-      List.ext_getElem (by simp) fun i _ _ => by simp
-    rw [hl]
-  simp only [Term.product, Term.union_unspliced (Term.spliced_closed _), SFlat.interp, TStep_run,
-    TOp.run]
-  refine (altCodec_eq_join _ (fun c hc d hd' => hh c ((mem _ c).mp hc) d ((mem _ d).mp hd'))
-    (fun c hc d hd' => hd c ((mem _ c).mp hc) d ((mem _ d).mp hd')) o x y).trans ?_
-  simp only [mem, List.mem_map, MapOf.prod, List.mem_flatMap]
-  exact ⟨fun ⟨_, ⟨_, ⟨a, ha, a', ha', e⟩, ec⟩, hy⟩ => ⟨a, ha, a', ha', e ▸ ec ▸ hy⟩,
-    fun ⟨a, ha, a', ha', hy⟩ => ⟨_, ⟨_, ⟨a, ha, a', ha', rfl⟩, rfl⟩, hy⟩⟩
 
 end Product
 

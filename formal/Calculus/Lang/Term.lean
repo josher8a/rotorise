@@ -33,11 +33,6 @@ namespace Calculus.Alg
 A two-sided row of a term stores one half at each absolute side: `false` and `true`. An
 orientation reads the half of each side. -/
 
-/-- The half of a pair of side-indexed values at one absolute side. -/
-def half {X : Bool → Type} : (s : Bool) → X false → X true → X s
-  | false, a, _ => a
-  | true, _, b => b
-
 /-! ## The signature and the universe -/
 
 /-- **The signature of a universe**: the primitives, the predicates and the adapter generators at
@@ -73,9 +68,6 @@ theorem Syn.op_op (S : Syn) : S.op.op = S := rfl
 /-- The primitives of a universe. -/
 abbrev Syn.Ground (S : Syn) : Type := S.sig.Ground
 
-/-- The caller-side predicates. -/
-abbrev Syn.Pred (S : Syn) : Type := S.sig.P S.o.c
-
 /-- The stored-side predicates. -/
 abbrev Syn.PredA (S : Syn) : Type := S.sig.P S.o.s
 
@@ -85,9 +77,6 @@ abbrev Syn.Gen (S : Syn) : Type := S.sig.G S.o.c
 /-- **An adapter word**: a word over the signed generators. The sign `true` names the converse
     of the generator, the pair with its two functions swapped. -/
 abbrev Word (S : Syn) : Type := List (S.Gen × Bool)
-
-/-- **The involution of a word**: the letters in reverse order, each with its sign flipped. -/
-def Word.dagger {S : Syn} (k : Word S) : Word S := k.reverse.map fun x => (x.1, !x.2)
 
 /-! ## The formers
 
@@ -324,12 +313,6 @@ abbrev Mean.C (B : Sig) [Mean B] : Type :=
 
 instance Mean.instDecM {B : Sig} [Mean B] : DecidableEq (Mean.Mem (B := B)) := Mean.decM
 
-/-- The predicate of each absolute side is the predicate at that side of a pair. -/
-theorem Mean.eval_half {B : Sig} [Mean B] (p : B.P false) (pA : B.P true) :
-    ∀ s, Side.elim (Mean.eval false p) (Mean.eval true pA) s = Mean.eval s (half s p pA)
-  | false => rfl
-  | true => rfl
-
 
 /-- **The meaning of a universe**: the meaning of its signature. One instance serves every
     orientation, so the dual universe finds the meaning of the universe, and a lemma finds its
@@ -370,30 +353,6 @@ variable {S : Syn} [Sem S]
 /-- The codec of a primitive. -/
 abbrev ground (g : S.Ground) : S.C := Mean.ground g
 
-/-- The meaning of a caller-side predicate. -/
-abbrev eval : S.Pred → S.V → Bool := Mean.eval S.o.c
-
-/-- The meaning of a stored-side predicate. -/
-abbrev evalA : S.PredA → S.V → Bool := Mean.eval S.o.s
-
-/-- The caller-side predicate that admits every value. -/
-abbrev truth : S.Pred := Mean.truth S.o.c
-
-/-- The caller-side truth admits every value. -/
-theorem eval_truth (v : S.V) : Syn.eval Syn.truth v = true := Mean.eval_truth S.o.c v
-
-/-- The stored-side predicate that admits every attribute. -/
-abbrev truthA : S.PredA := Mean.truth S.o.s
-
-/-- The stored-side truth admits every attribute. -/
-theorem evalA_truthA (a : S.V) : Syn.evalA Syn.truthA a = true := Mean.eval_truth S.o.s a
-
-/-- The depth of a datum. -/
-abbrev d : S.V → Nat := Mean.d
-
-/-- A datum has a positive depth. -/
-theorem d_pos (v : S.V) : 0 < Syn.d v := Mean.d_pos v
-
 /-- **The top of a universe is the identity codec of its carrier**: it holds every datum and
     sends each datum to itself, so a codec below it is a partial identity. -/
 abbrev top : S.C := idCodec
@@ -431,32 +390,12 @@ def TableAt.word (α : TableAt B s) : List (B.G s × Bool) →
   | [] => (id, id)
   | x :: k => ((α.letter x).1 ∘ (α.word k).1, (α.word k).2 ∘ (α.letter x).2)
 
-/-- **A word of two words is the composite of the two pairs.** -/
-theorem TableAt.word_append (α : TableAt B s) (k k' : List (B.G s × Bool)) :
-    α.word (k ++ k') = ((α.word k).1 ∘ (α.word k').1, (α.word k').2 ∘ (α.word k).2) := by
-  induction k with
-  | nil => rfl
-  | cons x k ih => simp only [List.cons_append, TableAt.word, ih]; rfl
-
 /-- **The tables at each absolute side**, from the table at the caller side of an orientation
     and the table at its stored side. -/
 abbrev tables (o : Orient) (α : TableAt B o.c) (β : TableAt B o.s) : (s : Bool) → TableAt B s :=
   Orient.place o α β
 
 end Tables
-
-/-- **The dagger law**: the pair of the involution of a word is the pair of the word, swapped. -/
-theorem Table.word_dagger {S : Syn} [Sem S] (α : Table S) (k : Word S) :
-    α.word k.dagger = ((α.word k).2, (α.word k).1) := by
-  induction k with
-  | nil => rfl
-  | cons x k ih =>
-      have hx : α.word [(x.1, !x.2)] = ((α.letter x).2, (α.letter x).1) := by
-        obtain ⟨a, b⟩ := x
-        cases b <;> rfl
-      simp only [Word.dagger, List.reverse_cons, List.map_append] at ih ⊢
-      rw [TableAt.word_append, ih]
-      simp only [List.map_cons, List.map_nil, hx, TableAt.word]
 
 /-- A union's member: `μ` when unanimous, else `⊤` (the rule `(union)`). -/
 def unanimous {M : Type} [DecidableEq M] : List (Option M) → Option M

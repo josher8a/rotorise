@@ -115,8 +115,7 @@ Every other position answers the test:
 reads a raw `held`, a `legacy` and `opaq` as disjoint from the bottom alone. A `refine` reads through
 its inner term. So a closure over `boolean` that refuses every value is not disjoint
 from the literal `false`. The certificate reaches a `held` through its views (`Closed.viewsDisjoint`),
-and not through the test. `Closed.opaq_total` and `Closed.opaqA_total` state that `opaque` admits
-every value and every attribute. No theorem states when a `held` admits some value.
+and not through the test. No theorem states when a `held` admits some value.
 
 **What decides it.** A union that the library refuses where one option is a raw `held`, `opaque`,
 or a closure over a finite carrier, and where a caller needs the union.
@@ -184,8 +183,7 @@ certificate. A string refined by two closures that hold together nowhere admits 
 `Scoped.disjoint` does not find the pair disjoint from a string.
 
 **What the tree carries today.** The equations of a run hold up to `Codec.Equiv`:
-`equiv_restrict_meet` meets two restrictions, `equiv_through_comp` composes two adapters, and
-`Scoped.equiv_held_comp` composes two nested `held`s under a closure restriction outside them. No
+`equiv_through_comp` composes two adapters. No
 function reduces a run. `not_equiv_trans` shows that `Codec.Equiv` does not chain, so the
 equations do not compose into a normal form one step at a time.
 

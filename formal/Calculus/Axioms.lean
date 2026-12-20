@@ -168,11 +168,6 @@ transport constant, so each is guarded on its own footing. -/
 /-! The `(number)` gate and the two places the bound is forced outward. The `(literal-N)`
 rows are `(literal-N)`'s `ℓ ⊆ D`. -/
 
-/-! The kernel `ker p` and the store. `retract_through_store` is **(R)** with DynamoDB in the
-middle — the law production actually runs — and the two `decimalCodec` rows are what makes
-`Numeral.Stored` the right held set rather than a cautious one: `η ⊆ ker p` holds after the
-narrowing and fails before it. -/
-
 /-! The corollary of the codec laws that a pair has two halves: a member a codec cannot write is one it
 cannot read. The `opaque`/`NS` defect is its counterexample, and canonical reads are the only
 law that sees it — which is why it needs stating rather than following from the rest. -/

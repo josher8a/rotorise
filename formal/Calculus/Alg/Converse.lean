@@ -8,8 +8,7 @@ first function acts on the value that enters from the side, and the second on th
 to the side. `held1 s` is the one-sided `held`: the adapter with a pair at the side `s` and the
 identity at the other side, restricted at `s` by an outer codec. A two-sided adapter is two nested
 one-sided ones (`held1_nest`). `Obl1` is the obligation of the one-sided adapter: one `IsoCancelsAt`
-at its side, and the member fact where its side holds the attributes. At the side `false`, the
-one-sided `held` is the host form (`held1_host`).
+at its side, and the member fact where its side holds the attributes.
 
 The object codec reads the map payload at each orientation (`objectCodec_f`).
 -/
@@ -53,18 +52,6 @@ def held1 {M₁ : Type} (s : Bool) (c : Codec V M) (P : Codec V M₁) (w : PairA
     Codec V M :=
   refine2 (adapt2 c (PairAt.one s w)) (fun v => false != s || (P.e v).isSome)
     (fun a => true != s || (P.p a).isSome)
-
-/-- **The adapter at the side `false` is `through`**: the pair at the side `true` is the
-    identity. -/
-theorem adapt2_host (c : Codec V M) (w : PairAt V) :
-    adapt2 c (PairAt.one false w) = c.through w.1 w.2 := by
-  exact Codec.ext rfl rfl (funext fun v => congrFun Option.map_id (c.e (w.1 v))) rfl
-
-/-- **The one-sided `held` at the side `false` is the host `held`**: `through`, restricted by the
-    write domain of the outer. -/
-theorem held1_host {M₁ : Type} (c : Codec V M) (P : Codec V M₁) (w : PairAt V) :
-    held1 false c P w = (c.through w.1 w.2).restrict fun v => (P.e v).isSome := by
-  rw [held1, adapt2_host]; rfl
 
 /-- **A `held` at the side `false` writes only a value that its outer writes**: the outer restricts
     the values. -/
@@ -261,24 +248,6 @@ theorem LawfulCore.held1 {member : V → M} {M₁ : Type} {c : Codec V M} (hc : 
       cases s <;> cases t
       all_goals first | exact h.1 | exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩)
     (by cases s; exacts [fun _ _ _ _ _ => rfl, h.2])).refine2 _ _ hk
-
-/-- The adapter is on its carrier when the inner codec is, and the pair of the side `false`
-    cancels on the written values. -/
-theorem carrier_adapt2 {member : V → M} {c : Codec V M} (hc : Carrier c)
-    (hlaw : LawfulCore member c) (π : Bool → PairAt V)
-    (hfg : ∀ v, (c.e v).isSome → (π false).1 ((π false).2 v) = v) : Carrier (adapt2 c π) where
-  domE he := let ⟨_, ha, _⟩ := Option.map_eq_some_iff.mp he; hc.domE ha
-  ranP hp := by
-    obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.mp hp
-    have hT : c.T w := hc.ranP hw
-    rw [← hfg w (hlaw.canon hw)] at hT
-    exact hT
-
-/-- **The one-sided `held` is on its carrier**, from its one obligation. -/
-theorem carrier_held1 {member : V → M} {M₁ : Type} {c : Codec V M} (hc : Carrier c)
-    (hlaw : LawfulCore member c) {s : Bool} (P : Codec V M₁) {w : PairAt V}
-    (h : Obl1 member c s w) : Carrier (held1 s c P w) :=
-  carrier_refine2 (carrier_adapt2 hc hlaw _ (by cases s; exacts [h.1.2, fun _ _ => rfl])) _ _
 
 /-! ## The object codec at an orientation -/
 

@@ -468,11 +468,6 @@ theorem LawfulLe.extendRead {n : Nat} {c : Codec V M} (h : LawfulLe member depth
   writes hμ _ _ he := h.writes hμ (extendRead_e.mp he)
   sloc := extendRead_sloc h.sloc r
 
-/-- The extended read keeps the core laws. -/
-theorem LawfulCore.extendRead {c : Codec V M} (h : LawfulCore member c) {r : V → Option V} :
-    LawfulCore member (c.extendRead r) :=
-  lawfulCore_of_le (depth := fun _ => 0) fun n => (h.le n).extendRead r
-
 /-- **A union keeps the invariant** over options that agree at the read. The write reads back
     through the first reader, which the read agreement makes answer the same value. -/
 theorem LawfulLe.altCodec {n : Nat} {os : List (Codec V M)} {μA : Option M}

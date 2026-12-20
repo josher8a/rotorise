@@ -5,11 +5,7 @@ import Calculus.Dynamo.Analysis.ScopeDisjoint
 # Confluence: the payoffs of a held-free closed codec
 
 `Dynamo/Lang/ScopeHeldFree.lean` proves that a held-free closed codec is a restriction of `opaque`
-on both halves (`Closed.confluence_W`, `Closed.confluence_R`). This file holds what follows from it.
-
-The payoffs follow from one fact: `opaque` is the identity. So two held-free closed codecs that
-both write a value write one attribute (`Closed.write_agree`), and two that both read an attribute
-read one value (`Closed.read_agree`).
+on the read (`Closed.confluence_R`). This file holds what follows from it.
 
 `held` is the one operation outside the result. An adapter changes the carrier, so it is not a
 restriction of `opaque`. `Closed.held_violates_W` and `Closed.held_violates_R` are the control:
@@ -19,16 +15,6 @@ restriction of `opaque`. `Closed.held_violates_W` and `Closed.held_violates_R` a
 namespace Calculus
 
 /-! ## Payoffs -/
-
-/-- Two held-free closed codecs that both write a value write one attribute. -/
-theorem Closed.write_agree {α : Table} {s t : Closed} (hs : s.HF) (ht : t.HF) {v a b}
-    (ha : (s.meaning α).e v = some a) (hb : (t.meaning α).e v = some b) : a = b :=
-  Option.some.inj ((Closed.confluence_W hs ha).symm.trans (Closed.confluence_W ht hb))
-
-/-- Two held-free closed codecs that both read an attribute read one value. -/
-theorem Closed.read_agree {α : Table} {s t : Closed} (hs : s.HF) (ht : t.HF) {a v w}
-    (hv : (s.meaning α).p a = some v) (hw : (t.meaning α).p a = some w) : v = w :=
-  Option.some.inj ((Closed.confluence_R hs hv).symm.trans (Closed.confluence_R ht hw))
 
 /-! ## The false control: a `held` adapter is not a restriction of `opaque` -/
 
@@ -47,7 +33,7 @@ theorem Closed.oneHeld_writes :
   rfl
 
 /-- **The false control, write side.** `oneHeldClosed` writes an attribute that `opaque` does not
-    write at the same value, so `Closed.confluence_W` needs `Closed.HF`. -/
+    write at the same value. -/
 theorem Closed.held_violates_W :
     ¬ ∀ v a, (oneHeldClosed.meaning oneTable).e v = some a →
       ((Closed.one .opaq).meaning oneTable).e v = some a := fun h =>
@@ -67,7 +53,7 @@ theorem Closed.held_violates_R :
   absurd (Option.some.inj ((Closed.opaq_f oneTable .dual _).symm.trans
     (h _ _ Closed.oneHeld_reads))) (fun h => nomatch h)
 
-/-- The control of the control: `oneHeldClosed` is not held-free, so `Closed.confluence_W` does
+/-- The control of the control: `oneHeldClosed` is not held-free, so `Closed.confluence_R` does
     not apply to it. -/
 theorem Closed.not_HF_oneHeld : ¬ oneHeldClosed.HF := by decide
 

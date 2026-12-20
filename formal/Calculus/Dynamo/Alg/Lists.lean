@@ -17,7 +17,7 @@ prefer. `traverse_fst` stays because `L` really is a list.
 namespace Calculus
 
 export Alg (traverse traverse_cons traverse_eq_some traverse_length traverse_isSome_of_all
-  traverse_mem traverse_mem_input)
+  traverse_mem_input)
 
 section Traverse
 variable {α β : Type}

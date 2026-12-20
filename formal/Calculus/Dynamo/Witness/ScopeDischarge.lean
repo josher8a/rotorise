@@ -7,10 +7,7 @@ The host's recursive schema for JSON as a closed codec (`jsonClosed`), carried t
 `Closed.sound`, and the shapes that have no closed codec.
 
 A stratified system names an entry above every guard only below its own position, and below a
-wall it names no entry: the type of a stratified term holds no other leaf. The graph form of a
-stratified system passes `graphGuard` under each renaming of its entries
-(`Graph.guarded_of_stratForm`). So a shape that `graphGuard` refuses has no stratified system with
-that graph as its graph form.
+wall it names no entry: the type of a stratified term holds no other leaf.
 -/
 
 namespace Calculus
@@ -23,54 +20,6 @@ def jsonBody : Scoped.Term 1 0 :=
 
 /-- The host's schema for JSON, as a closed codec of one entry. -/
 def jsonClosed : Closed := Closed.one jsonBody
-
-/-- The entry of `jsonClosed` is typed at every environment: each operation has a rule. -/
-theorem typed_jsonBody (τ : (s : Bool) → Alg.TableAt dynSig s)
-    (ρw : Fin 1 → Codec) (ρk : Fin 0 → Codec) : ∃ T μ, Alg.Scoped.Typed τ ρw ρk jsonBody T μ := by
-  obtain ⟨T1, μ1, h1⟩ : ∃ T μ, Alg.Scoped.Typed τ ρw ρk Scoped.Term.string T μ :=
-    ⟨_, _, Alg.Scoped.Typed.node (B := dynSig) (o := .prim (Ground.base .string)) (T := Empty.elim) (μ := Empty.elim) (fun p => p.elim) rfl⟩
-  obtain ⟨T2, μ2, h2⟩ : ∃ T μ,
-      Alg.Scoped.Typed τ ρw ρk (Scoped.Term.array 0) T μ :=
-    ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) (o := .list 0 1 0) rfl⟩
-  exact ⟨_, _, Alg.Scoped.Typed.node (B := dynSig) (o := .union 2) (T := [T1, T2].get) (μ := [μ1, μ2].get)
-    (fun p => match p with
-      | ⟨0, _⟩ => h1
-      | ⟨1, _⟩ => h2) rfl⟩
-
-/-- `jsonClosed` is typed. -/
-theorem Closed.typed_json : jsonClosed.Typed α :=
-  fun i => match i with | ⟨0, _⟩ => typed_jsonBody _ _ _
-
-/-- **A string and an array agree at both orientations**, whatever the element: no attribute and
-    no value is on both. -/
-theorem agree_string_array (x : Codec) :
-    Alg.Agree .host (groundCodec (.base .string)) (arrayCodec x) ∧
-      Alg.Agree .dual (groundCodec (.base .string)) (arrayCodec x) :=
-  ⟨Alg.agree_apart fun v => by cases v <;> rfl, Alg.agree_apart fun a => by cases a <;> rfl⟩
-
-/-- The entry of `jsonClosed` meets its obligations at every environment: its two options agree. -/
-theorem obligations_jsonBody (τ : (s : Bool) → Alg.TableAt dynSig s)
-    (ρw : Fin 1 → Codec) (ρk : Fin 0 → Codec) :
-    Alg.Scoped.Obligations τ ρw ρk jsonBody := by
-  have hs := agree_string_array (ρw 0)
-  refine ⟨fun p => ?_, fun p q => ?_⟩
-  · match p with
-    | ⟨0, _⟩ => exact ⟨fun p => p.elim, trivial⟩
-    | ⟨1, _⟩ => trivial
-  · match p, q with
-    | ⟨0, _⟩, ⟨0, _⟩ => exact ⟨Alg.agree_self _ _, Alg.agree_self _ _⟩
-    | ⟨0, _⟩, ⟨1, _⟩ => exact hs
-    | ⟨1, _⟩, ⟨0, _⟩ =>
-      exact ⟨fun x y z hy hz => (hs.1 x z y hz hy).symm, fun x y z hy hz => (hs.2 x z y hz hy).symm⟩
-    | ⟨1, _⟩, ⟨1, _⟩ => exact ⟨Alg.agree_self _ _, Alg.agree_self _ _⟩
-
-/-- `jsonClosed` meets its obligations: the two options of each stage agree. -/
-theorem Closed.obligations_json : jsonClosed.Obligations α :=
-  fun _ _ i => match i with | ⟨0, _⟩ => obligations_jsonBody _ _ _
-
-/-- **The host's recursive schema, as a closed codec, is lawful.** -/
-theorem Closed.lawful_json : Lawful (jsonClosed.meaning α) :=
-  Closed.sound Closed.typed_json Closed.obligations_json
 
 /-- **`jsonClosed` is a fixed point**: it writes what its entry writes over `jsonClosed`. -/
 theorem Closed.json_e_fix (v : Value) :
@@ -91,97 +40,5 @@ theorem Closed.json_vectors :
 Each shape is a flat graph. A stratified term names an entry above every guard only below its own
 position, and below a wall it names no entry: the type of a stratified term holds no other leaf. A
 graph that `graphGuard` refuses has no stratified form. -/
-
-/-- **A graph has a stratified form**: a renaming of its entries is the graph form of a stratified
-    system. -/
-def Graph.StratForm (g : Graph) : Prop :=
-  ∃ (π : Equiv.Perm (Fin g.N)) (s : Alg.SSys (Alg.Scoped.TSig dynSig) g.N),
-    ∀ m, s.graph m = (g.sys (π.symm m)).bind fun j => .leaf (π j)
-
-/-- **A graph that has a stratified form passes the guard**: the graph form of the stratified system
-    passes `graphGuard`, and the renaming keeps the guard back to the graph. -/
-theorem Graph.guarded_of_stratForm (g : Graph) (h : g.StratForm) : g.guarded = true := by
-  obtain ⟨π, s, hs⟩ := h
-  exact Alg.graphGuard_of_rename π hs (Alg.SSys.graphGuard s)
-
-/-- The graph of one entry whose body is `ref 0`: the entry names itself at its own input. -/
-def unguardedGraph : Graph := ⟨1, fun _ => Scoped.Graph.Term.ref 0⟩
-
-/-- The graph of one entry whose body is `union [ref 0, string]`: an option names its own entry at
-    its input. -/
-def optionAtInputGraph : Graph :=
-  ⟨1, fun _ => Scoped.Graph.Term.union [Scoped.Graph.Term.ref 0, Scoped.Graph.Term.string]⟩
-
-/-- The graph of one entry whose body is `array (held false (ref 0) opaque …)`: a `held` names its
-    own entry. -/
-def heldOnPathGraph : Graph :=
-  ⟨1, fun _ => Scoped.Graph.Term.array
-    (Scoped.Graph.Term.held false (Scoped.Graph.Term.ref 0) Scoped.Graph.Term.opaq (.caller 0, false) [])⟩
-
-/-- **An entry that names itself at its own input has no stratified form**: its stages never
-    grow. -/
-theorem Graph.unguarded_no_strat : ¬ unguardedGraph.StratForm :=
-  fun h => absurd (Graph.guarded_of_stratForm _ h) (by decide)
-
-/-- **An option that names its own entry at its input has no stratified form.** -/
-theorem Graph.option_at_input_no_strat : ¬ optionAtInputGraph.StratForm :=
-  fun h => absurd (Graph.guarded_of_stratForm _ h) (by decide)
-
-/-- **A `held` that names its own entry has no stratified form**, although a container guards the
-    entry: the caller side of the `held` can make the input deeper. -/
-theorem Graph.held_on_path_no_strat : ¬ heldOnPathGraph.StratForm :=
-  fun h => absurd (Graph.guarded_of_stratForm _ h) (by decide)
-
-/-- The graph of `jsonClosed`. -/
-def jsonGraph : Graph :=
-  ⟨1, fun _ => Scoped.Graph.Term.union
-    [Scoped.Graph.Term.string, Scoped.Graph.Term.array (Scoped.Graph.Term.ref 0)]⟩
-
-/-- The graph of two entries whose bodies are `array (ref 1)` and `array (ref 0)`: each entry is an
-    array of the other. -/
-def nestGraph : Graph := ⟨2, fun i => Scoped.Graph.Term.array (Scoped.Graph.Term.ref i.rev)⟩
-
-/-- The stratified system of one entry: a string, or an array of the entry. -/
-def jsonStrat : Alg.SSys (Alg.Scoped.TSig dynSig) 1 := fun _ =>
-  .node (Alg.Scoped.TOp.union 2) rfl
-    (Fin.cases (.node (Alg.Scoped.TOp.prim (Ground.base .string)) rfl fun p => nomatch p)
-      fun _ => .down (Alg.Scoped.TOp.list 0 1 0) rfl fun _ => 0)
-
-/-- **An entry under a container has a stratified form**: the graph form of `jsonStrat` is
-    `jsonGraph`. -/
-theorem Graph.json_strat : jsonGraph.StratForm := by
-  refine ⟨Equiv.refl _, jsonStrat, fun m => ?_⟩
-  match m with
-  | ⟨0, _⟩ =>
-    refine congrArg (Alg.Flat.node _) (funext fun p => ?_)
-    match p with
-    | ⟨0, _⟩ => exact congrArg (Alg.Flat.node _) (funext fun p => nomatch p)
-    | ⟨1, _⟩ =>
-      refine congrArg (Alg.Flat.node _) (funext fun p => ?_)
-      match p with
-      | .inl p => exact p.elim0
-      | .inr (.inl _) => rfl
-      | .inr (.inr p) => exact p.elim0
-
-/-- The stratified system of two entries, each an array of the other. -/
-def nestStrat : Alg.SSys (Alg.Scoped.TSig dynSig) 2 := fun i =>
-  .down (Alg.Scoped.TOp.list 0 1 0) rfl fun _ => i.rev
-
-/-- **Two entries that name each other under a container have a stratified form**: the graph form
-    of `nestStrat` is `nestGraph`. -/
-theorem Graph.nest_strat : nestGraph.StratForm := by
-  refine ⟨Equiv.refl _, nestStrat, fun m => ?_⟩
-  match m with
-  | ⟨0, _⟩ | ⟨1, _⟩ =>
-    refine congrArg (Alg.Flat.node _) (funext fun p => ?_)
-    match p with
-    | .inl p => exact p.elim0
-    | .inr (.inl _) => rfl
-    | .inr (.inr p) => exact p.elim0
-
-/-- **An entry under a container passes the guard**, and so do two entries that name each other
-    under a container: each has a stratified form. -/
-theorem Graph.container_path_guarded : jsonGraph.guarded = true ∧ nestGraph.guarded = true :=
-  ⟨Graph.guarded_of_stratForm _ Graph.json_strat, Graph.guarded_of_stratForm _ Graph.nest_strat⟩
 
 end Calculus

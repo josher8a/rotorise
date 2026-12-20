@@ -188,7 +188,6 @@ NOISE = re.compile(r"\.(md|py|ts|lean|json|toml|sh|tex)$|(^|[._])X([._]|$)|^_|^f
 EXPECTED = {
     "README.md": {
         "List.Perm": "mathlib; named as the next probe, not as something proved here",
-        "mono": "the ccpo/`partial_fixpoint` obligation's conventional name; `altCodec_not_monotone` is ours",
     },
     "docs/blueprint/src/content.tex": {
         "e_c": "the specification's own notation for a component codec, not a Lean name",

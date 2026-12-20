@@ -81,9 +81,6 @@ theorem Codec.meet_f {o : Orient} {x y : V} :
     (c.meet d).f o x = some y ↔ c.f o x = some y ∧ d.f o x = some y := by
   simp only [Codec.meet, Option.filter_eq_some_iff, decide_eq_true_eq]
 
-/-- The meet is below its left side. -/
-theorem sub_meet_left : Sub (c.meet d) c := fun _ _ _ h => (Codec.meet_f.mp h).1
-
 /-- The meet is below its right side. -/
 theorem sub_meet_right : Sub (c.meet d) d := fun _ _ _ h => (Codec.meet_f.mp h).2
 
@@ -170,16 +167,6 @@ def selectF (os : List (Codec V M)) (v : V) : Option V :=
 def ConfluentAt (os : List (Codec V M)) (v : V) : Prop :=
   ∀ o ∈ os, ∀ o' ∈ os, (o.e v).isSome = true → (o'.e v).isSome = true → o.e v = o'.e v
 
-/-- `selectF`, reduced at an admitting head. -/
-theorem selectF_admit {o : Codec V M} {os : List (Codec V M)} {v : V}
-    (h : (o.e v).isSome = true) : selectF (o :: os) v = o.e v := by
-  simp [selectF, select, List.find?, h]
-
-/-- …and at a non-admitting one. -/
-theorem selectF_skip {o : Codec V M} {os : List (Codec V M)} {v : V}
-    (h : (o.e v).isSome = false) : selectF (o :: os) v = selectF os v := by
-  simp [selectF, select, List.find?, h]
-
 /-- A family has a first option that answers at the orientation `o`, wherever one of its options
     answers there. -/
 theorem find?_attempt (o : Orient) {os : List (Codec V M)} {c : Codec V M} {x y}
@@ -229,33 +216,6 @@ theorem altCodec_eq_join {os : List (Codec V M)} (μ : Option M)
   Orient.both (P := fun o => ∀ x y, (altCodec os μ).f o x = some y ↔ ∃ c ∈ os, c.f o x = some y)
     (select_eq_join hh) (select_eq_join hd)
 
-/-- **The first match is monotone at one input**: grow each option into an option of an agreeing
-    family, and the answer stays. -/
-theorem select_mono_at {o : Orient} {os os' : List (Codec V M)} {x y : V}
-    (hs : ∀ c ∈ os, ∃ c' ∈ os', ∀ y, c.f o x = some y → c'.f o x = some y)
-    (h' : PAgreeAt o os' x) (hy : select os (·.f o) x = some y) : select os' (·.f o) x = some y :=
-  let ⟨c, hc, _, hcy⟩ := select_admits hy
-  let ⟨c', hc', hsub⟩ := hs c hc
-  (select_eq_join_at h' y).mpr ⟨c', hc', hsub y hcy⟩
-
-/-- **The obligation is pointwise agreement at the host.** -/
-theorem confluentAt_iff {os : List (Codec V M)} {v : V} : ConfluentAt os v ↔ PAgreeAt .host os v :=
-  ⟨fun h c hc d hd y z hy hz => Option.some_inj.mp (hy ▸ hz ▸ h c hc d hd (by simp [hy]) (by simp [hz])),
-   fun h c hc d hd hcs hds => by
-     obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp hcs
-     obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp hds
-     rw [hy, hz, h c hc d hd y z hy hz]⟩
-
-/-- **Monotonicity**, with the growing option first. -/
-theorem selectF_mono {o₁ o₁' o₂ : Codec V M} {v : V} {a : V}
-    (hap : Sub o₁ o₁')
-    (hc : ConfluentAt [o₁', o₂] v)
-    (h : selectF [o₁, o₂] v = some a) : selectF [o₁', o₂] v = some a :=
-  select_mono_at (fun c hc => by
-    rcases List.mem_cons.mp hc with rfl | hc
-    · exact ⟨o₁', by simp, fun y => hap .host _ _⟩
-    · exact ⟨c, by simp_all, fun _ h => h⟩) (confluentAt_iff.mp hc) h
-
 /-- Directed continuity, stated **without constructing sups**: this file defines the order `Sub`
     and deliberately no ccpo. `oω` is an upper bound that is *least at `v`*: every answer
     it gives, some finite stage already gave. In the flat `Option` order that is the whole sup
@@ -265,56 +225,6 @@ structure IsSupAt (f : Nat → Codec V M) (oω : Codec V M) (v : V) : Prop where
   ub : ∀ i, Sub (f i) oω
   /-- …and least at `v`: the limit adds no answer the chain did not have -/
   least : ∀ a, oω.e v = some a → ∃ i, (f i).e v = some a
-
-/-- **Continuity — with the growing option first, needing no confluence.** That arrangement is
-    load-bearing and the general case does not share it: see `selectF_continuous_list`, which
-    takes the obligation at each stage. Growth-first is automatically the first admitter, so no
-    other option can answer; elsewhere in the list the obligation is what says they agree. -/
-theorem selectF_continuous {f : Nat → Codec V M} {oω o₂ : Codec V M} {v : V} {a : V}
-    (hs : IsSupAt f oω v)
-    (h : selectF [oω, o₂] v = some a) : ∃ i, selectF [f i, o₂] v = some a := by
-  have hadm : ∀ i, ((f i).e v).isSome = true → (oω.e v).isSome = true := fun i h1 =>
-    let ⟨b, hb⟩ := Option.isSome_iff_exists.mp h1
-    Option.isSome_iff_exists.mpr ⟨b, hs.ub i .host _ _ hb⟩
-  cases hω : (oω.e v).isSome with
-  | true =>
-    rw [selectF_admit hω] at h
-    obtain ⟨i, hi⟩ := hs.least a h
-    exact ⟨i, by rw [selectF_admit (by rw [hi]; rfl)]; exact hi⟩
-  | false =>
-    refine ⟨0, ?_⟩
-    have h0 : ((f 0).e v).isSome = false := by
-      cases h0 : ((f 0).e v).isSome with
-      | true => rw [hadm 0 h0] at hω; exact nomatch hω
-      | false => rfl
-    rw [selectF_skip h0]; rw [selectF_skip hω] at h; exact h
-
-/-- **Order-independence as a theorem.** Under the obligation, *any* admitter's answer is the
-    answer — so the first-match definition does not depend on the order after all. -/
-theorem selectF_of_mem {os : List (Codec V M)} {v : V} {o : Codec V M}
-    (hc : ConfluentAt os v) (ho : o ∈ os) (hadm : (o.e v).isSome = true) : selectF os v = o.e v := by
-  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp hadm
-  rw [hy]; exact (select_eq_join_at (confluentAt_iff.mp hc) y).mpr ⟨o, ho, hy⟩
-
-/-- **Monotonicity over an arbitrary option list**, with the growth as a map. -/
-theorem selectF_mono_list {os : List (Codec V M)} {g : Codec V M → Codec V M}
-    {v : V} {a : V}
-    (hap : ∀ o ∈ os, Sub o (g o))
-    (hc : ConfluentAt (os.map g) v)
-    (h : selectF os v = some a) : selectF (os.map g) v = some a :=
-  select_mono_at (fun c hc => ⟨g c, List.mem_map_of_mem hc, fun _ => hap c hc .host _ _⟩)
-    (confluentAt_iff.mp hc) h
-
-/-- **Continuity, in general — and it does need the obligation at each stage.** See the note
-    above: `selectF_continuous` escaped it by putting the growing option first. -/
-theorem selectF_continuous_list {os : List (Codec V M)} {F : Nat → Codec V M → Codec V M}
-    {v : V} {a : V}
-    (hleast : ∀ o ∈ os, ∀ b, o.e v = some b → ∃ i, (F i o).e v = some b)
-    (hc : ∀ i, ConfluentAt (os.map (F i)) v)
-    (h : selectF os v = some a) : ∃ i, selectF (os.map (F i)) v = some a :=
-  let ⟨o, ho, _, hoe⟩ := select_admits h
-  let ⟨i, hi⟩ := hleast o ho a hoe
-  ⟨i, (select_eq_join_at (confluentAt_iff.mp (hc i)) a).mpr ⟨F i o, List.mem_map_of_mem ho, hi⟩⟩
 
 /-! ## The laws of a union -/
 
@@ -350,10 +260,6 @@ structure Codec.Equiv (c d : Codec V M) : Prop where
   /-- `p` agrees wherever both are defined. -/
   reads : ∀ {a v v'}, c.p a = some v → d.p a = some v' → v = v'
 
-theorem Codec.Equiv.refl (c : Codec V M) : Codec.Equiv c c :=
-  ⟨fun _ => Iff.rfl, rfl, fun h h' => Option.some.inj (h.symm.trans h'),
-    fun h h' => Option.some.inj (h.symm.trans h')⟩
-
 /-- There is no `Codec.Equiv.trans`, and the omission is not an oversight: `≡` compares
     `e` and `p` only *where both are defined*, so a codec that writes and reads nowhere is
     `≡` to everything and chains two codecs that disagree outright. Refuted as
@@ -364,29 +270,11 @@ theorem Codec.Equiv.symm {c d : Codec V M} (h : Codec.Equiv c d) : Codec.Equiv d
   ⟨fun v => (h.heldSet v).symm, h.member.symm,
     fun hd hc => (h.writes hc hd).symm, fun hd hc => (h.reads hc hd).symm⟩
 
-/-- Two options that are defined at the same answers are equal. -/
-theorem option_eq_of_some_iff {β : Type} {x y : Option β} (h : ∀ b, x = some b ↔ y = some b) :
-    x = y := by
-  cases hx : x with
-  | none =>
-    cases hy : y with
-    | none => rfl
-    | some b => rw [hx] at h; exact nomatch (h b).mpr hy
-  | some b => exact ((h b).mp hx).symm
-
 /-! ### `held` is an identity, and composes
 
 The first two rows of `≡`. The second is the one worth stating carefully: the writing halves
 compose in the order written and the reading halves compose *reversed*, which is what
 "note the reversal on the reading half" means and what the model makes literal. -/
-
-/-- `held(c, id, id) ≡ c`. -/
-theorem equiv_through_id (c : Codec V M) : Codec.Equiv (c.through id id) c := by
-  refine ⟨fun _ => Iff.rfl, rfl, ?_, ?_⟩
-  · exact fun h h' => Option.some.inj ((through_e.mp h).symm.trans h')
-  · intro a v v' h h'
-    obtain ⟨w, hw, rfl⟩ := through_p.mp h
-    exact Option.some.inj (hw.symm.trans h')
 
 /-- `held(held(c, f, g), f′, g′) ≡ held(c, f ∘ f′, g′ ∘ g)`. -/
 theorem equiv_through_comp (c : Codec V M) (f g f' g' : V → V) :
@@ -403,51 +291,7 @@ theorem equiv_through_comp (c : Codec V M) (f g f' g' : V → V) :
 
 /-! ### `refine` — prisms meet, and a full one is no refinement -/
 
-/-- `refine(refine(c, q), q′) ≡ refine(c, q ∩ q′)`. -/
-theorem equiv_restrict_meet (c : Codec V M) (q q' : V → Bool) :
-    Codec.Equiv ((c.restrict q).restrict q') (c.restrict (fun v => q v && q' v)) := by
-  refine ⟨?_, rfl, ?_, ?_⟩
-  · intro v
-    constructor
-    · rintro ⟨⟨hT, hq⟩, hq'⟩
-      exact ⟨hT, by simp [hq, hq']⟩
-    · rintro ⟨hT, hqq⟩
-      simp only [Bool.and_eq_true] at hqq
-      exact ⟨⟨hT, hqq.1⟩, hqq.2⟩
-  · intro v a a' h h'
-    obtain ⟨-, hin, -⟩ := refine2_f.mp h
-    exact Option.some.inj ((refine2_f.mp hin).2.1.symm.trans (refine2_f.mp h').2.1)
-  · intro a v v' h h'
-    obtain ⟨-, hin, -⟩ := refine2_f.mp h
-    exact Option.some.inj ((refine2_f.mp hin).2.1.symm.trans (refine2_f.mp h').2.1)
-
-/-- `refine(c, T) ≡ c` for `⊢ c : T ⇝ μ`. A refinement admitting everything the codec
-    holds is no refinement — and note the premise needed is only that `q` agrees with `T`,
-    not that the pair is on its carrier: `≡` compares `e` and `p` where *both* are defined,
-    so a `q` that rejects something outside `T` costs nothing. -/
-theorem equiv_restrict_full (c : Codec V M) (q : V → Bool)
-    (hq : ∀ v, c.T v ↔ q v = true) : Codec.Equiv (c.restrict q) c := by
-  refine ⟨fun v => ⟨fun h => h.1, fun h => ⟨h, (hq v).mp h⟩⟩, rfl, ?_, ?_⟩
-  · exact fun h h' => Option.some.inj ((refine2_f.mp h).2.1.symm.trans h')
-  · exact fun h h' => Option.some.inj ((refine2_f.mp h).2.1.symm.trans h')
-
 /-! ### `alternate reader` with its own reading -/
-
-/-- The pair is not merely `≡` but equal: both branches of `extendRead`'s match give
-    `c.p a`, so re-reading through `c`'s own `p` adds nothing at all. -/
-theorem extendRead_self_p (c : Codec V M) : (c.extendRead c.p).p = c.p := by
-  funext a
-  simp only [Codec.extendRead, Codec.ofEP_p]
-  cases c.p a <;> rfl
-
-/-- `legacy(c, p_c) ≡ c`. -/
-theorem equiv_extendRead_self (c : Codec V M) : Codec.Equiv (c.extendRead c.p) c := by
-  refine ⟨fun _ => Iff.rfl, rfl, ?_, ?_⟩
-  · intro v a a' h h'
-    exact Option.some.inj (h.symm.trans h')
-  · intro a v v' h h'
-    rw [extendRead_self_p] at h
-    exact Option.some.inj (h.symm.trans h')
 
 /-- `legacy(c, r) ≈ c` on `Can(c)`. A migration differs from the current encoding only
     *off* the canonical set — on it, `(R)` has already made `c.p` succeed, so `r` is never

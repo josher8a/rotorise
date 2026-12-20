@@ -472,20 +472,4 @@ theorem Closed.migKeeps_set {N : Nat} (d : Closed B N) (hty : Closed.Typed τ d)
 
 /-! ## A `fill`: typed, and refused by the obligations of the inverse law -/
 
-/-- A closed codec of one entry: an object with one `fill` slot. -/
-def fillClosed (v : B.K) : Closed B 1 :=
-  fun i =>
-    Term.object (w := 1) (k := i) {"a"} (fun _ => (.fill v, 0)) none
-
-/-- **A closed codec with a `fill` is typed** where the meaning has a keyed-map former. -/
-theorem fillClosed_typed (v : B.K) {F} (hF : Mean.map (B := B) = some F) :
-    Closed.Typed τ (fillClosed v) := fun i =>
-  match i with
-  | ⟨0, _⟩ => ⟨_, _, Typed.down (by simp only [TOp.rule, hF, Option.map_some]; rfl)⟩
-
-/-- **A closed codec with a `fill` fails the obligations of the inverse law**: the stage `0` is
-    lawful, so the obligation of the object at the stage `0` is owed, and it refuses the fill. -/
-theorem fillClosed_not_obligations (v : B.K) : ¬ Closed.Obligations τ (fillClosed v) := fun h =>
-  nomatch h 0 (fun _ => Lawful.empty) 0 ⟨"a", List.mem_singleton_self _⟩
-
 end Calculus.Alg.Scoped

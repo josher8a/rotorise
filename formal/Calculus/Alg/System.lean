@@ -323,17 +323,6 @@ theorem swap_refused (S : Container) :
 section OneEntry
 variable {V M : Type} {depth : V → Nat}
 
-/-- A codec whose held set is its write domain and whose member is `⊤` is fixed by its map. -/
-theorem solve_eq {n : Nat} {B : (Fin n → Codec V M) → Fin n → Codec V M} {i : Fin n}
-    {c : Codec V M} (hT : ∀ v, c.T v = ((c.e v).isSome = true)) (hμ : c.μ = none)
-    (hf : (solve depth B i).f = c.f) : solve depth B i = c := by
-  obtain ⟨T, μ, f⟩ := c
-  simp only at hT hμ hf
-  subst hμ
-  have hT' : T = fun v => ((f Orient.host v).isSome = true) := funext hT
-  subst hT' hf
-  rfl
-
 end OneEntry
 
 /-! ## The join laws -/
@@ -349,14 +338,6 @@ theorem select_append {X Y : Type} (run : Codec V M → X → Option Y) (x : X) 
       rw [List.cons_append, select_cons, select_cons, select_append run x os rest]
       cases run o x <;> simp
 
-/-- A list gives no answer exactly where each member gives no answer. -/
-theorem select_eq_none {X Y : Type} (run : Codec V M → X → Option Y) (x : X) :
-    ∀ os : List (Codec V M), select os run x = none ↔ ∀ c ∈ os, run c x = none
-  | [] => by simp [select_nil_eq]
-  | o :: os => by
-      rw [select_cons]
-      cases h : run o x <;> simp [h, select_eq_none run x os]
-
 /-- The first answer of `o :: os` is the answer of `o`, else the first answer of `os`. -/
 theorem select_cons_or {X Y : Type} (o : Codec V M) (os : List (Codec V M))
     (run : Codec V M → X → Option Y) (x : X) :
@@ -366,34 +347,6 @@ theorem select_cons_or {X Y : Type} (o : Codec V M) (os : List (Codec V M))
 /-- The map of the join is the first answer of its options. -/
 theorem altCodec_f_eq (ps : List (Codec V M)) (μ : Option M) (o : Orient) (x : V) :
     (altCodec ps μ).f o x = select ps (·.f o) x := rfl
-
-/-- **The join is idempotent**: a repeated option changes nothing. No hypothesis. -/
-theorem join_dup {a : Codec V M} {os : List (Codec V M)} (ha : a ∈ os) (qs : List (Codec V M))
-    (μ : Option M) : altCodec (os ++ a :: qs) μ = altCodec (os ++ qs) μ := by
-  have hf : ∀ o : Orient, (altCodec (os ++ a :: qs) μ).f o = (altCodec (os ++ qs) μ).f o := by
-    intro o; funext x
-    rw [altCodec_f_eq, altCodec_f_eq, select_append, select_append, select_cons]
-    cases h : select os (·.f o) x with
-    | some y => rfl
-    | none =>
-      have hn : a.f o x = none := (select_eq_none _ x os).mp h a ha
-      simp [hn]
-  refine Codec.ext ?_ rfl (hf .host) (hf .dual)
-  funext v
-  apply propext
-  simp only [altCodec, List.mem_append, List.mem_cons]
-  constructor
-  · rintro ⟨c, hc | rfl | hc, hT⟩
-    · exact ⟨c, Or.inl hc, hT⟩
-    · exact ⟨_, Or.inl ha, hT⟩
-    · exact ⟨c, Or.inr hc, hT⟩
-  · rintro ⟨c, hc | hc, hT⟩
-    · exact ⟨c, Or.inl hc, hT⟩
-    · exact ⟨c, Or.inr (Or.inr hc), hT⟩
-
-/-- The join of two copies of an option is the join of one copy. -/
-theorem join_idem (a : Codec V M) (μ : Option M) : altCodec [a, a] μ = altCodec [a] μ :=
-  join_dup (os := [a]) (List.mem_singleton_self a) [] μ
 
 /-- **The join is flat**: an inner join at any position is its options at that position. No
     hypothesis. The member of the inner join drops out. -/
@@ -440,82 +393,6 @@ theorem agreeLe_restrict {d : Nat} {c₁ c₂ : Codec V M} (h : AgreeLe depth d 
   agreeLe_refine2 h q _
 
 /-! ## The restriction distributes over the join -/
-
-/-- The host map of a restriction answers where the predicate holds, and nowhere else. -/
-theorem restrict_host (c : Codec V M) (q : V → Bool) (v : V) :
-    (c.restrict q).f Orient.host v = if q v then c.f Orient.host v else none := by
-  simp only [Codec.restrict, refine2, Side.elim, Orient.host]
-  cases q v <;> simp
-
-/-- The dual map of a restriction keeps an answer where the predicate holds on the answer. -/
-theorem restrict_dual (c : Codec V M) (q : V → Bool) (a : V) :
-    (c.restrict q).f Orient.dual a = (c.f Orient.dual a).bind fun y => if q y then some y else none := by
-  simp only [Codec.restrict, refine2, Side.elim, Orient.dual]
-  simp
-  rfl
-
-/-- On the host side, the first answer of the restricted options is the restricted first answer. -/
-theorem select_restrict_host (q : V → Bool) (v : V) : ∀ os : List (Codec V M),
-    select (os.map (·.restrict q)) (·.f Orient.host) v =
-      if q v then select os (·.f Orient.host) v else none
-  | [] => by cases q v <;> rfl
-  | c :: os => by
-      rw [List.map_cons, select_cons, select_cons, select_restrict_host q v os, restrict_host]
-      cases q v <;> simp
-
-/-- On the dual side, the first answer of the restricted options is the restricted first answer,
-    where every two options that answer give one value. -/
-theorem select_restrict_dual (q : V → Bool) (a : V) : ∀ os : List (Codec V M),
-    (∀ c ∈ os, ∀ d ∈ os, ∀ t w, c.f Orient.dual a = some t → d.f Orient.dual a = some w → t = w) →
-    select (os.map (·.restrict q)) (·.f Orient.dual) a =
-      (select os (·.f Orient.dual) a).bind fun y => if q y then some y else none
-  | [], _ => rfl
-  | c :: os, hR => by
-      have hR' : ∀ c ∈ os, ∀ d ∈ os, ∀ t w, c.f Orient.dual a = some t →
-          d.f Orient.dual a = some w → t = w :=
-        fun c hc d hd => hR c (List.mem_cons_of_mem _ hc) d (List.mem_cons_of_mem _ hd)
-      rw [List.map_cons, select_cons, select_cons, restrict_dual]
-      cases hc : c.f Orient.dual a with
-      | none => simpa using select_restrict_dual q a os hR'
-      | some t =>
-        cases hq : q t
-        · have hn : select (os.map (·.restrict q)) (·.f Orient.dual) a = none := by
-            refine (select_eq_none _ a _).mpr fun d hd => ?_
-            obtain ⟨d', hd', rfl⟩ := List.mem_map.mp hd
-            show (d'.restrict q).f Orient.dual a = none
-            rw [restrict_dual]
-            cases hw : d'.f Orient.dual a with
-            | none => rfl
-            | some w =>
-              have := hR c List.mem_cons_self d' (List.mem_cons_of_mem _ hd') t w hc hw
-              subst this
-              simp [hq]
-          simp [hq, hn]
-        · simp [hq]
-
-/-- **The restriction distributes over the join**: over options that agree at the read, a
-    restriction of the join is the join of the restrictions. No lawfulness. -/
-theorem join_restrict (q : V → Bool) (μ : Option M) {os : List (Codec V M)}
-    (hd : PAgree .dual os) :
-    (altCodec os μ).restrict q = altCodec (os.map (·.restrict q)) μ := by
-  refine Codec.ext ?_ rfl ?_ ?_
-  · funext v
-    apply propext
-    simp only [Codec.restrict, refine2, altCodec, List.mem_map]
-    constructor
-    · rintro ⟨⟨c, hc, hT⟩, hq⟩
-      exact ⟨_, ⟨c, hc, rfl⟩, hT, hq⟩
-    · rintro ⟨_, ⟨c, hc, rfl⟩, hT, hq⟩
-      exact ⟨⟨c, hc, hT⟩, hq⟩
-  · funext v
-    show (altCodec os μ |>.restrict q).f Orient.host v = select _ _ v
-    rw [restrict_host, select_restrict_host]
-    rfl
-  · funext a
-    show (altCodec os μ |>.restrict q).f Orient.dual a = select _ _ a
-    rw [restrict_dual, select_restrict_dual q a os
-      (fun c hc d hd' t w ht hw => hd c hc d hd' a t w ht hw)]
-    rfl
 
 /-- An option that reads `0` to `1`, and `1` to `0`. With `idc`, two options read `0` to two values. -/
 def swap01 : Codec Nat Unit :=
@@ -1539,16 +1416,6 @@ end Leaves
 section Rename2
 variable {m : Nat}
 
-/-- A renaming keeps an unguarded leaf. -/
-theorem Flat.ulv_of_rename (ρ : Fin n → Fin m) {i : Fin n} : ∀ t : Flat S.Op S.Pos n,
-    t.ulv S i = true → (t.bind fun i => .leaf (ρ i)).ulv S (ρ i) = true
-  | .leaf i', h => by
-      simp only [Flat.ulv, decide_eq_true_eq] at h
-      subst h; simp [Flat.bind, Flat.ulv]
-  | .node o args, h => by
-      obtain ⟨hκ, p, hp⟩ := Flat.ulv_node_iff.mp h
-      exact Flat.ulv_node_iff.mpr ⟨hκ, p, Flat.ulv_of_rename ρ (args p) hp⟩
-
 end Rename2
 
 end Rename
@@ -1581,13 +1448,6 @@ theorem SSys.order (sc : SSys S N) :
   ⟨fun _ _ h => SSys.ulv_graph sc h,
    fun i _ => Bool.eq_false_iff.mpr
     (SFlat.wlv_inl (sc i) (fun j => j) (fun j => Fin.castLE (Nat.le_of_lt i.isLt) j))⟩
-
-/-- Every entry of the solution is a `solve` entry: its held set is its write domain, and its
-    member is `⊤`. So the maps fix the codec. -/
-theorem SSys.sol_eq (sc : SSys S N) (i : Fin N) {c : Codec V M}
-    (hT : ∀ v, c.T v = ((c.e v).isSome = true)) (hμ : c.μ = none) (hf : (sc.sol R depth i).f = c.f) :
-    sc.sol R depth i = c :=
-  solve_eq hT hμ hf
 
 end FlatScope
 
@@ -1652,20 +1512,6 @@ theorem wall_leaf_no_strat (ssys : SSys S n) (π : Fin n → Fin n) (t : Flat S.
   have hok := ((graphGuard_iff _).mp ssys.graphGuard).1 m
   rw [h, Flat.okB_rename, ht] at hok
   exact nomatch hok
-
-/-- **A renaming keeps the graph guard**, from the renamed system back to the system. -/
-theorem graphGuard_of_rename {sys g : Fin n → Flat S.Op S.Pos n} (π : Equiv.Perm (Fin n))
-    (hg : ∀ m, g m = (sys (π.symm m)).bind fun j => .leaf (π j)) (h : graphGuard S g = true) :
-    graphGuard S sys = true := by
-  have hπ : ∀ i, g (π i) = (sys i).bind fun j => .leaf (π j) := fun i => by
-    rw [hg, Equiv.symm_apply_apply]
-  have hG := (graphGuard_iff g).mp h
-  refine (graphGuard_iff sys).mpr ⟨fun i => ?_, fun ⟨w, m, hm, hwm, hw⟩ =>
-    hG.2 ⟨fun t => π (w t), m, hm, by simp only [hwm], fun t ht => ?_⟩⟩
-  · have hi := hG.1 (π i)
-    rwa [hπ, Flat.okB_rename] at hi
-  · show (g (π (w t))).ulv S (π (w (t + 1))) = true
-    rw [hπ]; exact Flat.ulv_of_rename π _ (hw t ht)
 
 end WallLeaf
 

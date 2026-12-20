@@ -78,12 +78,6 @@ theorem slots_mem : ∀ (cs : List (Codec V M)) (tail : Option (Codec V M)) (n :
       · exact .inl (List.mem_cons_self)
       · exact (slots_mem cs tail n ds' h' d hm').imp (List.mem_cons_of_mem _) id
 
-/-- A property of the shape's codecs is a property of every codec in every row. -/
-theorem slots_all {Q : Codec V M → Prop} {cs : List (Codec V M)} {tail : Option (Codec V M)}
-    (hcs : ∀ c ∈ cs, Q c) (htl : ∀ c ∈ tail, Q c) {n ds}
-    (hs : slots cs tail n = some ds) : ∀ c ∈ ds, Q c := fun c hc =>
-  (slots_mem cs tail n ds hs c hc).elim (hcs c) (htl c)
-
 /-- **The pivot for `align`.** An alignment is the codec row zipped with the row: which
     codec a position gets depends on the position alone, never on what stands there. -/
 theorem align_eq_some {α : Type} {cs : List (Codec V M)} {tail : Option (Codec V M)}
@@ -141,20 +135,6 @@ theorem zip_canonS : ∀ (ds : List (Codec V M)) (as : List V) (vs : List V),
 
 section Tuple
 variable {cs : List (Codec V M)} {tail : Option (Codec V M)}
-
-/-- (R) for the payload pair: realign the written row against the same codecs, then
-    read back position by position. -/
-theorem tuple_retract (hd : ∀ c ∈ cs, LawfulCore member c) (htl : ∀ c ∈ tail, LawfulCore member c) :
-    ∀ vs as, (align cs tail vs).bind (traverse fun cv => cv.1.e cv.2) = some as →
-      (align cs tail as).bind (traverse fun ca => ca.1.p ca.2) = some vs := by
-  intro vs as hE
-  obtain ⟨ps, hal, htr⟩ := Option.bind_eq_some_iff.mp hE
-  obtain ⟨ds, hs, hlen, rfl⟩ := align_eq_some.mp hal
-  have hn : as.length = vs.length := by
-    rw [← traverse_length _ _ htr, List.length_zip, hlen, Nat.min_self]
-  exact Option.bind_eq_some_iff.mpr ⟨_, align_of_slots hs hn,
-    zip_roundTrip ds vs as (slots_all (fun c h _ _ => (hd c h).retract)
-      (fun c h _ _ => (htl c h).retract) hs) hlen htr⟩
 
 end Tuple
 
@@ -237,13 +217,6 @@ theorem slotsL_nil_suf (pre : List (Codec V M)) (sp : Option (Codec V M)) (n : N
   unfold slotsL
   simp
 
-/-- …and therefore `tuple`'s alignment. -/
-theorem alignL_nil_suf {α : Type} (pre : List (Codec V M)) (sp : Option (Codec V M))
-    (xs : List α) :
-    alignL pre sp [] xs = align pre sp xs := by
-  unfold alignL
-  rw [slotsL_nil_suf, align_eq_zip]
-
 /-- A row the shape accepts splits at the suffix: `tuple`'s row for the positions before
     it, then the suffix itself. -/
 theorem slotsL_split (pre : List (Codec V M)) (sp : Option (Codec V M))
@@ -296,34 +269,6 @@ theorem alignL_short {α : Type} (pre : List (Codec V M)) (sp : Option (Codec V 
     (xs : List α) (h : xs.length < suf.length) : alignL pre sp suf xs = none := by
   unfold alignL slotsL; rw [if_pos h]; rfl
 
-/-- **`alignL` as one equation.** A row long enough for the suffix aligns exactly when its
-    left part aligns against the prefix and spread, and the answer is that alignment with
-    the suffix zipped onto the right part. Every fact about `alignL` follows from this and
-    the corresponding fact about `align`. -/
-theorem alignL_eq_split {α : Type} (pre : List (Codec V M)) (sp : Option (Codec V M))
-    (suf : List (Codec V M))
-    (xs : List α) (h : suf.length ≤ xs.length) :
-    alignL pre sp suf xs
-      = (align pre sp (xs.take (xs.length - suf.length))).map
-          (· ++ suf.zip (xs.drop (xs.length - suf.length))) := by
-  cases hal : align pre sp (xs.take (xs.length - suf.length)) with
-  | none =>
-    simp only [Option.map_none]
-    cases hL : alignL pre sp suf xs with
-    | none => rfl
-    | some ps =>
-      obtain ⟨front, back, psF, rfl, hblen, halF, rfl⟩ := alignL_split _ _ _ _ _ hL
-      have hlen : (front ++ back).length - suf.length = front.length := by simp [hblen]
-      rw [hlen, List.take_left] at hal
-      rw [hal] at halF
-      exact nomatch halF
-  | some psF =>
-    have hb : (xs.drop (xs.length - suf.length)).length = suf.length := by simp; omega
-    have := alignL_of_split (pre := pre) (sp := sp) (suf := suf) hb hal
-    rw [List.take_append_drop] at this
-    rw [this]
-    rfl
-
 section ListShape
 variable {pre : List (Codec V M)} {sp : Option (Codec V M)} {suf : List (Codec V M)}
 
@@ -347,23 +292,6 @@ end ListShape
 theorem slots_spread (c : Codec V M) : ∀ n : Nat, slots [] (some c) n = some (List.replicate n c)
   | 0 => rfl
   | n + 1 => by rw [slots, slots_spread c n]; rfl
-
-/-- Traversing a row of one repeated codec is traversing that codec. -/
-theorem traverse_replicate_zip {α β : Type} (c : Codec V M) (g : Codec V M → α → Option β) :
-    ∀ xs : List α,
-      traverse (fun q : Codec V M × α => g q.1 q.2) ((List.replicate xs.length c).zip xs)
-        = traverse (g c) xs
-  | [] => rfl
-  | x :: xs => by
-      simp only [List.length_cons, List.replicate_succ, List.zip_cons_cons, traverse_cons]
-      rw [traverse_replicate_zip c g xs]
-
-/-- A spread alone aligns every position against the one codec. -/
-theorem alignL_spread {α : Type} (c : Codec V M) (xs : List α) :
-    alignL [] (some c) [] xs = some ((List.replicate xs.length c).zip xs) := by
-  unfold alignL
-  rw [slotsL_nil_suf, slots_spread]
-  rfl
 
 /-! ## Related shapes -/
 

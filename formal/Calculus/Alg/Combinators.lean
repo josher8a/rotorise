@@ -59,19 +59,11 @@ The codec laws compose `e` and `p` directly. In use there is a store between the
 identity on attributes. This is the premise itself, for every store. -/
 
 /-- **`η ⊆ ker p`** — the concession to the store, as a proposition. Quantified over `Can(c)` because
-    `η` only ever sees what `e` wrote. Buys `retract_through_store`: (R) through the store. -/
+    `η` only ever sees what `e` wrote. -/
 def SurvivesStore (c : Codec V M) (η : V → V) : Prop :=
   ∀ a, Can c a → c.Ker (η a) a
 
 variable {member : V → M}
-
-/-- **(R), through the store.** `η ⊆ ker p` is exactly what makes a codec survive a round
-    trip that passes through the store rather than through `Option` — and it is all it takes,
-    so a narrowing of one held set answers the whole problem. -/
-theorem Lawful.retract_through_store {c : Codec V M} (h : Lawful member c) {η : V → V}
-    (hη : SurvivesStore c η) {t a} (he : c.e t = some a) : c.p (η a) = some t := by
-  have hk : c.p (η a) = c.p a := hη a ⟨t, he⟩
-  rw [hk, h.retract he]
 
 /-! ## Constructors as prisms -/
 
@@ -177,16 +169,6 @@ theorem refine2_f {c : Codec V M} {qV : V → Bool} {qA : V → Bool} {o : Orien
     | some y' =>
       cases hq : Side.elim qV qA o.s y' <;> simp [hq] <;> intro hh <;> subst hh <;> assumption
 
-/-- **The rectangle**: a pair that the two-sided restriction sends satisfies the predicate at
-    each absolute side. -/
-theorem refine2_rect {c : Codec V M} {qV : V → Bool} {qA : V → Bool} {o : Orient}
-    {x : V} {y : V} (h : (refine2 c qV qA).f o x = some y) (s : Bool) :
-    Side.elim qV qA s (Orient.place (X := fun _ => V) o x y s) = true := by
-  obtain ⟨hx, -, hy⟩ := refine2_f.mp h
-  rcases Orient.side_of o s with rfl | rfl
-  · rw [Orient.place_c]; exact hx
-  · rw [Orient.place_s]; exact hy
-
 /-- The write of the two-sided restriction, for a rewrite. -/
 theorem refine2_e_def (c : Codec V M) (qV : V → Bool) (qA : V → Bool) :
     (refine2 c qV qA).e =
@@ -221,20 +203,9 @@ def Codec.adapt (c : Codec V M) (f g : V → Option V) : Codec V M :=
     (e := fun v => (f v).bind c.e)
     (p := fun a => (c.p a).bind g)
 
-/-- The partial identity on a predicate — `refine`'s adapter, on both halves. -/
-def partialId (q : V → Bool) : V → Option V := fun v => if q v then some v else none
-
 /-- `held` writes as `adapt` with a total adapter. -/
 theorem through_e_adapt {c : Codec V M} (f g : V → V) :
     (c.through f g).e = (c.adapt (some ∘ f) (some ∘ g)).e := rfl
-
-/-- `refine` writes as `adapt` with a partial identity — the *same* combinator, weaker
-    adapter. This is the sense in which it is sugar. -/
-theorem restrict_e_adapt {c : Codec V M} (q : V → Bool) :
-    (c.restrict q).e = (c.adapt (partialId q) (partialId q)).e := by
-  funext v
-  simp only [restrict_e_def, Codec.adapt, Codec.ofEP_e, partialId]
-  cases q v <;> rfl
 
 /-! ### The stored-side gate -/
 
@@ -283,8 +254,7 @@ theorem refine2_p_isSome (c : Codec V M) (qV : V → Bool) (qA : V → Bool) (a 
 /-- `alternate reader`: extend the reading. The older reader `r` answers only where `c` reads
     nothing, and its answer passes the restriction of `c`'s write: a value that `c` cannot write
     is not read. That is the host's check after the older reader answers, so `ran ⊆ dom(e)` is the
-    construction and not a premise. With the coherence premise of `(alternate reader)` this presentation equals the
-    order-free union of `p` and the gated `r` (`extendRead_p_union`). The migration extends
+    construction and not a premise. The migration extends
     the read only, so the write and the read are two formulas. -/
 def Codec.extendRead (c : Codec V M) (r : V → Option V) : Codec V M :=
   Codec.ofEP (T := c.T)
@@ -303,10 +273,6 @@ touch, which is why two of the eight are `Iff.rfl`. -/
 
 section WrapperInversion
 variable {c : Codec V M}
-
-/-- `held` writes what its base writes, at the transported value. -/
-theorem through_e {f g : V → V} {v a} :
-    (c.through f g).e v = some a ↔ c.e (f v) = some a := Iff.rfl
 
 /-- …and reads what its base reads, transported back. -/
 theorem through_p {f g : V → V} {a v} :
@@ -475,18 +441,6 @@ theorem lawful_fiberCodec [DecidableEq M] {m : M} : Lawful member (fiberCodec me
     · next ht => cases he; cases hm; exact ht
     · exact nomatch he
 
-theorem LawfulCore.through {c : Codec V M} (h : LawfulCore member c) {f g : V → V}
-    (hiso : IsoCancels c f g) :
-    LawfulCore member (c.through f g) where
-  retract he := through_p.mpr ⟨_, h.retract (through_e.mp he),
-    (hiso.1 _ (Option.isSome_iff_exists.mpr ⟨_, through_e.mp he⟩)).symm⟩
-  canon hp := by
-    obtain ⟨w, hw, rfl⟩ := through_p.mp hp
-    show (c.e (f (g w))).isSome
-    rw [hiso.2 w (h.canon hw)]
-    exact h.canon hw
-  writes := by intro μ hμ t a he; exact h.writes hμ (through_e.mp he)
-
 /-- **The square of `through`**: `through` keeps the migration of its codec, where the pair
     cancels. -/
 theorem mig_through {c : Codec V M} (hc : LawfulCore member c) {f g : V → V}
@@ -496,17 +450,6 @@ theorem mig_through {c : Codec V M} (hc : LawfulCore member c) {f g : V → V}
   · have hq : (c.through f g).p a = some (g w) := through_p.mpr ⟨w, hp, rfl⟩
     simp only [Codec.mig, hp, hq, Option.bind_some]
     exact congrArg c.e (hiso.2 w (hc.canon hp))
-
-/-- `held` preserves the laws: the core lemma, plus canonical reads through the iso. -/
-theorem Lawful.through {c : Codec V M} (h : Lawful member c) {f g : V → V}
-    (hiso : IsoCancels c f g) :
-    Lawful member (c.through f g) :=
-  .ofRC (LawfulCore.through h.core hiso).retract
-    (by
-      intro a t hp
-      obtain ⟨w, hw, rfl⟩ := through_p.mp hp
-      rw [through_e, hiso.2 w (h.defined hw)]; exact h.canon hw)
-    (LawfulCore.through h.core hiso).writes
 
 /-- The two-sided restriction keeps the laws, and owes nothing. One proof serves each
     orientation. -/

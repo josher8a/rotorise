@@ -8,9 +8,8 @@ import Calculus.Lang.ScopeHeldFree
 A closed codec of DynamoDB is held-free when its root reaches no `held`, no `legacy` and no
 `fill` slot on its graph (`Closed.HF`). Its meaning is a restriction of the identity
 (`Closed.sub_meaning`), from `Alg.Scoped.Closed.meaning_sub` and the laws `Ω_topLaws`. `opaque` as a
-closed codec of one entry denotes the identity (`Closed.opaq_f`), so the meaning writes only what
-`opaque` writes (`Closed.confluence_W`), and reads only what `opaque` reads
-(`Closed.confluence_R`).
+closed codec of one entry denotes the identity (`Closed.opaq_f`), so the meaning reads only what
+`opaque` reads (`Closed.confluence_R`).
 -/
 
 namespace Calculus
@@ -27,11 +26,6 @@ theorem Closed.opaq_f (α : Table) (o : Alg.Orient) (v : Value) :
 /-- **Confluence**: the meaning of a held-free closed codec is a restriction of the identity. -/
 theorem Closed.sub_meaning {α : Table} {t : Closed} (h : t.HF) : Alg.Sub (t.meaning α) Alg.idCodec :=
   Alg.Scoped.Closed.meaning_sub _ t.scope h
-
-/-- **(W)**: a held-free closed codec writes only what `opaque` writes. -/
-theorem Closed.confluence_W {α : Table} {t : Closed} (h : t.HF) {v a}
-    (he : (t.meaning α).e v = some a) : ((Closed.one .opaq).meaning α).e v = some a :=
-  (Closed.opaq_f α .host v).trans (Closed.sub_meaning h .host _ _ he)
 
 /-- **(R)**: a held-free closed codec reads only what `opaque` reads. -/
 theorem Closed.confluence_R {α : Table} {t : Closed} (h : t.HF) {a v}

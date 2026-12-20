@@ -12,8 +12,7 @@ The carrier is `Json`, and the member of a value is its JSON kind. A number is a
 `Int`, so that no numeral parser enters the module.
 
 The module instantiates these parts of the generic layer: the record `Alg.Codec`, the laws
-`Alg.Lawful`, the refinement by `Alg.Lawful.restrict`, the adapter by `Alg.Lawful.through`, the
-array by `Alg.lawful_entrywise`, and the signature `jsonSyn` with its meaning and its tables. A
+`Alg.Lawful`, the refinement by `Alg.Lawful.restrict`, the adapter by `Alg.Lawful.through`, and the signature `jsonSyn` with its meaning and its tables. A
 closed codec over `jsonSig` is lawful by `Alg.Scoped.Closed.meaning_lawful`, and two kinds are
 compatible because the identity codec bounds each ground codec.
 
@@ -54,8 +53,6 @@ def bool : Alg.Codec Json JMember := ground .bool
 /-- The null codec. -/
 def null : Alg.Codec Json JMember := ground .null
 
-/-- The string codec is lawful. -/
-theorem lawful_str : Alg.Lawful Json.member str := lawful_ground .str
 /-- The number codec is lawful. -/
 theorem lawful_num : Alg.Lawful Json.member num := lawful_ground .num
 /-- The boolean codec is lawful. -/
@@ -71,22 +68,6 @@ def natNum : Alg.Codec Json JMember :=
 
 /-- A refinement of a lawful codec is lawful. -/
 theorem lawful_natNum : Alg.Lawful Json.member natNum := lawful_num.restrict _
-
-/-- The sign flip of a number. Every other value is unchanged. -/
-def negate : Json → Json
-  | .num n => .num (-n)
-  | v => v
-
-/-- The sign flip is an involution. -/
-theorem negate_negate (v : Json) : negate (negate v) = v := by
-  cases v <;> simp only [negate, Int.neg_neg]
-
-/-- The negated numbers: the caller holds `n`, and the store holds `-n`. -/
-def negNum : Alg.Codec Json JMember := num.through negate negate
-
-/-- An involution cancels on each side, so the adapter keeps the laws. -/
-theorem lawful_negNum : Alg.Lawful Json.member negNum :=
-  lawful_num.through ⟨fun v _ => negate_negate v, fun v _ => negate_negate v⟩
 
 
 /-! ## The JSON signature
@@ -160,30 +141,5 @@ instance jsonPrimAdm : Alg.PrimAdm jsonSyn where
   admV_exact m v := by rw [← Alg.fiberCodec_isSome Json.member m .host v]; rfl
 
 /-! ## Arrays -/
-
-/-- The array constructor, as a prism. The caller side and the stored side share the prism. -/
-def arrP : Alg.Ctor (List Json) Json where
-  into := .arr
-  out := fun v => match v with | .arr xs => some xs | _ => none
-  out_into _ := rfl
-  into_out {v _} h := by cases v <;> first | cases h; rfl | exact nomatch h
-
-/-- The summand of `arr`. -/
-def arrS : Alg.Summand (List Json) Json JMember Json.member := ⟨arrP, .arr, fun _ => rfl⟩
-
-/-- The array codec over an element codec: each entry through the element codec. -/
-def arr (c : Alg.Codec Json JMember) : Alg.Codec Json JMember :=
-  Alg.entrywise arrS (fun xs => ∀ x ∈ xs, c.T x) c.f
-
-/-- An array of a lawful element codec is lawful, entry by entry. -/
-theorem lawful_arr {c : Alg.Codec Json JMember} (h : Alg.Lawful Json.member c) :
-    Alg.Lawful Json.member (arr c) :=
-  Alg.lawful_entrywise fun _ _ _ => h.inv
-
-/-- An array of strings. -/
-def strArr : Alg.Codec Json JMember := arr str
-
-/-- An array of strings is lawful. -/
-theorem lawful_strArr : Alg.Lawful Json.member strArr := lawful_arr lawful_str
 
 end Calculus.JSON

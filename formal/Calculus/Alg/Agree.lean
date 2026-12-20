@@ -162,15 +162,6 @@ option does. The join is defined where the options agree, and the first admitter
 host computes it. So under agreement no order of the options is observable, and no lawfulness
 is needed. -/
 
-/-- **Order is unobservable** at `o` under agreement at `o`. -/
-theorem select_perm {o : Orient} {os os' : List (Codec V M)} (hp : os.Perm os')
-    (h : PAgree o os) (x : V) : select os (·.f o) x = select os' (·.f o) x := by
-  have h' : PAgree o os' := fun c hc d hd => h c (hp.mem_iff.mpr hc) d (hp.mem_iff.mpr hd)
-  refine option_eq_of_some_iff fun y => ?_
-  rw [select_eq_join h x y, select_eq_join h' x y]
-  exact ⟨fun ⟨c, hc, hy⟩ => ⟨c, hp.mem_iff.mp hc, hy⟩,
-    fun ⟨c, hc, hy⟩ => ⟨c, hp.mem_iff.mpr hc, hy⟩⟩
-
 /-- **The square of the union**: under agreement at both orientations, the migration of a union
     is the migration of each option that reads the attribute. -/
 theorem mig_altCodec {os : List (Codec V M)} {μA : Option M} {member : V → M}
@@ -243,13 +234,6 @@ def readOnly (c : Codec V M) (r : V → Option V) : Codec V M :=
   Codec.ofEP (fun v => (c.e v).isSome = true) c.μ (fun _ => none)
     (fun a => (r a).filter fun v => (c.e v).isSome)
 
-/-- **The older option is on its carrier**, with no premise: each value that it reads, `c` writes. -/
-theorem carrier_readOnly (c : Codec V M) (r : V → Option V) : Carrier (readOnly c r) where
-  domE h := nomatch h
-  ranP {a v} h := by
-    have h' : (r a).filter (fun v => (c.e v).isSome) = some v := h
-    exact (Option.filter_eq_some_iff.mp h').2
-
 /-- The coherence of the rule `(alternate reader)`: the current codec and the older option read one
     value at each attribute that both read. The older option reads only an answer that the current
     codec can write, so the premise asks nothing of another answer. This is the premise of
@@ -278,80 +262,6 @@ theorem pagree_pair {o : Orient} {c d : Codec V M} (hcc : Agree o c c) (hcd : Ag
       List.forall_mem_cons.mpr
         ⟨List.forall_mem_cons.mpr ⟨hdc, List.forall_mem_cons.mpr ⟨hdd, fun _ h => nomatch h⟩⟩,
           fun _ h => nomatch h⟩⟩
-
-/-- **A `legacy` is the union of the current codec and the older option**, at each orientation. -/
-theorem extendRead_f_eq_alt (c : Codec V M) (r : V → Option V) :
-    ∀ o x, (c.extendRead r).f o x = (altCodec [c, readOnly c r] c.μ).f o x := by
-  refine Orient.both
-    (P := fun o => ∀ x, (c.extendRead r).f o x = (altCodec [c, readOnly c r] c.μ).f o x) ?_ ?_
-  · intro x
-    simp [altCodec, select_cons, select_nil_eq, readOnly, Codec.extendRead]
-  · intro x
-    simp [altCodec, select_cons, select_nil_eq, readOnly, Codec.extendRead]
-    have hp : c.f Orient.dual x = c.p x := rfl
-    rw [hp]
-    split
-    · simp [*]
-    · simp [*]
-      intro h a ha
-      simpa [ha] using h
-
-/-- **The write half holds with no premise.** The older option writes nothing. -/
-theorem pagree_host (c : Codec V M) (r : V → Option V) : PAgree .host [c, readOnly c r] :=
-  pagree_pair (agree_self _ _) (fun _ _ _ _ hz => nomatch hz) (fun _ _ _ hy _ => nomatch hy)
-    (agree_self _ _)
-
-/-- **Under coherence, a `legacy` is the join of its two options.** The order of the options does not
-    matter. -/
-theorem legacy_isJoin (c : Codec V M) (r : V → Option V) (h : ReadsCoherently c r) :
-    IsJoin [c, readOnly c r] (altCodec [c, readOnly c r] c.μ) :=
-  altCodec_eq_join c.μ (pagree_host c r)
-    (pagree_pair (agree_self _ _) h (fun x y z hy hz => (h x z y hz hy).symm) (agree_self _ _))
-
-/-- **Coherence is exactly the condition under which the read of a `legacy` is the order-free union**
-    of the base read and the gated older read. The base does not need precedence. Without the gate
-    the union is wider, because the older reader can answer a value that `c` cannot write. -/
-theorem extendRead_p_union {c : Codec V M} {r : V → Option V} :
-    ReadsCoherently c r ↔ ∀ a v,
-      ((c.extendRead r).p a = some v ↔ c.p a = some v ∨ (r a = some v ∧ (c.e v).isSome)) :=
-  ⟨fun h a v => by
-    have hf : (c.extendRead r).p a = (c.extendRead r).f Orient.dual a := rfl
-    rw [hf, extendRead_f_eq_alt c r Orient.dual a, legacy_isJoin c r h Orient.dual a v]
-    simp [readOnly, Option.filter_eq_some_iff],
-    fun h => (readsCoherently_iff c r).mpr fun a v hr he v' hp =>
-      Option.some.inj (((h a v).mpr (.inr ⟨hr, he⟩)).symm.trans ((h a v').mpr (.inl hp)))⟩
-
-/-- A join is unique at the maps. -/
-theorem join_unique {os : List (Codec V M)} {j j' : Codec V M} (h : IsJoin os j)
-    (h' : IsJoin os j') : j.f = j'.f :=
-  funext fun o => funext fun x => option_eq_of_some_iff fun y => (h o x y).trans (h' o x y).symm
-
-/-- **The join is monotone**: grow each option inside an agreeing family, and the union grows. -/
-theorem altCodec_mono {o : Orient} {os os' : List (Codec V M)} {μ μ' : Option M}
-    (hs : ∀ c ∈ os, ∃ c' ∈ os', ∀ x y, c.f o x = some y → c'.f o x = some y)
-    (h' : PAgree o os') {x y : V} (hy : (altCodec os μ).f o x = some y) :
-    (altCodec os' μ').f o x = some y :=
-  select_mono_at (fun c hc => let ⟨c', h1, h2⟩ := hs c hc; ⟨c', h1, h2 x⟩)
-    (fun c hc d hd => h' c hc d hd x) hy
-
-/-- `union(c₁ … cₙ) = union(c_σ(1) … c_σ(n))`, **on the nose**, over pairwise agreeing options. -/
-theorem altCodec_perm {os os' : List (Codec V M)} (h : os.Perm os') (μA : Option M)
-    (hh : PAgree .host os) (hd : PAgree .dual os) : altCodec os μA = altCodec os' μA :=
-  Codec.ext (funext fun _ => propext ⟨fun ⟨o, ho, hT⟩ => ⟨o, h.mem_iff.mp ho, hT⟩,
-      fun ⟨o, ho, hT⟩ => ⟨o, h.mem_iff.mpr ho, hT⟩⟩) rfl
-    (funext (select_perm h hh)) (funext (select_perm h hd))
-
-/-- The row as the table states it, in `≡`: `Codec.Equiv.refl` transported along the equality. -/
-theorem equiv_altCodec_perm {os os' : List (Codec V M)} (h : os.Perm os') (μA : Option M)
-    (hh : PAgree .host os) (hd : PAgree .dual os) :
-    Codec.Equiv (altCodec os μA) (altCodec os' μA) :=
-  altCodec_perm h μA hh hd ▸ Codec.Equiv.refl _
-
-/-- `union(c₁, c₂, …) ≡ union(c₂, c₁, …)`, the general theorem at `List.Perm.swap`. -/
-theorem equiv_altCodec_swap (o₁ o₂ : Codec V M) (os : List (Codec V M)) (μA : Option M)
-    (hh : PAgree .host (o₁ :: o₂ :: os)) (hd : PAgree .dual (o₁ :: o₂ :: os)) :
-    Codec.Equiv (altCodec (o₁ :: o₂ :: os) μA) (altCodec (o₂ :: o₁ :: os) μA) :=
-  equiv_altCodec_perm (List.Perm.swap o₂ o₁ os) μA hh hd
 
 end Agree
 

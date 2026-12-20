@@ -68,8 +68,7 @@ rather than once per constructor. -/
 /-! ### The container prisms
 
 The same shape one level up: a constructor whose payload is a *list* of entries. `L` and
-`M` are the two the attribute domain provides. Naming them is what lets `array` and `record` be one construction
-(`entrywise`, under Products) rather than two. -/
+`M` are the two the attribute domain provides. -/
 
 /-- `L`'s payload. -/ def lA : Ctor (List Attr) Attr where
   into := Attr.l
@@ -155,12 +154,6 @@ def GroundKind.summand (k : GroundKind) : Alg.Summand k.Carrier Attr Member Attr
 @[simp] def baseCodec (k : GroundKind) : Codec := Alg.fiberCodec Attr.member k.member
 
 attribute [prism_rows] baseCodec GroundKind.summand Alg.fiberCodec Attr.member
-
-/-- `number` writes a numeral as `N`. -/
-theorem baseCodec_e_num (x : WFNumeral) : (baseCodec .number).e (.num x) = some (.n x) := rfl
-
-/-- …and reads `N` back as the numeral. -/
-theorem baseCodec_p_n (x : WFNumeral) : (baseCodec .number).p (.n x) = some (.num x) := rfl
 
 /-- `literal(ℓ)`'s predicate: the base's prism matches the value, and the match is the
     alternative.

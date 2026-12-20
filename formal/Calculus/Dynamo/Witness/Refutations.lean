@@ -418,7 +418,7 @@ cannot be written" are one claim, and a refutation needs a representable counter
 /-! ## `union(opaque, c)` is never separable
 
 Not one of the nine rows of `≡`, and not a row of the admission. The meaning of `opaque` writes
-every value (`Closed.opaq_total`) and reads every attribute (`Closed.opaqA_total`). The separation of
+every value and reads every attribute. The separation of
 `(union)` offers two routes on the value side, a disjoint kind or a disjoint write domain, and two on
 the attribute side, a distinct named member or a disjoint read row. A `⊤` on every one of the four
 is not a weak option; it is an **absorbing** one, in the sense `unknown | T` is absorbing in

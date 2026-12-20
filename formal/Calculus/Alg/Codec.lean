@@ -58,28 +58,11 @@ def Orient.place {X : Bool → Type} : (o : Orient) → X o.c → X o.s → (s :
   | ⟨(false, false), h⟩, _, _ => absurd rfl h
   | ⟨(true, true), h⟩, _, _ => absurd rfl h
 
-/-- The caller side holds the caller value. -/
-theorem Orient.place_c {X : Bool → Type} : ∀ (o : Orient) (x : X o.c) (y : X o.s),
-    Orient.place o x y o.c = x :=
-  Orient.both (P := fun o => ∀ (x : X o.c) (y : X o.s), Orient.place o x y o.c = x)
-    (fun _ _ => rfl) (fun _ _ => rfl)
-
-/-- The stored side holds the stored value. -/
-theorem Orient.place_s {X : Bool → Type} : ∀ (o : Orient) (x : X o.c) (y : X o.s),
-    Orient.place o x y o.s = y :=
-  Orient.both (P := fun o => ∀ (x : X o.c) (y : X o.s), Orient.place o x y o.s = y)
-    (fun _ _ => rfl) (fun _ _ => rfl)
-
 /-- **The dual orientation with the two values swapped places them at the same sides.** -/
 theorem Orient.place_op {X : Bool → Type} : ∀ (o : Orient) (x : X o.c) (y : X o.s),
     Orient.place o.op y x = Orient.place o x y :=
   Orient.both (P := fun o => ∀ (x : X o.c) (y : X o.s), Orient.place o.op y x = Orient.place o x y)
     (fun _ _ => funext fun s => by cases s <;> rfl) (fun _ _ => funext fun s => by cases s <;> rfl)
-
-/-- Each absolute side is the caller side or the stored side of an orientation. -/
-theorem Orient.side_of : ∀ (o : Orient) (s : Bool), s = o.c ∨ s = o.s :=
-  Orient.both (P := fun o => ∀ s, s = o.c ∨ s = o.s)
-    (fun s => by cases s <;> simp) (fun s => by cases s <;> simp)
 
 /-- **A function at each absolute side**: `fV` at the side `false`, and `fA` at the side `true`.
     A predicate of each side is such a function. -/
@@ -152,23 +135,8 @@ def Codec.empty : Codec V M :=
 /-- The codec equivalence `≈c`: the kernel of the reading, `a ≈c a′ ⟺ p(a) = p(a′)`. The equivalence `e ∘ p`
     canonizes modulo — forced by `p`, not chosen.
 
-    Not `Codec.Equiv`, which relates two *codecs* and is not transitive (`not_equiv_trans`).
-    A kernel is; see `ker_equivalence`. -/
+    Not `Codec.Equiv`, which relates two *codecs* and is not transitive (`not_equiv_trans`). -/
 def Codec.Ker (c : Codec V M) (a a' : V) : Prop := c.p a = c.p a'
-
-theorem Codec.Ker.refl (c : Codec V M) (a : V) : c.Ker a a := rfl
-
-theorem Codec.Ker.symm {c : Codec V M} {a a' : V} (h : c.Ker a a') : c.Ker a' a :=
-  Eq.symm h
-
-theorem Codec.Ker.trans {c : Codec V M} {a a' a'' : V}
-    (h : c.Ker a a') (h' : c.Ker a' a'') : c.Ker a a'' :=
-  Eq.trans h h'
-
-/-- `≈c` is an equivalence — because it is the kernel of a function, and for no other
-    reason. The contrast with `Codec.Equiv` is the whole content of the remark on `Ker`. -/
-theorem Codec.ker_equivalence (c : Codec V M) : Equivalence c.Ker :=
-  ⟨Codec.Ker.refl c, Codec.Ker.symm, Codec.Ker.trans⟩
 
 /-- The canonical set `Can(c) = e[T]`: the attributes some value actually writes. `e ∘ p` is total here
     and merely partial on `A`; the `≈` rows of the equations are stated on it. -/
@@ -277,13 +245,6 @@ theorem lawful_iff_core {c : Codec V M} :
   rw [hp] at hp'
   cases hp'
   exact he
-
-/-- Corollary of the codec laws (Q — stability): `∀ a ∈ dom(p). e(p(a)) ≈c a`. Retraction asked at values a
-    *table* returned rather than an arbitrary produced; what it adds to (R) is (C). -/
-theorem Lawful.stable {c : Codec V M} (h : Lawful member c) {a t a'}
-    (hp : c.p a = some t) (he : c.e t = some a') : c.Ker a' a := by
-  show c.p a' = c.p a
-  rw [h.retract he, hp]
 
 /-- Corollary of the codec laws (read-side W): a member-naming codec accepts only its member. -/
 theorem Lawful.reads {c : Codec V M} (h : Lawful member c) {μ a t}

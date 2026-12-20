@@ -6,24 +6,14 @@ import Calculus.Alg.Combinators
 # The list plumbing and the carried products, over any carriers
 
 The traversal of a list, its laws, and the `filter` facts that the sum proofs consume. None of
-them reads a codec. The codec carried by a prism, `carriedCodec`, and its instance at a
-traversal, `entrywise`, read only the prism laws, the payload map and the member. So each one
-takes the carrier `V` and the members `M` as parameters.
+them reads a codec. The codec carried by a prism, `carriedCodec`, reads only the prism laws,
+the payload map and the member. So it takes the carrier `V` and the members `M` as parameters.
 
 The bar for adding a list fact here is that mathlib lacks the fact, or states it in a shape the
 use sites cannot consume.
 -/
 
 namespace List
-
-/-- A pointwise relation exhibits a partner for every member of the right-hand list. -/
-theorem Forall₂.mem_right {α β : Type _} {R : α → β → Prop} :
-    ∀ {xs : List α} {ys : List β}, Forall₂ R xs ys → ∀ {y}, y ∈ ys → ∃ x ∈ xs, R x y
-  | _, _, .cons hxy hxs, _, hy => by
-      rcases List.mem_cons.mp hy with rfl | hy'
-      · exact ⟨_, List.mem_cons_self, hxy⟩
-      · obtain ⟨x, hx, hR⟩ := hxs.mem_right hy'
-        exact ⟨x, List.mem_cons_of_mem _ hx, hR⟩
 
 /-- …and for every member of the left-hand one. -/
 theorem Forall₂.mem_left {α β : Type _} {R : α → β → Prop} :
@@ -51,9 +41,7 @@ This section **is** the Lemma (traversal), which five rules — `array`, `tuple`
 | --- | --- | --- |
 | the lift itself, positions preserved | `traverse_eq_some` | the pivot: a successful traversal **is** `Forall₂ (f · = some ·)`, which is positional by construction |
 | defined where every entry is | `traverse_isSome_of_all` | no partner list — only that every entry is writable |
-| **(R)**, "positions re-read in place" | `traverse_roundTrip` | the relation, reversed |
-| **(C)**, "each entry re-encodes" | `traverse_isSome` | the relation, forgotten down to definedness |
-| "lengths survive both directions" | `traverse_length` | one direction; the other is `traverse_roundTrip` and this again | -/
+| "lengths survive" | `traverse_length` | one direction | -/
 
 /-- A list traversed by an entrywise partial function: all-or-nothing. -/
 def traverse {α β : Type} (f : α → Option β) : List α → Option (List β)
@@ -89,8 +77,7 @@ theorem traverse_eq_some {xs : List α} {ys : List β} :
     | nil => simp [traverse_cons, Option.bind_eq_some_iff, ih]
     | cons y ys => simp [traverse_cons, Option.bind_eq_some_iff, ih, List.forall₂_cons]
 
-/-- Lemma (traversal): "lengths survive both directions". This is one of them; the
-    other is this applied to `traverse_roundTrip`'s conclusion. -/
+/-- Lemma (traversal): "lengths survive". -/
 theorem traverse_length :
     ∀ (xs : List α) (ys : List β), traverse f xs = some ys → xs.length = ys.length :=
   fun _ _ ht => (traverse_eq_some.mp ht).length_eq
@@ -105,12 +92,6 @@ theorem traverse_append_isSome :
       simp only [List.cons_append, traverse_cons]
       rw [show (traverse f (xs ++ ys)) = (traverse f (xs ++ ys)) from rfl]
       cases hx : f x <;> simp [traverse_append_isSome xs ys]
-
-/-- Lemma (traversal), **(R)** — "positions re-read in place". Pointwise (R) lifts to
-    the traversal: reverse the relation. -/
-theorem traverse_roundTrip (h : ∀ x y, f x = some y → g y = some x) :
-    ∀ (xs : List α) (ys : List β), traverse f xs = some ys → traverse g ys = some xs :=
-  fun _ _ ht => traverse_eq_some.mpr ((traverse_eq_some.mp ht).imp h).flip
 
 /-- **The relator law along a row of indices**: where each `R d` relates `P` to `P'` inside the
     converse of `S d`, the lift of `R` at `ds.zip xs` lies inside the converse of the lift of `S` at
@@ -140,23 +121,6 @@ theorem traverse_isSome_of_all {xs : List α} (h : ∀ x ∈ xs, (f x).isSome) :
       obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (h x (by simp))
       obtain ⟨ys, hys⟩ := Option.isSome_iff_exists.mp (ih fun z hz => h z (by simp [hz]))
       simp [traverse_cons, hy, hys]
-
-/-- Lemma (traversal), **(C)** — "each entry re-encodes". Pointwise (C) lifts to the
-    traversal: forget the partner, keep definedness. -/
-theorem traverse_isSome {f : α → Option γ} (h : ∀ y x, g y = some x → (f x).isSome) :
-    ∀ (ys : List β) (xs : List α), traverse g ys = some xs → (traverse f xs).isSome :=
-  fun _ _ ht => traverse_isSome_of_all fun _ hx =>
-    let ⟨_, _, hR⟩ := (traverse_eq_some.mp ht).mem_right hx; h _ _ hR
-
-/-- Every output is witnessed by an input it was written from. -/
-theorem traverse_mem₂ {xs : List α} {ys} (h : traverse f xs = some ys) :
-    ∀ y ∈ ys, ∃ x ∈ xs, f x = some y :=
-  fun _ hy => (traverse_eq_some.mp h).mem_right hy
-
-/-- A property of the outputs, established entrywise. -/
-theorem traverse_mem {P : β → Prop} (hP : ∀ x y, f x = some y → P y) {xs ys}
-    (h : traverse f xs = some ys) : ∀ y ∈ ys, P y :=
-  fun _ hy => let ⟨_, _, hf⟩ := traverse_mem₂ h _ hy; hP _ _ hf
 
 /-- A property of the inputs, established entrywise — a traversal only succeeds on a list
     whose every entry the function accepted. -/
@@ -197,8 +161,8 @@ laws split cleanly along that seam: the prism is discharged once, here, and each
 is left with only its payload map's own inverse law and agreement.
 
 A ground codec is not carried: it is the identity on one fiber (`fiberCodec`).
-The three below are the products: `entrywise` (a traversal, hence `array` and `record`),
-`tuple` (`align`, then a traversal) and `object` (a guard, a filter, then a traversal).
+The products below are `tuple` (`align`, then a traversal) and `object` (a guard, a filter, then a
+traversal).
 
 `set` is the one product that is *not* an instance, and for a reason worth stating: its
 attribute side is a choice among three wire sets, not one constructor. It is argued on
@@ -257,19 +221,6 @@ theorem carried_writes {μ : M} (hμ : (carriedCodec s P F).μ = some μ) {t a :
   obtain ⟨_, y, _, _, rfl⟩ := carried_e.mp he
   exact (s.hμ y).trans (Option.some.inj hμ)
 
-/-- **The core laws of a carried codec are the payload map's**: the read map inverts the write
-    map, and the write map accepts each payload that the read map gives. -/
-theorem lawfulCore_carried
-    (hret : ∀ x y, F .host x = some y → F .dual y = some x)
-    (hcan : ∀ y x, F .dual y = some x → (F .host x).isSome) :
-    LawfulCore member (carriedCodec s P F) where
-  retract := carried_retract hret
-  canon hp := by
-    obtain ⟨y, x, _, hx, rfl⟩ := carried_p.mp hp
-    obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp (hcan y x hx)
-    exact Option.isSome_iff_exists.mpr ⟨s.p.into z, carried_e.mpr ⟨x, z, s.p.out_into x, hz, rfl⟩⟩
-  writes := carried_writes
-
 /-- **The square of a carried codec**: a carried codec migrates as its payload map, read then
     written, conjugated by the prism. -/
 theorem mig_carried (a : V) :
@@ -291,19 +242,6 @@ theorem MigKeeps.carried_member (m : M) : MigKeeps (carriedCodec s P F) (member 
     obtain ⟨x, _, hx, _, _⟩ := carried_p.mp hp
     exact (s.hμ y).trans ((Summand.member_of_out (by rw [hx]; rfl)).symm.trans hq)
 
-/-- `e : T ⇀ 𝔸` and `p : 𝔸 ⇀ T`: the held set's condition has to hold of whatever
-    payload either half of the pair accepts. -/
-theorem carrier_carried
-    (hdom : ∀ {x y}, F .host x = some y → P x)
-    (hran : ∀ {y x}, F .dual y = some x → P x) :
-    Carrier (carriedCodec s P F) where
-  domE he := by
-    obtain ⟨x, y, hv, hx, _⟩ := carried_e.mp he
-    exact ⟨x, s.p.into_out hv, hdom hx⟩
-  ranP hp := by
-    obtain ⟨y, x, _, hy, rfl⟩ := carried_p.mp hp
-    exact ⟨x, rfl, hran hy⟩
-
 /-- **A carried codec writes values of its summand's member only**: it writes only a value that
     the prism of the summand matches. -/
 theorem carriedCodec_e_member {v : V} (h : ((carriedCodec s P F).e v).isSome = true) :
@@ -314,33 +252,5 @@ theorem carriedCodec_e_member {v : V} (h : ((carriedCodec s P F).e v).isSome = t
   · rw [hy]; rfl
 
 end Carried
-
-/-! ### The entrywise product, named once
-
-`array` and `record` are `carriedCodec` where the payload map is one entry map traversed: a
-prism holding a list of entries. Named once, the codec laws are discharged once. -/
-
-/-- **The entrywise product**: `carriedCodec` at a traversal of the entry map `h o`. -/
-def entrywise {α : Type} (s : Summand (List α) V M member) (P : List α → Prop)
-    (h : Orient → α → Option α) : Codec V M :=
-  carriedCodec s P fun o => traverse (h o)
-
-section Entrywise
-variable {α : Type} {s : Summand (List α) V M member} {P : List α → Prop}
-  {h : Orient → α → Option α}
-
-/-- The laws, entry by entry. -/
-theorem lawful_entrywise
-    (hinv : ∀ o x y, h o x = some y → h o.op y = some x) :
-    Lawful member (entrywise s P h) :=
-  lawful_carried fun o => traverse_roundTrip (hinv o)
-
-theorem carrier_entrywise
-    (hdom : ∀ {xs ys}, traverse (h .host) xs = some ys → P xs)
-    (hran : ∀ {ys xs}, traverse (h .dual) ys = some xs → P xs) :
-    Carrier (entrywise s P h) :=
-  carrier_carried hdom hran
-
-end Entrywise
 
 end Calculus.Alg

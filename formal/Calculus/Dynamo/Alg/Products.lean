@@ -5,12 +5,9 @@ import Calculus.Alg.Containers
 # Products
 
 The traversal toolkit and the products built on it. `carriedCodec`, a payload map carried by
-a prism, is the shape underneath all of them: `entrywise` is it at a traversal,
-hence `arrayCodec` and `recordCodec`, and `tupleCodec` is it at `align` plus a traversal,
-where the one fact worth proving is that alignment depends on a row's *length* alone.
-`setCodec` is argued on its own.
+a prism, is the shape underneath all of them. `setCodec` is argued on its own.
 
-`traverse`, `carriedCodec`, `entrywise`, `setImage`, and the alignment of a positional row take
+`traverse`, `carriedCodec`, `setImage`, and the alignment of a positional row take
 the carriers as parameters, so they live in the generic layer. This file instantiates them at the
 DynamoDB carriers.
 -/
@@ -53,8 +50,7 @@ theorem neSetImage_none {α β : Type} [DecidableEq β] {f : α → Option β} {
   · next T' hT' => rw [h] at hT'; exact nomatch hT'
   · rfl
 
-export Alg (setImage_eq setImage_inv setImage_none_of setImage_isSome_of
-  setImage_congr)
+export Alg (setImage_eq setImage_none_of setImage_isSome_of setImage_congr)
 
 /-- …and the same at `℘⁺fin`. -/
 theorem neSetImage_congr {α β : Type} [DecidableEq β] {f g : α → Option β} {S : NEFinset α}
@@ -186,18 +182,16 @@ def setCodec (c : Codec) : Codec where
 
 /-! ### A codec carried by a prism
 
-`carriedCodec` and `entrywise` take the carriers as parameters. The aliases give them their names
+`carriedCodec` takes the carriers as parameters. The aliases give them their names
 in this namespace. -/
 
-export Alg (carriedCodec carried_e lawful_carried carrier_carried entrywise lawful_entrywise
-  carrier_entrywise)
+export Alg (carriedCodec carried_e lawful_carried)
 
-/-! ### `array` — entrywise at `L` -/
 
 /-! ### What `set` moves
 
     A set is a choice among three wire constructors rather than one prism, which is why it is
-    not an `entrywise` product and why its inversion names all three families. -/
+    not a `carriedCodec` product and why its inversion names all three families. -/
 
 /-- What `set` moves at an orientation: the wire set of one kind, its payloads imaged through
     the element codec. -/
@@ -432,29 +426,7 @@ theorem setMove_member {f : Attr → Option Attr} {m mS : Member} {X Y : Attr}
   subst hm
   exact (Option.some.inj (hmS.symm.trans (k'.wire_member T))).symm
 
-/-- The rule `(array)`: the list former with a spread and no fixed positions. -/
-abbrev arrayCodec (c : Codec) : Codec := Alg.listCodec lS [] (some c) []
-
-/-- **An array moves entry by entry**, at each orientation. -/
-theorem arrayCodec_f (o : Alg.Orient) (c : Codec) (xs : List Attr) :
-    (arrayCodec c).f o (.l xs) = (traverse (c.f o) xs).map Attr.l := by
-  rcases o with ⟨⟨_ | _, _ | _⟩, ho⟩
-  · exact absurd rfl ho
-  · show (((lA.out (.l xs)).bind fun ys => (Alg.alignL [] (some c) [] ys).bind
-        (traverse fun cv => cv.1.f _ cv.2)).map lA.into) = _
-    simp only [lA, Option.bind_some]
-    rw [Alg.alignL_spread]; simp only [Option.bind_some]
-    rw [Alg.traverse_replicate_zip c (fun d x => d.f _ x)]
-  · show (((lA.out (.l xs)).bind fun ys => (Alg.alignL [] (some c) [] ys).bind
-        (traverse fun cv => cv.1.f _ cv.2)).map lA.into) = _
-    simp only [lA, Option.bind_some]
-    rw [Alg.alignL_spread]; simp only [Option.bind_some]
-    rw [Alg.traverse_replicate_zip c (fun d x => d.f _ x)]
-  · exact absurd rfl ho
-
-export Alg (align slots_all align_eq_some align_of_slots zip_canonS
-  tuple_retract alignL alignL_nil_suf alignL_of_split traverse_replicate_zip
-  alignL_spread)
+export Alg (align align_eq_some align_of_slots zip_canonS alignL alignL_of_split)
 
 
 /-! #### `list` — one prefix, at most one spread, one suffix
@@ -470,18 +442,10 @@ for `tuple` and for `array`.
 `tuple` is the case with no suffix and `array` the case with no prefix and no suffix. Both
 are defined as a `list`, so the positional theory is proved one time. -/
 
-/-- The rule `(list)`: the positional product over a prefix, a spread and a suffix. The generic
-    `list` at the `L` prism. -/
-abbrev listCodec (pre : List Codec) (spread : Option Codec) (suf : List Codec) : Codec :=
-  Alg.listCodec lS pre spread suf
-
 section ListShape
 variable {pre : List Codec} {sp : Option Codec} {suf : List Codec}
 
 end ListShape
-
-/-- **The rule `(tuple)` is the `list` with no suffix.** -/
-abbrev tupleCodec (cs : List Codec) (tail : Option Codec) : Codec := listCodec cs tail []
 
 end
 

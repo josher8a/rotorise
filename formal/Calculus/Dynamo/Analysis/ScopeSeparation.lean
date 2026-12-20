@@ -11,7 +11,7 @@ the meaning does not say how a term is written: `string` and `refine(string, ⊤
 `Closed.Decides` states, on the meaning, that the kind does not settle admission.
 
 The meaning holds its own domains, so no Boolean row stands beside it. A rewrite of the adapter of
-a `held` or a `refine` reads the scope term (`Scoped.interp_held`, `Scoped.interp_refine`).
+a `refine` reads the scope term (`Scoped.interp_refine`).
 -/
 
 namespace Calculus

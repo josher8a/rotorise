@@ -47,7 +47,7 @@ def μG : Graph S.sig N → Option (Mean.Mem (B := S.sig))
 
 /-- **The member of the values that a node reads**: `μG`, where a `held` reads the child that holds
     its values, the child of its side `s`. At side `false` the held side restricts the values to the
-    write domain of the outer (`held1_host`); at side `true` the pair maps the stored side, and the values
+    write domain of the outer; at side `true` the pair maps the stored side, and the values
     are those of the stored child. A `held` with no codec for its held side has `opaq` there, so its
     values have no member. The set obligation at the read asks this member to be `S`, `N` or
     `B`, as `SetElem` asks it of the stored member. -/

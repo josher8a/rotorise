@@ -14,9 +14,6 @@ Two facts are proved here:
   never a question for the codecs that do not nest;
 * **the containers are exact**: `array` adds exactly one level, so the bound is
   compositional and not a global search.
-
-A typed closed codec can still write an attribute that the store refuses
-(`Closed.not_storable_of_typed`), and the port refuses that write (`Closed.storeCodec_refuses_deep`).
 -/
 
 namespace Calculus

@@ -30,13 +30,7 @@ So `decimal`'s held set is not `Numerals`. It is the numerals the store returns 
 and that is what this predicate is.
 
 `η ⊆ ker p` is not only prose. `Codec.Ker` names the codec equivalence `≈c` and `SurvivesStore` names
-the inclusion, both in `Codec.lean`; `Lawful.retract_through_store` is what they buy, which
-is **(R)** with the store in the middle. The two halves for `decimal` are
-`survivesStore_decimalCodec` — the narrowing discharges the premise, because a normalisation
-fixes its own normal forms — and `not_survivesStore_numberCodec` below, which
-is the codec that gates on `WF` instead, failing on `"1.500"`. `ker_decimalCodec` is the fact
-both turn on: `decimal`'s kernel is equality, so nothing weaker than "η fixes it" would
-serve. -/
+the inclusion, both in `Codec.lean`. -/
 
 /-- Digits with no leading zero — or exactly `"0"`. -/
 def normalInt : List Char → Bool

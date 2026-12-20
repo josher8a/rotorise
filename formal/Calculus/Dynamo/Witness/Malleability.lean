@@ -9,7 +9,7 @@ non-malleability in its equality form, the form the verified-formats community s
 
 * **`Fmt` is derived, not assumed.** It is the fibre of `p`, so it is `Codec.Ker` seen from the
   other side, and `fmt_forced` shows that the two relational decode directions pin it.
-* **`η` is stated against fibres.** `survivesStore_iff` is `η ⊆ ker p` against fibres. Under
+* **`η` is stated against fibres.** Under
   a canonical codec a fibre is one attribute, so the store must fix each attribute the codec
   writes. That is why `decimal`'s held set is the numerals the store returns unchanged.
 * **A reader that drops names is not lawful** (`not_lawful_dropAll`). A reader that discards
@@ -32,14 +32,6 @@ def Fmt (c : Codec) (v : Value) : Set Attr := {a | c.p a = some v}
 theorem mem_Fmt {c : Codec} {v : Value} {a : Attr} : a ∈ Fmt c v ↔ c.p a = some v :=
   Iff.rfl
 
-/-- Two attributes share a fibre exactly when `Ker` relates them and the fibre is inhabited
-    by a value — the sentence "`Fmt` and `Ker` are one definition" in the only form that can
-    be checked. -/
-theorem ker_of_mem_Fmt {c : Codec} {v : Value} {a a' : Attr}
-    (h : a ∈ Fmt c v) (h' : a' ∈ Fmt c v) : c.Ker a a' := by
-  show c.p a = c.p a'
-  rw [mem_Fmt.mp h, mem_Fmt.mp h']
-
 /-- **The forcing lemma: `fmt` is not a design choice.** Any relation satisfying both decode
     directions — sound (`a ∈ fmt v` reads back to `v`) and complete (everything reading to `v`
     is in `fmt v`) — *is* the fibre of `p`, on the nose.
@@ -59,23 +51,6 @@ theorem fmt_forced {c : Codec} {fmt : Value → Set Attr}
 `SurvivesStore` concedes that the store is not the identity
 on attributes, and all a codec needs is that it moves within a fibre. Under a relational
 format that sentence is unchanged — which is the point. -/
-
-/-- **`η ⊆ ker p`, in the format's vocabulary.** Read left to right: whatever `e` writes for
-    `v`, the store's rewrite of it still lies in `v`'s fibre.
-
-    (R) is needed in both directions and that is not an artefact: `SurvivesStore` compares
-    `η a` against `a`, while the right-hand side compares `η a` against the *value* `a` came
-    from, and only retraction identifies the two. So a relational presentation does not
-    remove `η`; it renames the same quantified statement, and still owes (R) to state it. -/
-theorem survivesStore_iff {c : Codec} (h : Lawful c) (η : Attr → Attr) :
-    SurvivesStore c η ↔ ∀ v a, c.e v = some a → η a ∈ Fmt c v := by
-  constructor
-  · intro hη v a he
-    show c.p (η a) = some v
-    rw [hη a ⟨v, he⟩, h.retract he]
-  · intro hη a ⟨v, he⟩
-    show c.p (η a) = c.p a
-    rw [hη v a he, h.retract he]
 
 /-! ## The fibre is one attribute -/
 

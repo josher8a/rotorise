@@ -67,21 +67,6 @@ def litSubAt (s : MapOf NameSpec) (c : AltClause) (k : {k // k ∈ c.keys}) : Bo
   | some ns => ns.required && altsSub ns.pin (c.pin k)
   | none => false
 
-/-- **The form of a pin**: the adapter word and the base. A pin nests inside a pin of its own form
-    only (`altsSub_form`). -/
-def pinForm (p : Pin) : Word × GroundKind := (p.1, p.2.1)
-
-/-- A pin inside a clause's pin has the clause's form: `altsSub` compares the word and the base. -/
-theorem altsSub_form {p : Option Pin} {q : Pin} (h : altsSub p q = true) :
-    ∃ r, p = some r ∧ pinForm r = pinForm q := by
-  obtain _ | ⟨w, ⟨k, x⟩⟩ := p
-  · simp [altsSub] at h
-  obtain ⟨w', ⟨k', c⟩⟩ := q
-  refine ⟨(w, ⟨k, x⟩), rfl, ?_⟩
-  cases k <;> cases k' <;>
-    simp only [altsSub, Bool.and_eq_true, decide_eq_true_eq, Bool.false_eq_true] at h <;>
-    obtain ⟨rfl, -⟩ := h <;> rfl
-
 /-! ## The precondition as data -/
 
 /-- A test that the store evaluates on one stored attribute. -/
