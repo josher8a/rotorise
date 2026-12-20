@@ -200,18 +200,10 @@ abbrev WFNumeral := {x : Numeral // Numeral.WF x = true}
     by construction, so a concrete numeral carries its own proof. -/
 def WFNumeral.of (x : Numeral) (h : Numeral.WF x = true := by decide) : WFNumeral := ⟨x, h⟩
 
-@[simp] theorem WFNumeral.of_val (x : Numeral) (h : Numeral.WF x = true) :
-    (WFNumeral.of x h).1 = x := rfl
-
 /-- A literal `℘⁺fin`, written as one element and the rest: `insert` is never empty, so
     the proof is discharged by construction rather than at each use site. -/
 def NEFinset.of {α : Type} [DecidableEq α] (x : α) (S : Finset α) : NEFinset α :=
   ⟨insert x S, Finset.insert_nonempty x S⟩
-
-/-- …and its carrier is the `insert`, so `simp` sees through a literal without every
-    call site naming `NEFinset.of` in its own simp set. -/
-@[simp] theorem NEFinset.of_val {α : Type} [DecidableEq α] (x : α) (S : Finset α) :
-    (NEFinset.of x S).1 = insert x S := rfl
 
 /-- The attribute domain `𝔸`. The coproduct is exact: one member per attribute. -/
 inductive Attr where

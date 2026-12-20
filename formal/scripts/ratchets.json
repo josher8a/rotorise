@@ -250,7 +250,7 @@
     "Calculus/Dynamo/Analysis/ScopeUniversal.lean": 0,
     "Calculus/Dynamo/Analysis/Separation.lean": 0,
     "Calculus/Dynamo/AttrEq.lean": 0,
-    "Calculus/Dynamo/Domain.lean": 1,
+    "Calculus/Dynamo/Domain.lean": 0,
     "Calculus/Dynamo/Lang/Adapters.lean": 0,
     "Calculus/Dynamo/Lang/Clause.lean": 0,
     "Calculus/Dynamo/Lang/Scope.lean": 0,
