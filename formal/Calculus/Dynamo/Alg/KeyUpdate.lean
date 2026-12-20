@@ -436,12 +436,6 @@ def updateSlice (print : M → Out → Option (Option A)) (keys : List (KeyDef N
   (lits.head?.map (updateAt print keys dec tag ch)).filter fun r =>
     lits.all fun v => decide (updateAt print keys dec tag ch v = r)
 
-/-- **A slice of one literal is the update of that literal.** -/
-theorem updateSlice_single {print : M → Out → Option (Option A)} {keys : List (KeyDef N M)}
-    {dec : List (N × String)} {tag : N} {ch : List (N × Option String)} {v : String} :
-    updateSlice print keys dec tag [v] ch = some (updateAt print keys dec tag ch v) := by
-  simp [updateSlice]
-
 /-- **Each member of a slice gives the verdict of the slice.** -/
 theorem updateSlice_member {print : M → Out → Option (Option A)} {keys : List (KeyDef N M)}
     {dec : List (N × String)} {tag : N} {lits : List String} {ch : List (N × Option String)}
@@ -640,16 +634,6 @@ def KeyDef.ofTree {N : Type} (name : String) (mem : M) (t : Tree N) (ofTable : B
   ⟨name, mem, t.spec, ofTable, fun g => t.foot g, fun g n => Tree.foot_iff g t n⟩
 
 /-! ## The blocks -/
-
-omit [PathName N] in
-/-- **The given item lacks a name where the change removes it, or neither the change nor the codec
-    holds it.** A removal is the one write that leaves the name without a value. -/
-theorem given_eq_none {d : Item N} {ch : Change N} {n : N} :
-    given d ch n = none ↔ ch n = some none ∨ (ch n = none ∧ d n = none) := by
-  simp only [given]
-  cases hc : ch n with
-  | none => simp
-  | some v => cases v <;> simp
 
 /-! ## A removal -/
 

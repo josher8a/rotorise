@@ -4,7 +4,7 @@ import Calculus.Dynamo.Alg.Products
 # Objects
 
 The field table is a map rather than a row, and the object is taken apart through it.
-`objectCodec` is not argued on its own: `objectCodecCore_eq` cashes it as an equation.
+`objectCodec` is not argued on its own.
 -/
 
 namespace Calculus
@@ -44,11 +44,6 @@ variable {sems : MapOf FieldSem} {rc? : Option Codec}
 /-- The object is `carriedCodec` at the `M` prism: the generic object at that prism. -/
 abbrev objectCodecCore (sems : MapOf FieldSem) (rc? : Option Codec) : Codec :=
   Alg.objectCodecCore mS sems rc?
-
-theorem objectCodecCore_eq :
-    objectCodecCore sems rc? =
-      carriedCodec mS
-        (fun p => ∀ k, slotT sems rc? k (p.at k)) (objAt sems rc?) := rfl
 
 end Object
 

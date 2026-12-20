@@ -71,7 +71,7 @@ def holdsSep (c : Char) (segs : List (List Char)) : Bool :=
     gave a key from segments, no segment holds the separator, the join of the segments is the key,
     the flag says whether the list is usable, and the read of the key gives the segments back
     exactly where the flag is `true`. Where the host gave the printed attribute, the key is that
-    value, the value is not empty (`Arm.key_attr_raw_ne_empty`), and the flag is `false` because no
+    value, and the flag is `false` because no
     join made the key. -/
 def keyRowOk (r : KeyRow) : Bool :=
   match r.host, r.out with

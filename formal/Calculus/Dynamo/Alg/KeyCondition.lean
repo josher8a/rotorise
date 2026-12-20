@@ -44,29 +44,6 @@ def condition (full : Nat) (tags : List (Option String)) (parts : List (Option C
   | some cs, some ss => if boundary full cs then .prefix ss else .equals ss
   | _, _ => if parts.all Option.isNone then .nothing else .refused
 
-/-- **A query that gives no part, and a first component with no tag, has no condition.** Nothing
-    prints, so `build` gives no key. -/
-theorem condition_nothing {full : Nat} {tags : List (Option String)} {parts : List (Option Comp)}
-    (hp : parts.all Option.isNone = true) (hb : build full true true tags parts = none) :
-    condition full tags parts = .nothing := by
-  unfold condition
-  cases printed true parts <;> simp [hb, hp]
-
-/-- **A query has the key that `build` gives.** The condition is that key, as the whole key where
-    the print holds every component and as the prefix where it does not. -/
-theorem condition_of_build {full : Nat} {tags : List (Option String)} {parts : List (Option Comp)}
-    {cs : List Comp} {ss : List String} (hc : printed true parts = some cs)
-    (hb : build full true true tags parts = some ss) :
-    condition full tags parts = if boundary full cs then .prefix ss else .equals ss := by
-  simp [condition, hc, hb]
-
-/-- **A query that gives a part, and whose build is a refusal, is a refusal.** -/
-theorem condition_refused_of_build {full : Nat} {tags : List (Option String)}
-    {parts : List (Option Comp)} (hp : parts.all Option.isNone = false)
-    (hb : build full true true tags parts = none) : condition full tags parts = .refused := by
-  unfold condition
-  cases printed true parts <;> simp [hb, hp]
-
 end DerivedKey
 
 end Calculus

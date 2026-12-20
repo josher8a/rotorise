@@ -174,27 +174,6 @@ def inL (k : GroundKind) (x : k.Carrier) (v : Value) : Bool :=
 Without these a `simp` that needs `inL` at one base unfolds the prism's matcher at every
 rewrite. Each of the five bases gets an equation. -/
 
-/-- `.str` at `string`: the payload *is* the carrier, so this is `rfl`. -/
-@[simp] theorem inL_str (x s : String) :
-    inL .string x (.str s) = decide (s = x) := rfl
-
-/-- `.num` at `number`: the carrier is the payload, so this is `rfl`, like the three
-    ungated bases beside it. -/
-@[simp] theorem inL_num (x d : WFNumeral) :
-    inL .number x (.num d) = decide (d = x) := rfl
-
-/-- `.bool` at `boolean`, on the same terms. -/
-@[simp] theorem inL_bool (x b : Bool) :
-    inL .boolean x (.bool b) = decide (b = x) := rfl
-
-/-- `.bin` at `binary`, on the same terms. -/
-@[simp] theorem inL_bin (x b : Bytes) :
-    inL .binary x (.bin b) = decide (b = x) := rfl
-
-/-- `.null` at `null`: `Unit` has one inhabitant, so the row is `true` and not a comparison. -/
-@[simp] theorem inL_null (x : Unit) :
-    inL .null x .null = true := rfl
-
 /-- **`inL` holds exactly at the alternative's datum**, at every base. -/
 theorem inL_iff {k : GroundKind} {x : k.Carrier} {v : Value} :
     inL k x v = true ↔ v = k.prism.into x := by

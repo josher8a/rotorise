@@ -109,43 +109,6 @@ def KeySpec.ofCases {N : Type} : List (List String × KeySpec N) → String → 
   | [], _ => .arm .missing
   | (ls, a) :: rest, l => if ls.contains l then a else KeySpec.ofCases rest l
 
-/-- **A literal of a case selects the arm of the case**, where no other case names the literal. -/
-theorem KeySpec.ofCases_of_mem {N : Type} {xs : List (List String × KeySpec N)} {ls : List String}
-    {a : KeySpec N} {l : String} (hm : (ls, a) ∈ xs) (hl : ls.contains l = true)
-    (hone : ∀ c ∈ xs, c.1.contains l = true → c = (ls, a)) : KeySpec.ofCases xs l = a := by
-  induction xs with
-  | nil => cases hm
-  | cons c rest ih =>
-    obtain ⟨ls', a'⟩ := c
-    simp only [KeySpec.ofCases]
-    cases h : ls'.contains l
-    · have hne : (ls, a) ≠ (ls', a') := by
-        intro he
-        have : ls = ls' := (Prod.mk.inj he).1
-        rw [← this, hl] at h
-        exact Bool.noConfusion h
-      have hm' : (ls, a) ∈ rest := by
-        rcases List.mem_cons.mp hm with h' | h'
-        · exact absurd h' hne
-        · exact h'
-      simp only [Bool.false_eq_true, if_false]
-      exact ih hm' fun c hc hcl => hone c (List.mem_cons_of_mem _ hc) hcl
-    · have := hone (ls', a') List.mem_cons_self h
-      simp only [if_true]
-      exact (Prod.mk.inj this).2
-
-/-- **A literal that no case names selects `missing`.** -/
-theorem KeySpec.ofCases_of_none {N : Type} {xs : List (List String × KeySpec N)} {l : String}
-    (h : ∀ c ∈ xs, c.1.contains l = false) : KeySpec.ofCases xs l = .arm .missing := by
-  induction xs with
-  | nil => rfl
-  | cons c rest ih =>
-    obtain ⟨ls', a'⟩ := c
-    simp only [KeySpec.ofCases]
-    have h1 := h (ls', a') List.mem_cons_self
-    simp only [h1, Bool.false_eq_true, if_false]
-    exact ih fun c hc => h c (List.mem_cons_of_mem _ hc)
-
 /-! ## The selection -/
 
 /-- The arm that an item reaches. An absent discriminator reaches `missing`, as does a literal that
@@ -198,32 +161,10 @@ theorem select_absent {d : N} {arms : String → KeySpec N} (h : i d = none) :
     select i (.match_ d arms) = .missing := by
   simp [select, h]
 
-/-- **A literal that names no arm selects nothing.** The host throws. -/
-theorem select_unknown {d : N} {arms : String → KeySpec N} {v : String} (h : i d = some v)
-    (hv : arms v = .arm .missing) : select i (.match_ d arms) = .missing := by
-  simp [select, h, hv]
-
 /-- The key of an item that selects nothing is a refusal. -/
 theorem keyOf_refused {s : KeySpec N} (h : select i s = .missing) :
     keyOf allowPartial enforce i s = .refused := by
   simp [keyOf, h, Arm.key]
-
-/-- A match whose arm is `null` gives no key. -/
-theorem keyOf_null {s : KeySpec N} (h : select i s = .null) :
-    keyOf allowPartial enforce i s = .nothing := by
-  simp [keyOf, h, Arm.key]
-
-/-- **A key of an attribute that the host gives has a character.** Where the arm is an attribute
-    and the key is the printed value, the value is not empty. -/
-theorem Arm.key_attr_raw_ne_empty {n : N} {k : String}
-    (h : (Arm.attr n).key allowPartial enforce i = .raw k) : k ≠ "" := by
-  intro hk
-  subst hk
-  simp only [Arm.key] at h
-  cases hi : i n with
-  | none => simp [hi] at h
-  | some v =>
-      by_cases hv : v = "" <;> simp [hi, hv] at h
 
 /-! ## The support of a key -/
 

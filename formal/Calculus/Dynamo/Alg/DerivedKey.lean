@@ -59,10 +59,6 @@ def split (c : Char) : List Char → List (List Char)
 
 /-! ## A collision where a segment holds the separator -/
 
-/-- **The empty list and the list of one empty segment print one word.** The two are different
-    lists, so the codec holds the lists that have a segment. -/
-theorem join_empty_collision (c : Char) : join c [] = join c [[]] := rfl
-
 /-! ## The prefix law -/
 
 /-- **A partial key with no trailing separator selects more.** `A#1` is a prefix of `A#10`, and the
@@ -102,23 +98,6 @@ def printed (allowPartial : Bool) : List (Option Comp) → Option (List Comp)
   | none :: _ => if allowPartial then some [] else none
   | some k :: r => (printed allowPartial r).map (k :: ·)
 
-/-- **The strict builder prints each component or none.** -/
-theorem printed_strict : ∀ ps : List (Option Comp), printed false ps = ps.mapM id
-  | [] => rfl
-  | none :: _ => rfl
-  | some k :: r => by
-      simp only [printed, printed_strict r, List.mapM_cons]
-      generalize List.mapM id r = m
-      cases m <;> rfl
-
-/-- **The builder with a partial key stops at the first absent value.** -/
-theorem printed_partial :
-    ∀ ps : List (Option Comp),
-      printed true ps = some ((ps.takeWhile Option.isSome).filterMap id)
-  | [] => rfl
-  | none :: _ => by simp [printed]
-  | some k :: r => by simp [printed, printed_partial r]
-
 /-- The boundary: a separator where the print stops before the last component of the spec. The
     host appends it by this rule. `full` is the length of the spec. -/
 def boundary (full : Nat) (cs : List Comp) : Bool := decide (cs.length < full)
@@ -128,13 +107,6 @@ def gapFree : List (Option Comp) → Bool
   | [] => true
   | none :: r => r.all Option.isNone
   | some _ :: r => gapFree r
-
-/-- **A list has no gap exactly where the parts after the leading parts are all absent.** -/
-theorem gapFree_iff_dropWhile : ∀ ps : List (Option Comp),
-    gapFree ps = true ↔ (ps.dropWhile Option.isSome).all Option.isNone = true
-  | [] => by simp [gapFree]
-  | none :: r => by simp [gapFree, List.dropWhile]
-  | some _ :: r => by simp [gapFree, List.dropWhile, gapFree_iff_dropWhile r]
 
 /-- The tag of the component at a position of the spec, or none where the schema states no tag
     there. `tags` holds one entry for each component of the spec, and the tag is data of the
@@ -165,16 +137,6 @@ def build (full : Nat) (allowPartial enforce : Bool) (tags : List (Option String
       else some (cs.flatMap Comp.segs)
     else if cs.flatMap Comp.segs = [""] then none
     else some (cs.flatMap Comp.segs)
-
-/-- **A full key ends without the boundary.** Where the print holds each component of the spec,
-    the key is the segments of the components, with the option on. -/
-theorem build_full_ends_without_boundary {full : Nat} {allowPartial : Bool}
-    {tags : List (Option String)} {parts : List (Option Comp)} {cs : List Comp}
-    (hg : (allowPartial && !gapFree parts) = false) (h : printed allowPartial parts = some cs)
-    (hfull : cs.length = full) (hne : cs.flatMap Comp.segs ≠ [""]) :
-    build full allowPartial true tags parts = some (cs.flatMap Comp.segs) := by
-  have hb : boundary full cs = false := by simp [boundary, hfull]
-  simp [build, hg, h, hb, hne]
 
 /-! ## The key as a codec -/
 
@@ -227,10 +189,6 @@ def keyWrite (c : Char) : Value → Option Value
 /-! ## The write without the premise -/
 
 /-! ## The null arm -/
-
-/-- **The null arm of a discriminated spec writes no attribute.** The model has `Codec.empty`: its
-    held set is empty and its write is nowhere defined. -/
-theorem nullArm_writes_nothing (v : Value) : (Codec.empty : Codec).e v = none := rfl
 
 /-- The null arm is lawful, vacuously. -/
 theorem nullArm_lawful : Lawful (Codec.empty : Codec) := Alg.Lawful.empty
