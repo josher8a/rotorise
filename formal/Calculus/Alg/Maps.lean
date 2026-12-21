@@ -18,6 +18,12 @@ codec, so they take the carrier as a parameter.
 
 namespace Calculus.Alg
 
+/-- **Two finite sets are equal where each holds the members of the other.** The comparison
+    reaches no route to `Classical.choice` that `Finset.decidableEq` adds. -/
+def decFinset {α : Type} [DecidableEq α] (s t : Finset α) : Decidable (s = t) :=
+  decidable_of_iff ((∀ x ∈ s, x ∈ t) ∧ ∀ x ∈ t, x ∈ s)
+    ⟨fun h => Finset.ext fun x => ⟨h.1 x, h.2 x⟩, fun h => h ▸ ⟨fun _ h => h, fun _ h => h⟩⟩
+
 /-- **The map analogue of `setImage`, and much simpler.** A set codec can collide two
     elements onto one; a map cannot, because the names are fixed and the codec only moves
     the values. So all this has to do is demand that every value succeeds. -/

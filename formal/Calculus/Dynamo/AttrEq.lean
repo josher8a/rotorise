@@ -13,12 +13,6 @@ holds.
 namespace Calculus
 
 
-/-- **Two finite sets are equal where each holds the members of the other.** The comparison
-    reaches no route to `Classical.choice` that `Finset.decidableEq` adds. -/
-def decFinset {α : Type} [DecidableEq α] (s t : Finset α) : Decidable (s = t) :=
-  decidable_of_iff ((∀ x ∈ s, x ∈ t) ∧ ∀ x ∈ t, x ∈ s)
-    ⟨fun h => Finset.ext fun x => ⟨h.1 x, h.2 x⟩, fun h => h ▸ ⟨fun _ h => h, fun _ h => h⟩⟩
-
 mutual
 /-- **Equality of attributes is decidable.** The map member compares its key sets, then each
     value at a key. -/
@@ -30,15 +24,15 @@ def Attr.decEq : (a b : Attr) → Decidable (a = b)
     if h : x = y then isTrue (by rw [h]) else isFalse (fun e => h (Attr.bool.inj e))
   | .null, .null => isTrue rfl
   | .ss x, .ss y =>
-    match decFinset x.1 y.1 with
+    match Alg.decFinset x.1 y.1 with
     | isTrue h => isTrue (by rw [Subtype.ext h])
     | isFalse h => isFalse (fun e => h (congrArg Subtype.val (Attr.ss.inj e)))
   | .ns x, .ns y =>
-    match decFinset x.1 y.1 with
+    match Alg.decFinset x.1 y.1 with
     | isTrue h => isTrue (by rw [Subtype.ext h])
     | isFalse h => isFalse (fun e => h (congrArg Subtype.val (Attr.ns.inj e)))
   | .bs x, .bs y =>
-    match decFinset x.1 y.1 with
+    match Alg.decFinset x.1 y.1 with
     | isTrue h => isTrue (by rw [Subtype.ext h])
     | isFalse h => isFalse (fun e => h (congrArg Subtype.val (Attr.bs.inj e)))
   | .l xs, .l ys =>
@@ -46,7 +40,7 @@ def Attr.decEq : (a b : Attr) → Decidable (a = b)
     | isTrue h => isTrue (by rw [h])
     | isFalse h => isFalse (fun e => h (Attr.l.inj e))
   | .m ks f, .m ks' g =>
-    match decFinset ks ks' with
+    match Alg.decFinset ks ks' with
     | isFalse h => isFalse (fun e => h (by cases e; rfl))
     | isTrue h => by
       subst h

@@ -34,7 +34,7 @@ def Json.member : Json → JMember
   | .num _ => .num
   | .str _ => .str
   | .arr _ => .arr
-  | .obj _ => .obj
+  | .obj _ _ => .obj
 
 /-! ## Ground codecs -/
 

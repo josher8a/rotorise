@@ -78,7 +78,7 @@
     "Calculus/Dynamo/Witness/ScopeNesting.lean": 0,
     "Calculus/Dynamo/Witness/ScopeRefutations.lean": 26,
     "Calculus/JSON/Basic.lean": 11,
-    "Calculus/JSON/Carrier.lean": 45,
+    "Calculus/JSON/Carrier.lean": 46,
     "Calculus/JSON/Disjoint.lean": 0,
     "Calculus/Lang/CodecPath.lean": 122,
     "Calculus/Lang/Scope.lean": 172,
