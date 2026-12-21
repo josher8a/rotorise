@@ -165,9 +165,6 @@ monoid of the carrier. Its write and its read are one map, and a fact of such a 
 orientation. The direction of a codec lives in its adapters (`held`) and in its one-sided
 decorations, not in its domain. -/
 
-/-- **`opaque` is the identity at every orientation**: the read inverts the write. -/
-theorem Ω_f (o : Alg.Orient) (x : Attr) : Ω.f o x = some x := rfl
-
 /-- The law of `Ω` that the held-free theory reads: each primitive is below `Ω`. The law reads no
     orientation, so one instance serves both. -/
 instance Ω_topLaws (o : Alg.Orient) : Alg.TopLaws ⟨dynSig, o⟩ where
