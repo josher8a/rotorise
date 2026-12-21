@@ -110,21 +110,4 @@ abbrev Pre : Type := Alg.F Cond
     `Bool`, by definition. -/
 abbrev Pre.eval (p : Pre) (R : Attr) : Bool := Alg.F.eval Cond.eval p R
 
-/-- The segment read of a name at DynamoDB: the entry of a map, and nothing on any other attribute. -/
-theorem getSeg_name (k : String) (a : Attr) :
-    Alg.getSeg (S := dynSyn) (.name k) a =
-      match a with
-      | .m keys g => (⟨keys, g⟩ : MapOf Attr).at k
-      | _ => none := by
-  cases a <;> rfl
-
-/-- A path read with one more segment reads that segment after the path. -/
-theorem readPath_append (π : List Seg) (s : Seg) (R : Attr) :
-    readPath (π ++ [s]) R = (readPath π R).bind (Alg.getSeg (S := dynSyn) s) := by
-  simp only [readPath]
-  rw [Alg.readPath_append_all]
-  congr 1; funext a
-  simp only [Alg.readPath]
-  cases Alg.getSeg (S := dynSyn) s a <;> rfl
-
 end Calculus

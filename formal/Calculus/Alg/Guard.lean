@@ -72,6 +72,35 @@ theorem F.bits_sound {v : A → Bool × Bool} {ev : A → I → Bool} {i : I} (h
 
 end FBA
 
+/-- The conjunction of a list of formulas, right nested: one formula alone, and the empty
+    conjunction as `not bot`. -/
+def F.allOf {A : Type} : List (F A) → F A
+  | [] => .not .bot
+  | [p] => p
+  | p :: q :: ps => .and p (F.allOf (q :: ps))
+
+/-- The conjunction evaluates as the conjunction of its list. -/
+theorem F.allOf_eval {I A : Type} (ev : A → I → Bool) (R : I) :
+    ∀ ps : List (F A), (F.allOf ps).eval ev R = ps.all (·.eval ev R)
+  | [] => rfl
+  | [p] => by simp [F.allOf]
+  | p :: q :: ps => by
+      show (p.eval ev R && (F.allOf (q :: ps)).eval ev R) = _
+      rw [F.allOf_eval ev R (q :: ps)]; rfl
+
+/-- A conjunction that holds each conjunct of `cl` is the conjunction of `cl` and of the rest. -/
+theorem all_split {β : Type} [DecidableEq β] (f : β → Bool) {cl gs : List β}
+    (h : cl.all (fun g => decide (g ∈ gs)) = true) :
+    gs.all f = ((gs.filter fun g => decide (g ∉ cl)).all f && cl.all f) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [Bool.and_eq_true, List.all_eq_true, List.mem_filter, decide_eq_true_eq] at h ⊢
+  constructor
+  · intro hg; exact ⟨fun x hx => hg x hx.1, fun x hx => hg x (h x hx)⟩
+  · rintro ⟨h1, h2⟩ x hx
+    cases hm : decide (x ∈ cl) with
+    | true => exact h2 x (of_decide_eq_true hm)
+    | false => exact h1 x ⟨hx, of_decide_eq_false hm⟩
+
 /-- **The certificate of a guard is exact.** Each option `i` lists its members `mem i`, and the
     members cover each datum that the option reads. A kept option holds the guard on each member
     (`kd`). A dropped option either fails the guard on each member, or covers each held datum by a

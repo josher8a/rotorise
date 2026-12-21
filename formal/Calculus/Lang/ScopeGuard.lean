@@ -1398,4 +1398,58 @@ theorem Rooted.preconditionOf_exact (τ : (s : Bool) → TableAt S.sig s)
           exact fun x => (rowAt_name _ π x.1 R).mpr ⟨A, F, keys, g, hR, hF, ho, hk x⟩
   · exact nomatch h
 
+/-! ### The split -/
+
+section Split
+variable [DecidableEq A]
+
+/-- The conjuncts of the pattern in the guard of a selection that splits an option: the
+    precondition of the pattern, or its negation. -/
+def splitClause (neg : Bool) (cs : List (Cnd A)) : List (F (Cnd A)) :=
+  bif neg then [.not (F.allOf (cs.map .cond))] else cs.map .cond
+
+/-- **The certificate of the guard of a selection that splits an option**: the guard holds the
+    conjuncts of the pattern (`splitClause`), and the other conjuncts meet the certificate of the kept
+    options. The split compares conditions
+    as syntax, so only the split reads `DecidableEq A`. -/
+def certSplitC [LeafLe S.sig] (cover : (x : Rooted S.sig) → Graph S.sig x.N → Option (Rooted S.sig))
+    (os : List (Rooted S.sig)) (keep : Rooted S.sig → Bool) (φ : Rooted S.sig) (neg : Bool)
+    (pre : List Seg) (gs : List (F (Cnd A))) : Bool :=
+  match Rooted.preconditionOf (A := A) φ pre with
+  | some cs => (splitClause neg cs).all (fun g => decide (g ∈ gs)) &&
+      certC cover os keep pre (gs.filter fun g => decide (g ∉ splitClause neg cs))
+  | none => false
+
+/-- **The guard of a split is exact**: on an item whose value at the path the union reads, a guard
+    that meets the certificate holds exactly where a kept option reads the value, and the pattern
+    admits the item (`neg` false) or does not admit the item (`neg` true). -/
+theorem certSplitC_exact [LeafLe S.sig] (τ : (s : Bool) → TableAt S.sig s) (slaws : SLaws S .dual)
+    {cover : (x : Rooted S.sig) → Graph S.sig x.N → Option (Rooted S.sig)} (hcov : CoverSound τ cover)
+    {os : List (Rooted S.sig)} {keep : Rooted S.sig → Bool} {φ : Rooted S.sig}
+    {neg : Bool} {pre : List Seg} {gs : List (F (Cnd A))} (h : certSplitC cover os keep φ neg pre gs = true)
+    {R v : S.V} (hR : readPath pre R = some v)
+    (hA : preS (fun x : {x // x ∈ os} => x.1.meaning τ) (fun _ => True) v)
+    (hitem : ∃ F keys g, Mean.map (B := S.sig) = some F ∧ F.p.out R = some ⟨keys, g⟩) :
+    gs.all (·.eval (Cnd.eval S) R) = true ↔
+      preS (fun x : {x // x ∈ os} => x.1.meaning τ) (fun x => keep x.1 = true) v ∧
+        Rooted.admAt τ φ pre R = !neg := by
+  unfold certSplitC at h
+  split at h
+  · next cs hcs =>
+    rw [Bool.and_eq_true] at h
+    rw [all_split _ h.1, Bool.and_eq_true, certC_exact τ slaws hcov h.2 hR hA,
+      ← Rooted.preconditionOf_exact τ hcs R hitem]
+    refine and_congr Iff.rfl ?_
+    have hc : ((cs.map F.cond).all fun g => g.eval (Cnd.eval S) R) = cs.all (Cnd.eval S · R) := by
+      rw [List.all_map]; rfl
+    cases neg with
+    | false => exact Iff.of_eq (congrArg (· = true) hc)
+    | true =>
+      simp only [splitClause, cond_true, List.all_cons, List.all_nil, Bool.and_true, F.eval,
+        F.allOf_eval, hc]
+      exact Bool.not_eq_eq_eq_not
+  · exact nomatch h
+
+end Split
+
 end Calculus.Alg.Scoped

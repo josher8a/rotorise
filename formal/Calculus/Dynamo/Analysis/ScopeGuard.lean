@@ -92,48 +92,12 @@ def Test.decEq : (a b : Test) → Decidable (a = b)
 
 instance : DecidableEq Test := Test.decEq
 
-/-- The conjunction of a list of preconditions, as the host prints a conjunction: right nested,
-    one precondition alone, and the empty conjunction as `not bot`. -/
-def Pre.allOf : List Pre → Pre
-  | [] => .not .bot
-  | [p] => p
-  | p :: q :: ps => .and p (Pre.allOf (q :: ps))
-
-/-- The conjunction evaluates as the conjunction of its list. -/
-theorem Pre.allOf_eval (R : Attr) : ∀ ps : List Pre, Pre.eval (Pre.allOf ps) R = ps.all (Pre.eval · R)
-  | [] => rfl
-  | [p] => by simp [Pre.allOf]
-  | p :: q :: ps => by
-      show (Pre.eval p R && Pre.eval (Pre.allOf (q :: ps)) R) = _
-      rw [Pre.allOf_eval R (q :: ps)]; rfl
-
-/-- A conjunction that holds each conjunct of `cl` is the conjunction of `cl` and of the rest. -/
-theorem all_split {β : Type} [DecidableEq β] (f : β → Bool) {cl gs : List β}
-    (h : cl.all (fun g => decide (g ∈ gs)) = true) :
-    gs.all f = ((gs.filter fun g => decide (g ∉ cl)).all f && cl.all f) := by
-  apply Bool.eq_iff_iff.mpr
-  simp only [Bool.and_eq_true, List.all_eq_true, List.mem_filter, decide_eq_true_eq] at h ⊢
-  constructor
-  · intro hg; exact ⟨fun x hx => hg x hx.1, fun x hx => hg x (h x hx)⟩
-  · rintro ⟨h1, h2⟩ x hx
-    cases hm : decide (x ∈ cl) with
-    | true => exact h2 x (of_decide_eq_true hm)
-    | false => exact h1 x ⟨hx, of_decide_eq_false hm⟩
-
-/-- The conjuncts of the pattern in the guard of a selection that splits an option: the
-    precondition of the pattern, or its negation. -/
-def splitClause (neg : Bool) (cs : List Cond) : List Pre :=
-  bif neg then [.not (Pre.allOf (cs.map .cond))] else cs.map .cond
-
-/-- **The certificate of the guard of a selection that splits an option**: the guard holds the
-    conjuncts of the pattern (`splitClause`), and the other conjuncts meet the certificate of the
-    options that `keep` keeps. -/
+/-- **The certificate of the guard of a selection that splits an option**: the generic split
+    certificate at the printer of DynamoDB and the literal cover. -/
 def Closed.certSplitC (os : List Closed) (keep : Closed → Bool) (φ : Closed) (neg : Bool)
     (pre : List Seg) (gs : List Pre) : Bool :=
-  match φ.preconditionOfC pre with
-  | some cs => (splitClause neg cs).all (fun g => decide (g ∈ gs)) &&
-      Closed.certC os keep pre (gs.filter fun g => decide (g ∉ splitClause neg cs))
-  | none => false
+  Alg.Scoped.certSplitC litCover (os.map Closed.rooted) (fun r => keep ⟨r.N, r.d, r.root⟩) φ.rooted neg
+    pre gs
 
 /-- **The guard of a split is exact**: on an item whose attribute at the path the union reads, a
     guard that meets the certificate holds exactly where a kept option reads the attribute, and the
@@ -146,22 +110,12 @@ theorem Closed.certSplitC_exact (α : Table) {os : List Closed} {keep : Closed �
     gs.all (·.eval R) = true ↔
       Alg.preS (fun x : {x // x ∈ os} => x.1.meaning α) (fun x => keep x.1 = true) A ∧
         φ.admAt α pre R = !neg := by
-  unfold Closed.certSplitC at h
-  split at h
-  · next cs hcs =>
-    rw [Bool.and_eq_true] at h
-    rw [all_split _ h.1, Bool.and_eq_true, Closed.certC_exact α h.2 hR hA,
-      ← Closed.preconditionOfC_exact α hcs R hitem]
-    refine and_congr Iff.rfl ?_
-    have hc : ((cs.map Alg.F.cond).all fun g : Pre => g.eval R) = cs.all (·.eval R) := by
-      rw [List.all_map]; rfl
-    cases neg with
-    | false => exact Iff.of_eq (congrArg (· = true) hc)
-    | true =>
-      simp only [splitClause, cond_true, List.all_cons, List.all_nil, Bool.and_true]
-      rw [show Pre.eval (.not (Pre.allOf (cs.map Alg.F.cond))) R = !Pre.eval (Pre.allOf (cs.map Alg.F.cond)) R
-        from rfl, Pre.allOf_eval, hc]
-      exact Bool.not_eq_eq_eq_not
-  · exact nomatch h
+  obtain ⟨keys, g, rfl⟩ := hitem
+  have hG := Alg.Scoped.certSplitC_exact (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) (dynSLaws .dual)
+    (Alg.Scoped.primFilter_sound (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) isLit) h
+    (R := .m keys g) (v := A) hR ((preS_rooted α os (fun _ => True) (fun _ => True) (fun _ => Iff.rfl) A).mp hA)
+    ⟨_, keys, g, rfl, rfl⟩
+  exact hG.trans (and_congr (preS_rooted α os (fun x => keep x = true)
+    (fun r => keep ⟨r.N, r.d, r.root⟩ = true) (fun _ => Iff.rfl) A).symm Iff.rfl)
 
 end Calculus
