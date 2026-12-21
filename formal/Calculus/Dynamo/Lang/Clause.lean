@@ -1,5 +1,6 @@
 import Calculus.Dynamo.Lang.Term
 import Calculus.Lang.CodecPath
+import Calculus.Alg.Guard
 
 /-!
 # The data of a clause
@@ -80,15 +81,11 @@ inductive Test where
 
 /-- A condition: a test at a path into the item. A precondition is a list of conditions, and the
     precondition holds where each condition holds. -/
-structure Cond where
-  path : List Seg
-  test : Test
+abbrev Cond : Type := Alg.Cnd Test
 
 /-- **The attribute at a path into an item**, read with the segment read of the store
     (`Alg.getSeg`), which the write at a path (`Alg.putPath`) also reads. -/
-def readPath : List Seg → Attr → Option Attr
-  | [], a => some a
-  | s :: π, a => (Alg.getSeg (S := dynSyn) s a).bind (readPath π)
+abbrev readPath : List Seg → Attr → Option Attr := Alg.readPath (S := dynSyn)
 
 /-- The test on an attribute. -/
 def Test.eval : Test → Attr → Bool
@@ -96,32 +93,22 @@ def Test.eval : Test → Attr → Bool
   | .type m, a => decide (a.member = m)
   | .exists, _ => true
 
+/-- The tests are the atoms of the conditions of DynamoDB. -/
+instance : Alg.Atoms dynSyn Test := ⟨Test.eval⟩
+
 /-- **A condition on an item**: the attribute at the path exists, and the test holds on the
     attribute. -/
-def Cond.eval (c : Cond) (R : Attr) : Bool :=
-  match readPath c.path R with
-  | some a => c.test.eval a
-  | none => false
+abbrev Cond.eval (c : Cond) (R : Attr) : Bool := Alg.Cnd.eval dynSyn c R
 
 /-- **A precondition**: a condition, or the Boolean algebra over the conditions that a condition
     expression of DynamoDB evaluates: NOT, OR and AND. A condition at a path that the item does not
     hold is false, so `not` of `exists` is the function attribute_not_exists of DynamoDB. `bot` holds
     on no item. -/
-inductive Pre where
-  | cond (c : Cond)
-  | not (p : Pre)
-  | or (p q : Pre)
-  | and (p q : Pre)
-  | bot
+abbrev Pre : Type := Alg.F Cond
 
 /-- **A precondition on an item**: the evaluation is a homomorphism of Boolean algebras into
     `Bool`, by definition. -/
-def Pre.eval : Pre → Attr → Bool
-  | .cond c, R => c.eval R
-  | .not p, R => !p.eval R
-  | .or p q, R => p.eval R || q.eval R
-  | .and p q, R => p.eval R && q.eval R
-  | .bot, _ => false
+abbrev Pre.eval (p : Pre) (R : Attr) : Bool := Alg.F.eval Cond.eval p R
 
 /-- The segment read of a name at DynamoDB: the entry of a map, and nothing on any other attribute. -/
 theorem getSeg_name (k : String) (a : Attr) :
@@ -132,41 +119,12 @@ theorem getSeg_name (k : String) (a : Attr) :
   cases a <;> rfl
 
 /-- A path read with one more segment reads that segment after the path. -/
-theorem readPath_append : ∀ (π : List Seg) (s : Seg) (R : Attr),
-    readPath (π ++ [s]) R = (readPath π R).bind (Alg.getSeg (S := dynSyn) s)
-  | [], s, R => by cases h : Alg.getSeg (S := dynSyn) s R <;> simp [readPath, h]
-  | s' :: π, s, R => by
-      simp only [List.cons_append, readPath]
-      cases Alg.getSeg (S := dynSyn) s' R <;> simp [readPath_append]
-
-/-- A conjunction over the flattened lists of a traversal holds where each list holds. -/
-theorem all_flatten_mapM {X Y : Type} {f : X → Option (List Y)} {p : Y → Bool} :
-    ∀ {l : List X} {gss : List (List Y)}, l.mapM f = some gss →
-      (gss.flatten.all p = true ↔ ∀ x ∈ l, ∀ ys, f x = some ys → ys.all p = true)
-  | [], gss, h => by
-      simp only [List.mapM_nil, pure, Option.some.injEq] at h
-      subst h; simp
-  | x :: l, gss, h => by
-      simp only [List.mapM_cons, bind, pure, Option.bind_eq_some_iff, Option.some.injEq] at h
-      obtain ⟨ys, hx, gss', h', rfl⟩ := h
-      rw [List.flatten_cons, List.all_append, Bool.and_eq_true, all_flatten_mapM h']
-      constructor
-      · rintro ⟨h₁, h₂⟩ y hy zs hz
-        rcases List.mem_cons.mp hy with rfl | hy
-        · rw [hx] at hz; cases hz; exact h₁
-        · exact h₂ y hy zs hz
-      · intro h
-        exact ⟨h x List.mem_cons_self ys hx, fun y hy => h y (List.mem_cons_of_mem _ hy)⟩
-
-/-- A traversal that succeeds gives a value at each element. -/
-theorem isSome_of_mapM {X Y : Type} {f : X → Option Y} :
-    ∀ {l : List X} {ys : List Y}, l.mapM f = some ys → ∀ x ∈ l, ∃ y, f x = some y
-  | [], _, _, x, hx => nomatch hx
-  | x :: l, ys, h, z, hz => by
-      simp only [List.mapM_cons, bind, pure, Option.bind_eq_some_iff, Option.some.injEq] at h
-      obtain ⟨y, hx, ys', h', rfl⟩ := h
-      rcases List.mem_cons.mp hz with rfl | hz
-      · exact ⟨y, hx⟩
-      · exact isSome_of_mapM h' z hz
+theorem readPath_append (π : List Seg) (s : Seg) (R : Attr) :
+    readPath (π ++ [s]) R = (readPath π R).bind (Alg.getSeg (S := dynSyn) s) := by
+  simp only [readPath]
+  rw [Alg.readPath_append_all]
+  congr 1; funext a
+  simp only [Alg.readPath]
+  cases Alg.getSeg (S := dynSyn) s a <;> rfl
 
 end Calculus

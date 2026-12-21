@@ -15,6 +15,7 @@ namespace Calculus.Alg
 inductive Seg where
   | name (k : String)
   | pos (i : Nat)
+  deriving DecidableEq
 
 /-! ## The composition: a path law from one law per segment -/
 
@@ -165,6 +166,67 @@ def getSeg : Seg → S.V → Option S.V
       match Mean.list (B := S.sig) with
       | some L => (L.p.out a).bind (·[i]?)
       | none => none
+
+/-- **The value at a path**, read one segment after another with the segment read `getSeg`. -/
+def readPath : List Seg → S.V → Option S.V
+  | [], a => some a
+  | s :: π, a => (getSeg (S := S) s a).bind (readPath π)
+
+/-- A path read of a concatenation reads the second path after the first path. -/
+theorem readPath_append_all : ∀ (pre π : List Seg) (R : S.V),
+    readPath (S := S) (pre ++ π) R = (readPath pre R).bind (readPath π)
+  | [], π, R => rfl
+  | s :: pre, π, R => by
+      simp only [List.cons_append, readPath]
+      cases getSeg (S := S) s R <;> simp [readPath_append_all]
+
+/-- Two segments are one segment. -/
+def segEq : Seg → Seg → Bool
+  | .name a, .name b => a == b
+  | .pos i, .pos j => i == j
+  | _, _ => false
+
+/-- The rest of a path after a prefix, where the prefix is a prefix of the path. -/
+def segsAfter : List Seg → List Seg → Option (List Seg)
+  | [], π => some π
+  | s :: pre, s' :: π => bif segEq s s' then segsAfter pre π else none
+  | _ :: _, [] => none
+
+/-- Two segments that `segEq` relates are one segment. -/
+theorem segEq_eq : ∀ {s s' : Seg}, segEq s s' = true → s = s'
+  | .name a, .name b, h => by simp only [segEq, beq_iff_eq] at h; rw [h]
+  | .pos i, .pos j, h => by simp only [segEq, beq_iff_eq] at h; rw [h]
+  | .name _, .pos _, h | .pos _, .name _, h => nomatch h
+
+/-- A path is its prefix and the rest that `segsAfter` gives. -/
+theorem segsAfter_eq : ∀ {pre p π : List Seg}, segsAfter pre p = some π → p = pre ++ π
+  | [], p, π, h => by simp only [segsAfter, Option.some.injEq] at h; subst h; rfl
+  | s :: pre, s' :: p, π, h => by
+      simp only [segsAfter] at h
+      cases hs : segEq s s' with
+      | false => rw [hs] at h; exact nomatch h
+      | true =>
+        rw [hs] at h
+        rw [segEq_eq hs, segsAfter_eq h]; rfl
+  | _ :: _, [], _, h => nomatch h
+
+/-- **The atoms of a condition language** over a signature, with the evaluation of an atom on one
+    value. -/
+class Atoms (S : Syn) [Sem S] (A : Type) where
+  /-- The evaluation of an atom on one value. -/
+  eval : A → S.V → Bool
+
+/-- **A condition**: an atom at a path into a value. -/
+structure Cnd (A : Type) where
+  path : List Seg
+  atom : A
+  deriving DecidableEq
+
+/-- **A condition on a value**: the value at the path exists, and the atom holds on it. -/
+def Cnd.eval (S : Syn) [Sem S] {A : Type} [Atoms S A] (c : Cnd A) (R : S.V) : Bool :=
+  match readPath (S := S) c.path R with
+  | some v => Atoms.eval (S := S) c.atom v
+  | none => false
 
 /-- **The write of the store at a segment.** A name of a map takes the value. A position inside a
     list takes the value, and a position past the end appends the value. The store refuses every

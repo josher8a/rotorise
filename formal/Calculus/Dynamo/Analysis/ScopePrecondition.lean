@@ -1,19 +1,15 @@
 import Calculus.Dynamo.Lang.Clause
 import Calculus.Dynamo.Analysis.ScopePath
+import Calculus.Lang.ScopeGuard
 
 /-!
 # The precondition of a closed clause
 
-A closed clause is a `Closed`: one scope and a root entry. Its precondition reads the graph
-term of the root entry, as `Closed.spec` does, and each function below takes the row that the
-stored view of the graph term (`viewG` at the dual) takes. The rows: a literal and a union of literals at one base give `in`, a base gives `type`, `opaque` and an
-older reader whose current or stored term is `opaque` give `exists`, a `held` gives the precondition of its stored side, a refinement over a
-term with an adapter gives the precondition of its inner term, and an open object whose slots are
-each required gives `type M` and the precondition of each name. Every other graph term refuses.
-
-Each child of a container is an entry, so the precondition reads an entry as its body, with a
-bound on the unfoldings. A cycle spends the bound and refuses. The exactness reads an entry
-through the fixed point of the stored view.
+A closed clause is a `Closed`: one scope and a root entry. The precondition of a clause is generic
+over the signature and over the condition language (`Alg.Scoped.Rooted.preconditionOf`): each row of
+the walk prints a domain with the printer of the target. DynamoDB supplies the printer of its tests
+(`dynPrinter`): a literal and a union of literals at one base give `in`, a base gives `type`, `opaque`
+gives `exists`, a map gives `type M`, and a stored predicate gives no test.
 
 `Closed.preconditionOfC_exact` states that the precondition holds on an item exactly where the
 stored view of the clause admits the attribute at the path.
@@ -21,169 +17,8 @@ stored view of the clause admits the attribute at the path.
 
 namespace Calculus
 
-open Alg (Seg)
-open Alg.Scoped (TOp SlotMode viewG belowTop keyPos Rooted GFrame narrowC)
-
-/-! ## The precondition of a graph term -/
-
-section Pre
-variable {N : Nat}
-
-/-- The literal that the stored view of a graph term is, where it is one. -/
-def storedLitG : Alg.Scoped.Graph dynSig N → Option ((k : GroundKind) × k.Carrier)
-  | .node (.prim (.literal k x)) _ => some ⟨k, x⟩
-  | .node (.held s _ _) a => bif s then storedLitG (a false) else storedLitG (a true)
-  | _ => none
-
-/-- The literals of the stored views of a list of graph terms, each at the base `k`, or a
-    refusal. -/
-def storedLitsG (k : GroundKind) : List (Alg.Scoped.Graph dynSig N) → Option (List k.Carrier)
-  | [] => some []
-  | t :: ts =>
-      match storedLitG t with
-      | some ⟨k', x⟩ => if h : k' = k then (storedLitsG k ts).map (h ▸ x :: ·) else none
-      | none => none
-
-/-- Whether the stored view of a graph term is `opaque`. -/
-def storedOpaqG : Alg.Scoped.Graph dynSig N → Bool
-  | .node .opaq _ => true
-  | .node (.legacy) a => storedOpaqG (a true) || storedOpaqG (a false)
-  | .node (.held s _ _) a => bif s then storedOpaqG (a false) else storedOpaqG (a true)
-  | _ => false
-
-/-- Whether an open block is present, and the stored view of the body of its entry is `opaque`. -/
-def restOpaqG (sys : Fin N → Alg.Scoped.Graph dynSig N) :
-    (s : Fin 2) → (Fin s → Alg.Scoped.Graph dynSig N) → Bool
-  | ⟨1, _⟩, a => storedOpaqG (Alg.Scoped.bodyAt (S := dynSyn) sys (a ⟨0, Nat.one_pos⟩))
-  | _, _ => false
-
-/-- **The preconditions of the names of an open object**, each at the path of its name. The
-    precondition of a name is `rec` at the name. A slot that is not required refuses, because the
-    stored view of a filled slot is optional. -/
-def keysPreG {fs : Finset String} (md : {x // x ∈ fs} → SlotMode dynSig) (rest : Bool)
-    (rec : {x // x ∈ fs} → List Seg → Option (List Cond)) (π : List Seg) :
-    Option (List Cond) :=
-  if rest then
-    ((keyPos fs).mapM fun x => match md x with
-      | .req => rec x (π ++ [Seg.name x.1])
-      | _ => none).map List.flatten
-  else none
-
-variable (sys : Fin N → Alg.Scoped.Graph dynSig N)
-
-/-- **The precondition of a graph term at a path**, or a refusal (`none`). The stored view
-    decides the row. `k` answers an entry. -/
-def termPreAt (k : Fin N → List Seg → Option (List Cond)) :
-    Alg.Scoped.Graph dynSig N → List Seg → Option (List Cond)
-  | .leaf j, π => k j π
-  | .node (.prim (.base k)) _, π => some [⟨π, .type k.member⟩]
-  | .node (.prim (.literal k x)) _, π => some [⟨π, .in k x []⟩]
-  | .node (.union _) a, π =>
-      match List.ofFn a with
-      | t :: ts =>
-          match storedLitG t with
-          | some ⟨k, x⟩ => (storedLitsG k ts).map fun xs => [⟨π, .in k x xs⟩]
-          | none => none
-      | [] => none
-  | .node .opaq _, π => some [⟨π, .exists⟩]
-  -- where neither term is `opaq`, the answer is `none`: no precondition of the union of the two
-  -- terms is built, and a refusal is the sound answer
-  | .node (.legacy) a, π =>
-      bif storedOpaqG (a true) || storedOpaqG (a false) then some [⟨π, .exists⟩] else none
-  | .node (.held s _ _) a, π => bif s then termPreAt k (a false) π else termPreAt k (a true) π
-  | .node (.refine _ _) a, π => if belowTop sys (a ()) then none else termPreAt k (a ()) π
-  | .node (.obj _ md s) a, π =>
-      (keysPreG md (restOpaqG sys s fun p => a (.inr p)) (fun x => termPreAt k (a (.inl x))) π).map
-        (⟨π, .type .M⟩ :: ·)
-  | _, _ => none
-
-/-- The precondition of a graph term at a path, with a bound on the unfoldings of an entry. The step
-    reads an entry below a container, so `unfolding_stable` does not state the bound. -/
-def termPreG (n : Nat) (t : Alg.Scoped.Graph dynSig N) : List Seg → Option (List Cond) :=
-  Alg.Scoped.unfolding sys (fun _ _ => none) (termPreAt sys) n t
-
-end Pre
-
-/-- **The precondition of a closed clause at the path of the union.** The root entry of a clause
-    is an open object, and its precondition is the precondition of each name. A clause with no name
-    refuses below the root: the clause admits each map there, and the empty conjunction admits each
-    attribute. At the root the item is a map, so the empty conjunction is the precondition. -/
-def Closed.preconditionOfC (φ : Closed) (π : List Seg) : Option (List Cond) :=
-  match φ.scope.graph φ.root with
-  | .node (.obj fs md s) a =>
-      match keyPos fs, π with
-      | [], _ :: _ => none
-      | _, _ => keysPreG md (restOpaqG φ.scope.graph s fun p => a (.inr p))
-          (fun x => termPreG φ.scope.graph (φ.N + 1) (a (.inl x))) π
-  | _ => none
-
-/-! ## The exactness law -/
-
-/-- **A row at a path**: the attribute at the path exists, and the row holds on the attribute. -/
-def rowAt (P : Attr → Bool) (π : List Seg) (R : Attr) : Bool :=
-  match readPath π R with
-  | some A => P A
-  | none => false
-
-/-- The row at a name: the attribute at the path is a map that holds the name, and the row holds on
-    the entry. -/
-theorem rowAt_name (P : Attr → Bool) (π : List Seg) (n : String) (R : Attr) :
-    rowAt P (π ++ [.name n]) R = true ↔ ∃ keys g, readPath π R = some (.m keys g) ∧
-      ∃ h : n ∈ keys, P (g ⟨n, h⟩) = true := by
-  unfold rowAt
-  rw [readPath_append]
-  cases readPath π R with
-  | none => simp
-  | some A =>
-      cases A with
-      | m keys g =>
-          simp only [Option.bind_some, getSeg_name, MapOf.at, Option.some.injEq,
-            Attr.m.injEq]
-          constructor
-          · intro h
-            rcases Decidable.em (n ∈ keys) with hn | hn
-            · rw [dif_pos hn] at h; exact ⟨keys, g, ⟨rfl, HEq.rfl⟩, hn, h⟩
-            · rw [dif_neg hn] at h; exact nomatch h
-          · rintro ⟨_, _, ⟨rfl, h⟩, hn, ha⟩
-            cases h
-            rw [dif_pos hn]; exact ha
-      | _ => simp [getSeg_name]
-
-/-- **The object codec of required slots and an open block that reads each attribute reads a
-    map** whose declared names are each present and read by the codec of the slot. -/
-theorem object_reads {fs : Finset String} (cs : {x // x ∈ fs} → Codec) (rc : Codec)
-    (hrc : ∀ A, (rc.p A).isSome = true) (A : Attr) :
-    ((Alg.objectCodec mS ⟨fs, fun x => .req (cs x)⟩ (.codec rc)).p A).isSome = true ↔
-      ∃ keys g, A = .m keys g ∧ ∀ x : {x // x ∈ fs}, ∃ h : x.1 ∈ keys,
-        ((cs x).p (g ⟨x.1, h⟩)).isSome = true := by
-  rw [Alg.object_readable]
-  cases A with
-  | m keys g =>
-      constructor
-      · rintro ⟨m, hm, hm'⟩
-        cases hm
-        obtain ⟨ha, he⟩ := Alg.objAt_isSome.mp hm'
-        refine ⟨keys, g, rfl, fun x => ?_⟩
-        have hk : x.1 ∈ keys := Decidable.byContradiction fun hn => by
-          have := ha x.1 x.2 hn
-          rw [MapOf.at_of_mem (m := ⟨fs, _⟩) x] at this
-          exact nomatch this
-        refine ⟨hk, ?_⟩
-        have := he ⟨x.1, hk⟩
-        simp only [Alg.entryCodec, MapOf.at, dif_pos x.2] at this
-        exact this
-      · rintro ⟨keys', g', he, h⟩
-        cases he
-        refine ⟨⟨keys, g⟩, rfl, Alg.objAt_isSome.mpr ⟨fun k hk hn => ?_, fun k => ?_⟩⟩
-        · exact absurd (h ⟨k, hk⟩).1 hn
-        · simp only [Alg.entryCodec, MapOf.at]
-          rcases Decidable.em (k.1 ∈ fs) with hk | hk
-          · rw [dif_pos hk]
-            obtain ⟨_, h'⟩ := h ⟨k.1, hk⟩
-            exact h'
-          · rw [dif_neg hk]; exact hrc _
-  | _ => simp [mS, mA]
-
+open Alg (Seg OK Mean)
+open Alg.Scoped (TOp SlotMode viewG keyPos Rooted Printer)
 
 /-- **A primitive reads where its row writes**, because each DynamoDB primitive is self-dual. -/
 theorem ground_reads (g : Ground) (A : Attr) :
@@ -191,139 +26,224 @@ theorem ground_reads (g : Ground) (A : Attr) :
   rw [← ground_selfdual]
   exact (Bool.eq_iff_iff.mpr (Alg.PrimAdm.admV_exact (S := dynSyn) g A)).symm
 
+/-! ## The printer of DynamoDB -/
+
+/-- The bits of a stored type are sound where the member is the member of the attribute. -/
+theorem bitsOK_type {A : Attr} {mem : Option Member} (hm : ∀ m, mem = some m → A.member = m) (m : Member) :
+    OK (match (generalizing := false) mem with
+      | some m' => (m' == m, m' != m)
+      | none => (true, true)) ((Test.type m).eval A) := by
+  cases mem with
+  | none => exact Alg.Scoped.ok_top
+  | some m' =>
+    have h := hm m' rfl
+    refine ⟨fun h1 => ?_, fun h2 => ?_⟩
+    · show decide (A.member = m) = false
+      rw [h]; simpa using h1
+    · show decide (A.member = m) = true
+      rw [h]; simpa using h2
+
+/-- The bits of `in` are sound where the member is the member of the attribute: a literal of another
+    member is no value of the attribute. -/
+theorem bitsOK_in {A : Attr} {mem : Option Member} (hm : ∀ m, mem = some m → A.member = m)
+    (k : GroundKind) (x : k.Carrier) (xs : List k.Carrier) :
+    OK (match (generalizing := false) mem with
+      | some m => bif m == k.member then (true, true) else (false, true)
+      | none => (true, true)) ((Test.in k x xs).eval A) := by
+  cases mem with
+  | none => exact Alg.Scoped.ok_top
+  | some m =>
+    cases hb : (m == k.member)
+    · refine ⟨fun _ => ?_, fun h => by
+        change (bif m == k.member then (true, true) else (false, true)).2 = false at h
+        rw [hb] at h; exact nomatch h⟩
+      show (x :: xs).any (fun y => inL k y A) = false
+      refine List.any_eq_false.mpr fun y _ hy => ?_
+      have hA := inL_iff.mp hy
+      have := hm m rfl
+      have h2 : (k.prism.into y).member = k.member := k.summand.hμ y
+      rw [hA, h2] at this
+      rw [this] at hb; simp at hb
+    · simp only [hb, cond_true]; exact Alg.Scoped.ok_top
+
+/-- The bits of `in` at a literal are exact: the attribute is the literal. -/
+theorem bitsOK_lit {A : Attr} {g : GroundKind} {v : g.Carrier} (hA : A = g.prism.into v)
+    (k : GroundKind) (x : k.Carrier) (xs : List k.Carrier) :
+    OK ((x :: xs).any (fun y => inL k y (g.prism.into v)),
+      !(x :: xs).any (fun y => inL k y (g.prism.into v))) ((Test.in k x xs).eval A) := by
+  subst hA
+  refine ⟨fun h => h, fun h => ?_⟩
+  show (x :: xs).any (fun y => inL k y (g.prism.into v)) = true
+  revert h
+  generalize (x :: xs).any (fun y => inL k y (g.prism.into v)) = b
+  cases b <;> intro h
+  · exact nomatch h
+  · rfl
+
+/-- The bits of a test on the attributes of a member (`none`: any attribute). -/
+def Test.onMember : Option Member → Test → Bool × Bool
+  | _, .exists => (true, false)
+  | some m, .in k _ _ => bif m == k.member then (true, true) else (false, true)
+  | some m', .type m => (m' == m, m' != m)
+  | none, _ => (true, true)
+
+/-- The bits of a test on the attributes that a ground reads: a literal decides `in`. -/
+def Test.onGround : Ground → Test → Bool × Bool
+  | .literal g v, .in k x xs =>
+      let b := (x :: xs).any fun y => inL k y (g.prism.into v)
+      (b, !b)
+  | .literal g _, t => Test.onMember (some g.member) t
+  | .base g, t => Test.onMember (some g.member) t
+
+/-- The literals of one base in a list of grounds, where each ground is a literal of the base. -/
+def litsOf (k : GroundKind) : List Ground → Option (List k.Carrier)
+  | [] => some []
+  | .literal k' x :: gs => if h : k' = k then (litsOf k gs).map (h ▸ x :: ·) else none
+  | _ => none
+
+/-- The literals that `litsOf` gives are the list of grounds. -/
+theorem litsOf_some {k : GroundKind} : ∀ {gs : List Ground} {xs : List k.Carrier},
+    litsOf k gs = some xs → gs = xs.map (Ground.literal k)
+  | [], xs, h => by simp only [litsOf, Option.some.injEq] at h; subst h; rfl
+  | .literal k' x :: gs, xs, h => by
+      simp only [litsOf] at h
+      split at h
+      · next he =>
+        subst he
+        obtain ⟨ys, hys, rfl⟩ := Option.map_eq_some_iff.mp h
+        simp [litsOf_some hys]
+      · exact nomatch h
+  | .base _ :: _, _, h => nomatch h
+
+/-- The print of a ground: a base is its stored type, a literal is `in` of one literal. -/
+def Test.ofGround : Ground → Option (List Test)
+  | .base k => some [.type k.member]
+  | .literal k x => some [.in k x []]
+
+/-- The print of a union of grounds: literals of one base are one `in`; any other union refuses. -/
+def Test.ofUnion : List Ground → Option (List Test)
+  | .literal k x :: gs => (litsOf k gs).map fun xs => [.in k x xs]
+  | _ => none
+
+/-- A base reads the attributes of its member. -/
+theorem base_reads (k : GroundKind) (A : Attr) :
+    ((groundCodec (.base k)).p A).isSome = decide (A.member = k.member) := by
+  rw [ground_reads]
+  cases k <;> cases A <;> rfl
+
+/-- A literal reads the attribute that it stores. -/
+theorem lit_reads (k : GroundKind) (x : k.Carrier) (v : Attr) :
+    ((Mean.ground (B := dynSig) (.literal k x)).p v).isSome = inL k x v :=
+  ground_reads (.literal k x) v
+
+/-- A ground reads the attributes of its member. -/
+theorem ground_member (g : Ground) {v : Attr} (h : ((Mean.ground (B := dynSig) g).p v).isSome = true) :
+    v.member = (match g with | .base k => k.member | .literal k _ => k.member) := by
+  have hμ := Alg.Scoped.ground_read_mem (S := dynSyn) g h
+  cases g with
+  | base k => cases k <;> exact (Option.some.inj hμ).symm
+  | literal k x => cases k <;> exact (Option.some.inj hμ).symm
+
+/-- The bits of a test on the attributes of a member are sound. -/
+theorem Test.onMember_sound (om : Option Member) (t : Test) (v : Attr)
+    (hm : ∀ m, om = some m → v.member = m) : OK (Test.onMember om t) (t.eval v) := by
+  cases t with
+  | «exists» => exact ⟨fun h => (nomatch h), fun _ => rfl⟩
+  | «in» k x xs => cases om with
+    | none => exact Alg.Scoped.ok_top
+    | some m => exact bitsOK_in (A := v) (mem := some m) hm k x xs
+  | type m => cases om with
+    | none => exact Alg.Scoped.ok_top
+    | some m' => exact bitsOK_type (A := v) (mem := some m') hm m
+
+/-- The bits of a test on the attributes that a ground reads are sound. -/
+theorem Test.onGround_sound (g : Ground) (t : Test) (v : Attr)
+    (hv : ((Mean.ground (B := dynSig) g).p v).isSome = true) : OK (Test.onGround g t) (t.eval v) := by
+  have hm := ground_member g hv
+  cases g with
+  | base k => exact Test.onMember_sound _ t v fun m h => by cases h; exact hm
+  | literal g0 v0 =>
+    cases t with
+    | «in» k x xs =>
+      have hA : v = g0.prism.into v0 := inL_iff.mp ((lit_reads g0 v0 v).symm.trans hv)
+      exact bitsOK_lit hA k x xs
+    | type m => exact Test.onMember_sound _ _ v fun m h => by cases h; exact hm
+    | «exists» => exact Test.onMember_sound _ _ v fun m h => by cases h; exact hm
+
+/-- **The printer of DynamoDB**: the tests print each domain that the walk states, and the bits of a
+    test read the member of the attribute and the literal of a ground. A stored predicate prints no
+    test, because DynamoDB stores no predicate. -/
+instance dynPrinter : Printer dynSyn Test where
+  ground := Test.ofGround
+  ground_exact := by
+    intro g as h
+    cases g with
+    | base k =>
+      cases h
+      refine ⟨by simp, fun v => ?_⟩
+      show (decide (v.member = k.member) && true) = ((groundCodec (.base k)).p v).isSome
+      rw [Bool.and_true, base_reads]
+    | literal k x =>
+      cases h
+      refine ⟨by simp, fun v => ?_⟩
+      show (([x].any fun y => inL k y v) && true) = _
+      rw [lit_reads]; simp
+  union := Test.ofUnion
+  union_exact := by
+    intro gs as h
+    match gs, h with
+    | .literal k x :: gs, h =>
+      simp only [Test.ofUnion, Option.map_eq_some_iff] at h
+      obtain ⟨xs, hxs, rfl⟩ := h
+      rw [litsOf_some hxs]
+      refine ⟨by simp, fun v => ?_⟩
+      show (((x :: xs).any fun y => inL k y v) && true) = _
+      rw [Bool.and_true, ← List.map_cons, List.any_map]
+      simp only [Function.comp_def, lit_reads]
+  present := some .exists
+  present_exact := by intro a h v; cases h; rfl
+  map := some [.type .M]
+  map_exact := by
+    intro as h
+    cases h
+    refine ⟨by simp, _, rfl, fun v => ?_⟩
+    cases v <;> rfl
+  pred := fun _ => some []
+  pred_exact := by intro p as h v; cases h; rfl
+  onGround := Test.onGround
+  onGround_sound := Test.onGround_sound
+  onMember := Test.onMember
+  onMember_sound := Test.onMember_sound
+
+
+/-! ## The precondition of a graph term -/
+
+section Pre
+variable {N : Nat}
+
+/-- **The precondition of a graph term**: the generic precondition at the printer of DynamoDB. -/
+abbrev termPreAt (sys : Fin N → Alg.Scoped.Graph dynSig N) (k : Fin N → List Seg → Option (List Cond)) :
+    Alg.Scoped.Graph dynSig N → List Seg → Option (List Cond) :=
+  Alg.Scoped.termPreAt (S := dynSyn) sys k
+
+end Pre
+
+/-- **The precondition of a closed clause at the path of the union**: the generic precondition of
+    the clause as a rooted codec, at the printer of DynamoDB. -/
+def Closed.preconditionOfC (φ : Closed) (π : List Seg) : Option (List Cond) :=
+  Alg.Scoped.Rooted.preconditionOf (S := dynSyn) φ.rooted π
+
+/-! ## The exactness law -/
+
+/-- **A row at a path**: the attribute at the path exists, and the row holds on the attribute. -/
+abbrev rowAt (P : Attr → Bool) (π : List Seg) (R : Attr) : Bool := Alg.Scoped.rowAt (S := dynSyn) P π R
+
 section Exact
 variable (α : Table) {N : Nat} (sys : Fin N → Alg.Scoped.Graph dynSig N) (e : Fin N → Codec)
 
 /-- **The stored view of a graph term**, read at the entries `e`. -/
 abbrev storedAt (t : Alg.Scoped.Graph dynSig N) : Codec :=
   (viewG sys .dual t).interp (Alg.Scoped.TStep (Alg.tables dynSyn.o α dynTableA)) e
-
-/-- `storedLitG` names the literal that the stored view reads. -/
-theorem storedLitG_reads : ∀ {t : Alg.Scoped.Graph dynSig N} {k : GroundKind} {x : k.Carrier},
-    storedLitG t = some ⟨k, x⟩ → ∀ A, ((storedAt α sys e t).p A).isSome = inL k x A
-  | .node (.prim (.literal k' x')) _, k, x, h, A => by
-      simp only [storedLitG, Option.some.injEq] at h; cases h
-      exact ground_reads (.literal k' x') A
-  | .node (.held false _ _) a, _, _, h, A => storedLitG_reads (t := a true) h A
-  | .node (.held true _ _) a, _, _, h, A => storedLitG_reads (t := a false) h A
-  | .leaf _, _, _, h, _ | .node (.prim (.base _)) _, _, _, h, _ | .node .opaq _, _, _, h, _
-  | .node .never _, _, _, h, _ | .node .set _, _, _, h, _ | .node (.list _ _ _) _, _, _, h, _
-  | .node (.refine _ _) _, _, _, h, _ | .node (.legacy) _, _, _, h, _
-  | .node (.obj _ _ _) _, _, _, h, _ | .node (.union _) _, _, _, h, _ => nomatch h
-
-/-- The stored view of a union reads where the stored view of one option reads. -/
-theorem storedAt_union (m : Nat) (a : Fin m → Alg.Scoped.Graph dynSig N) (A : Attr) :
-    ((storedAt α sys e (.node (.union m) a)).p A).isSome =
-      (List.ofFn a).any fun t => ((storedAt α sys e t).p A).isSome := by
-  refine Bool.eq_iff_iff.mpr ((Alg.select_isSome_attempt _ _ _).trans ?_)
-  rw [List.any_eq_true]
-  constructor
-  · rintro ⟨c, hc, hv⟩
-    obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
-    exact ⟨a p, List.mem_ofFn.mpr ⟨p, rfl⟩, hv⟩
-  · rintro ⟨t, ht, hv⟩
-    obtain ⟨p, rfl⟩ := List.mem_ofFn.mp ht
-    exact ⟨_, List.mem_ofFn.mpr ⟨p, rfl⟩, hv⟩
-
-/-- `storedOpaqG` holds where the stored view reads each attribute. -/
-theorem storedOpaqG_reads : ∀ {t : Alg.Scoped.Graph dynSig N}, storedOpaqG t = true →
-    ∀ A, ((storedAt α sys e t).p A).isSome = true
-  | .node .opaq _, _, _ => rfl
-  | .node (.legacy) a, h, A => by
-      have hu := storedAt_union α sys e 2 (fun (p : Fin 2) => a (decide (p = 0))) A
-      show ((storedAt α sys e (.node (.union 2) fun (p : Fin 2) => a (decide (p = 0)))).p A).isSome = true
-      rw [hu, List.any_eq_true]
-      rcases Bool.or_eq_true_iff.mp h with h | h
-      · exact ⟨_, List.mem_ofFn.mpr ⟨0, rfl⟩, storedOpaqG_reads (t := a true) h A⟩
-      · exact ⟨_, List.mem_ofFn.mpr ⟨1, rfl⟩, storedOpaqG_reads (t := a false) h A⟩
-  | .node (.held false _ _) a, h, A => storedOpaqG_reads (t := a true) h A
-  | .node (.held true _ _) a, h, A => storedOpaqG_reads (t := a false) h A
-  | .leaf _, h, _ | .node (.prim _) _, h, _ | .node .never _, h, _ | .node .set _, h, _
-  | .node (.list _ _ _) _, h, _ | .node (.refine _ _) _, h, _ | .node (.obj _ _ _) _, h, _
-  | .node (.union _) _, h, _ => nomatch h
-
-/-- `storedLitsG` names the literals that the stored views of the options read. -/
-theorem storedLitsG_reads {k : GroundKind} : ∀ {ts : List (Alg.Scoped.Graph dynSig N)}
-    {xs : List k.Carrier}, storedLitsG k ts = some xs → ∀ A,
-      (ts.any fun t => ((storedAt α sys e t).p A).isSome) = xs.any fun y => inL k y A
-  | [], xs, h, A => by simp only [storedLitsG, Option.some.injEq] at h; subst h; rfl
-  | t :: ts, xs, h, A => by
-      unfold storedLitsG at h
-      split at h
-      · next k' x hl =>
-        split at h
-        · next he =>
-          subst he
-          simp only [Option.map_eq_some_iff] at h
-          obtain ⟨ys, hys, rfl⟩ := h
-          rw [List.any_cons, List.any_cons, storedLitG_reads α sys e hl A,
-            storedLitsG_reads hys A]
-        · exact nomatch h
-      · exact nomatch h
-
-/-- **The stored view of an open object of required slots reads a map** whose declared names are
-    each present and read by the stored view of the slot. -/
-theorem storedAt_obj {fs : Finset String} {md : {x // x ∈ fs} → SlotMode dynSig} {s : Fin 2}
-    {a : (TOp.obj fs md s).Pos → Alg.Scoped.Graph dynSig N} (hmd : ∀ x, md x = .req)
-    (hfix : ∀ j, (e j).f = ((viewG sys .dual (sys j)).interp
-      (Alg.Scoped.TStep (Alg.tables dynSyn.o α dynTableA)) e).f)
-    (hrest : restOpaqG sys s (fun p => a (.inr p)) = true) (A : Attr) :
-    ((storedAt α sys e (.node (.obj fs md s) a)).p A).isSome = true ↔
-      ∃ keys g, A = .m keys g ∧ ∀ x : {x // x ∈ fs}, ∃ h : x.1 ∈ keys,
-        ((storedAt α sys e (a (.inl x))).p (g ⟨x.1, h⟩)).isSome = true := by
-  match s, a, hrest with
-  | ⟨1, _⟩, a, hrest =>
-    have hf : (fun x => Alg.Scoped.mkField (SlotMode.view .dual (md x))
-        (storedAt α sys e (a (.inl x)))) = fun x => .req (storedAt α sys e (a (.inl x))) :=
-      funext fun x => by rw [hmd x]; rfl
-    show ((Alg.objectCodec mS ⟨fs, fun x => Alg.Scoped.mkField (SlotMode.view .dual (md x))
-        (storedAt α sys e (a (.inl x)))⟩ (.codec (storedAt α sys e (a (.inr ⟨0, Nat.one_pos⟩))))).p
-        A).isSome = true ↔ _
-    rw [hf]
-    refine object_reads _ _ (fun B => ?_) A
-    have hb : ((storedAt α sys e (Alg.Scoped.bodyAt (S := dynSyn) sys
-        (a (.inr ⟨0, Nat.one_pos⟩)))).p B).isSome = true := storedOpaqG_reads α sys e hrest B
-    revert hb
-    cases a (.inr ⟨0, Nat.one_pos⟩) with
-    | leaf j =>
-      intro hb
-      show ((e j).f .dual B).isSome = true
-      rw [hfix j]; exact hb
-    | node _ _ => exact id
-
-/-- The preconditions of the names of an open object hold where the row of each name holds at the
-    path of the name, where the precondition of each name is exact for its row. -/
-theorem keysPreG_exact {fs : Finset String} {md : {x // x ∈ fs} → SlotMode dynSig} {rest : Bool}
-    {rec : {x // x ∈ fs} → List Seg → Option (List Cond)} {P : {x // x ∈ fs} → Attr → Bool}
-    (hrec : ∀ x π ys, rec x π = some ys → ∀ R, ys.all (·.eval R) = rowAt (P x) π R)
-    {π : List Seg} {gs : List Cond} (h : keysPreG md rest rec π = some gs) :
-    rest = true ∧ (∀ x, md x = .req) ∧ ∀ R, (gs.all (·.eval R) = true ↔
-      ∀ x, rowAt (P x) (π ++ [Seg.name x.1]) R = true) := by
-  unfold keysPreG at h
-  cases hr : rest
-  · rw [hr] at h; exact nomatch h
-  rw [hr] at h
-  simp only [if_true, Option.map_eq_some_iff] at h
-  obtain ⟨gss, hm, rfl⟩ := h
-  have hx : ∀ x : {x // x ∈ fs}, md x = .req ∧ ∃ ys, rec x (π ++ [Seg.name x.1]) = some ys := by
-    intro x
-    obtain ⟨ys, hy⟩ := isSome_of_mapM hm x (Alg.Scoped.keyPos_complete fs x)
-    revert hy
-    cases md x with
-    | req => exact fun hy => ⟨rfl, ys, hy⟩
-    | opt => exact fun hy => nomatch hy
-    | fill _ => exact fun hy => nomatch hy
-  refine ⟨rfl, fun x => (hx x).1, fun R => ?_⟩
-  rw [all_flatten_mapM hm]
-  constructor
-  · intro hall x
-    obtain ⟨hmd, ys, hy⟩ := hx x
-    rw [← hrec x _ ys hy R]
-    exact hall x (Alg.Scoped.keyPos_complete fs x) ys (by rw [hmd]; exact hy)
-  · intro hall x _ ys hy
-    rw [(hx x).1] at hy
-    rw [hrec x _ ys hy R]
-    exact hall x
 
 /-- **The precondition of a graph term is exact**: on each item, the precondition holds where the
     stored view of the term admits the attribute at the path, where `k` is exact at each entry. -/
@@ -334,133 +254,10 @@ theorem termPreAt_exact (hfix : ∀ j, (e j).f = ((viewG sys .dual (sys j)).inte
       ∀ R, gs.all (·.eval R) = rowAt (fun A => ((storedAt α sys e (.leaf j)).p A).isSome) π R) :
     ∀ (t : Alg.Scoped.Graph dynSig N) (π : List Seg) (gs : List Cond),
     termPreAt sys k t π = some gs →
-      ∀ R, gs.all (·.eval R) = rowAt (fun A => ((storedAt α sys e t).p A).isSome) π R
-  | .leaf j, π, gs, h, R => hk j π gs h R
-  | .node (.prim (.base k)) _, π, gs, h, R => by
-      simp only [termPreAt, Option.some.injEq] at h; subst h
-      unfold rowAt Cond.eval
-      simp only [List.all_cons, List.all_nil, Bool.and_true]
-      cases readPath π R with
-      | none => rfl
-      | some A =>
-          simp only [Test.eval]
-          exact (ground_reads (.base k) A).symm
-  | .node (.prim (.literal k x)) _, π, gs, h, R => by
-      simp only [termPreAt, Option.some.injEq] at h; subst h
-      unfold rowAt Cond.eval
-      simp only [List.all_cons, List.all_nil, Bool.and_true]
-      cases readPath π R with
-      | none => rfl
-      | some A =>
-          simp only [Test.eval]
-          simp only [List.any_cons, List.any_nil, Bool.or_false]
-          exact (ground_reads (.literal k x) A).symm
-  | .node (.union m) a, π, gs, h, R => by
-      unfold termPreAt at h
-      split at h
-      · next t ts hts =>
-        split at h
-        · next k x hl =>
-          simp only [Option.map_eq_some_iff] at h
-          obtain ⟨xs, hxs, rfl⟩ := h
-          unfold rowAt Cond.eval
-          simp only [List.all_cons, List.all_nil, Bool.and_true]
-          cases readPath π R with
-          | none => rfl
-          | some A =>
-              simp only [Test.eval]
-              refine Eq.trans ?_ (storedAt_union α sys e m a A).symm
-              rw [hts, List.any_cons, List.any_cons, storedLitG_reads α sys e hl A,
-                storedLitsG_reads α sys e hxs A]
-        · exact nomatch h
-      · exact nomatch h
-  | .node .opaq _, π, gs, h, R => by
-      simp only [termPreAt, Option.some.injEq] at h; subst h
-      unfold rowAt Cond.eval
-      simp only [List.all_cons, List.all_nil, Bool.and_true]
-      cases readPath π R <;> rfl
-  | .node (.legacy) a, π, gs, h, R => by
-      simp only [termPreAt] at h
-      cases hq : (storedOpaqG (a true) || storedOpaqG (a false)) with
-      | false => rw [hq] at h; exact nomatch h
-      | true =>
-        rw [hq] at h
-        simp only [cond_true, Option.some.injEq] at h; subst h
-        unfold rowAt Cond.eval
-        simp only [List.all_cons, List.all_nil, Bool.and_true]
-        cases readPath π R with
-        | none => rfl
-        | some A => exact (storedOpaqG_reads α sys e (t := .node (.legacy) a) (by simpa only [storedOpaqG] using hq) A).symm
-  | .node (.held false _ _) a, π, gs, h, R => termPreAt_exact hfix hk (a true) π gs h R
-  | .node (.held true _ _) a, π, gs, h, R => termPreAt_exact hfix hk (a false) π gs h R
-  | .node (.refine p pA) a, π, gs, h, R => by
-      simp only [termPreAt] at h
-      split at h
-      · exact nomatch h
-      · next hb =>
-        rw [termPreAt_exact hfix hk (a ()) π gs h R]
-        have hv : viewG sys .dual (.node (.refine p pA) a) =
-            .node (.refine (Alg.Mean.truth false) pA) fun _ => viewG sys .dual (a ()) := by
-          simp only [viewG, hb]; rfl
-        unfold rowAt
-        cases readPath π R with
-        | none => rfl
-        | some A =>
-            show ((storedAt α sys e (a ())).p A).isSome =
-              (((viewG sys .dual (.node (.refine p pA) a)).interp _ e).p A).isSome
-            rw [hv]
-            show _ = ((Alg.refine2 _ _ _).p A).isSome
-            rw [Alg.refine2_p_isSome]
-            show _ = (true && Alg.gate _ (Alg.Mean.eval (B := dynSig) false (Alg.Mean.truth false)) A)
-            rw [show Alg.Mean.eval (B := dynSig) false (Alg.Mean.truth false) = fun _ => true from
-              funext fun v => Alg.Mean.eval_truth (B := dynSig) false v, Alg.gate_true]
-            rfl
-  | .node (.obj fs md s) a, π, gs, h, R => by
-      simp only [termPreAt, Option.map_eq_some_iff] at h
-      obtain ⟨gs', hb, rfl⟩ := h
-      obtain ⟨hrest, hmd, hall⟩ := keysPreG_exact
-        (P := fun x A => ((storedAt α sys e (a (.inl x))).p A).isSome)
-        (fun x π ys hy R => termPreAt_exact hfix hk (a (.inl x)) π ys hy R) hb
-      refine Bool.eq_iff_iff.mpr ?_
-      rw [List.all_cons, Bool.and_eq_true, hall R]
-      unfold rowAt Cond.eval
-      cases hR : readPath π R with
-      | none => simp
-      | some A =>
-          rw [storedAt_obj α sys e hmd hfix hrest]
-          simp only [Test.eval, decide_eq_true_eq]
-          constructor
-          · rintro ⟨hm, hk⟩
-            cases A with
-            | m keys g =>
-                refine ⟨keys, g, rfl, fun x => ?_⟩
-                obtain ⟨_, _, he, hn, ha⟩ := (rowAt_name _ π x.1 R).mp (hk x)
-                rw [hR] at he; cases he; exact ⟨hn, ha⟩
-            | _ => exact nomatch hm
-          · rintro ⟨keys, g, rfl, hk⟩
-            exact ⟨rfl, fun x => (rowAt_name _ π x.1 R).mpr ⟨keys, g, hR, hk x⟩⟩
-  | .node .never _, _, _, h, _ | .node .set _, _, _, h, _
-  | .node (.list _ _ _) _, _, _, h, _ => nomatch h
-
-/-- **The precondition of a graph term is exact** at each bound, where the entries are a fixed
-    point of the stored view. -/
-theorem termPreG_exact (hfix : ∀ j, (e j).f = ((viewG sys .dual (sys j)).interp
-      (Alg.Scoped.TStep (Alg.tables dynSyn.o α dynTableA)) e).f) :
-    ∀ (n : Nat) (t : Alg.Scoped.Graph dynSig N) (π : List Seg) (gs : List Cond),
-    termPreG sys n t π = some gs →
-      ∀ R, gs.all (·.eval R) = rowAt (fun A => ((storedAt α sys e t).p A).isSome) π R
-  | 0, _, _, _, h, _ => nomatch h
-  | n + 1, t, π, gs, h, R => termPreAt_exact α sys e hfix (fun j π gs hj R => by
-      rw [termPreG_exact hfix n (sys j) π gs hj R]
-      unfold rowAt
-      cases readPath π R with
-      | none => rfl
-      | some A =>
-        show ((storedAt α sys e (sys j)).p A).isSome = ((e j).f .dual A).isSome
-        rw [hfix j]) t π gs h R
+      ∀ R, gs.all (·.eval R) = rowAt (fun A => ((storedAt α sys e t).p A).isSome) π R :=
+  Alg.Scoped.termPreAt_exact (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) sys e hfix hk
 
 end Exact
-
 
 /-! ## The precondition of a closed clause is exact -/
 
@@ -470,76 +267,16 @@ variable (α : Table)
 /-- **The admission at a path of the stored view of a closed clause**: the attribute at the path
     exists, and the stored view of the clause admits the attribute. -/
 def Closed.admAt (φ : Closed) : List Seg → Attr → Bool :=
-  rowAt fun A => (((Alg.Scoped.Closed.viewToG (Alg.tables dynSyn.o α dynTableA) .dual
-    φ.scope).e φ.root).p A).isSome
-
-/-- The stored view of a closed codec at its root reads as the stored view of the graph term of
-    its root entry, at the solution of the view. -/
-theorem Closed.view_root (φ : Closed) {t : Alg.Scoped.Graph dynSig φ.N}
-    (hg : φ.scope.graph φ.root = t) (A : Attr) :
-    ((Alg.Scoped.Closed.viewToG (Alg.tables dynSyn.o α dynTableA) .dual φ.scope).e φ.root).p A =
-      (storedAt α φ.scope.graph
-        (Alg.Scoped.Closed.viewToG (Alg.tables dynSyn.o α dynTableA) .dual φ.scope).e t).p A := by
-  subst hg
-  exact congrFun (congrFun
-    ((Alg.Scoped.Closed.viewToG (Alg.tables dynSyn.o α dynTableA) .dual φ.scope).fix φ.root)
-    .dual) A
+  Alg.Scoped.Rooted.admAt (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) φ.rooted
 
 /-- **The precondition of a closed clause is exact on an item**: the precondition holds where the
     stored view of the clause admits the attribute at the path. An item is a map. -/
 theorem Closed.preconditionOfC_exact {φ : Closed} {π : List Seg} {gs : List Cond}
     (h : φ.preconditionOfC π = some gs)
     (R : Attr) (hitem : ∃ keys g, R = .m keys g) : gs.all (·.eval R) = φ.admAt α π R := by
-  unfold Closed.preconditionOfC at h
-  split at h
-  · next fs md s a hg =>
-    have hroot : (π = [] ∨ ∃ k, k ∈ fs) ∧ keysPreG md (restOpaqG φ.scope.graph s fun p => a (.inr p))
-        (fun x => termPreG φ.scope.graph (φ.N + 1) (a (.inl x))) π = some gs := by
-      cases hs : keyPos fs with
-      | nil =>
-          cases π with
-          | nil => exact ⟨.inl rfl, by simpa [hs] using h⟩
-          | cons s π => simp [hs] at h
-      | cons k ks =>
-          exact ⟨.inr ⟨k.1, k.2⟩, by simpa [hs] using h⟩
-    obtain ⟨hπ, hkg⟩ := hroot
-    let e := (Alg.Scoped.Closed.viewToG (Alg.tables dynSyn.o α dynTableA) .dual φ.scope).e
-    obtain ⟨hrest, hmd, hall⟩ := keysPreG_exact
-      (P := fun x A => ((storedAt α φ.scope.graph e (a (.inl x))).p A).isSome)
-      (fun x π ys hy R => termPreG_exact α φ.scope.graph e
-        ((Alg.Scoped.Closed.viewToG (Alg.tables dynSyn.o α dynTableA) .dual φ.scope).fix)
-        (φ.N + 1) (a (.inl x)) π ys hy R) hkg
-    refine Bool.eq_iff_iff.mpr ?_
-    rw [hall R]
-    unfold Closed.admAt rowAt
-    have hmap : (∀ x : {x // x ∈ fs}, rowAt (fun A => ((storedAt α φ.scope.graph e
-        (a (.inl x))).p A).isSome) (π ++ [Seg.name x.1]) R = true) →
-        ∃ keys g, readPath π R = some (.m keys g) := fun hk => by
-      rcases hπ with rfl | ⟨k, hk'⟩
-      · obtain ⟨keys, g, rfl⟩ := hitem; exact ⟨keys, g, rfl⟩
-      · obtain ⟨keys, g, hR, -⟩ := (rowAt_name _ π k R).mp (hk ⟨k, hk'⟩)
-        exact ⟨keys, g, hR⟩
-    constructor
-    · intro hk
-      obtain ⟨keys, g, hR⟩ := hmap hk
-      simp only [hR]
-      rw [Closed.view_root α φ hg, storedAt_obj α _ _ hmd
-        (Alg.Scoped.Closed.viewToG (Alg.tables dynSyn.o α dynTableA) .dual φ.scope).fix hrest]
-      refine ⟨keys, g, rfl, fun x => ?_⟩
-      obtain ⟨_, _, he, hn, ha⟩ := (rowAt_name _ π x.1 R).mp (hk x)
-      rw [hR] at he; cases he; exact ⟨hn, ha⟩
-    · intro hA
-      cases hR : readPath π R with
-      | none => rw [hR] at hA; exact nomatch hA
-      | some A =>
-          simp only [hR] at hA
-          rw [Closed.view_root α φ hg, storedAt_obj α _ _ hmd
-        (Alg.Scoped.Closed.viewToG (Alg.tables dynSyn.o α dynTableA) .dual φ.scope).fix hrest] at hA
-          obtain ⟨keys, g, rfl, hk⟩ := hA
-          exact fun x => (rowAt_name _ π x.1 R).mpr ⟨keys, g, hR, hk x⟩
-  · exact nomatch h
-
-/-! ## The narrowing law with the precondition -/
+  obtain ⟨keys, g, rfl⟩ := hitem
+  exact Alg.Scoped.Rooted.preconditionOf_exact (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) h
+    (.m keys g) ⟨_, keys, g, rfl, rfl⟩
 
 end Root
 
@@ -553,25 +290,25 @@ private def names (π : List Seg) : List String := π.map fun | .name k => k | .
 
 /-- `in` at a path, over string literals. -/
 private def inS (π : List String) (ys : List String) (c : Cond) : Bool :=
-  names c.path == π && match c.test with
+  names c.path == π && match c.atom with
     | .in .string x xs => x :: xs == ys
     | _ => false
 
 /-- `in` at a path, over numeric literals. -/
 private def inN (π : List String) (ys : List WFNumeral) (c : Cond) : Bool :=
-  names c.path == π && match c.test with
+  names c.path == π && match c.atom with
     | .in .number x xs => decide (x :: xs = ys)
     | _ => false
 
 /-- `type` at a path. -/
 private def typeAt (π : List String) (m : Member) (c : Cond) : Bool :=
-  names c.path == π && match c.test with
+  names c.path == π && match c.atom with
     | .type m' => decide (m' = m)
     | _ => false
 
 /-- `exists` at a path. -/
 private def existsAt (π : List String) (c : Cond) : Bool :=
-  names c.path == π && match c.test with
+  names c.path == π && match c.atom with
     | .exists => true
     | _ => false
 

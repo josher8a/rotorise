@@ -729,7 +729,7 @@ that the Lean decision keeps: `narrowKeepsC` (`∃_π`) for a narrowing and its 
 and `belowAt` at the host (`∀_π`) for an extraction and its complement for an exclusion. The certificate reads each member of the stored
 union of each option: the guard holds on each item of a kept member. On a dropped option, the
 guard holds on no item of a member; or the member is a closed object, the guard holds on no item
-that holds a declared name, and a kept option reads the empty map (`emptyC`); or a kept option
+that holds a declared name, and a kept option reads the empty map (`Rooted.empty`); or a kept option
 stores each attribute that the dropped option stores (`Closed.belowAt`).
 Where a selection splits an option, the vector puts the guard to `Closed.certSplitC` (`SplitRowsC`):
 the guard holds the precondition of the pattern, or its negation, and the other conjuncts meet

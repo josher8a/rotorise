@@ -32,6 +32,7 @@ import Calculus.Lang.ScopeCompat
 import Calculus.Lang.ScopeBelow
 import Calculus.Lang.ScopeSound
 import Calculus.Lang.ScopePath
+import Calculus.Lang.ScopeGuard
 import Calculus.Lang.ScopeHeldFree
 import Batteries.Tactic.Lint
 import Calculus.Dynamo.Witness.Nesting
@@ -51,6 +52,7 @@ import Calculus.Alg.Recursion
 import Calculus.Alg.System
 import Calculus.Alg.Inverse
 import Calculus.Alg.Select
+import Calculus.Alg.Guard
 import Calculus.Alg.Retract.Basic
 import Calculus.Dynamo.Lang.ScopeRetract
 import Calculus.Lang.Term
