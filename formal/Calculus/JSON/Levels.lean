@@ -57,7 +57,8 @@ theorem disjoint_sound {τ : (s : Bool) → TableAt jsonSig s} (o : Orient) {NL 
 /-- **The disjointness is exact at JSON** over the fragment. -/
 theorem disjoint_exact {τ : (s : Bool) → TableAt jsonSig s} (o : Orient) (setOk : JGround → Bool)
     {NL NR : Nat} {dL : Scoped.Closed jsonSig NL} {dR : Scoped.Closed jsonSig NR} {rL : Fin NL}
-    {rR : Fin NR} (hL : ∀ i, Frag (S := jsonSyn) setOk (dL.graph i) = true) (hR : ∀ j, Frag (S := jsonSyn) setOk (dR.graph j) = true) :
+    {rR : Fin NR} (hL : ∀ i, Frag (S := jsonSyn) setOk (dL.graph i) = true)
+    (hR : ∀ j, Frag (S := jsonSyn) setOk (dR.graph j) = true) :
     disjoint dL rL dR rR = true ↔ ∀ v : Json,
       (((Scoped.Closed.meaning τ dL rL).f o v).isSome &&
         ((Scoped.Closed.meaning τ dR rR).f o v).isSome) = false :=
@@ -94,13 +95,15 @@ theorem bitsAt_sound (τ : (s : Bool) → TableAt jsonSig s) {N : Nat} (sys : Fi
     (hkv : ∀ j v, ((storedAt (S := jsonSyn) τ sys e (.leaf j)).p v).isSome = true → ∀ π x,
       OK (kv j π x) (Cnd.eval jsonSyn ⟨π, x⟩ v)) :
     ∀ (t : Graph jsonSig N) (π : List Seg) (x : JTest) (v : Json),
-      ((storedAt (S := jsonSyn) τ sys e t).p v).isSome = true → OK (bitsAt (S := jsonSyn) km kv t π x) (Cnd.eval jsonSyn ⟨π, x⟩ v) :=
+      ((storedAt (S := jsonSyn) τ sys e t).p v).isSome = true →
+        OK (bitsAt (S := jsonSyn) km kv t π x) (Cnd.eval jsonSyn ⟨π, x⟩ v) :=
   Alg.Scoped.bitsAt_sound (S := jsonSyn) τ sys e hkm hkv
 
 /-- **The certificate of a JSON guard is exact**: the guard holds on an item exactly where the
     kept options read the value at the prefix. -/
 theorem certC_exact (τ : (s : Bool) → TableAt jsonSig s)
-    {cover : (x : Rooted jsonSig) → Graph jsonSig x.N → Option (Rooted jsonSig)} (hcov : CoverSound (S := jsonSyn) τ cover)
+    {cover : (x : Rooted jsonSig) → Graph jsonSig x.N → Option (Rooted jsonSig)}
+    (hcov : CoverSound (S := jsonSyn) τ cover)
     {os : List (Rooted jsonSig)} {keep : Rooted jsonSig → Bool} {pre : List Seg}
     {gs : List (F (Cnd JTest))} (h : certC (S := jsonSyn) cover os keep pre gs = true) {R v : Json}
     (hR : readPath (S := jsonSyn) pre R = some v)
@@ -116,10 +119,12 @@ theorem termPreAt_exact (τ : (s : Bool) → TableAt jsonSig s) {N : Nat} (sys :
     (hfix : ∀ j, (e j).f = ((viewG sys .dual (sys j)).interp (TStep τ) e).f)
     {k : Fin N → List Seg → Option (List (Cnd JTest))}
     (hk : ∀ j π gs, k j π = some gs →
-      ∀ R, gs.all (Cnd.eval jsonSyn · R) = rowAt (S := jsonSyn) (fun v => ((storedAt (S := jsonSyn) τ sys e (.leaf j)).p v).isSome) π R) :
+      ∀ R, gs.all (Cnd.eval jsonSyn · R) =
+        rowAt (S := jsonSyn) (fun v => ((storedAt (S := jsonSyn) τ sys e (.leaf j)).p v).isSome) π R) :
     ∀ (t : Graph jsonSig N) (π : List Seg) (gs : List (Cnd JTest)),
     termPreAt (S := jsonSyn) sys k t π = some gs →
-      ∀ R, gs.all (Cnd.eval jsonSyn · R) = rowAt (S := jsonSyn) (fun v => ((storedAt (S := jsonSyn) τ sys e t).p v).isSome) π R :=
+      ∀ R, gs.all (Cnd.eval jsonSyn · R) =
+        rowAt (S := jsonSyn) (fun v => ((storedAt (S := jsonSyn) τ sys e t).p v).isSome) π R :=
   Alg.Scoped.termPreAt_exact (S := jsonSyn) τ sys e hfix hk
 
 /-- **The precondition of a rooted codec is exact at JSON** on each object. -/
@@ -133,9 +138,11 @@ theorem Rooted.preconditionOf_exact (τ : (s : Bool) → TableAt jsonSig s) {φ 
     the kept options read the value at the prefix, and the admission of `φ` at the prefix is the
     sign of the split. -/
 theorem certSplitC_exact (τ : (s : Bool) → TableAt jsonSig s)
-    {cover : (x : Rooted jsonSig) → Graph jsonSig x.N → Option (Rooted jsonSig)} (hcov : CoverSound (S := jsonSyn) τ cover)
+    {cover : (x : Rooted jsonSig) → Graph jsonSig x.N → Option (Rooted jsonSig)}
+    (hcov : CoverSound (S := jsonSyn) τ cover)
     {os : List (Rooted jsonSig)} {keep : Rooted jsonSig → Bool} {φ : Rooted jsonSig}
-    {neg : Bool} {pre : List Seg} {gs : List (F (Cnd JTest))} (h : certSplitC (S := jsonSyn) cover os keep φ neg pre gs = true)
+    {neg : Bool} {pre : List Seg} {gs : List (F (Cnd JTest))}
+    (h : certSplitC (S := jsonSyn) cover os keep φ neg pre gs = true)
     {R v : Json} (hR : readPath (S := jsonSyn) pre R = some v)
     (hA : preS (fun x : {x // x ∈ os} => Scoped.Rooted.meaning (S := jsonSyn) τ x.1) (fun _ => True) v)
     (hitem : ∃ F keys g, Mean.map (B := jsonSig) = some F ∧ F.p.out R = some ⟨keys, g⟩) :
@@ -150,14 +157,16 @@ theorem certSplitC_exact (τ : (s : Bool) → TableAt jsonSig s)
     refuses the item, and a write at the path keeps the item in the union. -/
 theorem narrowC_law {τ : (s : Bool) → TableAt jsonSig s} {φ : Rooted jsonSig} {os : List (Rooted jsonSig)}
     (hg : guardedC (S := jsonSyn) φ os = true)
-    (hty : ∀ x ∈ narrowC (S := jsonSyn) .host φ os, Scoped.Closed.Typed τ x.d ∧ Scoped.Closed.Obligations τ x.d)
+    (hty : ∀ x ∈ narrowC (S := jsonSyn) .host φ os,
+      Scoped.Closed.Typed τ x.d ∧ Scoped.Closed.Obligations τ x.d)
     (π : List Seg) (res : List (GFrame jsonSig))
     (hat : atG GFrame.child π ((narrowC (S := jsonSyn) .host φ os).map Scoped.Rooted.frame) = some res)
     (w : Mean.C jsonSig) (hw : ∀ g ∈ res, ∀ x a, w.e x = some a → ((GFrame.sem (S := jsonSyn) τ g).p a).isSome)
     {A A' x a : Json} (hφ : (((Scoped.Closed.viewToG (S := jsonSyn) τ .dual φ.d).e φ.root).p A).isSome = true)
     (hA : (select (os.map (Scoped.Rooted.meaning (S := jsonSyn) τ ·)) (·.p) A).isSome) (hx : w.e x = some a)
     (hput : putPath (S := jsonSyn) π a A = some A') :
-    (∀ y ∈ os, y ∉ narrowC (S := jsonSyn) .host φ os → (Scoped.Rooted.meaning (S := jsonSyn) τ y).p A = none) ∧
+    (∀ y ∈ os, y ∉ narrowC (S := jsonSyn) .host φ os →
+      (Scoped.Rooted.meaning (S := jsonSyn) τ y).p A = none) ∧
       (select (os.map (Scoped.Rooted.meaning (S := jsonSyn) τ ·)) (·.p) A').isSome :=
   Alg.Scoped.narrowC_law (S := jsonSyn) (jsonLaws .dual) hg hty π res hat w hw hφ hA hx hput
 

@@ -28,6 +28,7 @@ import Calculus.JSON.Disjoint
 import Calculus.JSON.Laws
 import Calculus.JSON.Guard
 import Calculus.JSON.Levels
+import Calculus.JSON.Examples
 import Calculus.Lang.ScopeRetract
 import Calculus.Dynamo.Alg.Codec
 import Calculus.Alg.DerivedKey

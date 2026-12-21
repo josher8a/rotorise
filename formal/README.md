@@ -63,6 +63,7 @@ definition it touches.
 | `Calculus/JSON/Laws.lean` | The laws that the deciders read, at JSON: `jsonLaws`, the order `jsonLeafLe`, `jsonSLaws` and the witness laws `jsonWLaws` |
 | `Calculus/JSON/Guard.lean` | The condition language of JSON: the tests `JTest` (`exists`, and `type` over a list of kinds) and the printer `jsonPrinter` |
 | `Calculus/JSON/Levels.lean` | Each generic level L0 to L3 at JSON, each theorem with its statement at JSON and the generic theorem as its proof |
+| `Calculus/JSON/Examples.lean` | One example of each level L0 to L3 at JSON with its control, each checked by `decide` |
 
 
 `Alg/Agree.lean`, `Alg/Converse.lean`, `Alg/Rows.lean`,
