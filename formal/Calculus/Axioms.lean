@@ -46,6 +46,9 @@ import Calculus.Bridge.ScopePaths
 import Calculus.JSON.Basic
 import Calculus.JSON.Disjoint
 import Calculus.JSON.Laws
+import Calculus.JSON.Guard
+import Calculus.JSON.Levels
+import Calculus.Lang.ScopeRetract
 import Calculus.Alg.Lists
 import Calculus.Alg.Positions
 import Calculus.Alg.Containers

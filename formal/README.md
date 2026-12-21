@@ -20,6 +20,7 @@ definition it touches.
 | `Calculus/Lang/Term.lean` | The universe signature: `Syn` (the syntax) and the class `Sem` (the meaning), with the formers `ListA`, `MapA` and `SetF`, the adapter words `Word`, and the tables `TableAt` and `Table` |
 | `Calculus/Lang/Scope.lean` | The closed codec over a signature: the term container `TSig`, a scope term `Scoped.Term`, its graph form `Scoped.Graph`, and `Scoped.Closed`, one flat scope with no constant. Its meaning `Scoped.Closed.meaning` at a root entry is the solution of that scope at the root |
 | `Calculus/Lang/ScopeSound.lean` | The judgement `Scoped.Typed` of a scope term through the rule `TOp.rule` of each operation, the obligation `TOp.obl` of each operation (the cancellation of a `held`, the compatibility of a union), `Scoped.Closed.Typed` and `Scoped.Closed.Obligations`, and `Scoped.Closed.sound` with `Scoped.Closed.meaning_lawful`, at every signature |
+| `Calculus/Lang/ScopeRetract.lean` | `Closed.meaning_core`: the maps of the core of the meaning are the maps of the meaning, over any signature whose carrier has a decidable equality, from `Closed.soundCore` |
 | `Calculus/Lang/ScopeHeldFree.lean` | The held-free closed codecs `Scoped.Closed.HF`, whose root reaches no adapter on the graph, and `Scoped.Closed.meaning_sub` from the laws of the top (`TopLaws`), at every signature |
 | `Calculus/Lang/ScopeDisjoint.lean` | The structural decision `Scoped.disjoint` over two closed codecs, and `Scoped.disjoint_sound`: two closed codecs that the decision keeps apart share no datum at the orientation, from the laws `Scoped.Laws` of the universe, the leaves, the shape classes and the laws of the top. The view `viewG` at an orientation replaces each `held` by its term at the caller side, and two closed codecs whose views are disjoint accept no common datum (`views_apart`) |
 | `Calculus/Lang/ScopeCompat.lean` | The compatibility decision `Scoped.compatPair` over two closed codecs, with no oracle, and `Scoped.compatPair_sound`: an accepted pair agrees at the host and at the dual, at every signature |
@@ -42,7 +43,7 @@ definition it touches.
 | `Calculus/Dynamo/Alg/Recursion.lean` | The depth of a datum (`Attr.depth`), `AgreeLe` at that depth, and each container keeps agreement one layer down |
 | `Calculus/Dynamo/Lang/Scope.lean` | The closed codec of DynamoDB `Closed`: one flat scope over the term container, and a root entry. Its meaning `Closed.meaning` at a caller table is the solution of that scope at the root, and the read row `Closed.AdmA` is the domain of the read of the meaning |
 | `Calculus/Dynamo/Lang/ScopeSound.lean` | The judgement `Closed.Typed` and the obligations `Closed.Obligations` of a closed codec at the DynamoDB tables, the theorem `Closed.sound` |
-| `Calculus/Dynamo/Lang/ScopeRetract.lean` | `Closed.meaning_core`: the maps of the core of the meaning are the maps of the meaning, from `Closed.soundCore` |
+| `Calculus/Dynamo/Lang/ScopeRetract.lean` | `Closed.meaning_core`: the generic theorem at DynamoDB |
 | `Calculus/Dynamo/Lang/ScopeEquations.lean` | The rows of `≡` that read a term, over the codec of a scope term |
 | `Calculus/Dynamo/Alg/Opaque.lean` | `opaque` as the identity codec `Alg.idCodec`, with `lawful_opaq` and `carrier_opaq`; the union of everything self-identifying (`opaqUnfoldClosed`) is a theorem in `ScopeUniversal.lean` |
 
@@ -60,6 +61,8 @@ definition it touches.
 | `Calculus/JSON/Basic.lean` | A second universe on the generic layer, with no DynamoDB import: the scalar grounds `JGround` and their codecs over the carrier `Json`, the prisms `arrA` and `objA`, the formers `jsonList` and `jsonMap`, the signature `jsonSyn`/`jsonSem` with `id_topLaws`, and the kind test as the primitive admission row `jsonPrimAdm` |
 | `Calculus/JSON/Disjoint.lean` | The leaf `jsonLeaf` (two grounds are apart where they are two grounds) and the shape classes `jsonShapes` |
 | `Calculus/JSON/Laws.lean` | The laws that the deciders read, at JSON: `jsonLaws`, the order `jsonLeafLe`, `jsonSLaws` and the witness laws `jsonWLaws` |
+| `Calculus/JSON/Guard.lean` | The condition language of JSON: the tests `JTest` (`exists`, and `type` over a list of kinds) and the printer `jsonPrinter` |
+| `Calculus/JSON/Levels.lean` | Each generic level L0 to L3 at JSON, each theorem with its statement at JSON and the generic theorem as its proof |
 
 
 `Alg/Agree.lean`, `Alg/Converse.lean`, `Alg/Rows.lean`,
