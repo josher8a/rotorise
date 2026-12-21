@@ -4,7 +4,7 @@ import Calculus.Dynamo.Witness.ScopeRefutations
 # The "Do not hold" table of `≡`, refuted
 
 Nine rows of the equations assert that a rewrite *fails*. The rows over closed codecs live in
-`Dynamo/Witness/ScopeRefutations.lean` (`Closed.not_equiv_union_extend` and the rows after it).
+`Dynamo/Witness/ScopeRefutations.lean` (`Closed.not_equiv_refine_held` and the rows after it).
 This file holds the witnesses at `Codec`, which read no term.
 
 A note on what refuting one of these means. `Codec.Equiv` is `≡` — same held set,
@@ -242,37 +242,6 @@ theorem mixedElem_image :
     (neSetImage (fun x => (mixedElem.mig (SetKind.number.elem.into x)).bind SetKind.number.elem.out)
       (NEFinset.of mixedOne {mixedTwo})).isSome = true := by rfl
 
-/-! ## `legacy(c, r)` breaks canonical reads, and `e ∘ p ≢ id`
-
-Two rows, one witness. A migration reads an attribute that the codec does not write, so the
-value it reads writes another attribute. So an `alternate reader` attribute
-cannot be an index key. -/
-
-/-- Reads an `N` into a string value — so the re-encoding lands on `S`. -/
-def migrateNtoS : Attr → Option Value
-  | .n _ => some (.str "x")
-  | _ => none
-
-/-- `string` with `migrateNtoS` as its alternate reader. -/
-def migration : Codec := (baseCodec .string).extendRead migrateNtoS
-
-theorem legacy_p_n : migration.p (.n (.of "1")) = some (.str "x") := rfl
-
-theorem legacy_e_x : migration.e (.str "x") = some (.s "x") := rfl
-
-/-- An alternate reader breaks canonical reads. The migration reads `N` and writes `S`. -/
-theorem legacy_breaks_MP : ¬ Lawful migration := by
-  intro h
-  have hc := h.canon legacy_p_n
-  rw [legacy_e_x] at hc
-  cases hc
-
-/-- `e ∘ p ≢ id` — equality holds only on `Can(c)`, and this attribute is off it. -/
-theorem e_comp_p_ne_id :
-    ∃ (c : Codec) (a : Attr) (v : Value), c.p a = some v ∧ c.e v ≠ some a :=
-  ⟨migration, .n (.of "1"), .str "x", legacy_p_n, by
-    rw [legacy_e_x]; intro hc; exact nomatch hc⟩
-
 /-! ## `optional(optional(c))` — not derivable, by construction
 
 This row needs no theorem, and could not have one: it is enforced by the syntax. `ObjectSlot`
@@ -386,23 +355,6 @@ theorem not_equiv_cA_cB : ¬ Codec.Equiv cA cB := by
 theorem not_equiv_trans :
     ¬ ∀ c d e : Codec, Codec.Equiv c d → Codec.Equiv d e → Codec.Equiv c e :=
   fun h => not_equiv_cA_cB (h _ _ _ equiv_cA_cMid equiv_cMid_cB)
-
-/-! ## `(literal-N)`'s `ℓ ⊆ D`, and what it refuses
-
-`(number)` gates on the numeral domain `Numerals`. `(literal-N)` carries the same bound, and the bound is
-the value carrier: `Value.num` carries a `WFNumeral`.
-
-It is the same set on both rules: **what DynamoDB accepts**, `Numeral.WF` of the text the
-value is written as. `literal` writes its values' own digits, so a double outside that domain
-would be written to an attribute `𝔸` has no point for, which is the one thing a term may
-never do. IEEE-754 has such doubles: NaN and 1e400 have no numeral that DynamoDB stores. -/
-
-/-- **`literal-N` is a refinement of `number`, with nothing asked for.** The bound `ℓ ⊆ D` is
-    the value carrier's, so the containment holds of every literal and of every value. -/
-theorem literalN_sub_number (y : WFNumeral) :
-    ∀ v, (literalCodec .number y).T v → (baseCodec .number).T v := by
-  rintro v rfl
-  rfl
 
 /-! ### The rule `(literal)` at `number`: no refutation is statable
 

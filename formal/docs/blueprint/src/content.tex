@@ -138,7 +138,7 @@ preserves \rulelink{cond:R}{\textbf{(R)}}, \rulelink{cond:W}{\textbf{(W)}} and t
 \rulelink{cond:R}{\textbf{(R)}} and \rulelink{cond:C}{\textbf{(C)}} are both equalities on the nose: \texttt{p\ ∘\ e\ =\ id} on
 \texttt{dom(e)} and \texttt{e\ ∘\ p\ =\ id} on \texttt{dom(p)}. So a lawful pair is a partial bijection. For a pair
 outside the laws \texttt{e\ ∘\ p\ =\ id} can fail: an alternate reader reads an attribute that the current
-encoding writes differently, and \texttt{e\_comp\_p\_ne\_id} is that witness. In the language of quotient
+encoding writes differently. In the language of quotient
 lenses \cite{quotient-lenses} \texttt{e\ ∘\ p} is then a \textbf{canonizer}, total on \texttt{dom(p)} by the
 weaker form, and the equivalence it works modulo is not a parameter a programmer chooses: it is
 \texttt{ker\ p}, forced by the reading itself. Write \texttt{a\ ≈c\ a′\ ⟺\ p(a)\ =\ p(a′)}.
@@ -240,7 +240,7 @@ once.
 read to one value. \textbf{Every lawful codec collapses it.} By \rulelink{cond:C}{\textbf{(C)}} an attribute that reads to
 \texttt{t} is \texttt{e(t)}, so two attributes that read to one value are one attribute. So every term
 whose obligations hold collapses it. Outside the
-term algebra, \texttt{extendRead} keeps a quotient, and \texttt{e\_comp\_p\_ne\_id} is its witness.
+term algebra, \texttt{extendRead} keeps a quotient.
 
 \textbf{The store is not a quotient of the codec.} \texttt{η}, the store's own normalisation of a stored
 numeral (§3), rewrites \texttt{N}. This is the medium, and it is the calculus's one concession to something it

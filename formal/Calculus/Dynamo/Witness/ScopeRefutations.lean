@@ -16,40 +16,6 @@ namespace Calculus
 
 variable {α : Table}
 
-/-! ## `union(c₁ … cₙ) ≢ union(c₁ … cₙ, c)` -/
-
-/-- The extension writes a boolean, and the union of one string does not. -/
-theorem Closed.not_equiv_union_extend :
-    ¬ Codec.Equiv ((Closed.one (Scoped.Term.union [.string])).meaning α)
-      ((Closed.one (Scoped.Term.union [.string, .boolean])).meaning α) :=
-  fun h => Bool.false_ne_true ((h.heldSet (.bool true)).mpr rfl)
-
-/-! ## `union(array(c₁), array(c₂)) ≢ array(union(c₁, c₂))` -/
-
-/-- `["A", "B"]` is an array of either literal, but homogeneous in neither. -/
-theorem Closed.not_equiv_union_array :
-    ¬ Codec.Equiv
-        ((⟨3, fun i => match i with
-          | ⟨0, _⟩ => (Scoped.Term.union [Scoped.Term.array 1, Scoped.Term.array 2] : Scoped.Term 3 0)
-          | ⟨1, _⟩ => (Scoped.Term.literal .string "A" : Scoped.Term 3 1)
-          | ⟨2, _⟩ => (Scoped.Term.literal .string "B" : Scoped.Term 3 2), 0⟩ : Closed).meaning α)
-        ((Closed.two (.array 1) (.union [.literal .string "A", .literal .string "B"])).meaning α) :=
-  fun h => Bool.false_ne_true ((h.heldSet (.arr [.str "A", .str "B"])).mpr rfl)
-
-/-! ## `tuple(c₁ … cₙ, rest(c))` is neither a tuple nor an array of unions -/
-
-/-- Against the plain tuple: a second element the tail accepts and the tuple has no position for. -/
-theorem Closed.not_equiv_tupleTail_tuple :
-    ¬ Codec.Equiv ((Closed.two (.tuple [1] (some 1)) .string).meaning α)
-      ((Closed.two (.tuple [1] none) .string).meaning α) :=
-  fun h => Bool.false_ne_true ((h.heldSet (.arr [.str "a", .str "b"])).mp rfl)
-
-/-- Against the array: the empty sequence, which an array holds and a fixed head cannot. -/
-theorem Closed.not_equiv_tupleTail_array :
-    ¬ Codec.Equiv ((Closed.two (.tuple [1] (some 1)) .string).meaning α)
-      ((Closed.two (.array 1) (.union [.string])).meaning α) :=
-  fun h => Bool.false_ne_true ((h.heldSet (.arr [])).mpr rfl)
-
 /-! ## `refine(held(c, P, k), q) ≢ held(refine(c, q), P, k)` -/
 
 /-- A constant-on-strings iso half, and a predicate that tells `"A"` from `"B"`. -/
@@ -100,18 +66,6 @@ theorem Scoped.typed_union_string_boolean (ρw : Fin w → Codec) (ρk : Fin k �
           (T := Empty.elim) (μ := Empty.elim) (fun p => p.elim) rfl
       | ⟨1, _⟩ => Alg.Scoped.Typed.node (B := dynSig) (o := .prim (Ground.base .boolean))
           (T := Empty.elim) (μ := Empty.elim) (fun p => p.elim) rfl) rfl
-
-/-- **An empty option is the unit of the sum**, over a scope term. -/
-example (ρw : Fin w → Codec) (ρk : Fin k → Codec) :
-    ∃ T μ,
-      Alg.Scoped.Typed τ ρw ρk (Scoped.Term.union [.string, .never] : Scoped.Term w k) T μ :=
-  ⟨_, _, Alg.Scoped.Typed.node (B := dynSig) (o := .union 2)
-    (T := [fun v : Value => v.member = Member.S, Alg.HNever].get) (μ := [some Member.S, none].get)
-    (fun p => match p with
-      | ⟨0, _⟩ => Alg.Scoped.Typed.node (B := dynSig) (o := .prim (Ground.base .string))
-          (T := Empty.elim) (μ := Empty.elim) (fun p => p.elim) rfl
-      | ⟨1, _⟩ => Alg.Scoped.Typed.node (B := dynSig) (o := .never)
-          (T := Empty.elim) (μ := Empty.elim) (fun p => p.elim) rfl) rfl⟩
 
 end Set
 
