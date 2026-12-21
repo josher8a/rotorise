@@ -54,7 +54,6 @@ definition it touches.
 | `Calculus/Dynamo/Lang/Clause.lean` | The data of a clause: `Pin`, `NameSpec`, `AltClause` with `altsSub` and `litSubAt`, and the conditions of a precondition `Cond` with `readPath` |
 | `Calculus/Dynamo/Witness/Refutations.lean` | The six "Do not hold" nodes of the specification's equations, all settled: `Closed.not_equiv_union_array`, `Closed.not_equiv_tupleTail_tuple` and `Closed.not_equiv_tupleTail_array`, `Closed.not_equiv_refine_held` and `Closed.not_equiv_union_extend` in `ScopeRefutations.lean`, `legacy_breaks_MP` for an alternate reader, `e_comp_p_ne_id`, plus `optional` nesting, which the syntax rules out, and `set(union(…))`, which the DynamoDB set obligation refuses (`Scoped.setElem_union_refused`) |
 | `Calculus/Axioms.lean` | `#assert_axioms`, and the headline theorems run through it — the advertised axiom base (`propext`, `Classical.choice`, `Quot.sound`; **no `sorryAx`**) as a build error rather than a claim in prose |
-| `Calculus/Dynamo/Witness/ScopeDischarge.lean` | The host's recursive schema for JSON as a closed codec (`jsonClosed`), lawful through `Closed.sound`, and each shape that the guard refuses as a graph with no stratified form |
 | `Calculus/Dynamo/Analysis/ScopePath.lean` | The frontier of a path into a closed codec and narrowing at DynamoDB, as vectors that reduce in the kernel: the store refuses a segment, and an entry that a cycle returns to is one entry. `Closed.narrowC_law` is the narrowing law at DynamoDB |
 | `Calculus/Dynamo/Analysis/ScopePrecondition.lean` | The precondition of a closed clause as data for the store: a conjunction of `in`, `type` and `exists` tests at paths into the item. `Closed.preconditionOfC` reads the stored view of the clause and states the precondition exactly or refuses (`Closed.preconditionOfC_exact`) |
 | `Calculus/JSON/Carrier.lean` | The carrier `Json` of the second universe, with the canonical object, the decidable equality and the depth of `Json` |
@@ -67,7 +66,7 @@ definition it touches.
 
 
 `Alg/Agree.lean`, `Alg/Converse.lean`, `Alg/Rows.lean`,
-`Malleability.lean`, `Separation.lean`, `ScopeSlice.lean`, `Bridge/Vectors.lean`, `Bridge/Verdicts.lean`, `Bridge/Kinds.lean`,
+`Separation.lean`, `ScopeSlice.lean`, `Bridge/Vectors.lean`, `Bridge/Verdicts.lean`, `Bridge/Kinds.lean`,
 `Bridge/Rows.lean`, `Bridge/KeyRows.lean` and `Bridge/ScopePaths.lean` have none, and each opens with a module docstring that says
 what it is for.
 Read those.
@@ -129,7 +128,7 @@ meaning to it).
   its attribute side is a choice among three wire sets, not one constructor.
 - **A recursive union's compatibility is decided by orthogonality, not argued per option.**
   A string and an array share no value and no attribute whatever the element, so the two options
-  of `jsonClosed` meet their obligation at every element, and the compatibility needs
+  of such a union meet their obligation at every element, and the compatibility needs
   nothing from the recursive call.
 - **`N` is carried exactly, and no numeric type is axiomatized.** A target language that hands
   its own numeric type to a caller adapts that type to `WFNumeral` in the port. IEEE-754 facts

@@ -4,7 +4,6 @@ import Calculus.Lang.ScopeExact
 import Calculus.Dynamo.Analysis.ScopeExact
 import Calculus.Dynamo.Lang.ScopeHeldFree
 import Calculus.Dynamo.Lang.ScopeEquations
-import Calculus.Dynamo.Witness.ScopeDischarge
 import Calculus.Alg.DerivedKey
 import Calculus.Dynamo.Alg.DerivedKey
 import Calculus.Alg.KeyMatch
@@ -39,7 +38,6 @@ import Calculus.Dynamo.Witness.Nesting
 import Calculus.Dynamo.Witness.ScopeNesting
 import Calculus.Dynamo.Lang.Store
 import Calculus.Dynamo.Lang.Scope
-import Calculus.Dynamo.Witness.Malleability
 import Calculus.Bridge.Vectors
 import Calculus.Bridge.Rows
 import Calculus.Bridge.ScopePaths

@@ -51,14 +51,12 @@ import Calculus.Dynamo.Alg.Recursion
 import Calculus.Dynamo.Lang.ScopeSound
 import Calculus.Dynamo.Lang.ScopeRetract
 import Calculus.Dynamo.Lang.ScopeHeldFree
-import Calculus.Dynamo.Witness.ScopeDischarge
 import Calculus.Dynamo.Lang.ScopeEquations
 import Calculus.Dynamo.Alg.Opaque
 import Calculus.Dynamo.Witness.Nesting
 import Calculus.Dynamo.Witness.ScopeNesting
 import Calculus.Dynamo.Lang.Store
 import Calculus.Dynamo.Lang.Scope
-import Calculus.Dynamo.Witness.Malleability
 import Calculus.Dynamo.Witness.Refutations
 import Calculus.Dynamo.Witness.ScopeRefutations
 import Calculus.Dynamo.Analysis.Separation

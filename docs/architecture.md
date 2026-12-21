@@ -260,8 +260,7 @@ the constructors of the DynamoDB carriers. No generic form of them exists. Insid
 `Sums`, `Carriers`, `Lawful` and `Frontier`, and `Term`, then `Scope` and `ScopeSound`,
 then `ScopeSeparation` and `Separation`, with `Axioms` as the sink. Each instance module imports the
 generic module that it instantiates. Several analyses sit off the spine: no module but
-`Axioms.lean` imports them. `Malleability` is one of them: a lawful codec has one attribute per
-value (`Lawful.fmt_subsingleton`).
+`Axioms.lean` imports them.
 
 **What the imports guarantee.** No generic module imports `Domain` or another instance module,
 directly or through its imports. So a generic declaration that cites a fact of the DynamoDB
