@@ -171,8 +171,6 @@ variable {β : Alg.Table jsonSyn.op}
 /-- The laws of the identity codec that the held-free theory reads: each kind is below it. -/
 instance id_topLaws : Alg.TopLaws jsonSyn where
   ground g := Alg.sub_fiberCodec Json.member g.member
-  set _ h := nomatch h
-  set_mono _ h := nomatch h
 
 /-! ## The row of a kind
 

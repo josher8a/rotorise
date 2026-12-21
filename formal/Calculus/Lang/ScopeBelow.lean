@@ -16,7 +16,7 @@ fuel answers `false`.
 A set is below a set where the left element is below the right element, and the right element
 reaches no adapter (`famSetS`). The lift of a set is not monotone in its element at DynamoDB:
 an element codec outside the top can send two elements of one set to two kinds of set. A set over
-a restriction of the top is monotone (`TopLaws.set_mono`), so the row reads `belowTop`. A list is
+a restriction of the top is monotone (`SetF.lift_mono`), so the row reads `belowTop`. A list is
 below a list where the right shape writes each length that the left shape writes, and each pair of
 positions at a common length is below (`listLeG`).
 
@@ -406,8 +406,7 @@ structure SLaws (S : Syn) [Sem S] [LeafLe S.sig] (o : Orient) : Prop where
   prim : ∀ g g', LeafLe.primLe g g' = true → ∀ v,
     ((Mean.ground (B := S.sig) g).f o v).isSome = true →
       ((Mean.ground (B := S.sig) g').f o v).isSome = true
-  /-- The laws of the top. The row of a set reads the monotonicity of a set over a restriction of
-      the top (`TopLaws.set_mono`). -/
+  /-- The laws of the top. -/
   top : TopLaws S
   /-- Two primitives that the order puts each below the other have one codec. -/
   primEq : ∀ g g', LeafLe.primLe g g' = true → LeafLe.primLe g' g = true →
@@ -591,13 +590,13 @@ theorem listLeG_sound {X Y : Type} {Ag : X → Y → Prop} {T : X → Y → Bool
 /-- **A set below another**: where the right element is a restriction of the top, and the right
     element accepts each datum that the left element accepts, the right set accepts each set that
     the left set accepts. -/
-theorem set_below [TopLaws S] {c c' : Mean.C S.sig} (hsub : Sub c' (Syn.top (S := S)))
+theorem set_below {c c' : Mean.C S.sig} (hsub : Sub c' (Syn.top (S := S)))
     (h : ∀ w, (c.f o w).isSome = true → (c'.f o w).isSome = true) :
     ∀ v, ((TOp.run τ .set fun _ => c).f o v).isSome = true →
       ((TOp.run τ .set fun _ => c').f o v).isSome = true := by
   simp only [TOp.run]
   split
-  · next L hL => exact TopLaws.set_mono L hL o c c' hsub h
+  · next L _ => exact L.lift_mono o hsub h
   · exact fun _ hv => nomatch hv
 
 /-- **A list codec below another**: where, at each length that the left shape writes, the right

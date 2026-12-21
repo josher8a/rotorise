@@ -321,6 +321,34 @@ theorem setMove_pid {f : Attr → Option Attr} (h : ∀ x y, f x = some y → y 
     rw [ha, h _ _ ha]
   exact Option.some.inj (hE.symm.trans (setAt_ident hid))
 
+/-- **The identity moves a set that has an element to itself.** -/
+theorem setMove_id {X : Attr} (h : ∃ x, setElem x X) : setMove some X = some X := by
+  obtain ⟨x, hx⟩ := h
+  cases X
+  case ss S => exact (setMove_wire (k := .string)).trans (setAt_ident fun _ _ => rfl)
+  case ns S => exact (setMove_wire (k := .number)).trans (setAt_ident fun _ _ => rfl)
+  case bs S => exact (setMove_wire (k := .binary)).trans (setAt_ident fun _ _ => rfl)
+  all_goals exact nomatch hx
+
+/-- **A moved value is a wire set, and has an element.** -/
+theorem setMove_nonempty {f : Attr → Option Attr} {X Y : Attr} (h : setMove f X = some Y) :
+    ∃ x, setElem x X := by
+  obtain ⟨k, S, rfl, -⟩ := setCodec_f_eq.mp h
+  obtain ⟨y, hy⟩ := S.2
+  exact ⟨_, setElem_wire.mpr ⟨y, hy, rfl⟩⟩
+
+/-- **A datum whose member has a set member is the one element of a wire set.** -/
+theorem setElem_unit {u : Attr} {mS : Member} (h : setMember (Attr.member u) = some mS) :
+    ∃ X, ∀ x, setElem x X ↔ x = u := by
+  obtain ⟨k, hk⟩ := SetKind.of_setMember h
+  obtain ⟨y, hy⟩ := SetKind.out_of_member hk
+  refine ⟨k.wire (NEFinset.of y ∅), fun x => setElem_wire.trans ⟨?_, ?_⟩⟩
+  · rintro ⟨z, hz, rfl⟩
+    rw [(Finset.mem_insert.mp hz).resolve_right (Finset.notMem_empty z)]
+    exact (k.elem.into_out hy).symm
+  · rintro rfl
+    exact ⟨y, Finset.mem_insert_self y ∅, k.elem.into_out hy⟩
+
 /-- Two set images with one image are two images of one set. -/
 theorem neSetImage_eq_of {α β γ : Type} [DecidableEq γ] {f : α → Option γ} {g : β → Option γ}
     {S : NEFinset α} {T : NEFinset β} (h : setImage f S.1 = setImage g T.1) :

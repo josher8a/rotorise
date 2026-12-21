@@ -1323,10 +1323,6 @@ structure Laws [Leaf S.sig] : Prop where
   /-- Two primitives that the leaf keeps apart share no datum. -/
   prim : ∀ g g', Leaf.primsApart g g' = true → ∀ v,
     (((Mean.ground (B := S.sig) g).f o v).isSome && ((Mean.ground (B := S.sig) g').f o v).isSome) = false
-  /-- Two sets whose elements share no datum share no set. -/
-  set : ∀ L, Mean.set (B := S.sig) = some L → ∀ c c' : Mean.C S.sig,
-    (∀ u, ((c.f o u).isSome && (c'.f o u).isSome) = false) →
-      ∀ v, (((L.lift c).f o v).isSome && ((L.lift c').f o v).isSome) = false
 
 /-! ### The families -/
 
@@ -1350,8 +1346,9 @@ theorem famPrimG_sound (laws : Laws S o) (d : GSys τ N) {k : Nat} {g : S.sig.Gr
     | legacy => exact nomatch h
     | union _ => exact nomatch h
 
+omit [Leaf S.sig] in
 /-- The family of a set accepts only a partner that shares no datum with the set. -/
-theorem famSetG_sound (laws : Laws S o) (d : GSys τ N) {k : Nat}
+theorem famSetG_sound (d : GSys τ N) {k : Nat}
     (a : (TOp.set (B := S.sig)).Pos → Mean.C S.sig) {mt : Graph S.sig N → Bool}
     (hmt : ∀ e, mt e = true → ∀ v, (((a ()).f o v).isSome && ((mng τ d e).f o v).isSome) = false) :
     ∀ y, famSetG mt y = true → AB o k (TOp.run τ .set a) (mng τ d y)
@@ -1363,7 +1360,11 @@ theorem famSetG_sound (laws : Laws S o) (d : GSys τ N) {k : Nat}
       show (((TOp.run τ .set a).f o v).isSome && ((TOp.run τ .set fun p => mng τ d (b p)).f o v).isSome) = false
       simp only [TOp.run]
       split
-      · next L hL => exact laws.set L hL _ _ (hmt _ h) v
+      · next L _ =>
+        exact Bool.eq_false_iff.mpr fun hv => by
+          rw [Bool.and_eq_true] at hv
+          exact L.lift_apart (fun w h1 h2 => by
+            have := hmt _ h w; rw [h1, h2] at this; exact nomatch this) v hv.1 hv.2
       · rfl
     | prim _ => exact AB.of_cls_node (c := .set) (c' := .prim) (op' := .prim _) d a b rfl rfl (by decide)
     | list _ _ _ => exact AB.of_cls_node (c := .set) (c' := .list) (op' := .list _ _ _) d a b rfl rfl (by decide)
@@ -1743,7 +1744,7 @@ theorem sub_run [TopLaws S] {op : TOp S.sig} (hop : op.adapts = false) {a : op.P
   | set =>
     simp only [TOp.run]
     split
-    · next L hL => exact TopLaws.set L hL _ (h ())
+    · next L _ => exact L.sub_lift (h ())
     · exact sub_empty
   | list n s m =>
     simp only [TOp.run]
@@ -2062,7 +2063,7 @@ theorem post_soundP (laws : Laws S o) {R : Graph S.sig NL → Graph S.sig NR →
             (fun p => mng τ dL (a p)) (fun _ => trunc_agree _ _)
           have hx' : (TOp.run τ .set a').f o v = some w :=
             (hag.f o v (by have := Mean.d_pos (B := S.sig) v; omega)).trans hx
-          exact none_of_apart (famSetG_sound laws dR (k := Mean.d (B := S.sig) v + 1) a' hmt y' h' v
+          exact none_of_apart (famSetG_sound dR (k := Mean.d (B := S.sig) v + 1) a' hmt y' h' v
             (Nat.lt_succ_self _)) hx'
         simp only [rowT, rowSpecG] at hy
         refine rightC_noneP dR (P := R (.node .set a)) (fun y' h' => ?_) (hr _) (hf Rc hc) y hy
@@ -2401,14 +2402,13 @@ theorem orient_cases (o : Orient) : (o.c = false ∧ o.s = true) ∨ (o.c = true
   · exact absurd rfl h
 
 /-- **A set over an element that accepts more accepts more**, one depth down: the set reads its
-    element below the depth of the set, and the set law of the top carries the inclusion. -/
-theorem LeK.set [TopLaws S] (L : SetF (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d)
-    (hL : Mean.set (B := S.sig) = some L) {k : Nat} {c c' : Mean.C S.sig} (h : LeK (o := o) k c c')
+    element below the depth of the set, and the monotonicity of the lift carries the inclusion. -/
+theorem LeK.set (L : SetF (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d) {k : Nat} {c c' : Mean.C S.sig} (h : LeK (o := o) k c c')
     (hsub : Sub c' (Syn.top (S := S))) : LeK (o := o) (k + 1) (L.lift c) (L.lift c') := by
   intro v hv hA
   have hag : AgreeLe Mean.d (k + 1) (L.lift (trunc k c)) (L.lift c) := L.agree (trunc_agree k c)
   have hA' : ((L.lift (trunc k c)).f o v).isSome = true := by rw [hag.f o v hv]; exact hA
-  refine TopLaws.set_mono L hL o (trunc k c) c' hsub (fun w hw => ?_) v hA'
+  refine L.lift_mono o hsub (fun w hw => ?_) v hA'
   simp only [trunc] at hw
   split at hw
   · next hd => exact h w hd hw
@@ -2633,8 +2633,8 @@ theorem node_le {op : TOp S.sig} {a : op.Pos → Graph S.sig N} {k : Nat}
       have hA' : ((TOp.run τ .set fun p => mng τ (Closed.toG τ d) (a p)).f o v).isSome = true := hA
       simp only [TOp.run] at hA' ⊢
       split at hA'
-      · next L hL =>
-        exact LeK.set L hL (hd k rfl rfl _) (sub_of_belowTop (Closed.viewToG τ o d)
+      · next L _ =>
+        exact LeK.set L (hd k rfl rfl _) (sub_of_belowTop (Closed.viewToG τ o d)
           (belowTop_viewG d.graph o _)) v hv hA'
       · exact nomatch hA'
   | list n s m =>

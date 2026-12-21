@@ -117,10 +117,13 @@ abbrev dSet : Alg.SetF Value Member Attr.member Attr.depth where
   move_congr := setMove_congr
   move_elem h := setMove_elem h
   move_pid h _ _ := setMove_pid h
+  move_id := setMove_id
+  nonempty := setMove_nonempty
   move_comp h := setMove_comp h
   move_comp_mem := setMove_comp_mem
   held := HSet
   member := setMember
+  unit := setElem_unit
   lift_μ _ := rfl
   mem_lift hs hc _ hv := setCodec_e_mem hs hc hv
   move_member := setMove_member

@@ -6,7 +6,8 @@ import Calculus.Lang.ScopeFuel
 `Scoped.disjoint_sound` proves that the answer `true` is correct. This module proves the converse
 over the fragment of free constructors: where `disjoint` answers `false`, the two meanings share a
 datum (`disjoint_exact`). The universe supplies the dual of its laws (`WLaws`): two primitives that
-the leaf does not keep apart share a datum, and so do two sets over elements that share one.
+the leaf does not keep apart share a datum, and a primitive that a set holds is the identity at its
+data. Two sets over elements that share a datum then share the one-element set (`WLaws.set`).
 
 `decO_complete` is the core: over the fragment, the walk whose empty fuel answers `true` answers
 `false` only where the two terms share a datum. The proof is an induction on the fuel and then on
@@ -123,13 +124,45 @@ structure WLaws : Prop where
   prim : ∀ g g' : S.sig.Ground, Leaf.primsApart g g' = false →
     ∃ v, ((Mean.ground (B := S.sig) g).f o v).isSome = true ∧
       ((Mean.ground (B := S.sig) g').f o v).isSome = true
-  /-- Two sets over elements that share a datum share a set. -/
-  set : ∀ L, Mean.set (B := S.sig) = some L → ∀ c c' : Mean.C S.sig,
-    SetEl setOk c → SetEl setOk c' →
-    (∃ u, (c.f o u).isSome = true ∧ (c'.f o u).isSome = true) →
-    ∃ v, ((L.lift c).f o v).isSome = true ∧ ((L.lift c').f o v).isSome = true
+  /-- A primitive that a set holds is the identity at its data, and the member of each datum
+      has a set member. The universe states this law, because `setOk` is data of the universe;
+      the set law itself is a theorem (`WLaws.set`). -/
+  setPrim : ∀ L, Mean.set (B := S.sig) = some L → ∀ g, setOk g = true → ∀ u,
+    ((Mean.ground (B := S.sig) g).f o u).isSome = true →
+    (Mean.ground (B := S.sig) g).f o u = some u ∧ ∃ mS, L.member (Mean.mem u) = some mS
 
 end Frag
+
+section WLaws
+variable {S : Syn} [Sem S] [Leaf S.sig] {o : Orient} {setOk : S.sig.Ground → Bool}
+
+/-- **An element that a set holds is the identity at its data**, and the member of each datum
+    has a set member: a union selects one option at a datum. -/
+theorem WLaws.setEl_id (wl : WLaws S o setOk) {L : SetF (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d}
+    (hL : Mean.set (B := S.sig) = some L) {c : Mean.C S.sig} (hc : SetEl setOk c) :
+    ∀ u, (c.f o u).isSome = true → c.f o u = some u ∧ ∃ mS, L.member (Mean.mem u) = some mS := by
+  refine hc.rec' (fun c => ∀ u, (c.f o u).isSome = true →
+    c.f o u = some u ∧ ∃ mS, L.member (Mean.mem u) = some mS)
+    (fun g hg u h => wl.setPrim L hL g hg u h) (fun cs μ ih u h => ?_)
+  have hs : select cs (·.f o) u = (altCodec cs μ).f o u := rfl
+  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp h
+  obtain ⟨c0, hfind, hrun⟩ := select_eq_some.mp (hs.trans hy)
+  have hsome : (c0.f o u).isSome = true := by rw [hrun]; rfl
+  obtain ⟨hid, hk⟩ := ih c0 (List.mem_of_find?_eq_some hfind) u hsome
+  rw [hid] at hrun
+  cases hrun
+  exact ⟨hy, hk⟩
+
+/-- **Two sets over elements that share a datum share a set**: the one-element set of the
+    datum. -/
+theorem WLaws.set (wl : WLaws S o setOk) : ∀ L, Mean.set (B := S.sig) = some L →
+    ∀ c c' : Mean.C S.sig, SetEl setOk c → SetEl setOk c' →
+    (∃ u, (c.f o u).isSome = true ∧ (c'.f o u).isSome = true) →
+    ∃ v, ((L.lift c).f o v).isSome = true ∧ ((L.lift c').f o v).isSome = true :=
+  fun L hL _ _ hc hc' hu =>
+    L.lift_wit (wl.setEl_id hL hc) (fun u h => (wl.setEl_id hL hc' u h).1) hu
+
+end WLaws
 
 section Wit
 variable {S : Syn} [Sem S] [Leaf S.sig] {τ : (s : Bool) → TableAt S.sig s} {o : Orient}

@@ -34,11 +34,6 @@ theorem dynLaws (o : Orient) : Alg.Scoped.Laws dynSyn o where
     simp only [Codec.e, Codec.p] at h1 h2
     show (((groundCodec g).f .dual v).isSome && ((groundCodec g').f .dual v).isSome) = false
     rw [← h1, ← h2]; exact h
-  set L hL c c' h v := by
-    obtain rfl : dSet = L := Option.some.inj hL
-    exact Bool.eq_false_iff.mpr fun hv => by
-      rw [Bool.and_eq_true] at hv
-      exact setCodec_apart (o := o) (fun w h1 h2 => by have := h w; rw [h1, h2] at this; exact nomatch this) v hv.1 hv.2
 
 /-- **Whether two closed codecs share no value and no attribute**: the decision over the graphs. -/
 def Closed.disjoint (x y : Closed) : Bool := Alg.Scoped.disjoint x.scope x.root y.scope y.root

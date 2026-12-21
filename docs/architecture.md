@@ -118,11 +118,11 @@ top reads every datum and sends each datum to itself.
 | the list and map formers | `Mean.list` as a `ListA`, `Mean.map` as a `MapA`: one prism of the carrier | `dList`, `dMap` | `jsonList`, `jsonMap` |
 | the set former | `Mean.set` as a `SetF` over the carrier of the meaning: a lift, its laws, and the member of a set from the member of its element (`SetF.member`, with `SetF.lift_μ`) | `dSet`, over `setCodec` | none |
 | the obligation on a set element | none: the bridge row `setElemOk` reads it from the syntax, at `μG` and `νG` | `SetElem` | none |
-| the top laws: each primitive, and the set lift, below the top, and the set lift over a restriction of the top acts where its element acts | `TopLaws`, a class with one instance for each universe | `Ω_topLaws` | `id_topLaws` |
+| the top law: each primitive below the top | `TopLaws`, a class with one instance for each universe | `Ω_topLaws` | `id_topLaws` |
 | the admission row of a primitive, and its exactness | `PrimAdm` | `inBase` and `inL` (`dynPrimAdm`), and each primitive is self-dual (`ground_selfdual`) | the kind test (`jsonPrimAdm`) |
 | the leaf: two primitives apart | `Leaf` | `dynLeaf`: `Ground.apart` | `jsonLeaf`: one ground |
 | the law of the leaf | the primitive law of `Scoped.Laws` | `dynLaws`, at each orientation | `jsonLaws`, at each orientation |
-| the set law that the decision reads | the set law of `Scoped.Laws` | `dynLaws`, at each orientation | `jsonLaws`: no set former |
+| the law of the primitives that a set holds, which the exactness reads | the set law of `Scoped.WLaws` | `dynWLaws`, at each orientation | `jsonWLaws`: no set former |
 | the former class of each value and attribute, and where each former lands | `Shapes` | `dynShapes`: the root constructor | `jsonShapes`: the root constructor |
 
 **The member of a node is the meaning's member, at every universe (`μG_sound`).** `μG` reads
@@ -167,20 +167,22 @@ one rule induction on the evaluation of the left meaning, and it reads the rows 
 proof holds at every fuel. The closure of the walk is one lemma (`Scoped.vis_postW`), and
 `Scoped.compat_sound` reads it with the rows of agreement. The laws are outside
 `Sem`, because only the soundness theorems read them.
-`Scoped.Laws` holds two laws at one orientation: two primitives that the leaf keeps apart share no
-datum, and two sets whose elements share no datum share no set. The decision reads no
+`Scoped.Laws` holds one law at one orientation: two primitives that the leaf keeps apart share no
+datum. Two sets whose elements share no datum share no set, because no set is empty
+(`SetF.lift_apart`). The decision reads no
 orientation, because orthogonality is self-dual, so one decision serves the value side at the host
 and the attribute side at the dual. The `refine` row needs no law: a refinement accepts a part of
 what its inner term accepts (`refine2_acc`). At DynamoDB, a leaf law is a fact about `inBase` and
-`inL`, and a set law is a fact about `setCodec`. At JSON, two kinds meet where they are one kind,
-and the set law holds because the signature has no set former.
+`inL`. At JSON, two kinds meet where they are one kind.
 
 **The decision is exact over the fragment.** `Scoped.disjoint_exact` says that the decision answers
 `true` exactly where the two meanings share no datum, for two closed codecs whose entries are in the
 fragment `Scoped.Frag`. The fragment is the free constructors that the universe has: a primitive,
 a union, the bottom, a list, an object with no fill, and a set over the primitives that the
 universe holds in a set. `Scoped.WLaws` holds the dual laws: two primitives that the leaf does not
-keep apart share a datum, and two sets over elements that share a datum share a set. A common
+keep apart share a datum, and a primitive that a set holds is the identity at its data, whose member
+has a set member. Two sets over elements that share a datum then share the one-element set of the
+datum (`Scoped.WLaws.set`). A common
 datum comes from a path of the walk, by induction. The fuel of `disjoint` suffices, because on a
 flat system each step of the walk lowers a measure of the table and the unguarded height.
 Outside the fragment the converse fails: the decision does not read the admission of a
@@ -202,8 +204,11 @@ refuses a `Finset` of the datatype that it declares, as a nested occurrence. So 
 codec transformer `lift`, the move of a set by the element map at each orientation (`move`), and
 its held set. The move reads the element map at the elements of the set only. It keeps the
 identity and the member, and it keeps the composite where the first map keeps the member of each
-element. The laws of the lift and its agreement one layer down are
-theorems of the move. At DynamoDB the lift is `setCodec`, over the three wire-set constructors of
+element. No set is empty, and a datum whose member has a set member is the one element of a set
+(`SetF.unit`). The laws of the lift and its agreement one layer down are
+theorems of the move. The set laws of the top and of the witnesses are theorems of these laws
+(`SetF.sub_lift`, `SetF.lift_mono`, `SetF.lift_wit`), so a target supplies the former and proves
+no set fact of the top or of a witness. At DynamoDB the lift is `setCodec`, over the three wire-set constructors of
 `Value`, and the move is `setMove`.
 
 **The theorems of the algebra hold at every signature.** `Scoped.Closed.sound` proves `Lawful` for

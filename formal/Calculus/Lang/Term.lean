@@ -99,6 +99,10 @@ structure SetF (V M : Type) (mem : V → M) (depth : V → Nat) where
     ∃ y, f x = some y ∧ elem y Y
   move_pid : ∀ {f : V → Option V}, (∀ x y, f x = some y → y = x) →
     ∀ {X Y}, move f X = some Y → Y = X
+  /-- **The identity law**: the identity moves a set that has an element to itself. -/
+  move_id : ∀ {X}, (∃ x, elem x X) → move some X = some X
+  /-- **No set is empty**: a value that a move moves has an element. -/
+  nonempty : ∀ {f : V → Option V} {X Y}, move f X = some Y → ∃ x, elem x X
   /-- **The lax composite**: where `f` moves a set, `g` moves the result as the composite moves
       the set. -/
   move_comp : ∀ {f g : V → Option V} {X Y}, move f X = some Y →
@@ -111,6 +115,8 @@ structure SetF (V M : Type) (mem : V → M) (depth : V → Nat) where
   held : (V → Prop) → V → Prop
   /-- The member of a set, from the member of its element. -/
   member : M → Option M
+  /-- **The unit**: a datum whose member has a set member is the one element of a set. -/
+  unit : ∀ {u : V} {mS : M}, member (mem u) = some mS → ∃ X, ∀ x, elem x X ↔ x = u
   /-- **The lift stamps that member.** The judgement computes a set's member from its element's
       member, so the lift must stamp the same member, or the `⇝` index of the judgement says
       nothing about the codec. -/
@@ -257,6 +263,61 @@ theorem agreeS {side : Bool} {c d : Codec V M} (h : AgreeS side c d) :
     obtain ⟨z, hz, -⟩ := L.move_elem hZ x hx
     rw [hy, hz, h x y z hy hz]
   exact Option.some.inj (hY.symm.trans (hcd.trans hZ))
+
+/-- **The lift keeps a partial identity**: a set over a codec below the identity is below the
+    identity. -/
+theorem sub_lift {c : Codec V M} (h : Sub c idCodec) : Sub (L.lift c) idCodec := by
+  intro o x y hxy
+  rw [L.lift_f] at hxy
+  have hp : ∀ a b, c.f o a = some b → b = a := fun a b hab =>
+    (Option.some.inj (h o a b hab)).symm
+  rw [L.move_pid hp hxy]
+  rfl
+
+/-- **A set over a partial identity acts where a set over a narrower element acts**, at an
+    orientation. -/
+theorem lift_mono (o : Orient) {c d : Codec V M} (hd : Sub d idCodec)
+    (h : ∀ w, (c.f o w).isSome = true → (d.f o w).isSome = true) (x : V)
+    (hx : ((L.lift c).f o x).isSome = true) : ((L.lift d).f o x).isSome = true := by
+  rw [L.lift_f] at hx ⊢
+  obtain ⟨Y, hY⟩ := Option.isSome_iff_exists.mp hx
+  have hel : ∀ e, L.elem e x → d.f o e = some e := fun e he => by
+    obtain ⟨y, hy, -⟩ := L.move_elem hY e he
+    obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp (h e (by rw [hy]; rfl))
+    have hze : some e = some z := hd o e z hz
+    rw [hz, hze]
+  rw [L.move_congr (g := some) hel, L.move_id (L.nonempty hY)]
+  rfl
+
+/-- **Two sets over elements that share no datum share no set**, at an orientation, because no
+    set is empty. -/
+theorem lift_apart {o : Orient} {c d : Codec V M}
+    (h : ∀ w, (c.f o w).isSome = true → (d.f o w).isSome = true → False) (x : V)
+    (hc : ((L.lift c).f o x).isSome = true) (hd : ((L.lift d).f o x).isSome = true) : False := by
+  rw [L.lift_f] at hc hd
+  obtain ⟨Y, hY⟩ := Option.isSome_iff_exists.mp hc
+  obtain ⟨Z, hZ⟩ := Option.isSome_iff_exists.mp hd
+  obtain ⟨e, he⟩ := L.nonempty hY
+  obtain ⟨y, hy, -⟩ := L.move_elem hY e he
+  obtain ⟨z, hz, -⟩ := L.move_elem hZ e he
+  exact h e (by rw [hy]; rfl) (by rw [hz]; rfl)
+
+/-- **Two sets over elements that share a datum share the one-element set of the datum**, where
+    each element is the identity at its data and the member of the datum has a set member. -/
+theorem lift_wit {o : Orient} {c c' : Codec V M}
+    (hc : ∀ u, (c.f o u).isSome = true → c.f o u = some u ∧ ∃ mS, L.member (mem u) = some mS)
+    (hc' : ∀ u, (c'.f o u).isSome = true → c'.f o u = some u)
+    (hu : ∃ u, (c.f o u).isSome = true ∧ (c'.f o u).isSome = true) :
+    ∃ v, ((L.lift c).f o v).isSome = true ∧ ((L.lift c').f o v).isSome = true := by
+  obtain ⟨u, h1, h2⟩ := hu
+  obtain ⟨hid, mS, hmS⟩ := hc u h1
+  obtain ⟨X, hX⟩ := L.unit hmS
+  have hm : ∀ f : V → Option V, f u = some u → L.move f X = some X := fun f hf => by
+    rw [L.move_congr (g := some) (fun x hx => by rw [(hX x).mp hx]; exact hf),
+      L.move_id ⟨u, (hX u).mpr rfl⟩]
+  refine ⟨X, ?_, ?_⟩
+  · rw [L.lift_f, hm _ hid]; rfl
+  · rw [L.lift_f, hm _ (hc' u h2)]; rfl
 
 end SetF
 

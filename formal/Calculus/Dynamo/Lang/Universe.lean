@@ -107,17 +107,6 @@ theorem admV_prim_apart : ∀ g g' : Ground, Ground.apart g g' = true →
         ((k.prism.out_into x).symm.trans (e ▸ k.prism.out_into x'))
       simp [Ground.apart] at hp
 
-/-- **Two sets whose element codecs move no common datum move no common set**, at an orientation,
-    because no set is empty. -/
-theorem setCodec_apart {o : Orient} {c d : Codec}
-    (h : ∀ w, (c.f o w).isSome = true → (d.f o w).isSome = true → False) (x : Attr)
-    (hc : ((setCodec c).f o x).isSome = true) (hd : ((setCodec d).f o x).isSome = true) : False := by
-  obtain ⟨p, hp⟩ := Option.isSome_iff_exists.mp hc
-  obtain ⟨q, hq⟩ := Option.isSome_iff_exists.mp hd
-  obtain ⟨k, S, rfl, hS⟩ := setCodec_f_eq.mp hp
-  obtain ⟨y, hy⟩ := S.2
-  exact h _ (setAt_elem hS y hy) (setAt_elem (setCodec_wire_f.symm.trans hq) y hy)
-
 /-- The former class of a kind: the five scalar kinds are one class. -/
 def Kind.former : Kind → Alg.Former
   | .string | .number | .boolean | .binary | .null => .prim
@@ -168,24 +157,6 @@ theorem sub_baseCodec (k : GroundKind) : Sub (baseCodec k) Ω :=
 theorem sub_literal (k : GroundKind) (x : k.Carrier) : Sub (literalCodec k x) Ω :=
   sub_restrict (sub_baseCodec k) (inL k x)
 
-/-- `setAt` keeps an inclusion of graphs. -/
-theorem setAt_sub {α : Type} {o : Alg.Orient} {c d : Codec} (h : Sub c d) {inj : α → Attr}
-    {S : NEFinset α} {a : Attr} (he : setAt o c inj S = some a) : setAt o d inj S = some a := by
-  rw [← setAt_congr (c := c) (fun x hx => by
-    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (setAt_elem he x hx)
-    rw [hy, h o _ _ hy])]
-  exact he
-
-/-- `Ω` moves a set to itself, at each orientation. -/
-theorem setAt_Ω (o : Alg.Orient) (k : SetKind) (S : NEFinset k.Carrier) :
-    setAt o Ω k.elem.into S = some (k.wire S) :=
-  setAt_ident fun _ _ => rfl
-
-/-- A set over a restriction of `Ω` is a restriction of `Ω`. -/
-theorem sub_setCodec {c : Codec} (h : Sub c Ω) : Sub (setCodec c) Ω := fun o x y hc => by
-  obtain ⟨k, S, rfl, hS⟩ := setCodec_f_eq.mp hc
-  exact (setAt_Ω o k S).symm.trans (setAt_sub h hS)
-
 /-! ## `opaque` is the identity, and the held-free fragment is self-dual
 
 With one carrier, `Ω` sends each datum to itself, at both orientations. A lawful codec below `Ω`
@@ -197,51 +168,11 @@ decorations, not in its domain. -/
 /-- **`opaque` is the identity at every orientation**: the read inverts the write. -/
 theorem Ω_f (o : Alg.Orient) (x : Attr) : Ω.f o x = some x := rfl
 
-/-- **A codec below `opaque` sends a datum only to itself**, at each orientation. -/
-theorem sub_fix {c : Codec} (h : Sub c Ω) {o : Alg.Orient} {x y : Attr}
-    (hc : c.f o x = some y) : y = x :=
-  Option.some.inj ((h o x y hc).symm.trans (Ω_f o x))
-
-/-! ## A set over a restriction of `Ω`, element by element
-
-A restriction of `Ω` sends each element to itself (`sub_fix`). So a set over one writes and reads
-exactly where each element does: the element map is injective and lands in one wire family by
-construction. The meet's `set` row reads
-these. -/
-
-/-- **Over a restriction of `Ω`, a set moves exactly where every element does**, at each
-    orientation. -/
-theorem setCodec_isSome_of_sub {c : Codec} (h : Sub c Ω) (o : Alg.Orient) {k : SetKind}
-    (S : NEFinset k.Carrier) :
-    ((setCodec c).f o (k.wire S)).isSome = true ↔
-      ∀ x ∈ S.1, (c.f o (k.elem.into x)).isSome = true := by
-  refine ⟨fun he x hx => ?_, fun hall => ?_⟩
-  · obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp he
-    obtain ⟨k', S', hk, hS⟩ := setCodec_f_eq.mp ha
-    cases k <;> cases k' <;> cases hk <;> exact setAt_elem hS x hx
-  · have hid : ∀ x ∈ S.1, c.f o (k.elem.into x) = some (k.elem.into x) := fun x hx => by
-      obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp (hall x hx)
-      rw [ha, sub_fix h ha]
-    exact Option.isSome_iff_exists.mpr ⟨_, setCodec_f_eq.mpr ⟨k, S, rfl, setAt_ident hid⟩⟩
-
-/-- **A set over a restriction of `Ω` acts, at the orientation, where a set over a narrower
-    element acts.** -/
-theorem setCodec_mono (o : Alg.Orient) {c d : Codec} (hd : Sub d Ω)
-    (h : ∀ w, (c.f o w).isSome = true → (d.f o w).isSome = true) (x : Attr)
-    (hx : ((setCodec c).f o x).isSome = true) : ((setCodec d).f o x).isSome = true := by
-  obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hx
-  obtain ⟨k, S, rfl, hS⟩ := setCodec_f_eq.mp ha
-  exact (setCodec_isSome_of_sub hd o S).mpr fun y hy => h _ (setAt_elem hS y hy)
-
-/-- The laws of `Ω` that the held-free theory reads: each primitive is below `Ω`, `Ω` acts as the
-    `arr` and `map` formers, and a set over a restriction of `Ω` is a restriction of `Ω` that acts
-    where its element acts. The
-    laws read no orientation, so one instance serves both. -/
+/-- The law of `Ω` that the held-free theory reads: each primitive is below `Ω`. The law reads no
+    orientation, so one instance serves both. -/
 instance Ω_topLaws (o : Alg.Orient) : Alg.TopLaws ⟨dynSig, o⟩ where
   ground
     | .base k => sub_baseCodec k
     | .literal k x => sub_literal k x
-  set L hL c hc := by cases hL; exact sub_setCodec hc
-  set_mono L hL o _ _ hd h := by cases hL; exact setCodec_mono o hd h
 
 end Calculus
