@@ -955,8 +955,8 @@ the decision `Closed.disjoint` of the two caller views and of the two stored vie
 reads a raw `held` as disjoint from the bottom alone, and a view holds no `held`, so a `held` reaches the
 certificate through its views. On a term with no `held`, the caller view is the term itself. The
 view of a `union` is the union of the views of its options. A reference to an entry stays a
-reference, so a `held` below a recursion reaches the certificate too
-(`Closed.viewsDisjoint_heldBelowMu`). The argument of that `held` reaches no cycle, because a wall
+reference, so a `held` below a recursion reaches the certificate too.
+The argument of that `held` reaches no cycle, because a wall
 reaches no cycle.
 
 **The stored view drops a predicate over an adapter.** A view keeps a refinement as it is only

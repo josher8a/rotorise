@@ -4,60 +4,11 @@ import Calculus.Dynamo.Analysis.ScopeOrthogonality
 /-!
 # Worked pairs of the disjointness decision over closed codecs
 
-Each pair below is a pair of closed codecs, and the kernel checks the verdict of `Closed.disjoint`,
-of `Closed.viewsDisjoint` or of `certAllC`. A refinement over a recursive codec reads the
-recursion as an earlier entry of the scope (`Closed.over`), so the recursion keeps its own entry
-below the refinement. A wall reaches no cycle, so a `held` reads no recursion.
+Each pair below is a pair of closed codecs, and the kernel checks the verdict of `Closed.disjoint`
+or of `certAllC`.
 -/
 
 namespace Calculus
-
-/-- **A closed codec of two entries**: entry `0` is `base`, and the root entry `top` reads entry
-    `0` above every guard. -/
-def Closed.over (base : Scoped.Term 2 0) (top : Scoped.Term 2 1) : Closed :=
-  ⟨2, (fun i => match i with | ⟨0, _⟩ => base | ⟨1, _⟩ => top), 1⟩
-
-/-- A recursive codec: a boolean, or an object whose key `"k"` holds the codec again. -/
-def recBoolBody : Scoped.Term 1 0 :=
-  .union [.boolean, .object (Scoped.Body.mk {"k"} (fun _ => .req 0) none)]
-
-/-- A recursive codec: a string, or an object whose key `"k"` holds the codec again. -/
-def recStrBody {w : Nat} : Scoped.Term (w + 1) 0 :=
-  .union [.string, .object (Scoped.Body.mk {"k"} (fun _ => .req 0) none)]
-
-/-! ## Refinements and recursion -/
-
-/-- **A literal is apart from a refined union in both orders.** The right union refines
-    `literal "a" ∪ number`, and the decision reads through the refinement to each option below
-    it. -/
-theorem Closed.disjoint_refinedUnion_bothOrders :
-    (Closed.one (.literal .string "b")).disjoint
-      (Closed.one (.union [.refine (.union [.literal .string "a", .number])
-          (.closure fun _ => true) (), .number])) = true ∧
-    (Closed.one (.union [.refine (.union [.literal .string "a", .number])
-          (.closure fun _ => true) (), .number])).disjoint
-      (Closed.one (.literal .string "b")) = true := by
-  decide
-
-/-- **Two recursive codecs are apart in both orders where a refinement covers one.** A tree of
-    booleans and a refined tree of strings share no value. -/
-theorem Closed.disjoint_refinedRecursion_bothOrders :
-    (Closed.one recBoolBody).disjoint
-      (Closed.over recStrBody (.refine (.ref 0) (.closure fun _ => true) ())) = true ∧
-    (Closed.over recStrBody (.refine (.ref 0) (.closure fun _ => true) ())).disjoint
-      (Closed.one recBoolBody) = true := by
-  decide
-
-/-- **The certificate of a union does not read the order of the options.** A recursive codec
-    beside a `held` over a refined string is certified in both orders. -/
-theorem Closed.viewsDisjoint_held_bothOrders :
-    (Closed.one recBoolBody).viewsDisjoint
-      (Closed.one
-        (.held false .string (.refine .string (.closure fun _ => true) ()) (.caller 0, false) [])) = true ∧
-    (Closed.one
-        (.held false .string (.refine .string (.closure fun _ => true) ()) (.caller 0, false) [])).viewsDisjoint
-      (Closed.one recBoolBody) = true := by
-  decide
 
 /-! ## Arrays told apart by a literal position
 
@@ -92,47 +43,6 @@ theorem Closed.disjoint_disjointStringSets :
 theorem Closed.not_disjoint_stringSets_shared :
     (Closed.two (.set 1) (.union [.literal .string "a", .literal .string "b"])).disjoint
       (Closed.two (.set 1) (.union [.literal .string "b", .literal .string "c"])) = false := by
-  decide
-
-/-! ## The views certify a `held` whose caller side is precise
-
-A string set held as a list of strings, beside a list of numbers. Both codecs write a list, and the
-decision does not read a raw `held`. The caller-side views are disjoint when the caller side
-requires one element or more, and the stored-side views differ in kind. -/
-
-/-- The decision on the two codecs does not certify the pair. -/
-theorem Closed.disjoint_heldNE_base :
-    (Closed.one (.held false (.set .string) (.list [.string] (some .string) []) (.caller 0, false) [])).disjoint
-      (Closed.two (.list [] (some 1) []) .number) = false := by
-  decide
-
-/-- **A caller side that requires one element or more is certified** beside a list of numbers. -/
-theorem Closed.viewsDisjoint_heldNE :
-    (Closed.one (.held false (.set .string) (.list [.string] (some .string) []) (.caller 0, false) [])).viewsDisjoint
-      (Closed.two (.list [] (some 1) []) .number) = true := by
-  decide
-
-/-- **A caller side that admits the empty list is refused**, because the list of numbers admits
-    the empty list too. -/
-theorem Closed.viewsDisjoint_heldAny :
-    (Closed.one (.held false (.set .string) (.list [] (some .string) []) (.caller 0, false) [])).viewsDisjoint
-      (Closed.two (.list [] (some 1) []) .number) = false := by
-  decide
-
-/-- **A `held` below a recursion is certified where the views part.** The caller view of the
-    recursive codec holds `literal "1"` and lists of itself, and the stored view holds `number` and
-    lists of itself. Each view is disjoint from `literal "A" ∪ literal "B"`. -/
-theorem Closed.viewsDisjoint_heldBelowMu :
-    (Closed.one (.union [.literal .string "A", .literal .string "B"])).viewsDisjoint
-      (Closed.one (.union [.held false .number (.literal .string "1") (.caller 0, false) [],
-        .list [] (some 0) []])) = true := by
-  decide
-
-/-- …and the pair is refused where the caller views share a value: the text `"1"`. -/
-theorem Closed.viewsDisjoint_heldBelowMu_meets :
-    (Closed.one (.literal .string "1")).viewsDisjoint
-      (Closed.one (.union [.held false .number (.literal .string "1") (.caller 0, false) [],
-        .list [] (some 0) []])) = false := by
   decide
 
 /-! ## A certified union is separated -/

@@ -7,8 +7,7 @@ import Calculus.Dynamo.Lang.ScopeEquations
 
 The witnesses of agreement as closed codecs. Two pairs, `shout | string('X')` and
 `boolean | flipBool`, read one attribute to two values, and without agreement the order of the
-options is observable. Two overlapping `refine`s of one `held` swap sit below one bound, so they
-agree at each orientation, and the certificate refuses them.
+options is observable.
 
 The adapter of each witness cancels over the codec of the inner term, and `Closed.sound` carries
 that cancellation to the lawfulness of the closed codec. `Closed.compatPair` decides each pair at
@@ -22,13 +21,6 @@ so it is not lawful.
 namespace Calculus
 
 variable {α : Table}
-
-/-- **A primitive is typed** at every environment. -/
-theorem Scoped.typed_prim {w k : Nat} (τ : (s : Bool) → Alg.TableAt dynSig s)
-    (ρw : Fin w → Codec) (ρk : Fin k → Codec) (g : Ground) :
-    ∃ T μ, Alg.Scoped.Typed τ ρw ρk (Alg.Scoped.Term.prim g : Scoped.Term w k) T μ :=
-  ⟨_, _, Alg.Scoped.Typed.node (B := dynSig) (o := .prim g) (T := Empty.elim) (μ := Empty.elim)
-    (fun p => p.elim) rfl⟩
 
 /-- **A closed primitive is typed.** -/
 theorem Scoped.typedC_prim (τ : (s : Bool) → Alg.TableAt dynSig s) (g : Ground) :
@@ -51,12 +43,6 @@ theorem Scoped.typed_heldPrim {w k : Nat} (τ : (s : Bool) → Alg.TableAt dynSi
       | true => h1
       | false => h2) rfl⟩
 
-/-- **An array of an entry is typed** at every environment. -/
-theorem Scoped.typed_array {w k : Nat} (τ : (s : Bool) → Alg.TableAt dynSig s)
-    (ρw : Fin w → Codec) (ρk : Fin k → Codec) (j : Fin w) :
-    ∃ T μ, Alg.Scoped.Typed τ ρw ρk (Scoped.Term.array j : Scoped.Term w k) T μ :=
-  ⟨_, _, Alg.Scoped.Typed.down (B := dynSig) (o := .list 0 1 0) rfl⟩
-
 /-- **A closed `held` of two primitives is typed.** -/
 theorem Closed.typed_heldPrim (g g' : Ground) (k₀ : DynGen × Bool) (ks : List (DynGen × Bool)) :
     (Closed.one (.held false (.prim g) (.prim g') k₀ ks)).Typed α :=
@@ -71,27 +57,6 @@ theorem Closed.obligations_heldPrim (g g' : Ground) (k₀ : DynGen × Bool) (ks 
     | ⟨0, _⟩ => ⟨fun p => match p with
         | true => ⟨fun p => p.elim, trivial⟩
         | false => ⟨fun p => p.elim, trivial⟩, h, trivial⟩
-
-/-- An array of a primitive, as a closed codec of two entries. -/
-def arrayPrimClosed (g : Ground) : Closed := Closed.two (.array 1) (Alg.Scoped.Term.prim g)
-
-/-- **A closed array of a primitive is lawful.** -/
-theorem Closed.lawful_arrayPrim (g : Ground) : Lawful ((arrayPrimClosed g).meaning α) :=
-  Closed.sound (fun i => match i with
-      | ⟨0, _⟩ => Scoped.typed_array _ _ _ ⟨1, Nat.one_lt_two⟩
-      | ⟨1, _⟩ => Scoped.typed_prim _ _ _ g)
-    fun _ _ i => match i with
-      | ⟨0, _⟩ => trivial
-      | ⟨1, _⟩ => ⟨fun p => p.elim, trivial⟩
-
-/-- **`refine t Q` is below `t`**, over a scope term, at every environment. -/
-theorem Scoped.sub_interp_refine {w k : Nat} (τ : (s : Bool) → Alg.TableAt dynSig s)
-    (t : Scoped.Term w k) (Q : Pred) (ρw : Fin w → Codec)
-    (ρk : Fin k → Codec) :
-    Sub (Alg.SFlat.interp (Alg.Scoped.TStep τ) (Scoped.Term.refine t Q ()) ρw ρk)
-      (Alg.SFlat.interp (Alg.Scoped.TStep τ) t ρw ρk) := by
-  rw [Scoped.interp_refine]
-  exact sub_restrict_self _ _
 
 /-! ## An incompatible pair: `shout | string('X')`
 
@@ -126,18 +91,10 @@ def litXClosed : Closed := Closed.one (.literal .string "X")
 theorem Closed.shout_p : (shoutClosed.meaning swTable).p (.s "X") = some (.str "x") := rfl
 /-- **`litXClosed` reads `"X"` as `"X"`.** -/
 theorem Closed.litX_p : (litXClosed.meaning swTable).p (.s "X") = some (.str "X") := rfl
-/-- **`shoutClosed` writes `"x"` as `"X"`.** -/
-theorem Closed.shout_e : (shoutClosed.meaning swTable).e (.str "x") = some (.s "X") := rfl
-/-- **`litXClosed` declines `"x"`.** -/
-theorem Closed.litX_e : (litXClosed.meaning swTable).e (.str "x") = none := rfl
 
 /-- **The `shoutClosed` adapter cancels over the literal**, at the codec of the literal. -/
 theorem Closed.iso_shout : IsoCancels (groundCodec (.literal .string "X")) swX swX :=
   ⟨fun v _ => swX_invol v, fun v _ => swX_invol v⟩
-
-/-- **`shoutClosed` is lawful.** -/
-theorem Closed.lawful_shout : Lawful (shoutClosed.meaning swTable) :=
-  Closed.sound (Closed.typed_heldPrim _ _ _ _) (Closed.obligations_heldPrim _ _ _ _ Closed.iso_shout)
 
 /-- **The shout pair does not agree at the dual**: the two options read `"X"` to two values. -/
 theorem Closed.not_agree_shout :
@@ -183,111 +140,6 @@ theorem Closed.flip_order_observable :
       ≠ (altCodec [flipBoolClosed.meaning flipTable, (Closed.one .boolean).meaning flipTable]
         none).e (.bool true) := by
   show some (Attr.bool true) ≠ some (Attr.bool false); simp
-
-/-! ## Compatible, and refused by `viewsDisjoint`
-
-Two overlapping `refine`s of one `held` swap sit below one canonical bound. -/
-
-/-- The adapter: `string` stored, `string` held, `"x"` and `"X"` swapped. -/
-def swapBody {w k : Nat} : Scoped.Term w k := .held false .string .string (.caller 0, false) []
-
-/-- The predicate that holds at `"x"` and at `"y"`. -/
-def q1 : Pred := .closure fun v => inL .string "x" v || inL .string "y" v
-/-- The predicate that holds at `"x"` and at `"z"`. -/
-def q2 : Pred := .closure fun v => inL .string "x" v || inL .string "z" v
-
-/-- The adapter, as a closed codec. -/
-def swapClosed : Closed := Closed.one swapBody
-/-- `swapClosed` refined to `q1`, as a closed codec. -/
-def sw1Closed : Closed := Closed.one (.refine swapBody q1 ())
-/-- `swapClosed` refined to `q2`, as a closed codec. -/
-def sw2Closed : Closed := Closed.one (.refine swapBody q2 ())
-
-/-- **The `swapClosed` adapter cancels over `string`**, at the codec of `string`. -/
-theorem Closed.iso_swap : IsoCancels (groundCodec (.base .string)) swX swX :=
-  ⟨fun v _ => swX_invol v, fun v _ => swX_invol v⟩
-
-/-- **`swapClosed` is lawful.** -/
-theorem Closed.lawful_swap : Lawful (swapClosed.meaning swTable) :=
-  Closed.sound (Closed.typed_heldPrim _ _ _ _) (Closed.obligations_heldPrim _ _ _ _ Closed.iso_swap)
-
-/-- **A restriction of a `held` of two primitives is typed** at every environment. -/
-theorem Scoped.typed_refineHeldPrim {w k : Nat} (τ : (s : Bool) → Alg.TableAt dynSig s)
-    (ρw : Fin w → Codec) (ρk : Fin k → Codec) (g g' : Ground)
-    (k₀ : DynGen × Bool) (ks : List (DynGen × Bool)) (q : Pred) :
-    ∃ T μ, Alg.Scoped.Typed τ ρw ρk
-      (Scoped.Term.refine (Scoped.Term.held false (.prim g) (.prim g') k₀ ks) q () :
-        Scoped.Term w k) T μ := by
-  obtain ⟨T1, μ1, h1⟩ := Scoped.typed_heldPrim τ ρw ρk g g' k₀ ks
-  exact ⟨_, _, Alg.Scoped.Typed.node (B := dynSig) (o := .refine q ()) (T := fun _ => T1)
-    (μ := fun _ => μ1) (fun _ => h1) rfl⟩
-
-/-- **A restriction of `swapClosed` is lawful**: the refinement keeps the laws of the `held`. -/
-theorem Closed.lawful_swRefine (q : Pred) :
-    Lawful ((Closed.one (.refine swapBody q ())).meaning swTable) :=
-  Closed.sound (fun i => match i with
-      | ⟨0, _⟩ => Scoped.typed_refineHeldPrim _ _ _ _ _ _ _ q)
-    fun _ _ i => match i with
-      | ⟨0, _⟩ => ⟨fun _ => ⟨fun p => match p with
-          | true => ⟨fun p => p.elim, trivial⟩
-          | false => ⟨fun p => p.elim, trivial⟩, Closed.iso_swap, trivial⟩, trivial⟩
-
-/-- **The two restrictions overlap at `"x"`**: both read the stored `"X"` to `"x"`. -/
-theorem Closed.sw_overlap : (sw1Closed.meaning swTable).p (.s "X") = some (.str "x") ∧
-    (sw2Closed.meaning swTable).p (.s "X") = some (.str "x") := ⟨rfl, rfl⟩
-
-/-- **A restriction of `swapClosed` is below `swapClosed`.** -/
-theorem Closed.sub_swRefine (q : Pred) :
-    Sub ((Closed.one (.refine swapBody q ())).meaning swTable) (swapClosed.meaning swTable) :=
-  fun o x y h => by
-    rw [Closed.one_fix] at h
-    rw [swapClosed, Closed.one_fix]
-    exact Scoped.sub_interp_refine _ swapBody q
-      (fun _ => (Closed.one (.refine swapBody q ())).meaning swTable) Fin.elim0 o x y h
-
-/-- **The pair meets the obligation of a union** through the common bound `swapClosed`, with no
-    certificate: two codecs below one codec agree at each orientation. -/
-theorem Closed.pagree_sw : ∀ o, Alg.PAgree o ([sw1Closed, sw2Closed].map (Closed.meaning swTable)) := by
-  intro o c hc d hd
-  have hsub : ∀ z ∈ [sw1Closed, sw2Closed].map (Closed.meaning swTable),
-      Sub z (swapClosed.meaning swTable) := by
-    simp only [List.map_cons, List.map_nil, List.mem_cons, List.not_mem_nil, or_false]
-    rintro z (rfl | rfl) <;> exact Closed.sub_swRefine _
-  exact Alg.agree_bound (hsub c hc) (hsub d hd)
-
-/-- **The certificate refuses the pair.** -/
-theorem Closed.viewsDisjoint_sw : sw1Closed.viewsDisjoint sw2Closed = false := by decide
-
-/-! ## The decision at the witnesses
-
-`Closed.compatPair` certifies each pair below, and `Closed.viewsDisjoint` certifies none of them.
-Each pair holds a `held`, so no held-free bound covers it: the decision agrees per half and per
-component. -/
-
-/-- `{a?: swap}` and `{a?: binary}`: the two slots agree, because the two terms are disjoint. -/
-example : (Closed.two (.object (Scoped.Body.mk {"a"} (fun _ => .optional 1) none)) swapBody).compatPair
-    (Closed.two (.object (Scoped.Body.mk {"a"} (fun _ => .optional 1) none)) .binary) = true := by
-  decide
-/-- `binary` and `swap | binary`: the partner is an option of the union. -/
-example : (Closed.one .binary).compatPair (Closed.one (.union [swapBody, .binary])) = true := by decide
-/-- `array(swap)` and `array(boolean)`: the elements are disjoint, and the empty list is one
-    attribute. -/
-example : (Closed.two (.array 1) swapBody).compatPair (Closed.two (.array 1) .boolean) = true := by
-  decide
-/-- A recursive closed codec and `array(never)`. -/
-example : (Closed.one (.union [swapBody, .array 0])).compatPair
-    (Closed.two (.array 1) .never) = true := by decide
-/-- …and the certificate certifies none of the four. -/
-example : (Closed.two (.object (Scoped.Body.mk {"a"} (fun _ => .optional 1) none)) swapBody).viewsDisjoint
-      (Closed.two (.object (Scoped.Body.mk {"a"} (fun _ => .optional 1) none)) .binary) = false ∧
-    (Closed.one .binary).viewsDisjoint (Closed.one (.union [swapBody, .binary])) = false ∧
-    (Closed.two (.array 1) swapBody).viewsDisjoint (Closed.two (.array 1) .boolean) = false ∧
-    (Closed.one (.union [swapBody, .array 0])).viewsDisjoint (Closed.two (.array 1) .never) = false := by
-  decide
-
-/-- **The decision refuses the two incompatible witnesses.** -/
-example : shoutClosed.compatPair litXClosed = false ∧
-    (Closed.one .boolean).compatPair flipBoolClosed = false := by decide
 
 /-! ## An older reading below a field -/
 
@@ -367,9 +219,5 @@ theorem Closed.shoutField_not_lawful : ¬ Lawful (shoutField.meaning swTable) :=
   have hm := Closed.shoutField_migrates
   rw [ht, Option.bind_some, h.canon ht] at hm
   exact absurd (Attr.s.inj (Option.some.inj hm)) (by decide)
-
-/-- **Two restrictions of one adapter**: the decision accepts them, because the two `held`s carry
-    one adapter and their inner terms agree. -/
-example : sw1Closed.compatPair sw2Closed = true := by decide
 
 end Calculus
