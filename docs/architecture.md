@@ -121,8 +121,8 @@ top reads every datum and sends each datum to itself.
 | the top laws: each primitive, and the set lift, below the top, and the set lift over a restriction of the top acts where its element acts | `TopLaws`, a class with one instance for each universe | `Ω_topLaws` | `id_topLaws` |
 | the admission row of a primitive, and its exactness | `PrimAdm` | `inBase` and `inL` (`dynPrimAdm`), and each primitive is self-dual (`ground_selfdual`) | the kind test (`jsonPrimAdm`) |
 | the leaf: two primitives apart | `Leaf` | `dynLeaf`: `Ground.apart` | `jsonLeaf`: one ground |
-| the law of the leaf | the primitive law of `Scoped.Laws` | `dynLaws`, at each orientation | none |
-| the set law that the decision reads | the set law of `Scoped.Laws` | `dynLaws`, at each orientation | none |
+| the law of the leaf | the primitive law of `Scoped.Laws` | `dynLaws`, at each orientation | `jsonLaws`, at each orientation |
+| the set law that the decision reads | the set law of `Scoped.Laws` | `dynLaws`, at each orientation | `jsonLaws`: no set former |
 | the former class of each value and attribute, and where each former lands | `Shapes` | `dynShapes`: the root constructor | `jsonShapes`: the root constructor |
 
 **The member of a node is the meaning's member, at every universe (`μG_sound`).** `μG` reads
