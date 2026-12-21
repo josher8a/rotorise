@@ -110,20 +110,20 @@ top reads every datum and sends each datum to itself.
 | --- | --- | --- | --- |
 | the carrier and the members | `Mean.V`, `Mean.Mem`, read as `Syn.V`, `Syn.M` | `Attr` (`Value` names it at the caller side), `Member` | `Json`, `JMember` |
 | the member of an attribute | `Mean.mem` | `Attr.member` | `Json.member` |
-| the primitives and their codecs | `Sig.Ground`, `Mean.ground`, `Mean.lawful_ground` | `Ground`, `groundCodec` | `JMember`, `ground` |
+| the primitives and their codecs | `Sig.Ground`, `Mean.ground`, `Mean.lawful_ground` | `Ground`, `groundCodec` | `JGround`: the scalar kinds, `ground` |
 | the predicates | `Sig.P`, `Mean.eval`, and the truth `Mean.truth`, at each absolute side | `Pred`, `Pred.eval`; the stored side names the truth `()` alone | a function on `Json` |
 | the generators of the adapters | `Sig.G`, `Sig.decG`, at each absolute side | `DynGen` | `Empty` |
 | the constants of a fill slot | `Sig.K`, `Mean.const` | `Value`, read as itself | `Json`, read as itself |
-| the depth | `Mean.d`, one function of the carrier | `Attr.depth` | a constant |
-| the list and map formers | `Mean.list` as a `ListA`, `Mean.map` as a `MapA`: one prism of the carrier | `dList`, `dMap` | none |
+| the depth | `Mean.d`, one function of the carrier | `Attr.depth` | `Json.depth` |
+| the list and map formers | `Mean.list` as a `ListA`, `Mean.map` as a `MapA`: one prism of the carrier | `dList`, `dMap` | `jsonList`, `jsonMap` |
 | the set former | `Mean.set` as a `SetF` over the carrier of the meaning: a lift, its laws, and the member of a set from the member of its element (`SetF.member`, with `SetF.lift_μ`) | `dSet`, over `setCodec` | none |
 | the obligation on a set element | none: the bridge row `setElemOk` reads it from the syntax, at `μG` and `νG` | `SetElem` | none |
 | the top laws: each primitive, and the set lift, below the top, and the set lift over a restriction of the top acts where its element acts | `TopLaws`, a class with one instance for each universe | `Ω_topLaws` | `id_topLaws` |
 | the admission row of a primitive, and its exactness | `PrimAdm` | `inBase` and `inL` (`dynPrimAdm`), and each primitive is self-dual (`ground_selfdual`) | the kind test (`jsonPrimAdm`) |
-| the leaf: two primitives apart | `Leaf` | `dynLeaf`: `Ground.apart` | `jsonLeaf`: one kind |
+| the leaf: two primitives apart | `Leaf` | `dynLeaf`: `Ground.apart` | `jsonLeaf`: one ground |
 | the law of the leaf | the primitive law of `Scoped.Laws` | `dynLaws`, at each orientation | none |
 | the set law that the decision reads | the set law of `Scoped.Laws` | `dynLaws`, at each orientation | none |
-| the former class of each value and attribute, and where each former lands | `Shapes` | `dynShapes`: the root constructor | `jsonShapes`: every value is a primitive |
+| the former class of each value and attribute, and where each former lands | `Shapes` | `dynShapes`: the root constructor | `jsonShapes`: the root constructor |
 
 **The member of a node is the meaning's member, at every universe (`μG_sound`).** `μG` reads
 a primitive's member off its codec, and a set's member through `SetF.member`. `SetF.lift_μ` requires the lift to stamp that same member. Without the

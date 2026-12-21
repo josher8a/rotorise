@@ -56,9 +56,9 @@ definition it touches.
 | `Calculus/Dynamo/Witness/ScopeDischarge.lean` | The host's recursive schema for JSON as a closed codec (`jsonClosed`), lawful through `Closed.sound`, and each shape that the guard refuses as a graph with no stratified form |
 | `Calculus/Dynamo/Analysis/ScopePath.lean` | The frontier of a path into a closed codec and narrowing at DynamoDB, as vectors that reduce in the kernel: the store refuses a segment, and an entry that a cycle returns to is one entry. `Closed.narrowC_law` is the narrowing law at DynamoDB |
 | `Calculus/Dynamo/Analysis/ScopePrecondition.lean` | The precondition of a closed clause as data for the store: a conjunction of `in`, `type` and `exists` tests at paths into the item. `Closed.preconditionOfC` reads the stored view of the clause and states the precondition exactly or refuses (`Closed.preconditionOfC_exact`) |
-| `Calculus/JSON/Carrier.lean` | The carrier `Json` of the second universe, and the decidable equality of `Json` |
-| `Calculus/JSON/Basic.lean` | A second universe on the generic layer, with no DynamoDB import: the ground codecs over the carrier `Json`, the array prism, the signature `jsonSyn`/`jsonSem` with `id_topLaws`, and the kind test as the primitive admission row `jsonPrimAdm` |
-| `Calculus/JSON/Disjoint.lean` | The leaf `jsonLeaf` (two kinds are apart where they are two kinds) and the shape classes `jsonShapes` |
+| `Calculus/JSON/Carrier.lean` | The carrier `Json` of the second universe, with the canonical object, the decidable equality and the depth of `Json` |
+| `Calculus/JSON/Basic.lean` | A second universe on the generic layer, with no DynamoDB import: the scalar grounds `JGround` and their codecs over the carrier `Json`, the prisms `arrA` and `objA`, the formers `jsonList` and `jsonMap`, the signature `jsonSyn`/`jsonSem` with `id_topLaws`, and the kind test as the primitive admission row `jsonPrimAdm` |
+| `Calculus/JSON/Disjoint.lean` | The leaf `jsonLeaf` (two grounds are apart where they are two grounds) and the shape classes `jsonShapes` |
 
 
 `Alg/Agree.lean`, `Alg/Converse.lean`, `Alg/Rows.lean`,
