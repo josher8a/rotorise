@@ -26,7 +26,7 @@ variable {F C V : Type} (sem : F → C) (rd : C → V → Prop) (child : Seg →
 /-- The frontier along a path, for any frames. -/
 def atG : List Seg → List F → Option (List F)
   | [], fs => some fs
-  | s :: π, fs => (fs.mapM (child s)).bind fun gss => atG π gss.flatten
+  | s :: π, fs => (traverse (child s) fs).bind fun gss => atG π gss.flatten
 
 /-- **The composition of paths.** The frontier along `p ++ q` is the frontier along `q` from the
     frontier along `p`. A refusal on `p` is a refusal on `p ++ q`. -/
@@ -35,7 +35,7 @@ theorem atG_append : ∀ (p q : List Seg) (fs : List F),
   | [], _, _ => rfl
   | s :: p, q, fs => by
       simp only [List.cons_append, atG]
-      cases fs.mapM (child s) <;> simp [atG_append p q]
+      cases traverse (child s) fs <;> simp [atG_append p q]
 
 /-- **The frontier of two lists of frames.** The frontier of `fs ++ gs` is the frontier of `fs`,
     then the frontier of `gs`. A refusal on one list is a refusal on both. -/
@@ -43,8 +43,8 @@ theorem atG_frames_append : ∀ (π : List Seg) (fs gs : List F),
     atG child π (fs ++ gs) = (atG child π fs).bind fun a => (atG child π gs).map (a ++ ·)
   | [], _, _ => rfl
   | s :: π, fs, gs => by
-      simp only [atG, List.mapM_append]
-      cases fs.mapM (child s) <;> cases gs.mapM (child s) <;>
+      simp only [atG, traverse_append]
+      cases traverse (child s) fs <;> cases traverse (child s) gs <;>
         simp [List.flatten_append, atG_frames_append π]
 
 /-- The write at a path, for any store. -/
@@ -63,34 +63,19 @@ def StepLaw (f : F) (s : Seg) : Prop :=
       ∀ B A', putS s B A = some A' → rd (sem g) B → rd (sem f) A'
 
 /-- A frame of a frontier has its children in the next frontier. -/
-theorem mem_flatten_of_mapM {s : Seg} :
-    ∀ {fs : List F} {gss : List (List F)}, fs.mapM (child s) = some gss →
-      ∀ f ∈ fs, ∃ gs, child s f = some gs ∧ ∀ g ∈ gs, g ∈ gss.flatten
-  | [], _, _, f, hf => absurd hf (by simp)
-  | f₀ :: fs, gss, h, f, hf => by
-      simp only [List.mapM_cons, bind, pure, Option.bind_eq_some_iff, Option.some.injEq] at h
-      obtain ⟨gs₀, h₀, gss', h', rfl⟩ := h
-      rcases List.mem_cons.mp hf with rfl | hf'
-      · exact ⟨gs₀, h₀, fun g hg => List.mem_flatten.mpr ⟨gs₀, List.mem_cons_self, hg⟩⟩
-      · obtain ⟨gs, hgs, hsub⟩ := mem_flatten_of_mapM h' f hf'
-        exact ⟨gs, hgs, fun g hg => by
-          rw [List.flatten_cons]; exact List.mem_append_right _ (hsub g hg)⟩
+theorem mem_flatten_of_traverse {s : Seg} {fs : List F} {gss : List (List F)}
+    (h : traverse (child s) fs = some gss) :
+    ∀ f ∈ fs, ∃ gs, child s f = some gs ∧ ∀ g ∈ gs, g ∈ gss.flatten := fun _ hf =>
+  let ⟨gs, hgs, hc⟩ := (traverse_eq_some.mp h).mem_left hf
+  ⟨gs, hc, fun _ hg => List.mem_flatten.mpr ⟨gs, hgs, hg⟩⟩
 
 /-- A frame of the next frontier is a child of a frame of the frontier. -/
-theorem child_of_mem_flatten {s : Seg} :
-    ∀ {fs : List F} {gss : List (List F)}, fs.mapM (child s) = some gss →
-      ∀ g ∈ gss.flatten, ∃ f ∈ fs, ∃ gs, child s f = some gs ∧ g ∈ gs
-  | [], gss, h, g, hg => by
-      simp only [List.mapM_nil, pure, Option.some.injEq] at h
-      subst h; exact absurd hg (by simp)
-  | f₀ :: fs, gss, h, g, hg => by
-      simp only [List.mapM_cons, bind, pure, Option.bind_eq_some_iff, Option.some.injEq] at h
-      obtain ⟨gs₀, h₀, gss', h', rfl⟩ := h
-      rw [List.flatten_cons] at hg
-      rcases List.mem_append.mp hg with hg₀ | hg'
-      · exact ⟨f₀, List.mem_cons_self, gs₀, h₀, hg₀⟩
-      · obtain ⟨f, hf, gs, hc, hgs⟩ := child_of_mem_flatten h' g hg'
-        exact ⟨f, List.mem_cons_of_mem _ hf, gs, hc, hgs⟩
+theorem child_of_mem_flatten {s : Seg} {fs : List F} {gss : List (List F)}
+    (h : traverse (child s) fs = some gss) :
+    ∀ g ∈ gss.flatten, ∃ f ∈ fs, ∃ gs, child s f = some gs ∧ g ∈ gs := fun _ hg =>
+  let ⟨gs, hgs, hg'⟩ := List.mem_flatten.mp hg
+  let ⟨f, hf, hc⟩ := (traverse_eq_some.mp h).flip.mem_left hgs
+  ⟨f, hf, gs, hc, hg'⟩
 
 /-- **The strong law along a path.** The frames that satisfy `P` keep their law at each segment,
     and their children satisfy `P`. Then an attribute that a frame of `P` reads stays readable
@@ -107,7 +92,7 @@ theorem path_law (P : F → Prop) (hstep : ∀ f s, P f → StepLaw sem rd child
   | [s], fs, res, h, hfs, f, hf, A, a, A', hA, ha, hput => by
       simp only [atG, Option.bind_eq_some_iff, Option.some.injEq] at h
       obtain ⟨gss, hm, rfl⟩ := h
-      obtain ⟨gs, hgs, hsub⟩ := mem_flatten_of_mapM child hm f hf
+      obtain ⟨gs, hgs, hsub⟩ := mem_flatten_of_traverse child hm f hf
       simp only [putG] at hput
       rcases hstep f s (hfs f hf) gs hgs A hA with ⟨-, hno⟩ | ⟨g, hg, -, hp⟩
       · rw [hno] at hput; exact nomatch hput
@@ -115,7 +100,7 @@ theorem path_law (P : F → Prop) (hstep : ∀ f s, P f → StepLaw sem rd child
   | s :: s' :: π, fs, res, h, hfs, f, hf, A, a, A', hA, ha, hput => by
       simp only [atG, Option.bind_eq_some_iff] at h
       obtain ⟨gss, hm, hrest⟩ := h
-      obtain ⟨gs, hgs, hsub⟩ := mem_flatten_of_mapM child hm f hf
+      obtain ⟨gs, hgs, hsub⟩ := mem_flatten_of_traverse child hm f hf
       simp only [putG, Option.bind_eq_some_iff] at hput
       obtain ⟨B, hB, B', hB', hA'⟩ := hput
       rcases hstep f s (hfs f hf) gs hgs A hA with ⟨hn, -⟩ | ⟨g, hg, hget, hp⟩

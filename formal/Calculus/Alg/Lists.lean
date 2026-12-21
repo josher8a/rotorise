@@ -66,6 +66,14 @@ theorem traverse_cons {x : α} {xs : List α} :
     traverse f (x :: xs) = (f x).bind fun y => (traverse f xs).map (y :: ·) := by
   simp only [traverse]; cases f x <;> cases traverse f xs <;> rfl
 
+/-- A traversal of `xs ++ ys` is the traversal of `xs`, then the traversal of `ys`. -/
+theorem traverse_append : ∀ xs ys : List α,
+    traverse f (xs ++ ys) = (traverse f xs).bind fun a => (traverse f ys).map (a ++ ·)
+  | [], ys => by rw [List.nil_append]; cases traverse f ys <;> rfl
+  | x :: xs, ys => by
+      simp only [List.cons_append, traverse_cons, traverse_append xs ys]
+      cases f x <;> cases traverse f xs <;> cases traverse f ys <;> rfl
+
 /-- **The pivot** (Lemma (traversal): the lift, positions preserved). A traversal
     succeeds exactly when the entrywise function relates the two lists position by position.
     Everything below is a corollary of this and mathlib's `Forall₂` API. -/

@@ -100,12 +100,8 @@ def listChildG {X : Type} (bot : X) (pre : List X) (sp : Option X) (suf : List X
   | none, _ :: _, _ => none
 
 /-- The children of the options: a refusal where one option refuses. -/
-def joinAll {X : Type} : List (Option (List X)) → Option (List X)
-  | [] => some []
-  | o :: os =>
-      match o, joinAll os with
-      | some a, some b => some (a ++ b)
-      | _, _ => none
+def joinAll {X : Type} (l : List (Option (List X))) : Option (List X) :=
+  (traverse id l).map List.flatten
 
 /-- **The join law of a path.** The frontier of a list of frames is the join of the frontier that
     each frame reaches alone, in the order of the frames. A selection keeps a list of options, so the
@@ -118,8 +114,8 @@ theorem atG_join {F : Type} (child : Seg → F → Option (List F)) (π : List S
       | cons s π ih => exact ih
   | f :: fs => by
       rw [show f :: fs = [f] ++ fs from rfl, atG_frames_append, atG_join child π fs]
-      simp only [List.singleton_append, List.map_cons, joinAll]
-      cases atG child π [f] <;> cases joinAll (fs.map fun f => atG child π [f]) <;> rfl
+      simp only [List.singleton_append, List.map_cons, joinAll, traverse_cons]
+      cases atG child π [f] <;> cases traverse id (fs.map fun f => atG child π [f]) <;> rfl
 
 /-- **One segment, by structural recursion on the graph term.** `k` answers an entry. -/
 def childG (sys : Fin N → Graph S.sig N) (k : Fin N → Option (List (Graph S.sig N))) (s : Seg) :
@@ -685,23 +681,11 @@ theorem StepG.opaq (d : GSys τ N) (n : Nat) (a : (TOp.opaq (B := S.sig)).Pos �
 
 omit [Sem S] in
 /-- Each option gives its children to the join. -/
-theorem joinAll_sub {X : Type} :
-    ∀ {l : List (Option (List X))} {gs}, joinAll l = some gs →
-      ∀ o ∈ l, ∃ go, o = some go ∧ ∀ g ∈ go, g ∈ gs
-  | [], _, _, o, ho => absurd ho (by simp)
-  | o₀ :: os, gs, h, o, ho => by
-      cases o₀ with
-      | none => exact nomatch h
-      | some a =>
-        cases hb : joinAll os with
-        | none => simp only [joinAll, hb] at h; exact nomatch h
-        | some b =>
-          simp only [joinAll, hb, Option.some.injEq] at h
-          subst h
-          rcases List.mem_cons.mp ho with rfl | ho'
-          · exact ⟨a, rfl, fun g hg => List.mem_append_left _ hg⟩
-          · obtain ⟨go, hgo, hsub⟩ := joinAll_sub hb o ho'
-            exact ⟨go, hgo, fun g hg => List.mem_append_right _ (hsub g hg)⟩
+theorem joinAll_sub {X : Type} {l : List (Option (List X))} {gs : List X}
+    (h : joinAll l = some gs) : ∀ o ∈ l, ∃ go, o = some go ∧ ∀ g ∈ go, g ∈ gs := by
+  obtain ⟨gss, ht, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact fun _ ho => let ⟨go, hgo, he⟩ := (traverse_eq_some.mp ht).mem_left ho
+    ⟨go, he, fun _ hg => List.mem_flatten.mpr ⟨go, hgo, hg⟩⟩
 
 /-- **The union row**: where each option keeps its law, the union keeps the law. The option that
     reads the attribute is responsible, and its children are children of the union. -/
@@ -930,24 +914,12 @@ theorem listChildG_mem {X : Type} {bot : X} {pre : List X} {sp : Option X} {suf 
 
 omit [Sem S] in
 /-- A child of the join is a child of one option. -/
-theorem joinAll_mem {X : Type} :
-    ∀ {l : List (Option (List X))} {gs} {g : X}, joinAll l = some gs → g ∈ gs →
-      ∃ o ∈ l, ∃ go, o = some go ∧ g ∈ go
-  | [], _, _, h, hg => by
-      simp only [joinAll, Option.some.injEq] at h; subst h; exact nomatch hg
-  | o₀ :: os, gs, g, h, hg => by
-      cases o₀ with
-      | none => exact nomatch h
-      | some a =>
-        cases hb : joinAll os with
-        | none => simp only [joinAll, hb] at h; exact nomatch h
-        | some b =>
-          simp only [joinAll, hb, Option.some.injEq] at h
-          subst h
-          rcases List.mem_append.mp hg with hga | hgb
-          · exact ⟨_, List.mem_cons_self, a, rfl, hga⟩
-          · obtain ⟨o, ho, go, hgo, hg'⟩ := joinAll_mem hb hgb
-            exact ⟨o, List.mem_cons_of_mem _ ho, go, hgo, hg'⟩
+theorem joinAll_mem {X : Type} {l : List (Option (List X))} {gs : List X} {g : X}
+    (h : joinAll l = some gs) (hg : g ∈ gs) : ∃ o ∈ l, ∃ go, o = some go ∧ g ∈ go := by
+  obtain ⟨gss, ht, rfl⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨go, hgo, hg'⟩ := List.mem_flatten.mp hg
+  obtain ⟨o, ho, he⟩ := (traverse_eq_some.mp ht).flip.mem_left hgo
+  exact ⟨o, ho, go, he, hg'⟩
 
 omit [Sem S] in
 /-- A count of one gives its one value. -/
