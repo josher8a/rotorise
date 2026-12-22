@@ -181,7 +181,7 @@ theorem setElemOk_natural {α : Table} {t : Closed} (hty : t.Typed α) (hob : t.
   obtain ⟨μS, hμS⟩ := Option.isSome_iff_exists.mp hν
   obtain ⟨mv, hmv, hsm⟩ := Option.bind_eq_some_iff.mp hμS
   have h : LawfulCore c := Alg.Scoped.Closed.soundCore τ t.scope hty hob (args ())
-  exact mig_setCodec_natural h (fun m => Alg.Scoped.Closed.migKeeps_set τ t.scope hty hob hd m) hsm
+  exact mig_setCodec_natural (fun m => Alg.Scoped.Closed.migKeeps_set τ t.scope hty hob hd m) hsm
     (fun hp => Alg.Scoped.Closed.νG_meaning (τ := τ) t.scope (args ()) hmv (h.canon hp)) S
 
 /-! ## Separations -/

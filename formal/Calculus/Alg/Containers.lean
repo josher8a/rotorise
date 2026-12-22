@@ -1,5 +1,6 @@
 import Calculus.Alg.Positions
 import Calculus.Alg.Maps
+import Calculus.Alg.Lifting
 
 /-!
 # The list and the object, over any carriers
@@ -29,22 +30,76 @@ abbrev listCodec (pre : List (Codec V M)) (spread : Option (Codec V M))
 variable {sL} {pre : List (Codec V M)} {sp : Option (Codec V M)}
   {suf : List (Codec V M)}
 
-/-- A list is lawful: the alignment puts each position on its own codec. -/
-theorem lawful_listCodec
-    (hpre : ∀ c ∈ pre, Lawful member c) (hsp : ∀ c ∈ sp, Lawful member c)
-    (hsuf : ∀ c ∈ suf, Lawful member c) : Lawful member (listCodec sL pre sp suf) := by
-  refine lawful_carried (Orient.both
-    (P := fun o => ∀ x y, (alignL pre sp suf x).bind (traverse fun cv => cv.1.f o cv.2) = some y →
-      (alignL pre sp suf y).bind (traverse fun cv => cv.1.f o.op cv.2) = some x)
-    (list_retract (fun c h _ _ => (hpre c h).core.retract) (fun c h _ _ => (hsp c h).core.retract)
-      (fun c h _ _ => (hsuf c h).core.retract)) ?_)
-  intro as vs hD
-  obtain ⟨ps, hal, htr⟩ := Option.bind_eq_some_iff.mp hD
-  obtain ⟨ds, hs, hlen, rfl⟩ := alignL_eq_some.mp hal
-  have hn : vs.length = as.length := by
-    rw [← traverse_length _ _ htr, List.length_zip, hlen, Nat.min_self]
-  rw [alignL_of_slotsL hs hn]
-  exact zip_canonS ds as vs (slotsL_all hpre hsp hsuf hs) hlen htr
+/-- The elements of a list: the index is the length and the place. -/
+def listElems (sL : Summand (List V) V M member) : Elems V V (Nat × Nat) where
+  dom v := ∃ xs, v = sL.p.into xs
+  elem k u v := ∃ xs, v = sL.p.into xs ∧ xs.length = k.1 ∧ xs[k.2]? = some u
+  ext := by
+    rintro _ _ ⟨xs, rfl⟩ ⟨ys, rfl⟩ h
+    refine congrArg _ (List.ext_getElem? fun i => Option.ext fun u => ⟨fun hu => ?_, fun hu => ?_⟩)
+    · obtain ⟨zs, hz, -, hu'⟩ := (h (_, i) u).1 ⟨xs, rfl, rfl, hu⟩; cases sL.p.into_inj hz; exact hu'
+    · obtain ⟨zs, hz, -, hu'⟩ := (h (_, i) u).2 ⟨ys, rfl, rfl, hu⟩; cases sL.p.into_inj hz; exact hu'
+
+/-- The lists whose length the shape admits. -/
+def listAdmits (sL : Summand (List V) V M member) (pre : List (Codec V M)) (sp : Option (Codec V M))
+    (suf : List (Codec V M)) (v : V) : Prop :=
+  ∃ xs ds, v = sL.p.into xs ∧ slotsL pre sp suf xs.length = some ds
+/-- The relation of a place: the codec that the shape assigns to the place. -/
+def listRel (pre : List (Codec V M)) (sp : Option (Codec V M)) (suf : List (Codec V M)) (o : Orient)
+    (k : Nat × Nat) (u w : V) : Prop :=
+  ∃ ds c, slotsL pre sp suf k.1 = some ds ∧ ds[k.2]? = some c ∧ c.f o u = some w
+
+/-- **The list is a lifting**: the codec of each place relates the elements at the place. -/
+theorem list_isLift : IsLift (listElems sL) (listAdmits sL pre sp suf) (listRel pre sp suf) (listCodec sL pre sp suf) := by
+  intro o x y
+  refine carried_f.trans ⟨?_, ?_⟩
+  · rintro ⟨xs, ys, hx, hF, rfl⟩
+    obtain ⟨ps, hal, htr⟩ := Option.bind_eq_some_iff.mp hF
+    obtain ⟨ds, hs, hl, rfl⟩ := alignL_eq_some.mp hal
+    obtain ⟨hn, hi⟩ := (forall₂_idx _ _).1 (traverse_eq_some.mp htr)
+    rw [List.length_zip, hl, Nat.min_self] at hn
+    obtain rfl := sL.p.into_out hx
+    refine ⟨⟨⟨⟨xs, rfl⟩, xs, ds, rfl, hs⟩, ⟨ys, rfl⟩, ys, ds, rfl, hn ▸ hs⟩, ?_, ?_⟩
+    · rintro ⟨L, i⟩ u ⟨zs, hz, rfl, hu⟩
+      cases sL.p.into_inj hz
+      obtain ⟨hix, -⟩ := List.getElem?_eq_some_iff.mp hu
+      have hy := List.getElem?_eq_getElem (l := ys) (i := i) (hn ▸ hix)
+      have hd := List.getElem?_eq_getElem (l := ds) (i := i) (hl ▸ hix)
+      exact ⟨_, ⟨ys, rfl, hn.symm, hy⟩, ds, _, hs, hd, hi i (_, u) _ (List.getElem?_zip_eq_some.2 ⟨hd, hu⟩) hy⟩
+    · rintro ⟨L, i⟩ w ⟨zs, hz, rfl, hw⟩
+      cases sL.p.into_inj hz
+      obtain ⟨hiy, -⟩ := List.getElem?_eq_some_iff.mp hw
+      have hx' := List.getElem?_eq_getElem (l := xs) (i := i) (hn ▸ hiy)
+      have hd := List.getElem?_eq_getElem (l := ds) (i := i) (by omega)
+      exact ⟨_, ⟨xs, rfl, hn, hx'⟩, ds, _, hn ▸ hs, hd, hi i (_, _) w (List.getElem?_zip_eq_some.2 ⟨hd, hx'⟩) hw⟩
+  · rintro ⟨⟨⟨-, xs, ds, rfl, hs⟩, ⟨ys, rfl⟩, -⟩, h1, h2⟩
+    have hl := slotsL_length _ _ _ _ _ hs
+    have hat : ∀ (i : Nat) u, xs[i]? = some u → ys.length = xs.length ∧ ∀ c w, ds[i]? = some c → ys[i]? = some w → c.f o u = some w := fun i u hu => by
+      obtain ⟨w, ⟨zs, hz, hlz, hw⟩, ds', c, hs', hc, hf⟩ := h1 (_, i) u ⟨xs, rfl, rfl, hu⟩
+      cases sL.p.into_inj hz
+      cases hs.symm.trans hs'
+      exact ⟨hlz, fun c' w' hc' hw' => by cases hc.symm.trans hc'; cases hw.symm.trans hw'; exact hf⟩
+    have hn : ys.length = xs.length := by
+      cases xs with
+      | cons a xs => exact (hat 0 a rfl).1
+      | nil => cases ys with
+        | nil => rfl
+        | cons b ys => obtain ⟨_, ⟨zs, hz, -, hu⟩, -⟩ := h2 (_, 0) b ⟨_, rfl, rfl, rfl⟩; cases sL.p.into_inj hz; exact nomatch hu
+    refine ⟨xs, ys, sL.p.out_into xs, ?_, rfl⟩
+    rw [alignL_of_slotsL hs rfl]
+    refine traverse_eq_some.mpr ((forall₂_idx _ _).2 ⟨by rw [List.length_zip]; omega, fun i p w hp hw => ?_⟩)
+    obtain ⟨hc, hu⟩ := List.getElem?_zip_eq_some.1 hp
+    exact (hat i _ hu).2 _ _ hc hw
+
+/-- The list answers where the codec of each place answers. -/
+theorem list_total : Total (listElems sL) (listAdmits sL pre sp suf) (listRel pre sp suf) (listCodec sL pre sp suf) := by
+  rintro o _ - ⟨xs, ds, rfl, hs⟩ h
+  simp only [listCodec, carriedCodec, sL.p.out_into, Option.bind_some, Option.isSome_map, alignL_of_slotsL hs rfl]
+  refine traverse_isSome_of_all fun p hp => ?_
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hp
+  obtain ⟨hc, hu⟩ := List.getElem?_zip_eq_some.1 hi
+  obtain ⟨w, ds', c, hs', hc', hf⟩ := h (_, i) p.2 ⟨xs, rfl, rfl, hu⟩
+  cases hs.symm.trans hs'; cases hc.symm.trans hc'; rw [hf]; rfl
 
 end List
 
@@ -93,92 +148,48 @@ theorem objP_eq {o p q} :
     · simp only [hk, if_false]
       exact (MapOf.at_none fun h' => hk (hsub h')).symm
 
-/-- **The back law of the product** from `o` to `o'`, from each slot's: a name outside `F`
-    keeps absence at `o'`. -/
-theorem objP_back {o o' : Orient} (hL : ∀ k x y, L k o x = some y → L k o' y = some x)
-    (hA : ∀ k, k ∉ F → L k o' none = some none) :
-    ∀ p q, objP L F o p = some q → objP L F o' q = some p := by
-  intro p q h
-  obtain ⟨hq, hsub⟩ := objP_eq.mp h
-  have back : ∀ k, L k o' (q.at k) = some (p.at k) := by
-    intro k
-    rcases Decidable.em (k ∈ F ∪ p.keys) with hk | hk
-    · exact hL k _ _ (hq k hk)
-    · rw [MapOf.at_none fun h' => hk (hsub h'),
-        MapOf.at_none fun h' => hk (Finset.mem_union.mpr (Or.inr h'))]
-      exact hA k fun h' => hk (Finset.mem_union.mpr (Or.inl h'))
-  refine objP_eq.mpr ⟨fun k _ => back k, fun k hk => ?_⟩
-  refine Finset.mem_union.mpr (Decidable.byContradiction fun hn => ?_)
-  have hqk : q.at k = none := MapOf.at_none fun h' => hn (Or.inr h')
-  have := back k
-  rw [hqk, hA k fun h' => hn (Or.inl h'), MapOf.at_of_mem ⟨k, hk⟩] at this
-  exact nomatch this
+/-- A slot of the product, where a name outside `F` keeps absence. -/
+def padSlot (F : Finset String) (l : String → Option V → Option (Option V)) (k : String) :
+    Option V → Option (Option V)
+  | none => if k ∈ F then l k none else some none
+  | some v => l k (some v)
 
-/-- **The inverse law of the product**, from each slot's: a name outside `F` keeps absence. -/
-theorem objP_inv (hL : ∀ k o x y, L k o x = some y → L k o.op y = some x)
-    (hA : ∀ k o, k ∉ F → L k o none = some none) :
-    ∀ o p q, objP L F o p = some q → objP L F o.op q = some p :=
-  fun o => objP_back (hL · o) fun k => hA k o.op
+/-- A slot that keeps absence outside `F` is its padded slot. -/
+theorem padSlot_eq {l : String → Option V → Option (Option V)}
+    (hA : ∀ k, k ∉ F → l k none = some none) (k : String) (u : Option V) :
+    padSlot F l k u = l k u := by
+  cases u with
+  | some _ => rfl
+  | none =>
+    rcases Decidable.em (k ∈ F) with h | h
+    · exact if_pos h
+    · exact (if_neg h).trans (hA k h).symm
 
-/-- **Two products over one set of names compose slot by slot**, where a name outside the names
-    keeps absence at the second orientation. -/
-theorem objP_comp {o o' : Orient} (hA : ∀ k, k ∉ F → L k o' none = some none) (p : MapOf V) :
-    (objP L F o p).bind (objP L F o') = objP (fun k _ x => (L k o x).bind (L k o')) F o p := by
-  refine Option.ext fun r => ?_
-  rw [Option.bind_eq_some_iff, objP_eq]
+/-- **What the product sends, at every name**: each padded slot sends its lookup. -/
+theorem objP_at {o : Orient} {p q : MapOf V} :
+    objP L F o p = some q ↔ ∀ k, padSlot F (L · o) k (p.at k) = some (q.at k) := by
+  have hin : ∀ {k}, k ∈ F ∪ p.keys → padSlot F (L · o) k (p.at k) = L k o (p.at k) := fun {k} hk => by
+    cases hp : p.at k with
+    | some _ => rfl
+    | none => exact if_pos ((Finset.mem_union.mp hk).resolve_right fun h => by
+        rw [MapOf.at_of_mem ⟨k, h⟩] at hp; exact nomatch hp)
+  have hout : ∀ {k}, k ∉ F ∪ p.keys → padSlot F (L · o) k (p.at k) = some none := fun {k} hk => by
+    rw [MapOf.at_none fun h => hk (Finset.mem_union.mpr (.inr h))]
+    exact if_neg fun h => hk (Finset.mem_union.mpr (.inl h))
+  rw [objP_eq]
   constructor
-  · rintro ⟨q, hq, hr⟩
-    obtain ⟨hq, hqs⟩ := objP_eq.mp hq
-    obtain ⟨hr, hrs⟩ := objP_eq.mp hr
-    refine ⟨fun k hk => ?_, fun k hk => ?_⟩
-    · rw [hq k hk, Option.bind_some]
-      rcases Decidable.em (k ∈ F ∪ q.keys) with hk' | hk'
-      · exact hr k hk'
-      · have hF : k ∉ F := fun h => hk' (Finset.mem_union.mpr (Or.inl h))
-        rw [MapOf.at_none fun h => hk' (Finset.mem_union.mpr (Or.inr h)), hA k hF,
-          MapOf.at_none fun h => hk' (hrs h)]
-    · rcases Finset.mem_union.mp (hrs hk) with h | h
-      · exact Finset.mem_union.mpr (Or.inl h)
-      · exact hqs h
-  · rintro ⟨hr, hrs⟩
-    have hsome : ∀ k ∈ F ∪ p.keys, (L k o (p.at k)).isSome := fun k hk => by
-      rcases (L k o (p.at k)).eq_none_or_eq_some with h | ⟨_, h⟩
-      · have := hr k hk; rw [h] at this; exact nomatch this
-      · rw [h]; rfl
-    obtain ⟨q, hq⟩ : ∃ q, objP L F o p = some q := by
-      unfold objP; rw [if_pos hsome]; exact ⟨_, rfl⟩
-    obtain ⟨hq', hqs⟩ := objP_eq.mp hq
-    refine ⟨q, hq, objP_eq.mpr ⟨fun k hk => ?_, fun k hk => ?_⟩⟩
-    · have hk' : k ∈ F ∪ p.keys := by
-        rcases Finset.mem_union.mp hk with h | h
-        · exact Finset.mem_union.mpr (Or.inl h)
-        · exact hqs h
-      have := hr k hk'; rwa [hq' k hk', Option.bind_some] at this
-    · refine Finset.mem_union.mpr (Decidable.byContradiction fun hn => ?_)
-      have hF : k ∉ F := fun h => hn (Or.inl h)
-      have hk' := hrs hk
-      have := hr k hk'
-      rw [hq' k hk', Option.bind_some, MapOf.at_none fun h => hn (Or.inr h), hA k hF,
-        MapOf.at_of_mem ⟨k, hk⟩] at this
-      exact nomatch this
+  · rintro ⟨hq, hsub⟩ k
+    rcases Decidable.em (k ∈ F ∪ p.keys) with hk | hk
+    · exact (hin hk).trans (hq k hk)
+    · rw [hout hk, MapOf.at_none fun h => hk (hsub h)]
+  · refine fun h => ⟨fun k hk => (hin hk).symm.trans (h k), fun k hk => Decidable.byContradiction fun hn => ?_⟩
+    have := (hout hn).symm.trans (h k)
+    rw [MapOf.at_of_mem ⟨k, hk⟩] at this; exact nomatch this
 
 /-- The product sends at `o` where each slot of the names sends. -/
 theorem objP_isSome {o p} (h : ∀ k ∈ F ∪ p.keys, (L k o (p.at k)).isSome) :
     (objP L F o p).isSome := by
   unfold objP; rw [if_pos h]; rfl
-
-/-- Two products whose slots agree on the names send one map alike. -/
-theorem objP_congr {L₁ L₂ : String → Orient → Option V → Option (Option V)} {o p}
-    (h : ∀ k ∈ F ∪ p.keys, L₁ k o (p.at k) = L₂ k o (p.at k)) :
-    objP L₁ F o p = objP L₂ F o p := by
-  have hf : (fun k => if k ∈ F ∪ p.keys then (L₁ k o (p.at k)).join else none) =
-      fun k => if k ∈ F ∪ p.keys then (L₂ k o (p.at k)).join else none := funext fun k => by
-    rcases Decidable.em (k ∈ F ∪ p.keys) with hk | hk
-    · simp only [hk, if_true, h k hk]
-    · simp only [hk, if_false]
-  unfold objP
-  rw [hf]
-  exact if_congr (forall₂_congr fun k hk => by rw [h k hk]) rfl rfl
 
 end Product
 
@@ -214,64 +225,18 @@ def slotT (sems : MapOf (FieldSem V M)) (rc? : Option (Codec V M)) (k : String) 
   | some v => objEntryT sems rc? (k, v)
   | none => (absentOf .host (sems.at k)).isSome
 
-/-- Whether no field of a table fills an absent name. -/
-def noFill (sems : MapOf (FieldSem V M)) : Bool :=
-  decide (∀ k : {k // k ∈ sems.keys}, (sems.2 k).isFill = false)
-
 variable {sems : MapOf (FieldSem V M)} {rc? : Option (Codec V M)}
-
-/-- A property of every field and of the rest codec is a property of every entry's
-    codec — which is how the object's per-entry laws are discharged, once each. -/
-theorem entryCodec_of {Q : Codec V M → Prop} (hf : ∀ k, Q (sems.2 k).codec)
-    (hrc : ∀ c ∈ rc?, Q c) {k c} (h : entryCodec sems rc? k = some c) : Q c := by
-  simp only [entryCodec] at h
-  cases hsp : sems.at k with
-  | some fs => rw [hsp] at h; cases h; exact MapOf.at_forall (Q := fun fs => Q fs.codec) hf hsp
-  | none => rw [hsp] at h; exact hrc c h
-
-/-- A table with no fill holds no fill at any name. -/
-theorem noFill_at (h : noFill sems = true) : ∀ k fs, sems.at k = some fs → fs.isFill = false :=
-  fun k _ hs => by obtain ⟨hk, rfl⟩ := MapOf.at_eq_some.mp hs; exact of_decide_eq_true h ⟨k, hk⟩
 
 /-- An undeclared name keeps absence at every orientation. -/
 theorem liftTable_absent {k : String} (hk : k ∉ sems.keys) (o : Orient) :
     liftTable sems rc? k o none = some none := by
   simp only [liftTable, MapOf.at_none hk, absentOf]
 
-/-- At absence a slot that is not a fill answers absence or refuses. -/
-theorem liftTable_none {k : String} {o : Orient} {y : Option V}
-    (hk : ∀ fs, sems.at k = some fs → fs.isFill = false)
-    (h : liftTable sems rc? k o none = some y) : y = none := by
-  revert h
-  simp only [liftTable]
-  match hs : sems.at k with
-  | none => intro h; exact (Option.some.inj h).symm
-  | some (.req _) => intro h; cases h
-  | some (.opt _) => intro h; cases h; rfl
-  | some (.fill _ _) => exact absurd (hk _ hs) (by simp [FieldSem.isFill])
-
-/-- A slot that is not a fill acts alike at absence at every orientation. -/
-theorem absentOf_of_notFill {o o' : Orient} {x : Option (FieldSem V M)}
-    (hx : ∀ fs, x = some fs → fs.isFill = false) : absentOf o x = absentOf o' x := by
-  match x, hx with
-  | none, _ => rfl
-  | some (.req _), _ => rfl
-  | some (.opt _), _ => rfl
-  | some (.fill _ _), hx => exact absurd (hx _ rfl) (by simp [FieldSem.isFill])
-
 /-- **The object's payload map at an orientation**: the product of the slots over the declared
     names and the present names. -/
 def objAt (sems : MapOf (FieldSem V M)) (rc? : Option (Codec V M)) (o : Orient) :
     MapOf V → Option (MapOf V) :=
   objP (liftTable sems rc?) sems.keys o
-
-/-- What the payload map sends at an orientation: each slot sends its lookup, and nothing
-    outside the names. -/
-theorem objAt_eq {o : Orient} {p q : MapOf V} :
-    objAt sems rc? o p = some q ↔
-      (∀ k ∈ sems.keys ∪ p.keys, liftTable sems rc? k o (p.at k) = some (q.at k)) ∧
-        q.keys ⊆ sems.keys ∪ p.keys :=
-  objP_eq
 
 /-- **The domain of the payload map**: every absent declared name answers at absence, and every
     present entry goes through its codec. -/
@@ -297,16 +262,6 @@ theorem objAt_isSome {o : Orient} {p : MapOf V} :
     · rw [MapOf.at_none hkp]
       exact ha k ((Finset.mem_union.mp hk).resolve_right hkp) hkp
 
-/-- Every name, declared or not, sends its lookup. -/
-theorem objAt_at {o : Orient} {p q : MapOf V} (h : objAt sems rc? o p = some q) (k : String) :
-    liftTable sems rc? k o (p.at k) = some (q.at k) := by
-  obtain ⟨hq, hsub⟩ := objAt_eq.mp h
-  rcases Decidable.em (k ∈ sems.keys ∪ p.keys) with hk | hk
-  · exact hq k hk
-  · rw [MapOf.at_none fun h' => hk (hsub h'),
-      MapOf.at_none fun h' => hk (Finset.mem_union.mpr (Or.inr h'))]
-    exact liftTable_absent (fun h' => hk (Finset.mem_union.mpr (Or.inl h'))) o
-
 /-! ### The product of two closed objects
 
 A closed object refuses a name that it does not declare. So the product of two closed objects
@@ -327,38 +282,53 @@ abbrev objectCodec (sems : MapOf (FieldSem V M)) (rest : RestSem V M) :
 
 variable {sM}
 
-/-! ### The clauses of the codec laws for the object's payload map -/
+/-! ### The object is a lifting -/
 
-/-- **The inverse law of the payload map**, at every orientation, for a table with no fill:
-    each slot inverts its own map, and an undeclared name keeps absence. A fill reads an absent
-    name as a value that the write sends to a present name, so a fill is not an inverse. -/
-theorem object_inv {rest : RestSem V M} (hnf : noFill sems = true)
-    (hf : ∀ k, Lawful member (sems.2 k).codec)
-    (hrc : ∀ c ∈ rcOf rest, Lawful member c) (o : Orient) :
-    ∀ p q, objAt sems (rcOf rest) o p = some q → objAt sems (rcOf rest) o.op q = some p := by
-  intro p q h
-  refine objP_inv (L := liftTable sems (rcOf rest)) (fun k o x y h => ?_)
-    (fun k o hk => liftTable_absent hk o) o p q h
-  cases x with
-  | none =>
-    obtain rfl := liftTable_none (noFill_at hnf k) h
-    simp only [liftTable] at h ⊢
-    rwa [absentOf_of_notFill (o' := o) (noFill_at hnf k)]
-  | some v =>
-    simp only [liftTable, Option.map_eq_some_iff] at h
-    obtain ⟨w, hw, rfl⟩ := h
-    obtain ⟨c, hc, hcw⟩ := Option.bind_eq_some_iff.mp hw
-    simp only [liftTable, hc, Option.bind_some, (entryCodec_of hf hrc hc).inv hcw, Option.map_some]
+/-- The elements of an object: the index is the name, and an absent name holds `none`. -/
+def mapElems (sM : Summand (MapOf V) V M member) : Elems V (Option V) String where
+  dom v := ∃ m, v = sM.p.into m
+  elem k u v := ∃ m, v = sM.p.into m ∧ m.at k = u
+  ext := by
+    rintro _ _ ⟨p, rfl⟩ ⟨q, rfl⟩ h
+    refine congrArg _ (MapOf.ext_at fun k => ?_)
+    obtain ⟨m, hm, hk⟩ := (h k (p.at k)).1 ⟨p, rfl, rfl⟩
+    cases sM.p.into_inj hm; exact hk.symm
 
-/-- The keyed product: the doc's current-schema `object`, for a table with no fill. -/
-theorem lawful_objectCodec {rest : RestSem V M} (hnf : noFill sems = true)
-    (hf : ∀ k, Lawful member (sems.2 k).codec)
-    (hrest : ∀ c, rest = .codec c → Lawful member c) :
-    Lawful member (objectCodec sM sems rest) :=
-  lawful_carried (object_inv hnf hf (rcOf_forall hrest))
+/-- The relation of a name: the slot of the name. -/
+def objRel (sems : MapOf (FieldSem V M)) (rc : Option (Codec V M)) (o : Orient) (k : String)
+    (u w : Option V) : Prop := liftTable sems rc k o u = some w
 
-/-! The premise `noFill` of the full laws has one exception: a table that reads and writes no map
-meets every law, whatever its fill. A required slot of the empty codec gives such a table. -/
+/-- **A product of slots, carried by the map prism, is a lifting**: the padded slot of each name
+    relates the lookups at the name. -/
+theorem objP_lift {L : String → Orient → Option V → Option (Option V)} {F : Finset String} {o : Orient}
+    {x y : V} : ((sM.p.out x).bind (objP L F o)).map sM.p.into = some y ↔
+      (mapElems sM).lift (fun _ => True) (fun k u w => padSlot F (L · o) k u = some w) x y := by
+  simp only [Option.map_eq_some_iff, Option.bind_eq_some_iff]
+  constructor
+  · rintro ⟨q, ⟨p, hx, hq⟩, rfl⟩
+    obtain rfl := sM.p.into_out hx
+    refine ⟨⟨⟨⟨p, rfl⟩, trivial⟩, ⟨q, rfl⟩, trivial⟩, ?_, ?_⟩ <;> rintro k _ ⟨m, hm, rfl⟩ <;>
+      cases sM.p.into_inj hm
+    · exact ⟨_, ⟨q, rfl, rfl⟩, objP_at.mp hq k⟩
+    · exact ⟨_, ⟨p, rfl, rfl⟩, objP_at.mp hq k⟩
+  · rintro ⟨⟨⟨⟨p, rfl⟩, -⟩, ⟨q, rfl⟩, -⟩, h, -⟩
+    refine ⟨q, ⟨p, sM.p.out_into p, objP_at.mpr fun k => ?_⟩, rfl⟩
+    obtain ⟨_, ⟨m, hm, rfl⟩, hr⟩ := h k _ ⟨p, rfl, rfl⟩
+    cases sM.p.into_inj hm; exact hr
+
+/-- **The object is a lifting**: the slot of each name relates the lookups at the name. -/
+theorem obj_isLift :
+    IsLift (mapElems sM) (fun _ => True) (objRel sems rc?) (objectCodecCore sM sems rc?) := fun o _ _ =>
+  (objP_lift (L := liftTable sems rc?) (F := sems.keys)).trans (Elems.lift_iff (fun _ => Iff.rfl) fun k u w => by
+    rw [padSlot_eq fun k hk => liftTable_absent hk o]; exact Iff.rfl)
+
+/-- The object answers where the slot of each name answers. -/
+theorem obj_total :
+    Total (mapElems sM) (fun _ => True) (objRel sems rc?) (objectCodecCore sM sems rc?) := by
+  rintro o _ ⟨p, rfl⟩ - h
+  simp only [objectCodecCore, carriedCodec, sM.p.out_into, Option.bind_some, Option.isSome_map]
+  exact objP_isSome fun k _ =>
+    let ⟨w, hw⟩ := h k _ ⟨p, rfl, rfl⟩; Option.isSome_iff_exists.mpr ⟨w, hw⟩
 
 /-- **The square of the object**: an object migrates slot by slot, at each name of its table and
     each present name. An undeclared name keeps absence, so the square has no premise. -/
@@ -366,36 +336,11 @@ theorem mig_objectCodecCore (a : V) :
     (objectCodecCore sM sems rc?).mig a =
       ((sM.p.out a).bind (objP (fun k _ x => (liftTable sems rc? k .dual x).bind
         (liftTable sems rc? k .host)) sems.keys .dual)).map sM.p.into := by
-  rw [mig_carried]
-  refine congrArg (Option.map _) (congrArg (Option.bind _) (funext fun p => ?_))
-  exact objP_comp (fun k hk => liftTable_absent hk .host) p
-
-/-- **The payload map of an object reads back its write**, where the codec of each field and the
-    rest codec read back their writes. A fill slot refuses absence at the write. -/
-theorem objAt_retract {rest : RestSem V M}
-    (hf : ∀ k t a, (sems.2 k).codec.e t = some a → (sems.2 k).codec.p a = some t)
-    (hrest : ∀ c, rest = .codec c → ∀ t a, c.e t = some a → c.p a = some t) :
-    ∀ x y, objAt sems (rcOf rest) .host x = some y → objAt sems (rcOf rest) .dual y = some x := by
-  have hrc := rcOf_forall hrest
-  refine objP_back (fun k x y h => ?_) fun k hk => liftTable_absent hk .dual
-  cases x with
-  | none =>
-    simp only [liftTable] at h
-    cases hs : sems.at k with
-    | none => rw [hs] at h; cases h; simp [liftTable, hs, absentOf]
-    | some fs =>
-      rw [hs] at h
-      cases fs with
-      | req c => simp [absentOf] at h
-      | opt c => simp only [absentOf, Option.some.injEq] at h; subst h; simp [liftTable, hs, absentOf]
-      | fill c v => exact nomatch (h : (none : Option (Option V)) = some y)
-  | some v =>
-    simp only [liftTable, Option.map_eq_some_iff] at h
-    obtain ⟨w, hw, rfl⟩ := h
-    obtain ⟨c, hc, hcw⟩ := Option.bind_eq_some_iff.mp hw
-    simp only [liftTable, hc, Option.bind_some,
-      entryCodec_of (Q := fun c => ∀ t a, c.e t = some a → c.p a = some t) hf hrc hc _ _ hcw,
-      Option.map_some]
+  refine Option.ext fun b => (obj_isLift.mig (fun _ _ _ _ h h' => Option.some.inj (h.symm.trans h')) fun h =>
+    obj_total .dual a h.1.1.1 trivial fun k u hu => let ⟨_, _, v, hv, _⟩ := h.2.1 k u hu; ⟨v, hv⟩).trans
+    ((Elems.lift_iff (fun _ => Iff.rfl) fun k u w => ?_).trans objP_lift.symm)
+  rw [padSlot_eq fun k hk => by rw [liftTable_absent hk, Option.bind_some, liftTable_absent hk]]
+  exact Option.bind_eq_some_iff.symm
 
 end Object
 

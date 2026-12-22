@@ -8,6 +8,7 @@ import Calculus.Alg.Lists
 import Calculus.Alg.Positions
 import Calculus.Alg.Containers
 import Calculus.Alg.Recursion
+import Calculus.Alg.Shape
 import Calculus.Alg.Agree
 import Calculus.Alg.Inverse
 import Calculus.Alg.Select
@@ -16,6 +17,7 @@ import Calculus.Alg.System
 import Calculus.Alg.Retract.Basic
 import Calculus.Lang.Term
 import Calculus.Lang.Scope
+import Calculus.Lang.Shape
 import Calculus.Lang.ScopeDisjoint
 import Calculus.Lang.ScopeFuel
 import Calculus.Lang.ScopeExact

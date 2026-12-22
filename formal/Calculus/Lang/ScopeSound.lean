@@ -81,13 +81,6 @@ inductive Typed {w k : Nat} (ρw : Fin w → Mean.C B) (ρk : Fin k → Mean.C B
 
 /-! ## Obligations -/
 
-/-- **The typing of a fill**: the codec of each `fill` slot writes the constant of the slot. -/
-def TOp.fills : (o : TOp B) → (o.Pos → Mean.C B) → Bool
-  | .obj fs md _, a => (keyPos fs).all fun x => match md x with
-    | .fill v => ((a (.inl x)).e (Mean.const v)).isSome
-    | _ => true
-  | _, _ => true
-
 /-- An operation that is no container types its fills. -/
 theorem TOp.fills_of_ne_down {o : TOp B} (h : o.kind ≠ .down) (a : o.Pos → Mean.C B) :
     TOp.fills o a = true := by
@@ -167,30 +160,31 @@ theorem Fills.child {w k : Nat} {ρt : Fin w → Mean.C B} {o : TOp B} {h} {args
 
 /-! ## The law of each operation -/
 
+/-- A container that meets its obligation fills no name. -/
+theorem TOp.noFill {o : TOp B} {a : o.Pos → Mean.C B} (hk : o.kind = .down) (hob : TOp.obl τ o a) :
+    o.adapts ≠ true := fun had => by
+  cases o with
+  | obj fs md t =>
+    obtain ⟨x, -, hx⟩ := List.any_eq_true.mp had
+    have h : (md x).isFill = false := hob x
+    cases hm : md x with
+    | fill _ => rw [hm] at h; exact nomatch h
+    | _ => rw [hm] at hx; exact nomatch hx
+  | set | list _ _ _ => exact nomatch had
+  | _ => exact nomatch hk
+
 /-- **An operation with a rule keeps the laws**, from lawful positions and its obligation. -/
 theorem TOp.lawful {o : TOp B} {a : o.Pos → Mean.C B} (ha : ∀ p, Lawful Mean.mem (a p))
     (hob : TOp.obl τ o a) : Lawful Mean.mem (TOp.run τ o a) := by
+  have hs := TOp.shape τ o
   cases o with
   | prim g => exact Mean.lawful_ground g
   | opaq => exact lawful_idCodec
   | never => exact Lawful.empty
-  | set =>
-    simp only [TOp.run]
-    cases Mean.set (B := B) with
-    | none => exact Lawful.empty
-    | some L => exact L.lawful (ha ())
-  | list n s m =>
-    simp only [TOp.run]
-    cases Mean.list (B := B) with
-    | none => exact Lawful.empty
-    | some L =>
-      refine lawful_listCodec ?_ ?_ ?_
-      · intro c hc; obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact ha _
-      · intro c hc
-        match s with
-        | ⟨0, _⟩ => exact nomatch hc
-        | ⟨1, _⟩ => obtain rfl := Option.some.inj (Option.mem_def.mp hc); exact ha _
-      · intro c hc; obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact ha _
+  | set | list _ _ _ | obj _ _ _ =>
+    rcases hs rfl with he | ⟨_, _, s, _, H, -, hf⟩
+    · rw [he]; exact Lawful.empty
+    · exact H.lawful (fun o' k v h => TOp.noFill τ rfl hob (hf o' k v h).1) ha
   | refine p pA => exact (ha ()).refine2 _ _
   | held s k₀ ks => exact (ha true).held1 _ hob
   | legacy =>
@@ -200,23 +194,6 @@ theorem TOp.lawful {o : TOp B} {a : o.Pos → Mean.C B} (ha : ∀ p, Lawful Mean
     rcases extendRead_p.mp hp with h | ⟨-, hr', hs⟩
     · exact (ha false).canon h
     · exact hob _ _ hr' hs
-  | obj fs md s =>
-    simp only [TOp.run]
-    cases Mean.map (B := B) with
-    | none => exact Lawful.empty
-    | some F =>
-      refine lawful_objectCodec (decide_eq_true fun k => ?_) (fun k => ?_) fun c hc => ?_
-      · show (mkField (md k) _).isFill = false
-        have h := hob k
-        revert h
-        cases md k with
-        | fill _ => exact fun h => nomatch h
-        | _ => exact fun _ => rfl
-      · show Lawful _ (mkField (md k) _).codec
-        cases md k <;> exact ha _
-      · match s with
-        | ⟨0, _⟩ => exact nomatch hc
-        | ⟨1, _⟩ => cases hc; exact ha _
   | union m =>
     have hag : ∀ c ∈ List.ofFn a, ∀ c' ∈ List.ofFn a, Agree .host c c' ∧ Agree .dual c c' :=
       fun c hc c' hc' => by
@@ -239,27 +216,18 @@ theorem TOp.lawfulLe {o : TOp B} {a b : o.Pos → Mean.C B} {n m : Nat}
     (hfill : TOp.fills o b = true) (hb : ∀ p, AgreeLe Mean.d n (b p) (a p))
     (hm : m ≤ n + 1) (hk : o.kind ≠ .down → m ≤ n) :
     LawfulLe Mean.mem Mean.d m (TOp.run τ o a) := by
+  have hs := TOp.shape τ o
   cases o with
   | prim g => exact (Mean.lawful_ground g).core.le m
   | opaq => exact lawful_idCodec.core.le m
   | never => exact Lawful.empty.core.le m
-  | set =>
-    simp only [TOp.run]
-    cases Mean.set (B := B) with
-    | none => exact Lawful.empty.core.le m
-    | some L => exact (L.lawfulLe (ha ()) hob).mono hm
-  | list _ s _ =>
-    simp only [TOp.run]
-    cases Mean.list (B := B) with
-    | none => exact Lawful.empty.core.le m
-    | some L =>
-      refine (LawfulLe.listCodec L.d_lt ?_ ?_ ?_).mono hm
-      · intro c hc; obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact ha _
-      · intro c hc
-        match s with
-        | ⟨0, _⟩ => exact nomatch hc
-        | ⟨1, _⟩ => obtain rfl := Option.some.inj (Option.mem_def.mp hc); exact ha _
-      · intro c hc; obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact ha _
+  | set | list _ _ _ | obj _ _ _ =>
+    rcases hs rfl with he | ⟨_, _, s, _, H, hset, hf⟩
+    · rw [he]; exact Lawful.empty.core.le m
+    · refine (H.lawfulLe ha (fun o' k v h hd => ?_) fun hh p m' => ?_).mono hm
+      · obtain ⟨-, p, hp, hw⟩ := hf o' k v h
+        exact ⟨p, hp, (congrArg Option.isSome ((hb p).f .host _ hd)).symm.trans (hw b hfill)⟩
+      · cases hset hh <;> exact hob m'
   | refine p pA => exact ((ha ()).refine2 _ _ hob).mono (hk nofun)
   | held s k₀ ks => exact ((hw rfl true).held1 _ hob.1 hob.2).le m
   | legacy =>
@@ -267,28 +235,6 @@ theorem TOp.lawfulLe {o : TOp B} {a b : o.Pos → Mean.C B} {n m : Nat}
     refine LawfulLe.mono (n := n) ⟨h.retract, fun hμ _ _ he => (ha false).writes
       (unanimous_spec ((TOp.run_legacy_μ τ a).symm.trans hμ) _ List.mem_cons_self) he, h.sloc⟩
       (hk nofun)
-  | obj fs md s =>
-    simp only [TOp.run]
-    cases Mean.map (B := B) with
-    | none => exact Lawful.empty.core.le m
-    | some F =>
-      refine (LawfulLe.objectCodec F.d_lt (fun k => ?_) (fun c hc => ?_)
-        fun k c v hs hv => ?_).mono hm
-      · show LawfulLe _ _ _ (mkField (md k) _).codec
-        cases md k <;> exact ha _
-      · match s with
-        | ⟨0, _⟩ => exact nomatch hc
-        | ⟨1, _⟩ => cases hc; exact ha _
-      · obtain ⟨hk, he⟩ := MapOf.at_eq_some.mp hs
-        have hx := List.all_eq_true.mp hfill ⟨k, hk⟩ (keyPos_complete fs _)
-        revert he hx
-        show mkField (md ⟨k, hk⟩) (a (.inl ⟨k, hk⟩)) = .fill c v → _ → _
-        cases md ⟨k, hk⟩ with
-        | fill w =>
-          intro he hx
-          cases he
-          exact (congrArg Option.isSome ((hb (.inl ⟨k, hk⟩)).f Orient.host _ hv)).symm.trans hx
-        | _ => exact fun he => nomatch he
   | union _ =>
     refine (LawfulLe.altCodec (fun c hc => ?_) (fun c hc c' hc' x y z hy hz => ?_)
       fun m' hm' c hc t v he => ?_).mono (hk nofun)

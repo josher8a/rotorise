@@ -1,4 +1,5 @@
 import Calculus.Alg.Lists
+import Calculus.Alg.Rows
 
 /-!
 # The positional products, over any carriers
@@ -35,42 +36,7 @@ theorem slots_length : ∀ (cs : List (Codec V M)) (tail : Option (Codec V M)) (
       obtain ⟨ds', h', rfl⟩ := Option.map_eq_some_iff.mp h
       simp [slots_length cs tail n ds' h']
 
-/-- Every codec in the row is one the shape declared. -/
-theorem slots_mem : ∀ (cs : List (Codec V M)) (tail : Option (Codec V M)) (n : Nat) (ds),
-    slots cs tail n = some ds → ∀ c ∈ ds, c ∈ cs ∨ tail = some c
-  | [], tail, 0, _, h, _, hm => by
-      cases tail <;> (simp [slots] at h; subst h; exact nomatch hm)
-  | [], some c, n + 1, ds, h, d, hm => by
-      obtain ⟨ds', h', rfl⟩ := Option.map_eq_some_iff.mp h
-      rcases List.mem_cons.mp hm with rfl | hm'
-      · exact .inr rfl
-      · exact slots_mem [] (some c) n ds' h' d hm'
-  | c :: cs, tail, n + 1, ds, h, d, hm => by
-      obtain ⟨ds', h', rfl⟩ := Option.map_eq_some_iff.mp h
-      rcases List.mem_cons.mp hm with rfl | hm'
-      · exact .inl (List.mem_cons_self)
-      · exact (slots_mem cs tail n ds' h' d hm').imp (List.mem_cons_of_mem _) id
-
 /-! #### The clauses of the codec laws, position by position over the codec row -/
-
-theorem zip_roundTrip : ∀ (ds : List (Codec V M)) (vs : List V) (as : List V),
-    (∀ c ∈ ds, ∀ t a, c.e t = some a → c.p a = some t) → ds.length = vs.length →
-    traverse (fun cv : Codec V M × V => cv.1.e cv.2) (ds.zip vs) = some as →
-    traverse (fun ca : Codec V M × V => ca.1.p ca.2) (ds.zip as) = some vs :=
-  fun ds vs as hd hlen h => traverse_eq_some.mpr (row_flip (R := fun c t a => c.e t = some a)
-    (S := fun c a t => c.p a = some t) (Q := (· ∈ ds)) (P := fun _ => True) (P' := fun _ => True)
-    (fun c hc t a _ h _ => hd c hc t a h) ds vs as (fun _ h => h) (fun _ _ => trivial)
-    (fun _ _ => trivial) hlen (traverse_eq_some.mp h))
-
-/-- Reading a row and writing it back gives the row: canonical reads, position by position. -/
-theorem zip_canonS : ∀ (ds : List (Codec V M)) (as : List V) (vs : List V),
-    (∀ c ∈ ds, Lawful member c) → ds.length = as.length →
-    traverse (fun ca : Codec V M × V => ca.1.p ca.2) (ds.zip as) = some vs →
-    traverse (fun cv : Codec V M × V => cv.1.e cv.2) (ds.zip vs) = some as :=
-  fun ds as vs hd hlen h => traverse_eq_some.mpr (row_flip (R := fun c a t => c.p a = some t)
-    (S := fun c t a => c.e t = some a) (Q := (· ∈ ds)) (P := fun _ => True) (P' := fun _ => True)
-    (fun c hc _ _ _ h _ => (hd c hc).canon h) ds as vs (fun _ h => h) (fun _ _ => trivial)
-    (fun _ _ => trivial) hlen (traverse_eq_some.mp h))
 
 section Tuple
 variable {cs : List (Codec V M)} {tail : Option (Codec V M)}
@@ -103,30 +69,6 @@ theorem slotsL_length (pre : List (Codec V M)) (sp : Option (Codec V M))
     obtain ⟨ds', h', rfl⟩ := Option.map_eq_some_iff.mp h
     rw [List.length_append, slots_length pre sp (n - suf.length) ds' h']
     omega
-
-/-- Every codec in the row is one the shape declared: a prefix position, the spread, or a
-    suffix position. -/
-theorem slotsL_mem (pre : List (Codec V M)) (sp : Option (Codec V M))
-    (suf : List (Codec V M)) (n : Nat)
-    (ds) (h : slotsL pre sp suf n = some ds) :
-    ∀ c ∈ ds, c ∈ pre ∨ sp = some c ∨ c ∈ suf := by
-  unfold slotsL at h
-  split at h
-  · exact absurd h (by simp)
-  · next hlt =>
-    obtain ⟨ds', h', rfl⟩ := Option.map_eq_some_iff.mp h
-    intro c hc
-    rcases List.mem_append.mp hc with hc' | hc'
-    · exact (slots_mem pre sp (n - suf.length) ds' h' c hc').imp id Or.inl
-    · exact Or.inr (Or.inr hc')
-
-/-- A property of the shape's three parts is a property of every codec in every row. -/
-theorem slotsL_all {Q : Codec V M → Prop} {pre : List (Codec V M)} {sp : Option (Codec V M)}
-    {suf : List (Codec V M)} (hpre : ∀ c ∈ pre, Q c) (hsp : ∀ c ∈ sp, Q c)
-    (hsuf : ∀ c ∈ suf, Q c) {n ds} (hs : slotsL pre sp suf n = some ds) :
-    ∀ c ∈ ds, Q c := fun c hc =>
-  (slotsL_mem pre sp suf n ds hs c hc).elim (hpre c)
-    (fun h => h.elim (fun he => hsp c he) (hsuf c))
 
 /-- **The pivot for `alignL`**: which codec a
     position gets depends on the position alone, never on what stands there. -/
@@ -174,20 +116,6 @@ theorem slotsL_split (pre : List (Codec V M)) (sp : Option (Codec V M))
 section ListShape
 variable {pre : List (Codec V M)} {sp : Option (Codec V M)} {suf : List (Codec V M)}
 
-/-- (R) for the payload pair: realign the written row against the same codecs, then read
-    back position by position. -/
-theorem list_retract (hpre : ∀ c ∈ pre, ∀ t a, c.e t = some a → c.p a = some t)
-    (hsp : ∀ c ∈ sp, ∀ t a, c.e t = some a → c.p a = some t) (hsuf : ∀ c ∈ suf, ∀ t a, c.e t = some a → c.p a = some t) :
-    ∀ vs as, (alignL pre sp suf vs).bind (traverse fun cv => cv.1.e cv.2) = some as →
-      (alignL pre sp suf as).bind (traverse fun ca => ca.1.p ca.2) = some vs := by
-  intro vs as hE
-  obtain ⟨ps, hal, htr⟩ := Option.bind_eq_some_iff.mp hE
-  obtain ⟨ds, hs, hlen, rfl⟩ := alignL_eq_some.mp hal
-  have hn : as.length = vs.length := by
-    rw [← traverse_length _ _ htr, List.length_zip, hlen, Nat.min_self]
-  exact Option.bind_eq_some_iff.mpr ⟨_, alignL_of_slotsL hs hn,
-    zip_roundTrip ds vs as (slotsL_all hpre hsp hsuf hs) hlen htr⟩
-
 end ListShape
 
 /-- A spread alone assigns the same codec to every position. -/
@@ -197,42 +125,58 @@ theorem slots_spread (c : Codec V M) : ∀ n : Nat, slots [] (some c) n = some (
 
 /-! ## Related shapes -/
 
-/-- `Option.map` keeps a relation that the two functions keep. -/
-theorem optionRel_map {α β γ δ : Type} {R : α → β → Prop} {S : γ → δ → Prop}
-    {f : α → γ} {g : β → δ} (hfg : ∀ x y, R x y → S (f x) (g y)) :
-    ∀ {a : Option α} {b : Option β}, Option.Rel R a b → Option.Rel S (a.map f) (b.map g)
-  | _, _, .none => .none
-  | _, _, .some h => .some (hfg _ _ h)
+/-- The slots of a prefix and a spread are the row that the shape with no suffix assigns. -/
+theorem slots_eq_rowOfG {V M : Type} : ∀ (pre : List (Codec V M)) (sp : Option (Codec V M)) (m : Nat),
+    slots pre sp m = rowOfG pre sp [] m
+  | [], none, 0 => rfl
+  | [], none, _ + 1 => rfl
+  | [], some c, 0 => rfl
+  | [], some c, m + 1 => by
+      rw [slots, slots_eq_rowOfG [] (some c) m]
+      simp only [rowOfG, List.length_nil, List.append_nil, List.nil_append, Nat.add_zero]
+      rw [if_neg (by omega), if_neg (by omega)]
+      simp [List.replicate_succ]
+  | _ :: _, none, 0 => rfl
+  | _ :: _, some _, 0 => rfl
+  | c :: cs, sp, m + 1 => by
+      rw [slots, slots_eq_rowOfG cs sp m]
+      cases sp with
+      | none =>
+        simp only [rowOfG, List.length_cons, List.length_nil, List.append_nil, Nat.add_zero]
+        rcases Nat.decEq m cs.length with h | h
+        · rw [if_neg h, if_neg (by omega)]; rfl
+        · rw [if_pos h, if_pos (by omega)]; rfl
+      | some d =>
+        simp only [rowOfG, List.length_cons, List.length_nil, List.append_nil, Nat.add_zero]
+        rcases Nat.lt_or_ge m cs.length with h | h
+        · rw [if_pos h, if_pos (by omega)]; rfl
+        · rw [if_neg (by omega), if_neg (by omega)]
+          simp only [Option.map_some, List.cons_append, Option.some.injEq, List.cons.injEq, true_and]
+          congr 2
+          omega
 
-/-- `Option.bind` sends related inputs to one answer when the two functions agree on them. -/
-theorem optionRel_bind {α β γ : Type} {R : α → β → Prop} {f : α → Option γ} {g : β → Option γ}
-    (hfg : ∀ x y, R x y → f x = g y) :
-    ∀ {a : Option α} {b : Option β}, Option.Rel R a b → a.bind f = b.bind g
-  | _, _, .none => rfl
-  | _, _, .some h => hfg _ _ h
-
-/-- A slot row of one shape pairs related codecs position by position. -/
-theorem slots_rel {R : Codec V M → Codec V M → Prop} :
-    ∀ (n : Nat) {cs₁ cs₂ : List (Codec V M)} {t₁ t₂ : Option (Codec V M)},
-      List.Forall₂ R cs₁ cs₂ → Option.Rel R t₁ t₂ →
-      Option.Rel (List.Forall₂ R) (slots cs₁ t₁ n) (slots cs₂ t₂ n)
-  | 0, _, _, _, _, .nil, _ => .some .nil
-  | 0, _, _, _, _, .cons _ _, _ => .none
-  | _ + 1, _, _, _, _, .nil, .none => .none
-  | n + 1, _, _, _, _, .nil, .some hc =>
-      optionRel_map (fun _ _ h => .cons hc h) (slots_rel n .nil (.some hc))
-  | n + 1, _, _, _, _, .cons hc hcs, ht =>
-      optionRel_map (fun _ _ h => .cons hc h) (slots_rel n hcs ht)
-
-/-- A `list` shape assigns related rows to related parts, position by position. -/
-theorem slotsL_rel {R : Codec V M → Codec V M → Prop} {pre₁ pre₂ suf₁ suf₂ : List (Codec V M)}
-    {sp₁ sp₂ : Option (Codec V M)} (hpre : List.Forall₂ R pre₁ pre₂) (hsp : Option.Rel R sp₁ sp₂)
-    (hsuf : List.Forall₂ R suf₁ suf₂) (n : Nat) :
-    Option.Rel (List.Forall₂ R) (slotsL pre₁ sp₁ suf₁ n) (slotsL pre₂ sp₂ suf₂ n) := by
+/-- The row of `slotsL` is the row of the shape. -/
+theorem slotsL_eq_rowOfG {V M : Type} (pre : List (Codec V M)) (sp : Option (Codec V M))
+    (suf : List (Codec V M)) (n : Nat) : slotsL pre sp suf n = rowOfG pre sp suf n := by
   unfold slotsL
-  rw [hsuf.length_eq]
-  split
-  · exact .none
-  · exact optionRel_map (fun _ _ h => List.rel_append h hsuf) (slots_rel _ hpre hsp)
+  rw [slots_eq_rowOfG]
+  cases sp with
+  | none =>
+    simp only [rowOfG, List.length_nil, Nat.add_zero, List.append_nil]
+    split
+    · rw [if_neg (by omega)]
+    · split
+      · next h => rw [if_pos (by omega)]; rfl
+      · next h => rw [if_neg (by omega)]; rfl
+  | some c =>
+    simp only [rowOfG, List.length_nil, Nat.add_zero, List.append_nil]
+    split
+    · rw [if_pos (by omega)]
+    · split
+      · next h => rw [if_pos (by omega)]; rfl
+      · next h =>
+        rw [if_neg (by omega)]
+        simp only [Option.map_some, List.append_assoc, Option.some.injEq]
+        rw [show n - suf.length - pre.length - 0 = n - pre.length - suf.length by omega]
 
 end Calculus.Alg

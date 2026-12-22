@@ -21,14 +21,6 @@ abbrev FieldSem := Alg.FieldSem Value Member
    abbreviation. -/
 export Alg (absentOf rcOf)
 
-namespace FieldSem
-export Alg.FieldSem (Rel)
-end FieldSem
-
-namespace RestSem
-export Alg.RestSem (Rel)
-end RestSem
-
 /-! ### The field table is a map, not a row
 
 An object declares a *set* of field names, each with one field, so the table is a `MapOf`, exactly as
@@ -36,7 +28,7 @@ An object declares a *set* of field names, each with one field, so the table is 
 carrier constructor, so they are the generic layer's (`Alg.objAt` and its neighbours), and the
 aliases below give them their names in this namespace. -/
 
-export Alg (objEntryT slotT entryCodec liftTable objAt objAt_eq objAt_at)
+export Alg (objEntryT slotT entryCodec liftTable objAt)
 
 section Object
 variable {sems : MapOf FieldSem} {rc? : Option Codec}

@@ -33,8 +33,8 @@ def Pred.eval : Pred → Value → Bool
 
 /-- **The DynamoDB set obligation**: the element writes one member of `S`, `N` or `B`.
 
-    A rule of the store universe, not of the set algebra: `SetF.lawful` needs only a lawful
-    element. A set writes a wire set in the first family, `SS`, `NS` or `BS`, into which every
+    A rule of the store universe, not of the set algebra: `Shape.Holds.lawful` at a set needs only
+    a lawful element. A set writes a wire set in the first family, `SS`, `NS` or `BS`, into which every
     element writes, and writes nothing where no family holds every element. So `set` over an
     element that names no member can still write a value (`set opaque` writes an `SS` of strings),
     and `set` over an element of a non-scalar member writes nothing. The obligation asks the static

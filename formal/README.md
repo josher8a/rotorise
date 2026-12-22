@@ -12,8 +12,8 @@ definition it touches.
 | `Calculus/Alg/Combinators.lean` | `restrict`, `through`, `extendRead`, `fiberCodec`, the union by the first admitter (`select`, `altCodec`), the side conditions (`Carrier`, `IsoCancels`), and the law of each, over any carriers |
 | `Calculus/Alg/Relations.lean` | `Sub` (graph inclusion and the information order), `Codec.Equiv`, the meet of the order (`Codec.meet`), the value order on held sets (`VSub`), the laws of the join (`lawful_altCodec`), over any carriers |
 | `Calculus/Alg/Lists.lean` | `traverse` and its laws off the pivot `traverse_eq_some`, the `filter` facts, and `carriedCodec`, over any carriers |
-| `Calculus/Alg/Positions.lean` | The positional theory: `slots`, `alignL`, `slotsL`, the zip laws and `list_retract`, over any carriers |
-| `Calculus/Alg/Maps.lean` | `funImage` and `setImage` over any key type, `FieldSem` and `RestSem`, and the keyed map `MapOf`, which keeps the namespace `Calculus` so that field notation reaches its extensions |
+| `Calculus/Alg/Positions.lean` | The positional theory: `slots`, `alignL`, `slotsL`, the zip laws and the row of a shape, over any carriers |
+| `Calculus/Alg/Maps.lean` | `setImage` over any key type, `FieldSem` and `RestSem`, and the keyed map `MapOf`, which keeps the namespace `Calculus` so that field notation reaches its extensions |
 | `Calculus/Alg/Containers.lean` | `listCodec` and `objectCodec` over the list and keyed-map prisms of a universe, with their laws and carriers |
 | `Calculus/Alg/Recursion.lean` | `AgreeLe` and `lawful_of_approx` over one depth function of the carrier, and the agreement lemmas of the combinators |
 | `Calculus/Alg/Retract/` | The retract `Retract`: a write from a write domain to a read domain, and a read back that inverts the write, over any carrier, with its encoding `Retract.codec`. The order by restriction, and the core `Retract.core` of a codec: the greatest retract inside the codec, whose maps are the maps of the codec exactly where the codec meets the retraction and the canonicity (`Retract.core_maps_iff`) |

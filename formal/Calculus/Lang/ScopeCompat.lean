@@ -226,26 +226,6 @@ theorem AgB.down {op op' : TOp S.sig} (hk : op.kind = .down) (hk' : op'.kind = .
     AgB o (j + 2) (TOp.run τ op a) (TOp.run τ op' b) :=
   PW.down (Φ := fun a b => ∀ y z, a = some y → b = some z → y = z) hk hk' fun v => h v
 
-omit [Sem S] in
-/-- The codec row of a list node is the map of the position row through the codecs of the
-    positions. -/
-theorem rowOfG_listPartsX {X : Type} {n m : Nat} {s : Fin 2}
-    (g : (TOp.list n s m (B := S.sig)).Pos → X) (k : Nat) :
-    rowOfG (listPartsX g).1 (listPartsX g).2.1 (listPartsX g).2.2 k =
-      (rowOfG (listPartsX (B := S.sig) (a := n) (s := s) (b := m) fun p => p).1
-        (listPartsX (B := S.sig) (a := n) (s := s) (b := m) fun p => p).2.1
-        (listPartsX (B := S.sig) (a := n) (s := s) (b := m) fun p => p).2.2 k).map (List.map g) := by
-  rw [← rowOfG_map]
-  have e1 : (List.ofFn fun p : Fin n => g (Sum.inl p)) =
-      List.map g (List.ofFn fun p : Fin n => (Sum.inl p : (TOp.list n s m (B := S.sig)).Pos)) :=
-    List.map_ofFn.symm
-  have e2 : (List.ofFn fun p : Fin m => g (Sum.inr (Sum.inr p))) =
-      List.map g (List.ofFn fun p : Fin m =>
-        (Sum.inr (Sum.inr p) : (TOp.list n s m (B := S.sig)).Pos)) :=
-    List.map_ofFn.symm
-  simp only [listPartsX, e1, e2]
-  rw [optOf_mapX g s (fun p => Sum.inr (Sum.inl p))]
-
 /-- **Two lists agree** where the positions of the two shapes agree at each common length. -/
 theorem agree_runList {n m n' m' : Nat} {s s' : Fin 2}
     {a : (TOp.list n s m (B := S.sig)).Pos → Mean.C S.sig}
@@ -257,9 +237,12 @@ theorem agree_runList {n m n' m' : Nat} {s s' : Fin 2}
   simp only [TOp.run]
   split
   · next L _ =>
-    refine agree_list fun k ds ds' hd hd' => h k ds ds' ?_ ?_
-    · rw [slotsL_eq_rowOfG] at hd; exact hd
-    · rw [slotsL_eq_rowOfG] at hd'; exact hd'
+    refine (listShape_holds (L := L)).agree listShape_holds (fun _ _ _ h => nomatch h) fun k p q hp hq => ?_
+    obtain ⟨r₁, h₁, hp⟩ := Option.bind_eq_some_iff.mp hp
+    obtain ⟨r₂, h₂, hq⟩ := Option.bind_eq_some_iff.mp hq
+    have := h k.1 (r₁.map a) (r₂.map b) ((rowOfG_listPartsX a k.1).trans (congrArg _ h₁))
+      ((rowOfG_listPartsX b k.1).trans (congrArg _ h₂))
+    exact ((forall₂_idx _ _).1 this).2 k.2 _ _ (by rw [List.getElem?_map, hp]; rfl) (by rw [List.getElem?_map, hq]; rfl)
   · exact agree_empty_left _ _
 
 /-! ### The rows that read no structure -/
@@ -400,34 +383,6 @@ theorem absentAgree_sound {m m' : SlotMode S.sig} {c c' : Mean.C S.sig} {y₁ y�
     first | exact e1.symm.trans e2 | (subst h; exact e1.symm.trans e2)
 
 omit [Leaf S.sig] [Shapes S] [TopLaws S] in
-/-- A slot that `slotK` tests agrees: the slot of a left object at a name, against a term. -/
-theorem slotK_agree {N N' : Nat} (φL : Graph S.sig N → Mean.C S.sig) (φR : Graph S.sig N' → Mean.C S.sig)
-    {Rc : Graph S.sig N → Graph S.sig N' → Bool} {fs : Finset String}
-    {md : {x // x ∈ fs} → SlotMode S.sig} {s : Fin 2} (a : (TOp.obj fs md s).Pos → Graph S.sig N)
-    (hpair : ∀ p u, Rc (a p) u = true → Agree o (φL (a p)) (φR u))
-    (hnev : ∀ u, Agree o (φL Graph.never) (φR u)) (n : String) (u : Graph S.sig N')
-    (h : slotK (fun p => Rc (a p)) n u = true) : Agree o (φL (slotAtG (md := md) a n).2) (φR u) := by
-  rcases Decidable.em (n ∈ fs) with hn | hn
-  · simp only [slotK, slotAtG, dif_pos hn] at h ⊢
-    exact hpair _ _ h
-  · simp only [slotK, slotAtG, dif_neg hn] at h ⊢
-    match s, a, h with
-    | ⟨0, _⟩, _, _ => exact hnev u
-    | ⟨1, _⟩, a, h => exact hpair _ _ h
-
-omit [Leaf S.sig] [Shapes S] [TopLaws S] in
-/-- The open block that `blockX` tests agrees: the block of a left object, against a term. -/
-theorem blockX_agree {N N' : Nat} (φL : Graph S.sig N → Mean.C S.sig) (φR : Graph S.sig N' → Mean.C S.sig)
-    {Rc : Graph S.sig N → Graph S.sig N' → Bool} {fs : Finset String}
-    {md : {x // x ∈ fs} → SlotMode S.sig} (s : Fin 2) (a : (TOp.obj fs md s).Pos → Graph S.sig N)
-    (hpair : ∀ p u, Rc (a p) u = true → Agree o (φL (a p)) (φR u)) (hs : s.val ≠ 0) (u : Graph S.sig N')
-    (h : blockX (md := md) s (fun p => Rc (a p)) u = true) :
-    Agree o (φL (blockG (md := md) s a)) (φR u) := by
-  match s, a, h, hs with
-  | ⟨0, _⟩, _, _, hs => exact absurd rfl hs
-  | ⟨1, _⟩, a, h, _ => exact hpair _ _ h
-
-omit [Leaf S.sig] [Shapes S] [TopLaws S] in
 /-- **Two objects agree** where each pair of slots that `objK` tests agrees, and the two slots at
     each name answer alike at absence. -/
 theorem obj_agree {N N' : Nat} (φL : Graph S.sig N → Mean.C S.sig) (φR : Graph S.sig N' → Mean.C S.sig)
@@ -435,44 +390,46 @@ theorem obj_agree {N N' : Nat} (φL : Graph S.sig N → Mean.C S.sig) (φR : Gra
     {md : {x // x ∈ fs} → SlotMode S.sig} {md' : {x // x ∈ fs'} → SlotMode S.sig} {s s' : Fin 2}
     (a : (TOp.obj fs md s).Pos → Graph S.sig N) (b : (TOp.obj fs' md' s').Pos → Graph S.sig N')
     (h : objK (md := md) o a (fun p => Rc (a p)) (.node (.obj fs' md' s') b) = true)
-    (hpair : ∀ p u, Rc (a p) u = true → Agree o (φL (a p)) (φR u))
-    (hnev : ∀ u, Agree o (φL Graph.never) (φR u)) :
+    (hpair : ∀ p u, Rc (a p) u = true → Agree o (φL (a p)) (φR u)) :
     Agree o (TOp.run τ (.obj fs md s) fun p => φL (a p)) (TOp.run τ (.obj fs' md' s') fun q => φR (b q)) := by
   simp only [objK, Bool.and_eq_true, List.all_eq_true] at h
   obtain ⟨⟨H1, H2⟩, H3⟩ := h
   simp only [TOp.run]
   split
   · next F _ =>
-    refine agree_object (fun n c₁ c₂ h1 h2 => ?_) (fun n y₁ y₂ e1 e2 => ?_)
-    · obtain ⟨rfl, hb1⟩ := entry_of_slot φL a n h1
-      obtain ⟨rfl, hb2⟩ := entry_of_slot φR b n h2
-      rcases Decidable.em (n ∈ fs) with hn | hn
-      · have := (H1 ⟨n, hn⟩ (keyPos_complete fs _)).2
-        rw [slotAtG_mem a ⟨n, hn⟩]
-        exact hpair _ _ this
-      rcases Decidable.em (n ∈ fs') with hn' | hn'
-      · have := (H2 ⟨n, hn'⟩ (keyPos_complete fs' _)).2
-        rw [slotAtG_mem b ⟨n, hn'⟩]
-        exact slotK_agree φL φR a hpair hnev n _ this
-      · obtain ⟨e1, hs⟩ := hb1 hn
-        obtain ⟨e2, _⟩ := hb2 hn'
-        rw [e1, e2]
-        exact blockX_agree φL φR s a hpair hs _ H3
-    · rw [absentOf_slot a _ .empty n] at e1
-      rw [absentOf_slot b _ .empty n] at e2
+    refine (objShape_holds (F := F) (md := md) (t := s)).agree (objShape_holds (F := F) (md := md') (t := s'))
+      (a := fun p => φL (a p)) (b := fun q => φR (b q)) (fun n w w' e e' => ?_) fun n p q hp hq => ?_
+    · replace e := (objShape_absent a o n).symm.trans e
+      replace e' := (objShape_absent b o n).symm.trans e'
       rcases Decidable.em (n ∈ fs) with hn | hn
       · have := (H1 ⟨n, hn⟩ (keyPos_complete fs _)).1
-        rw [slotAtG_mem a ⟨n, hn⟩] at e1
-        exact absentAgree_sound this e1 e2
+        rw [slotAtG_mem a ⟨n, hn⟩] at e
+        exact absentAgree_sound this e e'
       rcases Decidable.em (n ∈ fs') with hn' | hn'
       · have := (H2 ⟨n, hn'⟩ (keyPos_complete fs' _)).1
-        rw [slotAtG_mem b ⟨n, hn'⟩] at e2
-        exact absentAgree_sound this e1 e2
-      · have m1 : (slotAtG (md := md) a n).1 = .opt := by unfold slotAtG; rw [dif_neg hn]
-        have m2 : (slotAtG (md := md') b n).1 = .opt := by unfold slotAtG; rw [dif_neg hn']
-        rw [m1] at e1
-        rw [m2] at e2
-        exact (Option.some.inj e1).symm.trans (Option.some.inj e2)
+        rw [slotAtG_mem b ⟨n, hn'⟩] at e'
+        exact absentAgree_sound this e e'
+      · simp only [slotAtG, dif_neg hn] at e; simp only [slotAtG, dif_neg hn'] at e'
+        exact (Option.some.inj e).symm.trans (Option.some.inj e')
+    · refine hpair _ _ ?_
+      have hb := objShape_row b hq
+      rcases Decidable.em (n ∈ fs) with hn | hn
+      · have := (H1 ⟨n, hn⟩ (keyPos_complete fs _)).2
+        simp only [objShape, dif_pos hn] at hp; cases hp
+        rw [← hb]; exact this
+      simp only [objShape, dif_neg hn] at hp
+      rcases Decidable.em (n ∈ fs') with hn' | hn'
+      · have := (H2 ⟨n, hn'⟩ (keyPos_complete fs' _)).2
+        simp only [slotK, dif_neg hn] at this
+        simp only [objShape, dif_pos hn'] at hq; cases hq
+        match s, a, p, hp, this with
+        | ⟨0, _⟩, _, _, hp, _ => exact nomatch hp
+        | ⟨1, _⟩, _, _, hp, this => cases hp; exact this
+      · simp only [objShape, dif_neg hn'] at hq
+        match s, a, p, hp, s', b, q, hq, H3 with
+        | ⟨0, _⟩, _, _, hp, _, _, _, _, _ => exact nomatch hp
+        | ⟨1, _⟩, _, _, _, ⟨0, _⟩, _, _, hq, _ => exact nomatch hq
+        | ⟨1, _⟩, _, _, hp, ⟨1, _⟩, _, _, hq, H3 => cases hp; cases hq; exact H3
   · exact agree_empty_left _ _
 
 omit [Leaf S.sig] [Shapes S] [TopLaws S] in
@@ -481,7 +438,7 @@ theorem set_agree {cA cB : Mean.C S.sig} (h : Agree o cA cB) :
     Agree o (TOp.run τ .set fun _ => cA) (TOp.run τ .set fun _ => cB) := by
   simp only [TOp.run]
   split
-  · next L _ => exact agree_of_agreeS (fun _ h' => L.agreeS h') o h
+  · next L _ => exact (setShape_holds L).agree (setShape_holds L) (fun _ _ _ h => nomatch h) fun _ _ _ _ _ => h
   · exact agree_empty_left _ _
 
 /-! ### The rows -/
@@ -619,8 +576,7 @@ theorem post_soundC (laws : Laws S o) (hι : IdentSound (τ := τ) cL cR ι)
           | obj fs' md' s' =>
             exact AgB.down (τ := τ) rfl rfl (obj_agree (τ := τ)
               (fun t => trunc j (mng τ (Closed.toG τ cL) t)) (fun t => trunc j (mng τ (Closed.toG τ cR) t))
-              a b' h (fun p u hu => agree_trunc (hAB (a p) (Or.inr ⟨p, rfl⟩) u (hc _ _ hu)))
-              (fun u => agree_trunc (fun w hw y₁ z₁ h1 _ => nomatch h1))) v hv w b hx hb
+              a b' h (fun p u hu => agree_trunc (hAB (a p) (Or.inr ⟨p, rfl⟩) u (hc _ _ hu)))) v hv w b hx hb
           | prim _ | opaq | never | held _ _ _ | set | refine _ _ | legacy | list _ _ _
           | union _ => exact nomatch h) (fun _ _ _ => rfl)
     | _ => exact nomatch hk

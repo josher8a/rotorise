@@ -41,7 +41,7 @@ This section **is** the Lemma (traversal), which five rules — `array`, `tuple`
 | --- | --- | --- |
 | the lift itself, positions preserved | `traverse_eq_some` | the pivot: a successful traversal **is** `Forall₂ (f · = some ·)`, which is positional by construction |
 | defined where every entry is | `traverse_isSome_of_all` | no partner list — only that every entry is writable |
-| "lengths survive" | `traverse_length` | one direction | -/
+-/
 
 /-- A list traversed by an entrywise partial function: all-or-nothing. -/
 def traverse {α β : Type} (f : α → Option β) : List α → Option (List β)
@@ -55,11 +55,6 @@ section Traverse
 variable {α β γ : Type} {f : α → Option β} {g : β → Option α}
 
 @[simp] theorem traverse_nil : traverse f [] = some [] := rfl
-
-/-- `traverse` of `some` is `some`: the identity, element by element. -/
-theorem traverse_some : ∀ xs : List α, traverse some xs = some xs
-  | [] => rfl
-  | x :: xs => by simp only [traverse, traverse_some xs]
 
 /-- The `cons` step in `Option`'s monad, which is the form `simp` can reason with. -/
 theorem traverse_cons {x : α} {xs : List α} :
@@ -84,29 +79,6 @@ theorem traverse_eq_some {xs : List α} {ys : List β} :
   | cons x xs ih => cases ys with
     | nil => simp [traverse_cons, Option.bind_eq_some_iff, ih]
     | cons y ys => simp [traverse_cons, Option.bind_eq_some_iff, ih, List.forall₂_cons]
-
-/-- Lemma (traversal): "lengths survive". -/
-theorem traverse_length :
-    ∀ (xs : List α) (ys : List β), traverse f xs = some ys → xs.length = ys.length :=
-  fun _ _ ht => (traverse_eq_some.mp ht).length_eq
-
-/-- **The relator law along a row of indices**: where each `R d` relates `P` to `P'` inside the
-    converse of `S d`, the lift of `R` at `ds.zip xs` lies inside the converse of the lift of `S` at
-    `ds.zip ys`. A row of codecs is the index of the zip laws. -/
-theorem row_flip {ι : Type} {R : ι → α → β → Prop} {S : ι → β → α → Prop} {Q : ι → Prop}
-    {P : α → Prop} {P' : β → Prop} (h : ∀ d, Q d → ∀ x y, P x → R d x y → P' y → S d y x) :
-    ∀ (ds : List ι) (xs : List α) (ys : List β), (∀ d ∈ ds, Q d) → (∀ x ∈ xs, P x) →
-      (∀ y ∈ ys, P' y) → ds.length = xs.length →
-      List.Forall₂ (fun p y => R p.1 p.2 y) (ds.zip xs) ys →
-      List.Forall₂ (fun p x => S p.1 p.2 x) (ds.zip ys) xs
-  | [], [], [], _, _, _, _, _ => .nil
-  | d :: ds, x :: xs, y :: ys, hq, hx, hy, hl, .cons h1 h2 =>
-    .cons (h d (hq d (by simp)) x y (hx x (by simp)) h1 (hy y (by simp)))
-      (row_flip h ds xs ys (fun c hc => hq c (by simp [hc])) (fun a ha => hx a (by simp [ha]))
-        (fun b hb => hy b (by simp [hb])) (by simpa using hl) h2)
-  | [], _ :: _, _, _, _, _, hl, _ => nomatch hl
-  | _ :: _, [], _, _, _, _, hl, _ => nomatch hl
-  | _ :: _, _ :: _, [], _, _, _, _, h => nomatch h
 
 /-- Lemma (traversal): "defined where every entry is". Definedness needs no partner
     list — only that every entry is writable. -/
@@ -177,53 +149,6 @@ theorem carried_f {o : Orient} {v a} :
       ∃ x y, s.p.out v = some x ∧ F o x = some y ∧ a = s.p.into y := by
   simp [carriedCodec, Option.bind_eq_some_iff, Option.map_eq_some_iff, eq_comm (a := a)]
 
-/-- What it writes. -/
-theorem carried_e {v a} :
-    (carriedCodec s P F).e v = some a ↔
-      ∃ x y, s.p.out v = some x ∧ F .host x = some y ∧ a = s.p.into y := carried_f
-
-/-- What it reads. -/
-theorem carried_p {a v} :
-    (carriedCodec s P F).p a = some v ↔
-      ∃ y x, s.p.out a = some y ∧ F .dual y = some x ∧ v = s.p.into x := carried_f
-
-/-- **The codec laws are the payload map's own**: `F o` inverted by `F o.op`. The summand contributes
-    its two prism laws and the member that it stamps. -/
-theorem lawful_carried
-    (hinv : ∀ o x y, F o x = some y → F o.op y = some x) :
-    Lawful member (carriedCodec s P F) where
-  inv {o _ _} h := by
-    obtain ⟨x, y, hv, hx, rfl⟩ := carried_f.mp h
-    exact carried_f.mpr ⟨y, x, s.p.out_into y, hinv o x y hx, s.p.into_out hv⟩
-  writes := by
-    intro μ hμ' t a he
-    obtain ⟨_, y, _, _, rfl⟩ := carried_e.mp he
-    exact (s.hμ y).trans (Option.some.inj hμ')
-
-/-- A carried codec reads back its write where the read map inverts the write map. -/
-theorem carried_retract (hret : ∀ x y, F .host x = some y → F .dual y = some x) {t a : V}
-    (he : (carriedCodec s P F).e t = some a) : (carriedCodec s P F).p a = some t := by
-  obtain ⟨x, y, hv, hx, rfl⟩ := carried_e.mp he
-  exact carried_p.mpr ⟨y, x, s.p.out_into y, hret x y hx, s.p.into_out hv⟩
-
-/-- A carried codec writes values of the member that its summand stamps. -/
-theorem carried_writes {μ : M} (hμ : (carriedCodec s P F).μ = some μ) {t a : V}
-    (he : (carriedCodec s P F).e t = some a) : member a = μ := by
-  obtain ⟨_, y, _, _, rfl⟩ := carried_e.mp he
-  exact (s.hμ y).trans (Option.some.inj hμ)
-
-/-- **The square of a carried codec**: a carried codec migrates as its payload map, read then
-    written, conjugated by the prism. -/
-theorem mig_carried (a : V) :
-    (carriedCodec s P F).mig a =
-      ((s.p.out a).bind fun y => (F .dual y).bind (F .host)).map s.p.into := by
-  simp only [Codec.mig, Codec.p, Codec.e, carriedCodec]
-  cases s.p.out a with
-  | none => rfl
-  | some y =>
-    simp only [Option.bind_some]
-    cases F .dual y <;> simp [s.p.out_into]
-
 /-- **A carried codec writes values of its summand's member only**: it writes only a value that
     the prism of the summand matches. -/
 theorem carriedCodec_e_member {v : V} (h : ((carriedCodec s P F).e v).isSome = true) :
@@ -234,5 +159,24 @@ theorem carriedCodec_e_member {v : V} (h : ((carriedCodec s P F).e v).isSome = t
   · rw [hy]; rfl
 
 end Carried
+
+/-- Two lists are related position by position where the lengths are equal and the elements at each
+    place are related. -/
+theorem forall₂_idx {α β : Type} {P : α → β → Prop} : ∀ (xs : List α) (ys : List β),
+    List.Forall₂ P xs ys ↔ xs.length = ys.length ∧
+      ∀ (i : Nat) x y, xs[i]? = some x → ys[i]? = some y → P x y
+  | [], [] => by simp
+  | [], _ :: _ => ⟨fun h => (nomatch h), fun h => (nomatch h.1)⟩
+  | _ :: _, [] => ⟨fun h => (nomatch h), fun h => (nomatch h.1)⟩
+  | x :: xs, y :: ys => by
+      rw [List.forall₂_cons, forall₂_idx xs ys]
+      constructor
+      · rintro ⟨h, hl, hr⟩
+        refine ⟨congrArg Nat.succ hl, fun i a b ha hb => ?_⟩
+        cases i with
+        | zero => cases ha; cases hb; exact h
+        | succ i => exact hr i a b (by simpa using ha) (by simpa using hb)
+      · rintro ⟨hl, hr⟩
+        exact ⟨hr 0 x y rfl rfl, Nat.succ.inj hl, fun i a b ha hb => hr (i + 1) a b (by simpa using ha) (by simpa using hb)⟩
 
 end Calculus.Alg

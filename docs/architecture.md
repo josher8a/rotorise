@@ -169,7 +169,7 @@ proof holds at every fuel. The closure of the walk is one lemma (`Scoped.vis_pos
 `Sem`, because only the soundness theorems read them.
 `Scoped.Laws` holds one law at one orientation: two primitives that the leaf keeps apart share no
 datum. Two sets whose elements share no datum share no set, because no set is empty
-(`SetF.lift_apart`). The decision reads no
+(`Shape.Holds.acts`). The decision reads no
 orientation, because orthogonality is self-dual, so one decision serves the value side at the host
 and the attribute side at the dual. The `refine` row needs no law: a refinement accepts a part of
 what its inner term accepts (`refine2_acc`). At DynamoDB, a leaf law is a fact about `inBase` and
@@ -206,8 +206,8 @@ its held set. The move reads the element map at the elements of the set only. It
 identity and the member, and it keeps the composite where the first map keeps the member of each
 element. No set is empty, and a datum whose member has a set member is the one element of a set
 (`SetF.unit`). The laws of the lift and its agreement one layer down are
-theorems of the move. The set laws of the top and of the witnesses are theorems of these laws
-(`SetF.sub_lift`, `SetF.lift_mono`, `SetF.lift_wit`), so a target supplies the former and proves
+theorems of the shape of a set (`setShape_holds`, `Shape.Holds`). The set laws of the top and of the
+witnesses are theorems of these laws (`Shape.Holds.sub_id`, `SetF.lift_wit`), so a target supplies the former and proves
 no set fact of the top or of a witness. At DynamoDB the lift is `setCodec`, over the three wire-set constructors of
 `Value`, and the move is `setMove`.
 
@@ -380,8 +380,8 @@ term with a `legacy` can break the core laws.
 **Each constructor carries the migration of its children.** The migration of `through` is the
 migration of its codec (`mig_through`). The adapter conjugates the migration of its codec by the
 pair at the stored side (`mig_adapt2`). A restriction migrates inside its codec (`mig_refine2`). A
-union migrates as each option that reads the attribute (`mig_altCodec`), under write agreement. A carried codec migrates as its payload map, read then written,
-conjugated by the prism (`mig_carried`). So a list migrates position by position,
+union migrates as each option that reads the attribute (`mig_altCodec`), under write agreement. A codec that is a lifting migrates as
+the lifting of the composite, where the read succeeds (`IsLift.mig`). So a set migrates element by element,
 and an object migrates slot by slot, at each name of its table and each present
 name (`mig_objectCodecCore`). The square of the object has no premise, because an undeclared name
 keeps absence. A set migrates as the image of the migration of its elements, into the kind of
@@ -854,10 +854,11 @@ inversion that every product's proof goes through.
 **An object is the product of its slots.** A slot reads the lookup of one name, so a slot is a
 codec on the presence lift `Option V`: a present value goes through the slot's codec, and absence
 takes the slot's behavior at the orientation (`absentOf`). The product runs over the declared names
-and the present names (`objP`), and its inverse law is the inverse law of each slot (`objP_inv`).
+and the present names (`objP`), and its inverse law is the inverse law of each slot (`Shape.Holds.inv`).
 The payload map `objAt` is that product, for every table. A fill reads an absent name as its
 constant and the write sends the constant to a present name, so a fill is not an inverse: the
-inverse law holds for a table with no fill (`noFill`).
+inverse law holds for a table with no fill, and an object that meets its obligation has no fill
+(`TOp.noFill`).
 
 **A product of two closed objects reads each name through the factor that declares the name.** A
 closed object refuses a name that it does not declare. So where two closed objects declare disjoint
@@ -1367,7 +1368,8 @@ algebra is larger in the model than in the store, deliberately. The list and map
 without limit by construction, so a typed closed codec can write an attribute the store refuses.
 
 **The DynamoDB set rules, outside the set algebra.** `set` is the finite-powerset lift of any
-element term, and a lawful element gives a lawful set (`SetF.lawful`). The
+element term, and a lawful element gives a lawful set (`setShape_holds`,
+`Shape.Holds.lawful`). The
 set read is the image of the members, so two members that read as one value give one element. A
 write never merges two elements, because the retraction makes the write injective. Three rules of
 a stored set are DynamoDB facts and not rules of the algebra. The element types `S`, `N` and `B` and the

@@ -15,8 +15,7 @@ the instances that read the constructors of `Value` and `Attr`:
 
 namespace Calculus
 
-export Alg (traverse traverse_cons traverse_eq_some traverse_length traverse_isSome_of_all
-  traverse_mem_input)
+export Alg (traverse traverse_cons traverse_eq_some traverse_isSome_of_all traverse_mem_input)
 
 section
 

@@ -570,13 +570,12 @@ theorem reads_μAt (d : GSys τ N) (hsys : ∀ j, HL τ d.e (d.sys j)) :
         obtain ⟨m', hm', hmm⟩ := Option.bind_eq_some_iff.mp h
         obtain ⟨c, hcf, hcl, hcμ⟩ := elem_codec d hsys (ht.2 ()) hm'
         have hf : (L.lift c).f = (L.lift (mng τ d (a ()))).f :=
-          AgreeLe.eq_of_forall (depth := Mean.d) fun k =>
-            (L.agree (AgreeLe.of_eq (d := k) hcf)).mono (Nat.le_succ k)
+          funext fun o => by rw [L.lift_f, L.lift_f, hcf]
         obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hA
         have hv' : (L.lift c).p A = some v := by
           show (L.lift c).f .dual A = some v
           rw [hf]; exact hv
-        exact (L.lawful hcl).reads (by rw [L.lift_μ, hcμ]; exact hmm) hv'
+        exact ((setShape_holds L).lawful (a := fun _ => c) (fun _ _ _ h => nomatch h) fun _ => hcl).reads (by rw [L.lift_μ, hcμ]; exact hmm) hv'
   | .node (.refine q qA) a, m, ht, h, A, hA => by
       obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hA
       have hv' : (refine2 (mng τ d (a ())) (Mean.eval false q) (Mean.eval true qA)).f .dual A =

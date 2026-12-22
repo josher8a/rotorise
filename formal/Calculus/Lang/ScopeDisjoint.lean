@@ -1,4 +1,4 @@
-import Calculus.Lang.Scope
+import Calculus.Lang.Shape
 import Calculus.Lang.Universe
 import Calculus.Alg.Rows
 
@@ -40,15 +40,6 @@ variable {B : Sig}
 
 section Adapters
 variable {N : Nat}
-
-/-- An operation that reads its argument through caller code: a `held`, a `legacy`, or an
-    object with a `fill`. -/
-def TOp.adapts : TOp B → Bool
-  | .held _ _ _ | .legacy => true
-  | .obj fs md _ => (keyPos fs).any fun x => match md x with
-    | .fill _ => true
-    | _ => false
-  | _ => false
 
 /-- Whether a graph term reaches an adapter, where `ad` answers at each entry. -/
 def Graph.adapts (ad : Fin N → Bool) : Graph B N → Bool
@@ -239,12 +230,6 @@ def famObjG {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B}
   | _ => false
 
 variable {sL sR}
-
-/-- The positions of a list node, at any codomain. -/
-def listPartsX {X : Type} {a : Nat} {s : Fin 2} {b : Nat}
-    (g : TOp.Pos (B := B) (.list a s b) → X) : List X × Option X × List X :=
-  (List.ofFn fun p => g (.inl p), optOf s (fun p => g (.inr (.inl p))),
-    List.ofFn fun p => g (.inr (.inr p)))
 
 /-- The test of the open block of a left object: `true` where the object has no block. -/
 def blockX {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} :
@@ -762,12 +747,6 @@ theorem vis_pair {m : Nat} {A : Tbl NL NR} {i : Fin NL} {j : Fin NR}
 
 end Walk
 
-/-- The optional spread of a list, mapped at the positions, is the mapped optional spread. -/
-theorem optOf_mapX {X Y : Type} (g : X → Y) : ∀ (s : Fin 2) (f : Fin s → X),
-    optOf s (fun p => g (f p)) = (optOf s f).map g
-  | ⟨0, _⟩, _ => rfl
-  | ⟨1, _⟩, _ => rfl
-
 /-- The parts of a list node at a test of each position are the tests of the parts. -/
 theorem listPartsX_eq {N n m : Nat} {s : Fin 2} {X : Type}
     (a : (TOp.list n s m (B := B)).Pos → Graph B N) (T : Graph B N → X) :
@@ -896,11 +875,6 @@ variable {τ o}
 
 variable {Φ : Option (Mean.V (B := S.sig)) → Option (Mean.V (B := S.sig)) → Prop}
 
-/-- Any two codecs are related below the depth one, because every datum has a depth of at least
-    one. -/
-theorem PW.one (c c' : Mean.C S.sig) : PW o Φ 1 c c' :=
-  fun v hv => absurd hv (Nat.not_lt.mpr (Mean.d_pos v))
-
 variable (o) in
 /-- **Apart below a depth**: no datum of a smaller depth is accepted by both codecs at the
     orientation. -/
@@ -944,20 +918,6 @@ theorem PW.trunc (hnn : Φ none none) {j : Nat} {c c' : Mean.C S.sig} (h : PW o 
   split
   · exact h v (by omega)
   · exact hnn
-
-/-- A container is apart below one more depth where its positions, cut at the depth, give two
-    apart containers. -/
-theorem AB.down {op op' : TOp S.sig} (hk : op.kind = .down) (hk' : op'.kind = .down)
-    {a : op.Pos → Mean.C S.sig} {b : op'.Pos → Mean.C S.sig} {j : Nat}
-    (h : ∀ v, (((TOp.run τ op fun p => trunc j (a p)).f o v).isSome &&
-      ((TOp.run τ op' fun q => trunc j (b q)).f o v).isSome) = false) :
-    AB o (j + 2) (TOp.run τ op a) (TOp.run τ op' b) :=
-  PW.down (Φ := fun a b => (a.isSome && b.isSome) = false) hk hk' h
-
-/-- Two codecs apart below one more depth give two cut codecs that are apart. -/
-theorem AB.trunc {j : Nat} {c c' : Mean.C S.sig} (h : AB o (j + 1) c c') :
-    ∀ v, (((trunc j c).f o v).isSome && ((trunc j c').f o v).isSome) = false :=
-  PW.trunc (Φ := fun a b => (a.isSome && b.isSome) = false) rfl h
 
 /-- **An entry is its body**, at the maps: the solution is a fixed point of the system. -/
 theorem mng_leaf {N : Nat} (d : GSys τ N) (i : Fin N) :
@@ -1344,8 +1304,11 @@ theorem famSetG_sound (d : GSys τ N) {k : Nat}
       · next L _ =>
         exact Bool.eq_false_iff.mpr fun hv => by
           rw [Bool.and_eq_true] at hv
-          exact L.lift_apart (fun w h1 h2 => by
-            have := hmt _ h w; rw [h1, h2] at this; exact nomatch this) v hv.1 hv.2
+          obtain ⟨⟨⟨u, hu⟩, -⟩, A⟩ := (setShape_holds L).acts (a := a) hv.1
+          obtain ⟨_, _, w, -, h1, -⟩ := A () (some u) ⟨u, rfl, hu⟩
+          obtain ⟨_, _, w', -, h2, -⟩ := ((setShape_holds L).acts (a := fun p => mng τ d (b p)) hv.2).2 () (some u) ⟨u, rfl, hu⟩
+          exact nomatch (Bool.and_eq_true_iff.mpr ⟨Option.isSome_iff_exists.mpr ⟨w, h1⟩,
+            Option.isSome_iff_exists.mpr ⟨w', h2⟩⟩).symm.trans (hmt _ h u)
       · rfl
     | prim _ => exact AB.of_cls_node (c := .set) (c' := .prim) (op' := .prim _) d a b rfl rfl (by decide)
     | list _ _ _ => exact AB.of_cls_node (c := .set) (c' := .list) (op' := .list _ _ _) d a b rfl rfl (by decide)
@@ -1360,88 +1323,6 @@ theorem famSetG_sound (d : GSys τ N) {k : Nat}
 variable {NL : Nat} {dL : GSys τ NL} {dR : GSys τ NR}
 
 /-! ### The list row -/
-
-omit [Leaf S.sig] [Shapes S] in
-/-- The slots of a prefix and a spread are the row that the shape with no suffix assigns. -/
-theorem slots_eq_rowOfG {V M : Type} : ∀ (pre : List (Codec V M)) (sp : Option (Codec V M)) (m : Nat),
-    slots pre sp m = rowOfG pre sp [] m
-  | [], none, 0 => rfl
-  | [], none, _ + 1 => rfl
-  | [], some c, 0 => rfl
-  | [], some c, m + 1 => by
-      rw [slots, slots_eq_rowOfG [] (some c) m]
-      simp only [rowOfG, List.length_nil, List.append_nil, List.nil_append, Nat.add_zero]
-      rw [if_neg (by omega), if_neg (by omega)]
-      simp [List.replicate_succ]
-  | _ :: _, none, 0 => rfl
-  | _ :: _, some _, 0 => rfl
-  | c :: cs, sp, m + 1 => by
-      rw [slots, slots_eq_rowOfG cs sp m]
-      cases sp with
-      | none =>
-        simp only [rowOfG, List.length_cons, List.length_nil, List.append_nil, Nat.add_zero]
-        rcases Nat.decEq m cs.length with h | h
-        · rw [if_neg h, if_neg (by omega)]; rfl
-        · rw [if_pos h, if_pos (by omega)]; rfl
-      | some d =>
-        simp only [rowOfG, List.length_cons, List.length_nil, List.append_nil, Nat.add_zero]
-        rcases Nat.lt_or_ge m cs.length with h | h
-        · rw [if_pos h, if_pos (by omega)]; rfl
-        · rw [if_neg (by omega), if_neg (by omega)]
-          simp only [Option.map_some, List.cons_append, Option.some.injEq, List.cons.injEq, true_and]
-          congr 2
-          omega
-
-/-- The row of `slotsL` is the row of the shape. -/
-theorem slotsL_eq_rowOfG {V M : Type} (pre : List (Codec V M)) (sp : Option (Codec V M))
-    (suf : List (Codec V M)) (n : Nat) : slotsL pre sp suf n = rowOfG pre sp suf n := by
-  unfold slotsL
-  rw [slots_eq_rowOfG]
-  cases sp with
-  | none =>
-    simp only [rowOfG, List.length_nil, Nat.add_zero, List.append_nil]
-    split
-    · rw [if_neg (by omega)]
-    · split
-      · next h => rw [if_pos (by omega)]; rfl
-      · next h => rw [if_neg (by omega)]; rfl
-  | some c =>
-    simp only [rowOfG, List.length_nil, Nat.add_zero, List.append_nil]
-    split
-    · rw [if_pos (by omega)]
-    · split
-      · next h => rw [if_pos (by omega)]; rfl
-      · next h =>
-        rw [if_neg (by omega)]
-        simp only [Option.map_some, List.append_assoc, Option.some.injEq]
-        rw [show n - suf.length - pre.length - 0 = n - pre.length - suf.length by omega]
-
-omit [Leaf S.sig] [Shapes S] in
-/-- **A list codec accepts a datum through the row of its shape.** -/
-theorem list_acc (L : ListA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d)
-    {pre suf : List (Mean.C S.sig)} {sp : Option (Mean.C S.sig)} {v : Mean.V (B := S.sig)}
-    (h : ((listCodec L.toSummand pre sp suf).f o v).isSome = true) :
-    ∃ xs, L.p.out v = some xs ∧ ∃ row, rowOfG pre sp suf xs.length = some row ∧
-      zipP (row.map fun c u => (c.f o u).isSome) xs = true := by
-  rw [listCodec_f] at h
-  cases hx : L.p.out v with
-  | none => rw [hx] at h; exact nomatch h
-  | some xs =>
-    rw [hx] at h
-    simp only [Option.bind_some, Option.isSome_map] at h
-    refine ⟨xs, rfl, ?_⟩
-    unfold alignL at h
-    cases hs : slotsL pre sp suf xs.length with
-    | none => rw [hs] at h; exact nomatch h
-    | some row =>
-      rw [hs] at h
-      simp only [Option.map_some, Option.bind_some] at h
-      refine ⟨row, by rw [← slotsL_eq_rowOfG]; exact hs, ?_⟩
-      have hF := forall₂_of_traverse_zip (slotsL_length _ _ _ _ _ hs) h
-      clear h hs hx
-      induction hF with
-      | nil => rfl
-      | cons hc _ ih => simp only [List.map_cons, zipP, Bool.and_eq_true]; exact ⟨hc, ih⟩
 
 omit [Leaf S.sig] [Shapes S] in
 /-- A map inside a count of zero or one is the map of the result. -/
@@ -1489,6 +1370,15 @@ theorem optOf_mem {X : Type} : ∀ (s : Fin 2) (f : Fin s → X) (c : X), c ∈ 
   | ⟨0, _⟩, _, _, h => nomatch h
   | ⟨1, _⟩, _, _, h => by cases h; exact ⟨_, rfl⟩
 
+/-- A row of tests holds where each test holds at its place. -/
+theorem zipP_of {X V : Type} {f : X → V → Bool} : ∀ {r : List X} {xs : List V}, r.length = xs.length →
+    (∀ (i : Nat) p u, r[i]? = some p → xs[i]? = some u → f p u = true) → zipP (r.map f) xs = true
+  | [], [], _, _ => rfl
+  | [], _ :: _, h, _ => nomatch h
+  | _ :: _, [], h, _ => nomatch h
+  | p :: r, u :: xs, h, hi => Bool.and_eq_true_iff.mpr ⟨hi 0 p u rfl rfl,
+      zipP_of (Nat.succ.inj h) fun i => hi (i + 1)⟩
+
 omit [Leaf S.sig] in
 /-- **The list row is sound.** -/
 theorem listRow_sound {test : Graph S.sig NL → Graph S.sig NR → Bool} {k : Nat}
@@ -1512,100 +1402,51 @@ theorem listRow_sound {test : Graph S.sig NL → Graph S.sig NR → Bool} {k : N
     | legacy => exact nomatch h
     | union _ => exact nomatch h
     | list n₂ s₂' m₂ =>
-      cases k with
-      | zero => exact PW.one (Φ := fun a b => (a.isSome && b.isSome) = false) _ _
-      | succ j =>
-      let φL : Graph S.sig NL → Mean.C S.sig := fun t => trunc j (mng τ dL t)
-      let φR : Graph S.sig NR → Mean.C S.sig := fun t => trunc j (mng τ dR t)
-      let P : Graph S.sig NL → Mean.V (B := S.sig) → Bool := fun t u => ((φL t).f o u).isSome
-      let Q : Graph S.sig NR → Mean.V (B := S.sig) → Bool := fun t u => ((φR t).f o u).isSome
-      have hsnd : ∀ p, SoundG P Q (a p) (test (a p)) :=
-        fun p y' hy => AB.trunc (htest p y' hy)
-      have hrows := listRowG_sound (P := P) (Q := Q)
-        (forall₂_map_self _ fun t ht => by obtain ⟨p, rfl⟩ := List.mem_ofFn.mp ht; exact hsnd _)
-        (optCases _ fun t ht => by obtain ⟨p, rfl⟩ := optOf_mem _ _ _ ht; exact hsnd _)
-        (forall₂_map_self _ fun t ht => by obtain ⟨p, rfl⟩ := List.mem_ofFn.mp ht; exact hsnd _) h
-      refine AB.down (τ := τ) (op := .list n₁ s₁' m₁) (op' := .list n₂ s₂' m₂)
-        (a := fun p => mng τ dL (a p)) (b := fun p => mng τ dR (b p)) rfl rfl fun v => ?_
+      intro v hv
+      show (((TOp.run τ (.list n₁ s₁' m₁) fun p => mng τ dL (a p)).f o v).isSome &&
+        ((TOp.run τ (.list n₂ s₂' m₂) fun p => mng τ dR (b p)).f o v).isSome) = false
       simp only [TOp.run]
       split
-      · next L hL =>
-        cases h1 : ((listCodec L.toSummand (List.ofFn fun p => φL (a (.inl p)))
-            (optOf s₁' fun p => φL (a (.inr (.inl p))))
-            (List.ofFn fun p => φL (a (.inr (.inr p))))).f o v).isSome
-        · rfl
-        cases h2 : ((listCodec L.toSummand (List.ofFn fun p => φR (b (.inl p)))
-            (optOf s₂' fun p => φR (b (.inr (.inl p))))
-            (List.ofFn fun p => φR (b (.inr (.inr p))))).f o v).isSome
-        · rfl
-        obtain ⟨xs, hx, r₁, hr₁, hz₁⟩ := list_acc L h1
-        obtain ⟨xs', hx', r₂, hr₂, hz₂⟩ := list_acc L h2
-        rw [hx] at hx'
-        cases hx'
-        rw [rowOfG_listParts φL a] at hr₁
-        rw [rowOfG_listParts φR b] at hr₂
-        cases hT₁ : rowOfG (listParts a).1 (listParts a).2.1 (listParts a).2.2 xs.length with
-        | none => rw [hT₁] at hr₁; exact nomatch hr₁
-        | some t₁ =>
-          cases hT₂ : rowOfG (listParts b).1 (listParts b).2.1 (listParts b).2.2 xs.length with
-          | none => rw [hT₂] at hr₂; exact nomatch hr₂
-          | some t₂ =>
-            rw [hT₁] at hr₁
-            rw [hT₂] at hr₂
-            obtain rfl := (Option.some.inj hr₁).symm
-            obtain rfl := (Option.some.inj hr₂).symm
-            rw [List.map_map] at hz₁ hz₂
-            have := hrows _ _ _ hT₁ hT₂ xs
-            rw [show (fun c u => (c.f o u).isSome) ∘ φL = P from rfl,
-              show (fun c u => (c.f o u).isSome) ∘ φR = Q from rfl] at *
-            rw [hz₁, hz₂] at this
-            exact nomatch this
+      · next L _ =>
+        refine Bool.eq_false_iff.mpr fun hb => ?_
+        obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.mp hb
+        obtain ⟨⟨-, xs, r₁, rfl, hr₁⟩, A1⟩ := (listShape_holds (L := L)).acts (a := fun p => mng τ dL (a p)) h1
+        obtain ⟨⟨-, xs', r₂, hx, hr₂⟩, A2⟩ := (listShape_holds (L := L)).acts (a := fun p => mng τ dR (b p)) h2
+        cases L.p.into_inj hx
+        -- the test is sound at the data below the depth of the list
+        let P : Graph S.sig NL → Mean.V (B := S.sig) → Bool := fun t u =>
+          decide (Mean.d (B := S.sig) u < k) && ((mng τ dL t).f o u).isSome
+        let Q : Graph S.sig NR → Mean.V (B := S.sig) → Bool := fun t u => ((mng τ dR t).f o u).isSome
+        have hsnd : ∀ p, SoundG P Q (a p) (test (a p)) := fun p y' hy u => by
+          refine Bool.eq_false_iff.mpr fun hh => ?_
+          obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.mp hh
+          obtain ⟨hd, h1⟩ := Bool.and_eq_true_iff.mp h1
+          exact nomatch (htest p y' hy u (of_decide_eq_true hd)).symm.trans (Bool.and_eq_true_iff.mpr ⟨h1, h2⟩)
+        have hrows := listRowG_sound (P := P) (Q := Q)
+          (forall₂_map_self _ fun t ht => by obtain ⟨p, rfl⟩ := List.mem_ofFn.mp ht; exact hsnd _)
+          (optCases _ fun t ht => by obtain ⟨p, rfl⟩ := optOf_mem _ _ _ ht; exact hsnd _)
+          (forall₂_map_self _ fun t ht => by obtain ⟨p, rfl⟩ := List.mem_ofFn.mp ht; exact hsnd _) h
+          xs.length (r₁.map a) (r₂.map b) ((rowOfG_listPartsX a _).trans (congrArg _ hr₁))
+          ((rowOfG_listPartsX b _).trans (congrArg _ hr₂)) xs
+        have z1 : zipP ((r₁.map a).map P) xs = true := by
+          refine (congrArg (zipP · xs) List.map_map).trans (zipP_of (rowOfG_length hr₁) fun i p u hp hu => ?_)
+          have hd := L.d_lt xs u (List.mem_of_getElem? hu)
+          obtain ⟨_, p', w, hp', hw, -⟩ := A1 (xs.length, i) (some u) ⟨u, rfl, xs, rfl, rfl, hu⟩
+          have e : (listShape L n₁ s₁' m₁).row (xs.length, i) = some p := by
+            simp only [listShape, hr₁, Option.bind_some]; exact hp
+          cases e.symm.trans hp'
+          exact Bool.and_eq_true_iff.mpr ⟨decide_eq_true (by omega), Option.isSome_iff_exists.mpr ⟨w, hw⟩⟩
+        have z2 : zipP ((r₂.map b).map Q) xs = true := by
+          refine (congrArg (zipP · xs) List.map_map).trans (zipP_of (rowOfG_length hr₂) fun i p u hp hu => ?_)
+          obtain ⟨_, p', w, hp', hw, -⟩ := A2 (xs.length, i) (some u) ⟨u, rfl, xs, rfl, rfl, hu⟩
+          have e : (listShape L n₂ s₂' m₂).row (xs.length, i) = some p := by
+            simp only [listShape, hr₂, Option.bind_some]; exact hp
+          cases e.symm.trans hp'
+          exact Option.isSome_iff_exists.mpr ⟨w, hw⟩
+        rw [z1, z2] at hrows; exact nomatch hrows
       · rfl
 
 /-! ### The object row -/
-
-omit [Leaf S.sig] [Shapes S] in
-/-- **Two objects apart at one name**: one side requires the name, and the two entries at the
-    name share no datum of a smaller depth. -/
-theorem obj_apart_at (F : MapA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d)
-    {s₁ s₂ : MapOf (FieldSem (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)))}
-    {r₁ r₂ : RestSem (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig))} {n : String} {k : Nat}
-    (hreq : absentOf o (s₁.at n) = none ∨ absentOf o (s₂.at n) = none)
-    (hE : ∀ u, Mean.d (B := S.sig) u < k →
-      (((entryCodec s₁ (rcOf r₁) n).bind fun c => c.f o u).isSome &&
-        ((entryCodec s₂ (rcOf r₂) n).bind fun c => c.f o u).isSome) = false) :
-    ∀ v, Mean.d (B := S.sig) v < k + 1 →
-      (((objectCodec F.toSummand s₁ r₁).f o v).isSome &&
-        ((objectCodec F.toSummand s₂ r₂).f o v).isSome) = false := by
-  intro v hv
-  cases h1 : ((objectCodec F.toSummand s₁ r₁).f o v).isSome
-  · rfl
-  cases h2 : ((objectCodec F.toSummand s₂ r₂).f o v).isSome
-  · rfl
-  rw [objectCodec_f] at h1 h2
-  cases hx : F.p.out v with
-  | none => rw [hx] at h1; exact nomatch h1
-  | some m =>
-    rw [hx] at h1 h2
-    simp only [Option.bind_some, Option.isSome_map] at h1 h2
-    obtain ⟨hA1, hE1⟩ := objAt_isSome.mp h1
-    obtain ⟨hA2, hE2⟩ := objAt_isSome.mp h2
-    have hn : n ∈ m.keys := by
-      rcases Decidable.em (n ∈ m.keys) with hn | hn
-      · exact hn
-      · exfalso
-        rcases hreq with hr | hr
-        · rcases Decidable.em (n ∈ s₁.keys) with hs | hs
-          · have := hA1 n hs hn; rw [hr] at this; exact nomatch this
-          · rw [MapOf.at_none hs] at hr; exact nomatch hr
-        · rcases Decidable.em (n ∈ s₂.keys) with hs | hs
-          · have := hA2 n hs hn; rw [hr] at this; exact nomatch this
-          · rw [MapOf.at_none hs] at hr; exact nomatch hr
-    have hd := F.d_lt m ⟨n, hn⟩
-    rw [← F.p.into_out hx] at hd
-    have := hE (m.get ⟨n, hn⟩) (by omega)
-    rw [hE1 ⟨n, hn⟩, hE2 ⟨n, hn⟩] at this
-    exact nomatch this
 
 omit [Leaf S.sig] [Shapes S] in
 /-- The codec of a field from a slot mode is the codec of the slot. -/
@@ -1629,29 +1470,37 @@ theorem entry_slot {N : Nat} (d : GSys τ N) {fs : Finset String}
     | ⟨0, _⟩ => rfl
     | ⟨1, _⟩ => rfl
 
-omit [Leaf S.sig] [Shapes S] in
-/-- A slot that requires the name refuses the absence of the name. -/
-theorem absent_of_req {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig}
-    {w : Fin 2} (a : (TOp.obj fs md w).Pos → Graph S.sig N) (c : {x // x ∈ fs} → Mean.C S.sig)
-    {n : String} (h : (slotAtG (md := md) a n).1.isReq = true) :
-    absentOf o ((⟨fs, fun x => mkField (md x) (c x)⟩ : MapOf _).at n) = none := by
-  unfold slotAtG at h
-  rcases Decidable.em (n ∈ fs) with hn | hn
-  · rw [dif_pos hn] at h
-    rw [MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨n, hn⟩]
-    simp only
-    cases hm : md ⟨n, hn⟩ with
-    | req => rfl
-    | opt => rw [hm] at h; exact nomatch h
-    | fill _ => rw [hm] at h; exact nomatch h
-  · rw [dif_neg hn] at h; exact nomatch h
-
 omit [Sem S] [Leaf S.sig] [Shapes S] in
 /-- A declared name holds its declared slot. -/
 theorem slotAtG_mem {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig}
     {w : Fin 2} (a : (TOp.obj fs md w).Pos → Graph S.sig N) (x : {x // x ∈ fs}) :
     slotAtG (md := md) a x.1 = (md x, a (.inl x)) := by
   unfold slotAtG; rw [dif_pos x.2]
+
+section ObjectSlots
+variable {F : MapA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d} {N : Nat}
+  {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig} {t : Fin 2}
+
+omit [Leaf S.sig] [Shapes S] in
+/-- The shape of an object answers absence by the slot that the tests read. -/
+theorem objShape_absent (a : (TOp.obj fs md t).Pos → Graph S.sig N) (o : Orient) (k : String) :
+    (objShape F fs md t).absent o k = absentOf o (some (mkField (slotAtG (md := md) a k).1 .empty)) := by
+  simp only [objShape, slotAtG]; split <;> rfl
+
+omit [Leaf S.sig] [Shapes S] in
+/-- The shape of an object reads the position of the slot that the tests read. -/
+theorem objShape_row (a : (TOp.obj fs md t).Pos → Graph S.sig N) {k : String} {p}
+    (h : (objShape F fs md t).row k = some p) : (slotAtG (md := md) a k).2 = a p := by
+  simp only [objShape, slotAtG] at h ⊢
+  split at h
+  · next hk => cases h; rw [dif_pos hk]
+  · next hk =>
+    rw [dif_neg hk]
+    match t, a, p, h with
+    | ⟨0, _⟩, _, _, h => exact nomatch h
+    | ⟨1, _⟩, _, _, h => cases h; rfl
+
+end ObjectSlots
 
 omit [Leaf S.sig] in
 /-- **The object row is sound.** -/
@@ -1682,81 +1531,67 @@ theorem objRow_sound {test : Graph S.sig NL → Graph S.sig NR → Bool} {k : Na
         ((TOp.run τ (.obj fs' md' w') fun p => mng τ dR (b p)).f o v).isSome) = false
       simp only [TOp.run]
       split
-      · next F hF =>
+      · next F _ =>
+        -- the index is the name that the test finds: one slot requires it, and the two entries are apart
+        have key : ∀ n, ((slotAtG (md := md) a n).1.isReq = true ∨ (slotAtG (md := md') b n).1.isReq = true) →
+            (∀ p q, (objShape F fs md w).row n = some p → (objShape F fs' md' w').row n = some q →
+              AB o k (mng τ dL (a p)) (mng τ dR (b q))) →
+            (((runObj F fun p => mng τ dL (a p)).f o v).isSome &&
+              ((runObj F fun p => mng τ dR (b p)).f o v).isSome) = false :=
+          fun n hreq hE => (objShape_holds (F := F)).apart objShape_holds fun ⟨m, hm⟩ _ _ => by
+            subst hm
+            refine ⟨n, m.at n, ⟨m, rfl, rfl⟩, fun z z' h1 h2 => ?_⟩
+            cases hu : m.at n with
+            | none =>
+              rw [hu] at h1 h2
+              replace h1 := (objShape_absent a o n).symm.trans h1
+              replace h2 := (objShape_absent b o n).symm.trans h2
+              have hq : ∀ {x : SlotMode S.sig}, x.isReq = true →
+                  absentOf o (some (mkField x .empty)) = none := fun {x} hx => by
+                cases x with
+                | req => rfl
+                | _ => exact nomatch hx
+              rcases hreq with hr | hr
+              · exact nomatch (hq hr).symm.trans h1
+              · exact nomatch (hq hr).symm.trans h2
+            | some u =>
+              rw [hu] at h1 h2
+              obtain ⟨p, y, hp, hy, -⟩ := h1; obtain ⟨q, y', hq, hy', -⟩ := h2
+              have := (objShape_holds (F := F) (md := md) (t := w)).under ⟨m, rfl, hu⟩
+              have := hE p q hp hq u (by omega)
+              rw [hy, hy'] at this; exact nomatch this
         rcases h with ⟨x, _, hr, hg⟩ | ⟨x, _, ⟨hx, hr⟩, hmw⟩
-        · have hab := htest _ _ hg
-          refine obj_apart_at F (n := x.1) ?_ (fun u hu => ?_) v hv
-          · rcases hr with hr | hr
-            · refine Or.inl (absent_of_req a _ ?_)
-              rw [slotAtG_mem a x]; exact hr
-            · exact Or.inr (absent_of_req b _ hr)
-          · rw [entry_slot dL a, entry_slot dR b, slotAtG_mem a x]
-            exact hab u hu
+        · refine key x.1 (hr.imp (fun h => by rw [slotAtG_mem a x]; exact h) id) fun p q hp hq => ?_
+          simp only [objShape, dif_pos x.2] at hp; cases hp
+          rw [objShape_row b hq] at hg; exact htest _ _ hg
         · have hxn : x.1 ∉ fs := by simpa using hx
-          refine obj_apart_at F (n := x.1) (Or.inr (absent_of_req b _ ?_)) (fun u hu => ?_) v hv
-          · rw [slotAtG_mem b x]; exact hr
-          · rw [entry_slot dL a, entry_slot dR b, slotAtG_mem b x]
-            unfold slotAtG
-            rw [dif_neg hxn]
-            match w, a, hmw with
-            | ⟨0, _⟩, _, _ => simp only [Graph.never]; rfl
-            | ⟨1, _⟩, a, hmw =>
-              exact htest _ _ hmw u hu
+          refine key x.1 (.inr (by rw [slotAtG_mem b x]; exact hr)) fun p q hp hq => ?_
+          simp only [objShape, dif_neg hxn] at hp
+          simp only [objShape, dif_pos x.2] at hq; cases hq
+          match w, a, p, hp, htest, hmw with
+          | ⟨0, _⟩, _, _, hp, _, _ => exact nomatch hp
+          | ⟨1, _⟩, _, _, hp, htest, hmw => cases hp; exact htest _ _ hmw
       · rfl
 
 /-! ### A graph term below the top -/
-
-omit [Leaf S.sig] [Shapes S] in
-/-- The codec of an open block is a value of the function of the block. -/
-theorem restOf_mem : ∀ (s : Fin 2) (f : Fin s → Mean.C S.sig) (c : Mean.C S.sig),
-    c ∈ rcOf (restOf s f) → ∃ p, f p = c
-  | ⟨0, _⟩, _, _, h => nomatch h
-  | ⟨1, _⟩, _, _, h => by cases h; exact ⟨_, rfl⟩
 
 omit [Leaf S.sig] [Shapes S] in
 /-- **An operation with no adapter keeps the top**: over arguments below the top, it is below the
     top. -/
 theorem sub_run [TopLaws S] {op : TOp S.sig} (hop : op.adapts = false) {a : op.Pos → Mean.C S.sig}
     (h : ∀ p, Sub (a p) (Syn.top (S := S))) : Sub (TOp.run τ op a) (Syn.top (S := S)) := by
+  have hs := TOp.shape τ op
   cases op with
   | prim g => exact TopLaws.ground g
   | opaq => exact fun _ _ _ h => h
   | never => exact sub_empty
-  | set =>
-    simp only [TOp.run]
-    split
-    · next L _ => exact L.sub_lift (h ())
-    · exact sub_empty
-  | list n s m =>
-    simp only [TOp.run]
-    split
-    · next L hL =>
-      refine sub_listCodec (fun _ => top_list L.p.into) (fun c hc => ?_) (fun c hc => ?_)
-        (fun c hc => ?_)
-      · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact h _
-      · obtain ⟨p, rfl⟩ := optOf_mem _ _ _ hc; exact h _
-      · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact h _
-    · exact sub_empty
+  | set | list _ _ _ | obj _ _ _ =>
+    rcases hs rfl with he | ⟨_, _, _, _, H, -, hf⟩
+    · rw [he]; exact sub_empty
+    · exact H.sub_id (fun o k v hm => nomatch hop.symm.trans (hf o k v hm).1) h
   | refine q qA => exact sub_trans (sub_refine2_self _ _ _) (h ())
   | held _ _ _ => exact nomatch hop
   | legacy => exact nomatch hop
-  | obj fs md w =>
-    simp only [TOp.run]
-    split
-    · next F hF =>
-      have hnf : noFill (⟨fs, fun x => mkField (md x) (a (.inl x))⟩ : MapOf _) = true :=
-        decide_eq_true fun x => by
-          simp only [TOp.adapts, List.any_eq_false] at hop
-          have hx := hop x (keyPos_complete fs x)
-          show (mkField (md x) (a (.inl x))).isFill = false
-          cases hm : md x with
-          | req => rfl
-          | opt => rfl
-          | fill _ => rw [hm] at hx; exact absurd rfl hx
-      refine sub_objectCodec (fun _ => top_map F.p.into) hnf (fun x => ?_) (fun c hc => ?_)
-      · rw [fieldCodec_mkField]; exact h _
-      · obtain ⟨p, rfl⟩ := restOf_mem _ _ _ hc; exact h _
-    · exact sub_empty
   | union m =>
     exact sub_altCodec (fun c hc => by obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc; exact h p) _
 
@@ -2357,48 +2192,6 @@ theorem LeK.union {k m : Nat} {a b : Fin m → Mean.C S.sig} {μ μ' : Option (M
   obtain ⟨p, hp⟩ := union_acc hA
   refine (select_isSome_attempt _ _ _).mpr ⟨b p, List.mem_ofFn.mpr ⟨p, rfl⟩, h p x hx hp⟩
 
-/-- A traversal over positions that accept more succeeds where the first traversal succeeds. -/
-theorem LeK.trav {k : Nat} : ∀ (row row' : List (Mean.C S.sig)) (xs : List (Mean.V (B := S.sig))),
-    List.Forall₂ (LeK (o := o) k) row row' → (∀ x ∈ xs, Mean.d (B := S.sig) x ≤ k) →
-      (traverse (fun cx : Mean.C S.sig × Mean.V (B := S.sig) => cx.1.f o cx.2) (row.zip xs)).isSome = true →
-        (traverse (fun cx : Mean.C S.sig × Mean.V (B := S.sig) => cx.1.f o cx.2) (row'.zip xs)).isSome = true
-  | [], [], _, .nil, _, h => h
-  | _ :: _, _ :: _, [], .cons _ _, _, h => h
-  | c :: cs, c' :: cs', x :: xs, .cons hc hcs, hd, h => by
-      rw [List.zip_cons_cons, traverse_cons_isSome, Bool.and_eq_true] at h ⊢
-      exact ⟨hc x (hd x List.mem_cons_self) h.1,
-        LeK.trav cs cs' xs hcs (fun y hy => hd y (List.mem_cons_of_mem _ hy)) h.2⟩
-
-/-- **A list over positions that accept more accepts more**, one depth down. -/
-theorem LeK.list (L : ListA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d) {k : Nat}
-    {pre pre' suf suf' : List (Mean.C S.sig)} {sp sp' : Option (Mean.C S.sig)}
-    (hp : List.Forall₂ (LeK (o := o) k) pre pre') (hs : Option.Rel (LeK (o := o) k) sp sp')
-    (hf : List.Forall₂ (LeK (o := o) k) suf suf') :
-    LeK (o := o) (k + 1) (listCodec L.toSummand pre sp suf) (listCodec L.toSummand pre' sp' suf') := by
-  intro v hv h
-  rw [listCodec_f] at h ⊢
-  cases hx : L.p.out v with
-  | none => rw [hx] at h; exact nomatch h
-  | some xs =>
-    rw [hx] at h
-    simp only [Option.bind_some, Option.isSome_map] at h ⊢
-    unfold alignL at h ⊢
-    have hr := slotsL_rel hp hs hf xs.length
-    cases h1 : slotsL pre sp suf xs.length with
-    | none => rw [h1] at h; exact nomatch h
-    | some row =>
-      rw [h1] at h hr
-      cases h2 : slotsL pre' sp' suf' xs.length with
-      | none => rw [h2] at hr; exact nomatch hr
-      | some row' =>
-        rw [h2] at hr
-        simp only [Option.map_some, Option.bind_some] at h ⊢
-        have hvx := L.p.into_out hx
-        refine LeK.trav row row' xs (by cases hr; assumption) (fun u hu => ?_) h
-        have := L.d_lt xs u hu
-        rw [← hvx] at this
-        omega
-
 omit [Sem S] in
 /-- An orientation has the caller side `false` and the stored side `true`, or the reverse. -/
 theorem orient_cases (o : Orient) : (o.c = false ∧ o.s = true) ∨ (o.c = true ∧ o.s = false) := by
@@ -2408,19 +2201,6 @@ theorem orient_cases (o : Orient) : (o.c = false ∧ o.s = true) ∨ (o.c = true
   · exact Or.inl ⟨rfl, rfl⟩
   · exact Or.inr ⟨rfl, rfl⟩
   · exact absurd rfl h
-
-/-- **A set over an element that accepts more accepts more**, one depth down: the set reads its
-    element below the depth of the set, and the monotonicity of the lift carries the inclusion. -/
-theorem LeK.set (L : SetF (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d) {k : Nat} {c c' : Mean.C S.sig} (h : LeK (o := o) k c c')
-    (hsub : Sub c' (Syn.top (S := S))) : LeK (o := o) (k + 1) (L.lift c) (L.lift c') := by
-  intro v hv hA
-  have hag : AgreeLe Mean.d (k + 1) (L.lift (trunc k c)) (L.lift c) := L.agree (trunc_agree k c)
-  have hA' : ((L.lift (trunc k c)).f o v).isSome = true := by rw [hag.f o v hv]; exact hA
-  refine L.lift_mono o hsub (fun w hw => ?_) v hA'
-  simp only [trunc] at hw
-  split at hw
-  · next hd => exact h w hd hw
-  · exact nomatch hw
 
 /-- **A `held` admits at an orientation only what its term at the caller side admits.** -/
 theorem held1_acc {s : Bool} {c P : Mean.C S.sig} {w : PairAt (Mean.V (B := S.sig))}
@@ -2526,65 +2306,28 @@ theorem LeK.refine_view {k : Nat} {c c' : Mean.C S.sig} {p : S.sig.P false} {pA 
       gate_true]
     exact hci
 
-/-- The entry codec of an object at a name is the declared codec, or the codec of the open block. -/
-theorem entryCodec_mk {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig}
-    (c : {x // x ∈ fs} → Mean.C S.sig) (rc : Option (Mean.C S.sig)) (key : String) :
-    entryCodec (⟨fs, fun x => mkField (md x) (c x)⟩ : MapOf _) rc key =
-      if h : key ∈ fs then some (c ⟨key, h⟩) else rc := by
-  unfold entryCodec
-  rcases Decidable.em (key ∈ fs) with h | h
-  · rw [MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨key, h⟩, dif_pos h]
-    simp only
-    cases md ⟨key, h⟩ <;> rfl
-  · rw [MapOf.at_none (m := ⟨fs, _⟩) h, dif_neg h]
-
-/-- **An object over slots that accept more accepts more**, one depth down. -/
-theorem LeK.obj (F : MapA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d) {k : Nat}
-    {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig} {w : Fin 2}
-    {c c' : {x // x ∈ fs} → Mean.C S.sig} {f f' : Fin w → Mean.C S.sig}
-    (hc : ∀ x, LeK (o := o) k (c x) (c' x)) (hf : ∀ p, LeK (o := o) k (f p) (f' p)) :
-    LeK (o := o) (k + 1) (objectCodec F.toSummand ⟨fs, fun x => mkField (md x) (c x)⟩ (restOf w f))
-      (objectCodec F.toSummand ⟨fs, fun x => mkField (SlotMode.view o (md x)) (c' x)⟩ (restOf w f')) := by
-  intro v hv hA
-  rw [objectCodec_f] at hA ⊢
-  cases hx : F.p.out v with
-  | none => rw [hx] at hA; exact nomatch hA
-  | some m =>
-    rw [hx] at hA
-    simp only [Option.bind_some, Option.isSome_map] at hA ⊢
-    obtain ⟨hAb, hEn⟩ := objAt_isSome.mp hA
-    refine objAt_isSome.mpr ⟨fun key hk hkm => ?_, fun key => ?_⟩
-    · have h1 := hAb key hk hkm
-      rw [MapOf.at_of_mem (m := ⟨fs, fun x => mkField (md x) (c x)⟩) ⟨key, hk⟩] at h1
-      rw [MapOf.at_of_mem (m := ⟨fs, fun x => mkField (SlotMode.view o (md x)) (c' x)⟩) ⟨key, hk⟩]
-      simp only at h1 ⊢
-      cases hm : md ⟨key, hk⟩ with
-      | req => rw [hm] at h1; exact nomatch h1
-      | opt => rfl
-      | fill v₀ =>
-        rw [hm] at h1
-        rcases orient_cases o with ⟨hoc, -⟩ | ⟨hoc, -⟩
-        · simp only [mkField, absentOf, hoc, cond_false] at h1; exact nomatch h1
-        · simp only [SlotMode.view, hoc, cond_true, mkField, absentOf]; rfl
-    · have h1 := hEn key
-      have hd := F.d_lt m key
-      rw [← F.p.into_out hx] at hd
-      rw [entryCodec_mk] at h1 ⊢
-      split at h1
-      · next hk =>
-        rw [dif_pos hk]
-        simp only [Option.bind_some] at h1 ⊢
-        exact hc _ _ (by omega) h1
-      · next hk =>
-        rw [dif_neg hk]
-        match w, f, f', hf, h1 with
-        | ⟨0, _⟩, _, _, _, h1 => exact nomatch h1
-        | ⟨1, _⟩, f, f', hf, h1 =>
-          simp only [restOf, rcOf, Option.bind_some] at h1 ⊢
-          exact hf _ _ (by omega) h1
-
 section Entries
 variable [TopLaws S] {N : Nat} (d : Closed S.sig N)
+
+omit [TopLaws S] in
+/-- The view of an object answers absence where the object answers absence. -/
+theorem objShape_view {F : MapA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d}
+    {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig} {t : Fin 2} (o' : Orient) (k : String)
+    (w : Option (Mean.V (B := S.sig))) (h : (objShape F fs md t).absent o' k = some w) :
+    ∃ w', (objShape F fs (fun x => SlotMode.view o' (md x)) t).absent o' k = some w' := by
+  simp only [objShape] at h ⊢
+  split at h
+  · next hk =>
+    rw [dif_pos hk]
+    cases hm : md ⟨k, hk⟩ with
+    | req => rw [hm] at h; exact nomatch h
+    | opt => exact ⟨none, rfl⟩
+    | fill v =>
+      rw [hm] at h; simp only [mkField, absentOf] at h
+      cases hc : o'.c with
+      | false => rw [hc] at h; exact nomatch h
+      | true => exact ⟨none, by simp only [SlotMode.view, hc, cond_true, mkField, absentOf]⟩
+  · next hk => rw [dif_neg hk]; exact ⟨none, rfl⟩
 
 /-- **One node of the view admits what the node admits**, from its arguments: at the depth of the
     node for a `keep` node and a wall, and one depth down for a container. -/
@@ -2641,9 +2384,10 @@ theorem node_le {op : TOp S.sig} {a : op.Pos → Graph S.sig N} {k : Nat}
       have hA' : ((TOp.run τ .set fun p => mng τ (Closed.toG τ d) (a p)).f o v).isSome = true := hA
       simp only [TOp.run] at hA' ⊢
       split at hA'
-      · next L _ =>
-        exact LeK.set L (hd k rfl rfl _) (sub_of_belowTop (Closed.viewToG τ o d)
-          (belowTop_viewG d.graph o _)) v hv hA'
+      · next F _ =>
+        exact (setShape_holds F).acc (setShape_holds F) (fun _ h => h) (fun _ w h => ⟨w, h⟩)
+          (fun _ p h => ⟨p, h, hd k rfl rfl p⟩) (fun _ p => sub_of_belowTop (Closed.viewToG τ o d)
+            (belowTop_viewG d.graph o _)) hv hA'
       · exact nomatch hA'
   | list n s m =>
     cases k with
@@ -2654,26 +2398,25 @@ theorem node_le {op : TOp S.sig} {a : op.Pos → Graph S.sig N} {k : Nat}
       have hA' : ((TOp.run τ (.list n s m) fun p => mng τ (Closed.toG τ d) (a p)).f o v).isSome = true := hA
       simp only [TOp.run] at hA' ⊢
       split at hA'
-      · next L hL =>
-        have hp := hd k rfl rfl
-        refine LeK.list L (forall₂_ofFn fun p => hp _) ?_ (forall₂_ofFn fun p => hp _) v hv hA'
-        match s with
-        | ⟨0, _⟩ => exact .none
-        | ⟨1, _⟩ => exact .some (hp _)
+      · next F _ =>
+        exact (listShape_holds (L := F)).acc (listShape_holds) (fun _ h => h) (fun _ w h => ⟨w, h⟩)
+          (fun _ p h => ⟨p, h, hd k rfl rfl p⟩) (fun _ p => sub_of_belowTop (Closed.viewToG τ o d)
+            (belowTop_viewG d.graph o _)) hv hA'
       · exact nomatch hA'
   | obj fs md w =>
     cases k with
     | zero => exact LeK.zero _ _
     | succ k =>
       intro v hv hA
-      show ((TOp.run τ (.obj fs (fun x => SlotMode.view o (md x)) w) fun p =>
-        mng τ (Closed.viewToG τ o d) (viewG d.graph o (a p))).f o v).isSome = true
+      show ((TOp.run τ (.obj fs (fun x => SlotMode.view o (md x)) w) fun p => mng τ (Closed.viewToG τ o d) (viewG d.graph o (a p))).f o v).isSome = true
       have hA' : ((TOp.run τ (.obj fs md w) fun p => mng τ (Closed.toG τ d) (a p)).f o v).isSome = true := hA
       simp only [TOp.run] at hA' ⊢
       split at hA'
-      · next F hF =>
-        have hp := hd k rfl rfl
-        exact LeK.obj F (fun x => hp (.inl x)) (fun q => hp (.inr q)) v hv hA'
+      · next F _ =>
+        exact (objShape_holds (F := F) (md := md)).acc
+          (objShape_holds (md := fun x => SlotMode.view o (md x))) (fun _ h => h) (objShape_view (md := md) o)
+          (fun _ p h => ⟨p, h, hd k rfl rfl p⟩) (fun _ p => sub_of_belowTop (Closed.viewToG τ o d)
+            (belowTop_viewG d.graph o _)) hv hA'
       · exact nomatch hA'
 
 omit [TopLaws S] in

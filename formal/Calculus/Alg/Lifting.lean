@@ -1,4 +1,4 @@
-import Calculus.Alg.Codec
+import Calculus.Alg.Relations
 
 /-!
 # The lifting of a relation through a container
@@ -74,6 +74,90 @@ theorem lift_div (hf : ∀ k u w w', R k u w → R k u w' → w = w') (h : D.lif
   lift_mono (fun k _ _ _ _ ⟨_, hr, _, hr', hs⟩ => hf k _ _ _ hr' hr ▸ hs)
     (lift_comp (lift_conv h) h' hy hz)
 
+/-- The lifting reads its data and its relation up to equivalence. -/
+theorem lift_iff (hφ : ∀ v, φ v ↔ ψ v) (h : ∀ k u w, R k u w ↔ S k u w) :
+    D.lift φ R x y ↔ D.lift ψ S x y := by simp only [lift, hφ, h]
+
+/-- **The elements on the presence lift**: each element of a datum is present. -/
+def present (D : Elems V V K) : Elems V (Option V) K where
+  dom := D.dom
+  elem k w x := ∃ u, w = some u ∧ D.elem k u x
+  ext hx hy h := D.ext hx hy fun k u =>
+    ⟨fun hu => let ⟨_, e, h'⟩ := (h k (some u)).1 ⟨u, rfl, hu⟩; Option.some.inj e ▸ h',
+      fun hu => let ⟨_, e, h'⟩ := (h k (some u)).2 ⟨u, rfl, hu⟩; Option.some.inj e ▸ h'⟩
+
+/-- The lifting on the presence lift is the lifting, where the relation of a present element is the
+    relation of the element. -/
+theorem lift_present {D : Elems V V K} {R : K → V → V → Prop} {R' : K → Option V → Option V → Prop}
+    (h : ∀ k u w', R' k (some u) w' ↔ ∃ w, R k u w ∧ w' = some w) :
+    D.lift φ R x y ↔ D.present.lift φ R' x y := by
+  constructor
+  · rintro ⟨h0, h1, h2⟩
+    refine ⟨h0, ?_, ?_⟩
+    · rintro k _ ⟨u, rfl, hu⟩; obtain ⟨w, hw, hr⟩ := h1 k u hu
+      exact ⟨_, ⟨w, rfl, hw⟩, (h k u _).2 ⟨w, hr, rfl⟩⟩
+    · rintro k _ ⟨w, rfl, hw⟩; obtain ⟨u, hu, hr⟩ := h2 k w hw
+      exact ⟨_, ⟨u, rfl, hu⟩, (h k u _).2 ⟨w, hr, rfl⟩⟩
+  · rintro ⟨h0, h1, h2⟩
+    refine ⟨h0, fun k u hu => ?_, fun k w hw => ?_⟩
+    · obtain ⟨_, ⟨w, rfl, hw⟩, hr⟩ := h1 k _ ⟨u, rfl, hu⟩
+      obtain ⟨_, hr', e⟩ := (h k u _).1 hr; cases e; exact ⟨w, hw, hr'⟩
+    · obtain ⟨_, ⟨u, rfl, hu⟩, hr⟩ := h2 k _ ⟨w, rfl, hw⟩
+      obtain ⟨_, hr', e⟩ := (h k u _).1 hr; cases e; exact ⟨u, hu, hr'⟩
+
 end Elems
+
+/-! ## A codec that is a lifting
+
+Each law of a former is an inequation of relations: the converse, the composite, the order and the
+identity build it. The lifting keeps each of these, so one proof serves each former. -/
+
+section IsLift
+variable {V M W K : Type} {D : Elems V W K} {φ ψ : V → Prop}
+  {R S : Orient → K → W → W → Prop} {c d : Codec V M}
+
+/-- **The codec is a lifting**: its graph at each orientation is the lifting of a family of
+    relations on the elements. -/
+def IsLift (D : Elems V W K) (φ : V → Prop) (R : Orient → K → W → W → Prop) (c : Codec V M) : Prop :=
+  ∀ o x y, c.f o x = some y ↔ D.lift φ (R o) x y
+
+/-- **The existence half**: the codec answers where the relation answers at each element. -/
+def Total (D : Elems V W K) (φ : V → Prop) (R : Orient → K → W → W → Prop) (c : Codec V M) : Prop :=
+  ∀ o x, D.dom x → φ x → (∀ k u, D.elem k u x → ∃ w, R o k u w) → (c.f o x).isSome = true
+
+/-- Two liftings agree where the two relations at each index give one answer. -/
+theorem IsLift.agree {o : Orient} (hc : IsLift D φ R c) (hd : IsLift D ψ S d)
+    (h : ∀ k u w w', R o k u w → S o k u w' → w = w') : Agree o c d := fun x y z hy hz =>
+  Elems.lift_id (φ := fun _ => True) (Elems.lift_mono (fun k _ _ _ _ ⟨_, hr, hs⟩ => h k _ _ _ hr hs)
+    (Elems.lift_comp (Elems.lift_conv ((hc o x y).1 hy)) ((hd o x z).1 hz) trivial trivial))
+
+/-- A lifting at one orientation inverts the lifting at another where each relation does. -/
+theorem IsLift.back {o o' : Orient} (hc : IsLift D φ R c) (h : ∀ k u w, R o k u w → R o' k w u)
+    {x y : V} (hxy : c.f o x = some y) : c.f o' y = some x :=
+  (hc o' y x).2 (Elems.lift_mono (fun k _ _ _ _ => h k _ _) (Elems.lift_conv ((hc o x y).1 hxy)))
+
+/-- A lifting of relations below the identity is below the identity. -/
+theorem IsLift.sub_id (hc : IsLift D φ R c) (h : ∀ o k u w, R o k u w → u = w) : Sub c idCodec :=
+  fun o x y hxy => congrArg some
+    (Elems.lift_id (Elems.lift_mono (fun k u w _ _ => h o k u w) ((hc o x y).1 hxy)))
+
+/-- **The migration of a lifting is the lifting of the composite**, where the read succeeds at a
+    datum that the composite relates. -/
+theorem IsLift.mig (hc : IsLift D φ R c)
+    (hf : ∀ k u w w', R .dual k u w → R .dual k u w' → w = w') {a b : V}
+    (hr : D.lift φ (fun k u w => ∃ v, R .dual k u v ∧ R .host k v w) a b → (c.p a).isSome) :
+    c.mig a = some b ↔ D.lift φ (fun k u w => ∃ v, R .dual k u v ∧ R .host k v w) a b := by
+  constructor
+  · intro h
+    obtain ⟨t, hp, he⟩ := Codec.mig_eq_some.mp h
+    have h1 := (hc _ _ _).1 hp
+    have h2 := (hc _ _ _).1 he
+    exact Elems.lift_comp h1 h2 h1.1.1.2 h2.1.2.2
+  · intro h
+    obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp (hr h)
+    have h1 := (hc _ _ _).1 ht
+    exact Codec.mig_of ht ((hc _ _ _).2 (Elems.lift_div hf h1 h h1.1.2.2 h.1.2.2))
+
+end IsLift
 
 end Calculus.Alg

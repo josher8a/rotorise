@@ -29,9 +29,6 @@ namespace AgreeLe
 
 variable {depth} {d : Nat} {c₁ c₂ c₃ : Codec V M}
 
-/-- Agreement from agreement at each orientation. -/
-theorem ofF (h : ∀ o x, depth x ≤ d → c₁.f o x = c₂.f o x) : AgreeLe depth d c₁ c₂ := ⟨h⟩
-
 /-- A codec agrees with itself at every depth. -/
 theorem refl (d : Nat) (c : Codec V M) : AgreeLe depth d c c := ⟨fun _ _ _ => rfl⟩
 
@@ -106,115 +103,15 @@ theorem agreeLe_refine2 {d : Nat} {c₁ c₂ : Codec V M} (h : AgreeLe depth d c
     AgreeLe depth d (refine2 c₁ qV qA) (refine2 c₂ qV qA) :=
   ⟨fun o x hx => by simp only [refine2, h.f o x hx]⟩
 
-/-- A row of codecs that agree below `d`, zipped with inputs no deeper than `d`, traverses to
-    one answer. -/
-theorem traverse_zip_congr {α β : Type} {d : Nat} {run : Codec V M → α → Option β}
-    {dx : α → Nat}
-    (hrun : ∀ c₁ c₂ x, AgreeLe depth d c₁ c₂ → dx x ≤ d → run c₁ x = run c₂ x) :
-    ∀ {ds₁ ds₂ : List (Codec V M)} (xs : List α), List.Forall₂ (AgreeLe depth d) ds₁ ds₂ →
-      (∀ x ∈ xs, dx x ≤ d) →
-      traverse (fun cx => run cx.1 cx.2) (ds₁.zip xs)
-        = traverse (fun cx => run cx.1 cx.2) (ds₂.zip xs)
-  | _, _, [], .nil, _ => rfl
-  | _, _, [], .cons _ _, _ => rfl
-  | _, _, _ :: _, .nil, _ => rfl
-  | _, _, x :: xs, .cons hc hcs, hx => by
-      simp only [List.zip_cons_cons, traverse_cons]
-      rw [hrun _ _ x hc (hx x List.mem_cons_self),
-        traverse_zip_congr hrun xs hcs fun y hy => hx y (List.mem_cons_of_mem _ hy)]
-
-/-- …and so does a row that the shape may refuse, when both rows refuse together. -/
-theorem traverse_row_congr {α β : Type} {d : Nat} {run : Codec V M → α → Option β}
-    {dx : α → Nat}
-    (hrun : ∀ c₁ c₂ x, AgreeLe depth d c₁ c₂ → dx x ≤ d → run c₁ x = run c₂ x)
-    (xs : List α) (hx : ∀ x ∈ xs, dx x ≤ d) :
-    ∀ {r₁ r₂ : Option (List (Codec V M))}, Option.Rel (List.Forall₂ (AgreeLe depth d)) r₁ r₂ →
-      (r₁.map (·.zip xs)).bind (traverse fun cx => run cx.1 cx.2)
-        = (r₂.map (·.zip xs)).bind (traverse fun cx => run cx.1 cx.2)
-  | _, _, .none => rfl
-  | _, _, .some h => traverse_zip_congr hrun xs h hx
-
-/-- A `list` reads each element one layer down, so it turns agreement below `d` into agreement
-    below `d + 1`. The universe supplies the depth of its list prism. -/
-theorem agreeLe_listCodec {sL : Summand (List V) V M member}
-    (hd : ∀ vs, ∀ x ∈ vs, depth x + 1 ≤ depth (sL.p.into vs)) {d : Nat}
-    {pre₁ pre₂ suf₁ suf₂ : List (Codec V M)} {sp₁ sp₂ : Option (Codec V M)}
-    (hpre : List.Forall₂ (AgreeLe depth d) pre₁ pre₂) (hsp : Option.Rel (AgreeLe depth d) sp₁ sp₂)
-    (hsuf : List.Forall₂ (AgreeLe depth d) suf₁ suf₂) :
-    AgreeLe depth (d + 1) (listCodec sL pre₁ sp₁ suf₁)
-      (listCodec sL pre₂ sp₂ suf₂) := by
-  refine .ofF fun o v hv => ?_
-  show ((sL.p.out v).bind _).map sL.p.into = ((sL.p.out v).bind _).map sL.p.into
-  cases h : sL.p.out v with
-  | none => rfl
-  | some vs =>
-    have hvv := sL.p.into_out h
-    simp only [Option.bind_some, alignL]
-    exact congrArg (Option.map sL.p.into) (traverse_row_congr (fun _ _ x hc hx => hc.f o x hx) vs
-      (fun x hx => by have := hd vs x hx; rw [← hvv] at this; omega)
-      (slotsL_rel hpre hsp hsuf vs.length))
-
-/-! ### Objects
-
-An object reads its entry codecs at the entries of a map, one layer below the map. A slot's
-behavior at absence reads the shape of its field and never its codec, so two tables of one shape
-act alike at absence. -/
-
-section ObjectAgree
-variable {R : Codec V M → Codec V M → Prop} {keys : Finset String}
-  {F₁ F₂ : {k // k ∈ keys} → FieldSem V M}
-
-/-- A lookup in two tables of one key set is related where the fields are. -/
-theorem mapOf_at_rel (hF : ∀ k, FieldSem.Rel R (F₁ k) (F₂ k)) (k : String) :
-    Option.Rel (FieldSem.Rel R) ((⟨keys, F₁⟩ : MapOf (FieldSem V M)).at k)
-      ((⟨keys, F₂⟩ : MapOf (FieldSem V M)).at k) := by
-  unfold MapOf.at
-  split
-  · exact .some (hF _)
-  · exact .none
-
-/-- The codec an entry goes through is related where the table and the rest codec are. -/
-theorem entryCodec_rel {rc₁ rc₂ : Option (Codec V M)} (hr : Option.Rel R rc₁ rc₂) :
-    ∀ {o₁ o₂ : Option (FieldSem V M)}, Option.Rel (FieldSem.Rel R) o₁ o₂ →
-      Option.Rel R (match o₁ with | some fs => some fs.codec | none => rc₁)
-        (match o₂ with | some fs => some fs.codec | none => rc₂)
-  | _, _, .none => hr
-  | _, _, .some h => .some h.codec
-
-end ObjectAgree
-
-/-- An object reads each entry one layer below the map, so it turns agreement below `d` into
-    agreement below `d + 1`. The universe supplies the depth of its keyed-map prism. -/
-theorem agreeLe_objectCodec {sM : Summand (MapOf V) V M member}
-    (hd : ∀ (m : MapOf V) k, depth (m.get k) + 1 ≤ depth (sM.p.into m)) {d : Nat}
-    {keys : Finset String} {F₁ F₂ : {k // k ∈ keys} → FieldSem V M}
-    {r₁ r₂ : RestSem V M} (hF : ∀ k, FieldSem.Rel (AgreeLe depth d) (F₁ k) (F₂ k))
-    (hr : RestSem.Rel (AgreeLe depth d) r₁ r₂) :
-    AgreeLe depth (d + 1) (objectCodec sM ⟨keys, F₁⟩ r₁)
-      (objectCodec sM ⟨keys, F₂⟩ r₂) := by
-  have hent : ∀ k, Option.Rel (AgreeLe depth d) (entryCodec ⟨keys, F₁⟩ (rcOf r₁) k)
-      (entryCodec ⟨keys, F₂⟩ (rcOf r₂) k) := fun k => entryCodec_rel hr.rcOf (mapOf_at_rel hF k)
-  have hbind : ∀ {α β : Type} (run : Codec V M → α → Option β) (x : α),
-      (∀ c₁ c₂, AgreeLe depth d c₁ c₂ → run c₁ x = run c₂ x) → ∀ k,
-      (entryCodec ⟨keys, F₁⟩ (rcOf r₁) k).bind (run · x)
-        = (entryCodec ⟨keys, F₂⟩ (rcOf r₂) k).bind (run · x) := fun run x hrun k =>
-    optionRel_bind (fun _ _ h => hrun _ _ h) (hent k)
-  unfold objectCodec
-  refine .ofF fun o v hv => ?_
-  show ((sM.p.out v).bind _).map sM.p.into = ((sM.p.out v).bind _).map sM.p.into
-  cases h : sM.p.out v with
-  | none => rfl
-  | some m =>
-    have hvv := sM.p.into_out h
-    refine congrArg (Option.map sM.p.into) ?_
-    simp only [Option.bind_some, objAt]
-    refine objP_congr fun k _ => ?_
-    rcases Decidable.em (k ∈ m.keys) with hk | hk
-    · rw [MapOf.at_of_mem ⟨k, hk⟩]
-      exact congrArg (Option.map some) (hbind (·.f o ·) (m.get ⟨k, hk⟩) (fun _ _ h => h.f o _ (by
-        have := hd m ⟨k, hk⟩; rw [← hvv] at this; omega)) k)
-    · rw [MapOf.at_none hk]
-      exact absentOf_rel o (mapOf_at_rel hF k)
+/-- **A lifting agrees with a lifting below a depth** where the two relations are one relation at
+    each element of a datum below the depth. -/
+theorem IsLift.agreeLe {W K : Type} {D : Elems V W K} {φ : V → Prop}
+    {R S : Orient → K → W → W → Prop} {c d : Codec V M} {n : Nat} {Q : W → Prop}
+    (hc : IsLift D φ R c) (hd : IsLift D φ S d) (hQ : ∀ k u x, D.elem k u x → depth x ≤ n → Q u)
+    (h : ∀ o k u w, Q u → (R o k u w ↔ S o k u w)) : AgreeLe depth n c d :=
+  ⟨fun o x hx => Option.ext fun y => (hc o x y).trans (Iff.trans
+    ⟨Elems.lift_mono fun k u w hu _ => (h o k u w (hQ k u x hu hx)).1,
+      Elems.lift_mono fun k u w hu _ => (h o k u w (hQ k u x hu hx)).2⟩ (hd o x y).symm)⟩
 
 /-! ## The stage-local form
 
@@ -326,99 +223,6 @@ theorem extendRead_sloc {n : Nat} {c : Codec V M} (hs : SLoc depth n c) (r : V �
   · exact hs x t hx ht h
   · exact hw
 
-/-- **A `list` moves the stage-local form one layer up**: the form below `n` at each position gives
-    the form below `n + 1` at the list. The universe supplies the depth of its list prism. -/
-theorem list_sloc {sL : Summand (List V) V M member}
-    (hd : ∀ vs, ∀ x ∈ vs, depth x + 1 ≤ depth (sL.p.into vs)) {n : Nat}
-    {pre : List (Codec V M)} {sp : Option (Codec V M)} {suf : List (Codec V M)}
-    (hpre : ∀ c ∈ pre, SLoc depth n c) (hsp : ∀ c ∈ sp, SLoc depth n c)
-    (hsuf : ∀ c ∈ suf, SLoc depth n c) :
-    SLoc depth (n + 1) (listCodec sL pre sp suf) := by
-  intro X T hX hT h
-  obtain ⟨xs, ys, hxs, hF, rfl⟩ := carried_f.mp h
-  have hXe : X = sL.p.into xs := sL.p.into_out hxs
-  show ((listCodec sL pre sp suf).f Orient.host (sL.p.into ys)).isSome = true
-  simp only [listCodec, carriedCodec, sL.p.out_into, Option.bind_some, Option.isSome_map]
-  obtain ⟨ps, hal, htr⟩ := Option.bind_eq_some_iff.mp hF
-  obtain ⟨ds, hs, hlen, rfl⟩ := alignL_eq_some.mp hal
-  have hn : ys.length = xs.length := by
-    rw [← traverse_length _ _ htr, List.length_zip, hlen, Nat.min_self]
-  rw [alignL_of_slotsL hs hn, Option.bind_some]
-  exact traverse_isSome_of_all fun _ hp =>
-    let ⟨_, _, hw⟩ := (row_flip (R := fun c a v => c.p a = some v)
-      (S := fun c v _ => (c.e v).isSome = true) (Q := (· ∈ ds)) (P := (depth · ≤ n))
-      (P' := (depth · ≤ n)) (fun c hc a v ha hp hv => slotsL_all hpre hsp hsuf hs c hc a v ha hv hp)
-      ds xs ys (fun _ h => h) (fun a ha => by have := hd xs a ha; rw [← hXe] at this; omega)
-      (fun v hv => by have := hd ys v hv; omega) hlen (traverse_eq_some.mp htr)).mem_left hp
-    hw
-
-/-- **The typing of a fill at a grade**: the codec of each fill slot writes the constant of the
-    slot, where the constant has depth at most `k`. -/
-def FillWritesLe (depth : V → Nat) (k : Nat) (sems : MapOf (FieldSem V M)) : Prop :=
-  ∀ key c v, sems.at key = some (.fill c v) → depth v ≤ k → (c.e v).isSome = true
-
-/-- **An object moves the stage-local form one layer up**: the form below `n` at each slot, and
-    the typing of a fill below `n`, give the form below `n + 1` at the object. The universe
-    supplies the depth of its keyed-map prism. -/
-theorem object_sloc {sM : Summand (MapOf V) V M member}
-    (hd : ∀ (m : MapOf V) k, depth (m.get k) + 1 ≤ depth (sM.p.into m)) {n : Nat}
-    {sems : MapOf (FieldSem V M)} {r : RestSem V M}
-    (hF : ∀ k fs, sems.at k = some fs → SLoc depth n fs.codec)
-    (hr : ∀ c, r = .codec c → SLoc depth n c)
-    (hW : FillWritesLe depth n sems) :
-    SLoc depth (n + 1) (objectCodec sM sems r) := by
-  have hat : ∀ {m : MapOf V} {k : String} {w : V}, m.at k = some w →
-      depth w + 1 ≤ depth (sM.p.into m) := fun h => by
-    obtain ⟨hk, rfl⟩ := MapOf.at_eq_some.mp h
-    exact hd _ ⟨_, hk⟩
-  have hent : ∀ k c, entryCodec sems (rcOf r) k = some c → SLoc depth n c := by
-    intro k c h
-    cases hs : sems.at k with
-    | some fs =>
-      simp only [entryCodec, hs, Option.some.injEq] at h
-      subst h; exact hF k fs hs
-    | none =>
-      simp only [entryCodec, hs] at h
-      cases r with
-      | refuse => cases h
-      | codec b =>
-        simp only [rcOf, Option.some.injEq] at h
-        subst h; exact hr _ rfl
-  intro x t hx ht h
-  obtain ⟨q, p, hq, hE, rfl⟩ := carried_f.mp h
-  have hxq : sM.p.into q = x := (sM.p.into_out hq).symm
-  show ((objectCodec sM sems r).f Orient.host (sM.p.into p)).isSome = true
-  simp only [objectCodec, objectCodecCore, carriedCodec, sM.p.out_into, Option.bind_some,
-    Option.isSome_map]
-  refine objP_isSome fun k _ => ?_
-  have hk := objAt_at hE k
-  rcases (q.at k).eq_none_or_eq_some with hqk | ⟨a, hqk⟩ <;> rw [hqk] at hk
-  · simp only [liftTable] at hk
-    cases hs : sems.at k with
-    | none =>
-      rw [hs] at hk
-      simp only [absentOf, Option.some.injEq] at hk
-      rw [← hk]; simp [liftTable, hs, absentOf]
-    | some fs =>
-      rw [hs] at hk
-      rcases fs with c | c | ⟨c, v⟩
-      · simp [absentOf] at hk
-      · simp only [absentOf, Option.some.injEq] at hk
-        rw [← hk]; simp [liftTable, hs, absentOf]
-      · have hv : some v = p.at k := Option.some.inj (hk : some (some v) = some (p.at k))
-        have hdv := hat hv.symm
-        rw [← hv]
-        simp only [liftTable, entryCodec, hs, FieldSem.codec, Option.bind_some, Option.isSome_map]
-        exact hW k c v hs (by omega)
-  · simp only [liftTable, Option.map_eq_some_iff] at hk
-    obtain ⟨w, hw, hpw⟩ := hk
-    obtain ⟨c, hc, hcw⟩ := Option.bind_eq_some_iff.mp hw
-    have hda : depth a + 1 ≤ depth x := hxq ▸ hat hqk
-    have hdw : depth w + 1 ≤ depth (sM.p.into p) := hat hpw.symm
-    rw [← hpw]
-    simp only [liftTable, hc, Option.bind_some, Option.isSome_map]
-    exact hent k c hc a w (by omega) (by omega) hcw
-
 /-! ## The invariant of each former
 
 Each former keeps the invariant at the grade of its children, and a container moves the grade one
@@ -460,34 +264,5 @@ theorem LawfulLe.altCodec {n : Nat} {os : List (Codec V M)} {μA : Option M}
     exact (select_eq_join hd a v).2 ⟨c, hc, (h c hc).retract hce⟩
   writes hμ _ _ he := let ⟨c, hc, _, hce⟩ := altCodec_admits he; hW _ hμ c hc _ _ hce
   sloc := union_sloc μA fun c hc => (h c hc).sloc
-
-/-- **A `list` moves the invariant one layer up.** The universe supplies the depth of its list
-    prism, so the core law of a list over any summand keeps its own proof. -/
-theorem LawfulLe.listCodec {sL : Summand (List V) V M member}
-    (hd : ∀ vs, ∀ x ∈ vs, depth x + 1 ≤ depth (sL.p.into vs)) {n : Nat}
-    {pre : List (Codec V M)} {sp : Option (Codec V M)} {suf : List (Codec V M)}
-    (hpre : ∀ c ∈ pre, LawfulLe member depth n c) (hsp : ∀ c ∈ sp, LawfulLe member depth n c)
-    (hsuf : ∀ c ∈ suf, LawfulLe member depth n c) :
-    LawfulLe member depth (n + 1) (listCodec sL pre sp suf) where
-  retract := carried_retract (list_retract (fun c h _ _ => (hpre c h).retract)
-    (fun c h _ _ => (hsp c h).retract) (fun c h _ _ => (hsuf c h).retract))
-  writes := carried_writes
-  sloc := list_sloc hd (fun c h => (hpre c h).sloc) (fun c h => (hsp c h).sloc)
-    (fun c h => (hsuf c h).sloc)
-
-/-- **An object moves the invariant one layer up**, where the codec of each fill slot writes the
-    constant of the slot below the grade. The universe supplies the depth of its keyed-map prism, so
-    the core law of an object over any summand keeps its own proof. -/
-theorem LawfulLe.objectCodec {sM : Summand (MapOf V) V M member}
-    (hd : ∀ (m : MapOf V) k, depth (m.get k) + 1 ≤ depth (sM.p.into m)) {n : Nat}
-    {sems : MapOf (FieldSem V M)} {r : RestSem V M}
-    (hF : ∀ k, LawfulLe member depth n (sems.2 k).codec)
-    (hr : ∀ c, r = .codec c → LawfulLe member depth n c) (hW : FillWritesLe depth n sems) :
-    LawfulLe member depth (n + 1) (objectCodec sM sems r) where
-  retract := carried_retract (objAt_retract (fun k _ _ h => (hF k).retract h)
-    fun c hc _ _ h => (hr c hc).retract h)
-  writes := carried_writes
-  sloc := object_sloc hd (fun _ _ h => MapOf.at_forall (Q := fun fs => SLoc depth n fs.codec)
-    (fun k => (hF k).sloc) h) (fun c hc => (hr c hc).sloc) hW
 
 end Calculus.Alg

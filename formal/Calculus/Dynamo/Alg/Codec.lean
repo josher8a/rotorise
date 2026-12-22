@@ -36,7 +36,7 @@ abbrev LawfulCore := Alg.LawfulCore (V := Value) Attr.member
    caller reaches by field notation get an alias. Field notation reaches the others through the
    abbreviation. -/
 export Alg (Can IsoCancels Carrier Ctor through_p refine2_f length_le_one_of_pairwise_false
-  AdmitsAtMostOne select altCodec select_admits carrier_restrict funImage funImage_eq Sub
+  AdmitsAtMostOne select altCodec select_admits carrier_restrict Sub
   sub_restrict_self lawful_altCodec)
 
 namespace Codec

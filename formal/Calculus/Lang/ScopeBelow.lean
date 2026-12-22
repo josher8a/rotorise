@@ -16,7 +16,7 @@ fuel answers `false`.
 A set is below a set where the left element is below the right element, and the right element
 reaches no adapter (`famSetS`). The lift of a set is not monotone in its element at DynamoDB:
 an element codec outside the top can send two elements of one set to two kinds of set. A set over
-a restriction of the top is monotone (`SetF.lift_mono`), so the row reads `belowTop`. A list is
+a restriction of the top is monotone (`set_below`), so the row reads `belowTop`. A list is
 below a list where the right shape writes each length that the left shape writes, and each pair of
 positions at a common length is below (`listLeG`).
 
@@ -596,42 +596,11 @@ theorem set_below {c c' : Mean.C S.sig} (hsub : Sub c' (Syn.top (S := S)))
       ((TOp.run τ .set fun _ => c').f o v).isSome = true := by
   simp only [TOp.run]
   split
-  · next L _ => exact L.lift_mono o hsub h
+  · next L _ =>
+    exact fun v => (setShape_holds L).acc (setShape_holds L) (n := Mean.d (B := S.sig) v) (a := fun _ => c)
+      (b := fun _ => c') (fun _ h => h) (fun _ w h => ⟨w, h⟩) (fun _ p hp => ⟨p, hp, fun w _ => h w⟩)
+      (fun _ _ => hsub) (Nat.le_succ _)
   · exact fun _ hv => nomatch hv
-
-/-- **A list codec below another**: where, at each length that the left shape writes, the right
-    shape writes a row whose positions accept what the left positions accept, the right list
-    accepts each list that the left list accepts. -/
-theorem listCodec_below (L : ListA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d)
-    {pre suf pre' suf' : List (Mean.C S.sig)} {sp sp' : Option (Mean.C S.sig)}
-    (h : ∀ k r₁, rowOfG pre sp suf k = some r₁ →
-      ∃ r₂, rowOfG pre' sp' suf' k = some r₂ ∧
-        List.Forall₂ (fun c c' => ∀ w, (c.f o w).isSome = true → (c'.f o w).isSome = true)
-          r₁ r₂) :
-    ∀ v, ((listCodec L.toSummand pre sp suf).f o v).isSome = true →
-      ((listCodec L.toSummand pre' sp' suf').f o v).isSome = true := by
-  intro v hv
-  rw [listCodec_f] at hv ⊢
-  cases hx : L.p.out v with
-  | none => rw [hx] at hv; exact nomatch hv
-  | some xs =>
-    rw [hx] at hv
-    simp only [Option.bind_some, Option.isSome_map] at hv ⊢
-    unfold alignL at hv ⊢
-    rw [slotsL_eq_rowOfG] at hv ⊢
-    cases h1 : rowOfG pre sp suf xs.length with
-    | none => rw [h1] at hv; exact nomatch hv
-    | some row =>
-      rw [h1] at hv
-      obtain ⟨row', h2, hF⟩ := h _ _ h1
-      rw [h2]
-      simp only [Option.map_some, Option.bind_some] at hv ⊢
-      have hvx := L.p.into_out hx
-      refine LeK.trav (k := Mean.d (B := S.sig) v) row row' xs (hF.imp fun _ _ H u _ => H u)
-        (fun u hu => ?_) hv
-      have := L.d_lt xs u hu
-      rw [← hvx] at this
-      omega
 
 /-- **A list below another**: where, at each length that the left list writes, the right list
     writes a row whose positions accept what the left positions accept, the right list accepts
@@ -645,9 +614,27 @@ theorem list_below {n m n' m' : Nat} {s s' : Fin 2}
           r₁ r₂) :
     ∀ v, ((TOp.run τ (.list n s m) a).f o v).isSome = true →
       ((TOp.run τ (.list n' s' m') b).f o v).isSome = true := by
+  have key : ∀ l r, listRow (B := S.sig) n s m l = some r → ∃ r', listRow (B := S.sig) n' s' m' l = some r' ∧
+      List.Forall₂ (fun c c' : Mean.C S.sig => ∀ w, (c.f o w).isSome = true → (c'.f o w).isSome = true)
+        (r.map a) (r'.map b) := fun l r hr => by
+    obtain ⟨r₂, h2, hF⟩ := h l (r.map a) ((rowOfG_listPartsX a l).trans (congrArg _ hr))
+    rw [rowOfG_listPartsX] at h2
+    obtain ⟨r', h', rfl⟩ := Option.map_eq_some_iff.mp h2
+    exact ⟨r', h', hF⟩
   simp only [TOp.run]
   split
-  · next L _ => exact listCodec_below L h
+  · next L _ =>
+    refine fun v => (listShape_holds (L := L)).acc listShape_holds (n := Mean.d (B := S.sig) v)
+      (fun _ ⟨xs, r, hv, hr⟩ => let ⟨r', h', _⟩ := key _ _ hr; ⟨xs, r', hv, h'⟩) (fun _ w h => ⟨w, h⟩)
+      (fun k p hp => ?_) (fun hh => hh.elim) (Nat.le_succ _)
+    obtain ⟨r, hr, hp⟩ := Option.bind_eq_some_iff.mp hp
+    obtain ⟨r', h', hF⟩ := key _ _ hr
+    obtain ⟨hl, hi⟩ := (forall₂_idx _ _).1 hF
+    simp only [List.length_map] at hl
+    obtain ⟨hlt, -⟩ := List.getElem?_eq_some_iff.mp hp
+    have hq := List.getElem?_eq_getElem (l := r') (i := k.2) (hl ▸ hlt)
+    exact ⟨_, Option.bind_eq_some_iff.mpr ⟨r', h', hq⟩, fun w _ =>
+      hi k.2 _ _ (by rw [List.getElem?_map, hp]; rfl) (by rw [List.getElem?_map, hq]; rfl) w⟩
   · exact fun _ hv => nomatch hv
 
 omit [Sem S] in

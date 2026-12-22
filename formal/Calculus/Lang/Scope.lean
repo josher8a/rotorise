@@ -264,66 +264,6 @@ theorem forall₂_ofFn {X Y : Type} {R : X → Y → Prop} :
       rw [List.ofFn_succ, List.ofFn_succ]
       exact .cons (h 0) (forall₂_ofFn fun p => h p.succ)
 
-/-- A relation of two codecs relates the two fields of one slot mode. -/
-theorem mkField_rel {R : Mean.C B → Mean.C B → Prop} (s : SlotMode B) {c₁ c₂ : Mean.C B}
-    (h : R c₁ c₂) : FieldSem.Rel R (mkField s c₁) (mkField s c₂) := by
-  cases s with
-  | req => exact h
-  | opt => exact h
-  | fill v => exact ⟨h, rfl⟩
-
-/-- **The algebra keeps agreement at `keep`, and adds one layer at `down`.** -/
-theorem TStep_lawful : (TStep τ).Lawful (Mean.d (B := B)) where
-  keep o hk d a₁ a₂ h := by
-    cases o with
-    | prim g => exact AgreeLe.refl _ _
-    | opaq => exact AgreeLe.refl _ _
-    | never => exact AgreeLe.refl _ _
-    | refine p pA => exact agreeLe_refine2 (h _) _ _
-    | union m =>
-      show AgreeLe _ _ (TOp.run τ (.union m) a₁) (TOp.run τ (.union m) a₂)
-      exact agreeLe_altCodec _ _ (forall₂_ofFn h)
-    | set => exact nomatch hk
-    | list _ _ _ => exact nomatch hk
-    | held _ _ _ => exact nomatch hk
-    | legacy => exact nomatch hk
-    | obj _ _ _ => exact nomatch hk
-  down o hk d a₁ a₂ h := by
-    cases o with
-    | set =>
-      show AgreeLe _ _ (TOp.run τ .set a₁) (TOp.run τ .set a₂)
-      simp only [TOp.run]
-      cases Mean.set (B := B) with
-      | none => exact AgreeLe.refl _ _
-      | some L => exact L.agree (h _)
-    | list n s c =>
-      show AgreeLe _ _ (TOp.run τ (.list n s c) a₁) (TOp.run τ (.list n s c) a₂)
-      simp only [TOp.run]
-      cases Mean.list (B := B) with
-      | none => exact AgreeLe.refl _ _
-      | some L =>
-        refine agreeLe_listCodec L.d_lt (forall₂_ofFn fun p => h _) ?_ (forall₂_ofFn fun p => h _)
-        match s with
-        | ⟨0, _⟩ => exact .none
-        | ⟨1, _⟩ => exact .some (h _)
-    | prim g => exact nomatch hk
-    | opaq => exact nomatch hk
-    | never => exact nomatch hk
-    | refine p pA => exact nomatch hk
-    | union m => exact nomatch hk
-    | held _ _ _ => exact nomatch hk
-    | legacy => exact nomatch hk
-    | obj fs md w =>
-      show AgreeLe _ _ (TOp.run τ (.obj fs md w) a₁) (TOp.run τ (.obj fs md w) a₂)
-      simp only [TOp.run]
-      cases Mean.map (B := B) with
-      | none => exact AgreeLe.refl _ _
-      | some F =>
-        refine agreeLe_objectCodec F.d_lt (fun k => mkField_rel _ (h _)) ?_
-        match w with
-        | ⟨0, _⟩ => trivial
-        | ⟨1, _⟩ => exact h _
-
 end Laws
 
 /-! ## The union is flat -/

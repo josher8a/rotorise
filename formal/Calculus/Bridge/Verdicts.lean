@@ -186,7 +186,7 @@ def mapRow (r : Attr → Attr → Verdict)
     usable checker and an unusable one, and it is invisible in the statement — `fsetEq ka kb`
     has already been checked, so the two ranges are extensionally the same set and the proof
     below does not care which is written. The kernel cares a great deal. `ka` is the key set
-    the *codec* produced, buried under `funImage` and `carriedCodec`, and forcing the
+    the *codec* produced, buried under `objP` and `carriedCodec`, and forcing the
     `Finset.decidableBAll` instance to whnf through it re-does that work at every step of the
     traversal; `kb` is the key set the *vector* wrote, a literal that reduces at once.
     Quantifying over the expected side rather than the computed one took a two-field object

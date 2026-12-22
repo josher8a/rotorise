@@ -5,11 +5,7 @@ import Mathlib.Data.Fintype.Basic
 import Calculus.Alg.Codec
 
 /-!
-# The image of a map and of a set, over any key type
-
-A map codec moves the values of a map and keeps its keys. `funImage` is that move on the
-partial side: the image is defined when every entry is defined. The keys are a `Finset` of any
-type, so the statement reads no fact of a store.
+# The image of a set and the keyed map, over any key type
 
 A set codec moves the elements of a set. `setImage` is that move: the image is defined when
 every element is defined and no two elements collide. Its two laws read the pair of the element
@@ -23,21 +19,6 @@ namespace Calculus.Alg
 def decFinset {α : Type} [DecidableEq α] (s t : Finset α) : Decidable (s = t) :=
   decidable_of_iff ((∀ x ∈ s, x ∈ t) ∧ ∀ x ∈ t, x ∈ s)
     ⟨fun h => Finset.ext fun x => ⟨h.1 x, h.2 x⟩, fun h => h ▸ ⟨fun _ h => h, fun _ h => h⟩⟩
-
-/-- **The map analogue of `setImage`, and much simpler.** A set codec can collide two
-    elements onto one; a map cannot, because the names are fixed and the codec only moves
-    the values. So all this has to do is demand that every value succeeds. -/
-def funImage {κ β : Type} {keys : Finset κ}
-    (g : {k // k ∈ keys} → Option β) : Option ({k // k ∈ keys} → β) :=
-  if h : ∀ k, (g k).isSome = true then some (fun k => (g k).get (h k)) else none
-
-theorem funImage_eq {κ β : Type} {keys : Finset κ} {g : {k // k ∈ keys} → Option β}
-    {f : {k // k ∈ keys} → β} (h : ∀ k, g k = some (f k)) : funImage g = some f := by
-  unfold funImage
-  rw [dif_pos (fun k => by rw [h k]; rfl)]
-  congr 1
-  funext k
-  exact Option.some.inj ((Option.some_get _).trans (h k))
 
 /-! ## The image of a set -/
 
@@ -126,52 +107,6 @@ theorem setImage_isSome_of {α β : Type} [DecidableEq β] {f : α → Option β
   rfl
 
 
-/-- **The image only looks at the set.** Two element maps agreeing on `S` have the same
-    image — needed because `Codec.restrict` changes `e` everywhere and the set only sees it
-    at its own members. -/
-theorem setImage_congr {α β : Type} [DecidableEq β] {f g : α → Option β} {S : Finset α}
-    (h : ∀ x ∈ S, f x = g x) : setImage f S = setImage g S := by
-  have hiff : (∀ x ∈ S, (f x).isSome) ↔ (∀ x ∈ S, (g x).isSome) :=
-    ⟨fun hh x hx => (h x hx) ▸ hh x hx, fun hh x hx => (h x hx).symm ▸ hh x hx⟩
-  unfold setImage
-  split
-  · next hf =>
-    have hg := hiff.mp hf
-    rw [dif_pos hg]
-    congr 1
-    exact Finset.image_congr fun x _ =>
-      Option.some.inj (by rw [Option.some_get, Option.some_get, h x.1 x.2])
-  · next hf =>
-    rw [dif_neg (fun hg => hf (hiff.mpr hg))]
-
-/-- **Two images compose element by element**: the image of an image is the image of the
-    composite map. -/
-theorem setImage_bind {α β γ : Type} [DecidableEq β] [DecidableEq γ] {f : α → Option β}
-    {g : β → Option γ} {S : Finset α} {T : Finset β} (hf : setImage f S = some T) :
-    setImage g T = setImage (fun x => (f x).bind g) S := by
-  have back : ∀ y ∈ T, ∃ x ∈ S, f x = some y := fun y hy => (mem_setImage hf y).mp hy
-  rcases (setImage (fun x => (f x).bind g) S).eq_none_or_eq_some with hW | ⟨W, hW⟩
-  · rcases (setImage g T).eq_none_or_eq_some with hU | ⟨U, hU⟩
-    · rw [hU, hW]
-    · have hs := setImage_isSome_of (f := fun x => (f x).bind g) (S := S) fun x hx => by
-        obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (setImage_some hf x hx)
-        rw [hy, Option.bind_some]
-        exact setImage_some hU y ((mem_setImage hf y).mpr ⟨x, hx, hy⟩)
-      rw [hW] at hs; exact nomatch hs
-  · rw [hW]
-    refine setImage_eq (fun y hy => ?_) fun z => ?_
-    · obtain ⟨x, hx, hxy⟩ := back y hy
-      have := setImage_some hW x hx
-      rwa [hxy, Option.bind_some] at this
-    · rw [mem_setImage hW z]
-      constructor
-      · rintro ⟨x, hx, hxz⟩
-        obtain ⟨y, hy, hyz⟩ := Option.bind_eq_some_iff.mp hxz
-        exact ⟨y, (mem_setImage hf y).mpr ⟨x, hx, hy⟩, hyz⟩
-      · rintro ⟨y, hy, hyz⟩
-        obtain ⟨x, hx, hxy⟩ := back y hy
-        exact ⟨x, hx, by rw [hxy, Option.bind_some, hyz]⟩
-
 end SetImage
 
 /-! ## The fields of an object
@@ -201,11 +136,6 @@ def FieldSem.codec : FieldSem V M → Codec V M
   | .opt c => c
   | .fill c _ => c
 
-/-- Whether a field fills an absent name on the read. -/
-def FieldSem.isFill : FieldSem V M → Bool
-  | .fill _ _ => true
-  | _ => false
-
 /-- **A slot at absence, at an orientation**: a `req` slot refuses; a `fill` refuses on the
     write and reads `v`; every other slot, an undeclared name included, stays absent. -/
 def absentOf (o : Orient) : Option (FieldSem V M) → Option (Option V)
@@ -218,52 +148,7 @@ def rcOf : RestSem V M → Option (Codec V M)
   | .codec c => some c
   | _ => none
 
-/-- Two fields of one shape whose codecs stand in `R`. -/
-def FieldSem.Rel (R : Codec V M → Codec V M → Prop) : FieldSem V M → FieldSem V M → Prop
-  | .req c₁, .req c₂ => R c₁ c₂
-  | .opt c₁, .opt c₂ => R c₁ c₂
-  | .fill c₁ v₁, .fill c₂ v₂ => R c₁ c₂ ∧ v₁ = v₂
-  | _, _ => False
-
-/-- Two rest policies of one shape whose codecs stand in `R`. -/
-def RestSem.Rel (R : Codec V M → Codec V M → Prop) : RestSem V M → RestSem V M → Prop
-  | .refuse, .refuse => True
-  | .codec c₁, .codec c₂ => R c₁ c₂
-  | _, _ => False
-
 variable {R : Codec V M → Codec V M → Prop}
-
-/-- Related fields have related codecs. -/
-theorem FieldSem.Rel.codec : ∀ {f₁ f₂ : FieldSem V M}, FieldSem.Rel R f₁ f₂ →
-    R f₁.codec f₂.codec
-  | .req _, .req _, h => h
-  | .opt _, .opt _, h => h
-  | .fill _ _, .fill _ _, h => h.1
-
-/-- Related slots act alike at absence. -/
-theorem absentOf_rel (o : Orient) : ∀ {o₁ o₂ : Option (FieldSem V M)},
-    Option.Rel (FieldSem.Rel R) o₁ o₂ → absentOf o o₁ = absentOf o o₂
-  | _, _, .none => rfl
-  | .some (.req _), .some (.req _), .some _ => rfl
-  | .some (.opt _), .some (.opt _), .some _ => rfl
-  | .some (.fill _ _), .some (.fill _ _), .some ⟨_, hv⟩ => by simp only [absentOf, hv]
-
-/-- Related rest policies give related rest codecs. -/
-theorem RestSem.Rel.rcOf : ∀ {r₁ r₂ : RestSem V M}, RestSem.Rel R r₁ r₂ →
-    Option.Rel R (Alg.rcOf r₁) (Alg.rcOf r₂)
-  | .refuse, .refuse, _ => .none
-  | .codec _, .codec _, h => .some h
-
-/-- A property of the rest policy's codec, from one per `rest = .codec c`. -/
-theorem rcOf_forall {P : Codec V M → Prop} {rest : RestSem V M}
-    (h : ∀ c, rest = .codec c → P c) : ∀ c ∈ rcOf rest, P c := by
-  intro c hc
-  cases rest with
-  | codec c' =>
-    replace hc : some c' = some c := hc
-    cases hc
-    exact h c rfl
-  | refuse => exact nomatch hc
 
 end Fields
 
@@ -319,12 +204,6 @@ theorem MapOf.at_eq_some {α : Type} {m : MapOf α} {k : String} {x : α} :
 theorem MapOf.at_of_mem {α : Type} {m : MapOf α} (k : {k // k ∈ m.1}) :
     m.at k.1 = some (m.2 k) := by
   simp only [MapOf.at, dif_pos k.2]
-
-/-- A property of every value is a property of every declared name's value. -/
-theorem MapOf.at_forall {α : Type} {m : MapOf α} {Q : α → Prop}
-    (h : ∀ k, Q (m.2 k)) {k x} (hm : m.at k = some x) : Q x := by
-  obtain ⟨hk, rfl⟩ := MapOf.at_eq_some.mp hm
-  exact h ⟨k, hk⟩
 
 /-- An undeclared name has no value. -/
 theorem MapOf.at_none {α : Type} {m : MapOf α} {k : String} (h : k ∉ m.keys) : m.at k = none := by

@@ -51,7 +51,7 @@ theorem neSetImage_none {α β : Type} [DecidableEq β] {f : α → Option β} {
   · next T' hT' => rw [h] at hT'; exact nomatch hT'
   · rfl
 
-export Alg (setImage_eq setImage_none_of setImage_isSome_of setImage_congr)
+export Alg (setImage_eq setImage_none_of setImage_isSome_of)
 
 /-- The member a set stores, computed from its element's (the rule `(set)`). -/
 def setMember : Member → Option Member
@@ -167,7 +167,7 @@ def setCodec (c : Codec) : Codec where
 `carriedCodec` takes the carriers as parameters. The aliases give them their names
 in this namespace. -/
 
-export Alg (carriedCodec carried_e lawful_carried)
+export Alg (carriedCodec)
 
 
 /-! ### What `set` moves
@@ -318,6 +318,11 @@ theorem setMove_lift {f : Attr → Option Attr} {X Y : Attr} :
         simp only [moveCodec, hf, Option.bind_some]; exact SetKind.elem_out_ne (Ne.symm hk'') t))]
       rfl
 
+/-- **The set codec is a lifting**: the element codec relates the elements. -/
+theorem setCodec_isLift {c : Codec} : Alg.IsLift (.ofMem setElem setElem_ext) (fun _ => True)
+    (fun o _ u w => c.f o u = some w) (setCodec c) := fun o x y => by
+  rw [setCodec_f_move]; exact setMove_lift
+
 /-- **The domain of a move**: a set moves where each element moves to a value of the member of the
     elements of one wire set. -/
 theorem setMove_tot {f : Attr → Option Attr} {X Y : Attr} (hX : ∃ x, setElem x X)
@@ -360,7 +365,7 @@ theorem setElem_unit {u : Attr} {mS : Member} (h : setMember (Attr.member u) = s
   · rintro rfl
     exact ⟨y, Finset.mem_insert_self y ∅, k.elem.into_out hy⟩
 
-export Alg (zip_canonS alignL)
+export Alg (alignL)
 
 
 /-! #### `list` — one prefix, at most one spread, one suffix
