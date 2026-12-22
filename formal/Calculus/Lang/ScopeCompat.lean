@@ -510,45 +510,16 @@ variable {cL : Closed S.sig NL} {cR : Closed S.sig NR} {ι : Fin NL → Fin NR �
 theorem guard_at (laws : Laws S o) {R : Graph S.sig NL → Graph S.sig NR → Prop}
     (hR : PostT (rowSpecC cL.graph cR.graph o ι) R) {op : TOp S.sig} {a : op.Pos → Graph S.sig NL}
     {v w : Mean.V (B := S.sig)} (hx : (mng τ (Closed.toG τ cL) (.node op a)).f o v = some w)
-    (hfam : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y' b, famN o op a (fun p => Rc (a p)) y' = true →
+    (hfam : ∀ Rc, SubR Rc R → ∀ y' b, famN o op a (fun p => Rc (a p)) y' = true →
       (mng τ (Closed.toG τ cR) y').f o v = some b → w = b)
     (heq : ∀ Rr Rc y, rowT (rowSpecC cL.graph cR.graph o ι) Rr Rc (.node op a) y =
       rightC cR.graph (Rr (.node op a)) (fun y' => cbaseG cL.graph cR.graph o (.node op a) y' ||
         famN o op a (fun p => Rc (a p)) y') y) :
-    ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-      rowT (rowSpecC cL.graph cR.graph o ι) Rr Rc (.node op a) y = true →
-      ∀ z, (mng τ (Closed.toG τ cR) y).f o v = some z → w = z := by
-  have fam' : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y' b,
-      (cbaseG cL.graph cR.graph o (.node op a) y' || famN o op a (fun p => Rc (a p)) y') = true →
-      (mng τ (Closed.toG τ cR) y').f o v = some b → w = b := by
-    intro Rr Rc hr hc y' b h hb
-    simp only [Bool.or_eq_true] at h
-    rcases h with h | h
-    · exact cbaseG_sound laws cL cR h v w b hx hb
-    · exact hfam Rr Rc hr hc y' b h hb
-  intro Rr Rc hr hc y h
-  rw [heq] at h
-  refine rightC_mng (Closed.toG τ cR) (G := fun b => w = b) (P := R (.node op a)) (fun y' h' => ?_)
-    (hr _) (fam' Rr Rc hr hc) y h
-  rcases hR _ _ h' with ⟨Rr', Rc', h1, h3, h4⟩ | ⟨i, _, hxi, _⟩
-  · rw [heq] at h4; exact ⟨_, _, h1 _, fam' Rr' Rc' h1 h3, h4⟩
-  · exact nomatch hxi
-
-omit [Shapes S] [TopLaws S] in
-/-- **The relation from the rows**, at one input. -/
-theorem rformC {R : Graph S.sig NL → Graph S.sig NR → Prop} (hR : PostT (rowSpecC cL.graph cR.graph o ι) R)
-    {x : Graph S.sig NL} {v w : Mean.V (B := S.sig)}
-    (hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-      rowT (rowSpecC cL.graph cR.graph o ι) Rr Rc x y = true →
-      ∀ z, (mng τ (Closed.toG τ cR) y).f o v = some z → w = z)
-    (hleaf : ∀ i j, x = .leaf i → R (cL.graph i) (cR.graph j) →
-      ∀ z, (mng τ (Closed.toG τ cR) (cR.graph j)).f o v = some z → w = z) :
-    ∀ y, R x y → ∀ z, (mng τ (Closed.toG τ cR) y).f o v = some z → w = z := by
-  intro y hy z hz
-  rcases hR x y hy with ⟨Rr, Rc, h1, h3, h4⟩ | ⟨i, j, rfl, rfl, h⟩
-  · exact hrows Rr Rc h1 h3 _ h4 z hz
-  · rw [congrFun (congrFun (mng_leaf (Closed.toG τ cR) j) o) v] at hz
-    exact hleaf i j rfl h z hz
+    RowsAt (dL := Closed.toG τ cL) (Closed.toG τ cR) (rowSpecC cL.graph cR.graph o ι) R o v
+      (fun r => ∀ z, r = some z → w = z) (.node op a) :=
+  rows_rightC (dL := Closed.toG τ cL) (dR := Closed.toG τ cR) hR (fun Rc hc y b h hb =>
+    (Bool.or_eq_true_iff.mp h).elim (fun h => cbaseG_sound laws cL cR h v w b hx hb)
+      fun h => hfam Rc hc y b h hb) heq
 
 /-- **Soundness of `compat` by rule induction on the left derivation**, over a relation
     post-fixed up to unfolding: where the left term answers, each term that the relation pairs
@@ -563,18 +534,17 @@ theorem post_soundC (laws : Laws S o) (hι : IdentSound (τ := τ) cL cR ι)
         rowT (rowSpecC cL.graph cR.graph o ι) Rr Rc x y = true →
         ∀ z, (mng τ (Closed.toG τ cR) y).f o v = some z → w = z) ∧
       ∀ y, R x y → ∀ z, (mng τ (Closed.toG τ cR) y).f o v = some z → w = z := by
-  intro x o' v r h
-  induction h with
-  | @leaf i o' v r h0 ih =>
-    intro ho w hw _; subst o'
-    have hx := (mng_of_eval _ (Eval.leaf h0)).trans hw
-    have IH := ih rfl w hw (fun j => (SSys.order cL).2 i j)
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecC cL.graph cR.graph o ι) Rr Rc (.leaf i) y = true →
-        ∀ z, (mng τ (Closed.toG τ cR) y).f o v = some z → w = z := by
-      intro Rr Rc hr _ y h z hz
-      simp only [rowT, rowSpecC, Bool.or_eq_true] at h
-      rcases h with (h | h) | h
+  refine post_sound (dL := Closed.toG τ cL) (dR := Closed.toG τ cR) (I := Good)
+    (Q := fun w r => ∀ z, r = some z → w = z) (B := fun x y => match x with
+      | .leaf i => cbaseG cL.graph cR.graph o (.leaf i) y || oneG ι i y
+      | .node op a => cbaseG cL.graph cR.graph o (.node op a) y)
+    hR ?_ (fun _ _ _ => rfl) (fun _ _ _ _ _ _ _ => rfl) (fun _ _ _ _ _ _ => rfl)
+    (fun i j => (SSys.order cL).2 i j) good_child good_tail ?_ ?_ ?_ ?_
+  · intro x y v w hx h z hz
+    cases x with
+    | node op a => exact cbaseG_sound laws cL cR h v w z hx hz
+    | leaf i =>
+      rcases Bool.or_eq_true_iff.mp h with h | h
       · exact cbaseG_sound laws cL cR h v w z hx hz
       · cases y with
         | leaf j =>
@@ -582,79 +552,22 @@ theorem post_soundC (laws : Laws S o) (hι : IdentSound (τ := τ) cL cR ι)
           rw [← hι i j h] at hz'
           exact Option.some.inj (hx.symm.trans hz')
         | node _ _ => exact nomatch h
-      · exact IH.2 y (hr _ _ h) z hz
-    exact ⟨hrows, rformC hR hrows fun i' j hxi h => by cases hxi; exact IH.2 _ h⟩
-  | @prim g a o' v =>
-    intro ho w hw _; subst o'
-    have hrows := guard_at (τ := τ) (op := .prim g) (a := a) laws hR
-      ((mng_of_eval _ Eval.prim).trans hw)
-      (fun _ _ _ _ _ _ h _ => nomatch h) (fun _ _ _ => rfl)
-    exact ⟨hrows, rformC hR hrows fun _ _ h => nomatch h⟩
-  | @opaq a o' v =>
-    intro ho w hw _; subst o'
-    have hrows := guard_at (τ := τ) (op := .opaq) (a := a) laws hR
-      ((mng_of_eval _ Eval.opaq).trans hw)
-      (fun _ _ _ _ _ _ h _ => nomatch h) (fun _ _ _ => rfl)
-    exact ⟨hrows, rformC hR hrows fun _ _ h => nomatch h⟩
-  | never => exact fun _ w hw => nomatch hw
-  | @refine p pA a o' v r h0 ih =>
-    intro ho w hw hg; subst o'
-    have hx := (mng_of_eval _ (Eval.refine h0)).trans hw
-    have IH := ih rfl w (bind_some_eq hw) (good_child hg (fun h => nomatch h) ())
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecC cL.graph cR.graph o ι) Rr Rc (.node (.refine p pA) a) y = true →
-        ∀ z, (mng τ (Closed.toG τ cR) y).f o v = some z → w = z := by
-      intro Rr Rc hr hc y h z hz
-      simp only [rowT, rowSpecC, Bool.or_eq_true] at h
-      rcases h with h | h
-      · exact cbaseG_sound laws cL cR h v w z hx hz
-      · exact IH.1 Rr Rc hr hc y h z hz
-    exact ⟨hrows, rformC hR hrows fun _ _ h => nomatch h⟩
-  | unionNil => exact fun _ w hw => nomatch hw
-  | @unionHead m o' v w' a h0 ih =>
-    intro ho w hw hg; subst o'
-    have hx := (mng_of_eval _ (Eval.unionHead h0)).trans hw
-    have IH := ih rfl w hw (good_child hg (fun h => nomatch h) (0 : Fin (m + 1)))
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecC cL.graph cR.graph o ι) Rr Rc (.node (.union (m + 1)) a) y = true →
-        ∀ z, (mng τ (Closed.toG τ cR) y).f o v = some z → w = z := by
-      intro Rr Rc hr hc y h z hz
-      simp only [rowT, rowSpecC, Bool.or_eq_true, List.all_eq_true, List.mem_finRange, true_implies] at h
-      rcases h with h | h
-      · exact cbaseG_sound laws cL cR h v w z hx hz
-      · exact IH.1 Rr Rc hr hc y (h 0) z hz
-    exact ⟨hrows, rformC hR hrows fun _ _ h => nomatch h⟩
-  | @unionTail m o' v r a h0 h1 _ ih =>
-    intro ho w hw hg; subst o'
-    have hx := (mng_of_eval _ (Eval.unionTail h0 h1)).trans hw
-    have IH := ih rfl w hw (good_tail hg)
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecC cL.graph cR.graph o ι) Rr Rc (.node (.union (m + 1)) a) y = true →
-        ∀ z, (mng τ (Closed.toG τ cR) y).f o v = some z → w = z := by
-      intro Rr Rc hr hc y h z hz
-      simp only [rowT, rowSpecC, Bool.or_eq_true, List.all_eq_true, List.mem_finRange, true_implies] at h
-      rcases h with h | h
-      · exact cbaseG_sound laws cL cR h v w z hx hz
-      · exact IH.1 Rr Rc hr hc y (by
-          simp only [rowT, rowSpecC, Bool.or_eq_true, List.all_eq_true, List.mem_finRange, true_implies]
-          exact Or.inr fun p => h p.succ) z hz
-    exact ⟨hrows, rformC hR hrows fun _ _ h => nomatch h⟩
-  | @down op a o' v hk C hC ih =>
-    intro ho w hw hg; subst o'
-    have hx := (mng_of_eval _ (Eval.down hk C hC)).trans hw
-    have hgc : ∀ p, Good (a p) := good_child hg fun h => by rw [hk] at h; exact nomatch h
+  · exact fun g a v w hx => guard_at (τ := τ) (op := .prim g) (a := a) laws hR hx
+      (fun _ _ _ _ h _ => nomatch h) (fun _ _ _ => rfl)
+  · exact fun a v w hx => guard_at (τ := τ) (op := .opaq) (a := a) laws hR hx
+      (fun _ _ _ _ h _ => nomatch h) (fun _ _ _ => rfl)
+  · intro op a v w hk hx ih
     obtain ⟨j, hj⟩ : ∃ j, Mean.d (B := S.sig) v = j + 1 :=
       ⟨_, (Nat.succ_pred_eq_of_pos (Mean.d_pos (B := S.sig) v)).symm⟩
     have hAB : ∀ t, (t = Graph.never ∨ ∃ p, a p = t) → ∀ y', R t y' →
         AgB o (j + 1) (mng τ (Closed.toG τ cL) t) (mng τ (Closed.toG τ cR) y') := by
       rintro t (rfl | ⟨p, rfl⟩) y' hy' u hu y₁ z₁ h1 h2
       · exact nomatch h1
-      · rw [mng_of_eval _ (hC p o u (hj ▸ hu))] at h1
-        exact (ih p o u (hj ▸ hu) rfl y₁ h1 (hgc p)).2 y' hy' z₁ h2
+      · exact ih p u (hj ▸ hu) y₁ h1 y' hy' z₁ h2
     have hv : Mean.d (B := S.sig) v < j + 2 := by rw [hj]; exact Nat.lt_succ_self _
     cases op with
     | set =>
-      have hrows := guard_at (τ := τ) laws hR hx (fun Rr Rc hr hc y' b h hb => by
+      exact guard_at (τ := τ) laws hR hx (fun Rc hc y' b h hb => by
         cases y' with
         | leaf _ => exact nomatch h
         | node op' b' =>
@@ -665,9 +578,8 @@ theorem post_soundC (laws : Laws S o) (hι : IdentSound (τ := τ) cL cR ι)
               (set_agree (τ := τ) (agree_trunc (hAB _ (Or.inr ⟨(), rfl⟩) _ (hc _ _ h)))) v hv w b hx hb
           | prim _ | opaq | never | held _ _ _ | list _ _ _ | refine _ _ | legacy | obj _ _ _
           | union _ => exact nomatch h) (fun _ _ _ => rfl)
-      exact ⟨hrows, rformC hR hrows fun _ _ h => nomatch h⟩
     | list n s m =>
-      have hrows := guard_at (τ := τ) laws hR hx (fun Rr Rc hr hc y' b h hb => by
+      exact guard_at (τ := τ) laws hR hx (fun Rc hc y' b h hb => by
         cases y' with
         | leaf _ => exact nomatch h
         | node op' b' =>
@@ -698,9 +610,8 @@ theorem post_soundC (laws : Laws S o) (hι : IdentSound (τ := τ) cL cR ι)
                     (hAB _ (Or.inr ⟨p, rfl⟩) _ (hc _ _ hy))) h k _ _ hT₁ hT₂))
           | prim _ | opaq | never | held _ _ _ | set | refine _ _ | legacy | obj _ _ _
           | union _ => exact nomatch h) (fun _ _ _ => rfl)
-      exact ⟨hrows, rformC hR hrows fun _ _ h => nomatch h⟩
     | obj fs md s =>
-      have hrows := guard_at (τ := τ) laws hR hx (fun Rr Rc hr hc y' b h hb => by
+      exact guard_at (τ := τ) laws hR hx (fun Rc hc y' b h hb => by
         cases y' with
         | leaf _ => exact nomatch h
         | node op' b' =>
@@ -712,18 +623,15 @@ theorem post_soundC (laws : Laws S o) (hι : IdentSound (τ := τ) cL cR ι)
               (fun u => agree_trunc (fun w hw y₁ z₁ h1 _ => nomatch h1))) v hv w b hx hb
           | prim _ | opaq | never | held _ _ _ | set | refine _ _ | legacy | list _ _ _
           | union _ => exact nomatch h) (fun _ _ _ => rfl)
-      exact ⟨hrows, rformC hR hrows fun _ _ h => nomatch h⟩
     | _ => exact nomatch hk
-  | @wall op a o' v hk hC ih =>
-    intro ho w hw hg; subst o'
-    have hx := (mng_of_eval _ (Eval.wall hk hC)).trans hw
+  · intro op a v w hk hx hg ih
     cases op with
     | held s k₀ ks =>
       have hnl := noLeaf_wall hg rfl true
       have hin : ∀ y', R (a true) y' →
           Agree o (mng τ (Closed.toG τ cL) (a true)) (mng τ (Closed.toG τ cR) y') :=
-        fun y' hy' u y₁ z₁ h1 h2 => (ih true hnl o u rfl y₁ h1 (good_of_noLeaf hnl)).2 y' hy' z₁ h2
-      have hrows := guard_at (τ := τ) laws hR hx (fun Rr Rc hr hc y' b h hb => by
+        fun y' hy' u y₁ z₁ h1 h2 => ih true hnl (good_of_noLeaf hnl) u y₁ h1 y' hy' z₁ h2
+      exact guard_at (τ := τ) laws hR hx (fun Rc hc y' b h hb => by
         cases y' with
         | leaf _ => exact nomatch h
         | node op' b' =>
@@ -736,11 +644,9 @@ theorem post_soundC (laws : Laws S o) (hι : IdentSound (τ := τ) cL cR ι)
               v w b hx hb
           | prim _ | opaq | never | set | list _ _ _ | refine _ _ | legacy | obj _ _ _ | union _ =>
             exact nomatch h) (fun _ _ _ => rfl)
-      exact ⟨hrows, rformC hR hrows fun _ _ h => nomatch h⟩
     | legacy =>
-      have hrows := guard_at (τ := τ) laws hR hx
-        (fun _ _ _ _ _ _ h _ => nomatch h) (fun _ _ _ => rfl)
-      exact ⟨hrows, rformC hR hrows fun _ _ h => nomatch h⟩
+      exact guard_at (τ := τ) laws hR hx
+        (fun _ _ _ _ h _ => nomatch h) (fun _ _ _ => rfl)
     | _ => exact nomatch hk
 
 end Sound

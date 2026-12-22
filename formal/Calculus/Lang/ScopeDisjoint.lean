@@ -1226,25 +1226,6 @@ theorem rightC_mng (dR : GSys τ NR) {o : Orient} {v : Mean.V (B := S.sig)}
   rw [hb] at he
   exact rightC_aux dR hP he rfl rfl b rfl restart fam hres hfam hy
 
-/-- The family and the restarts of the rows admit no answer: `G` false. -/
-theorem rightC_noneP (dR : GSys τ NR) {o : Orient} {v : Mean.V (B := S.sig)}
-    {P : Graph S.sig NR → Prop}
-    (hP : ∀ y, P y → ∃ restart fam : Graph S.sig NR → Bool, (∀ y', restart y' = true → P y') ∧
-      (∀ y', fam y' = true → (mng τ dR y').f o v = none) ∧ rightC dR.sys restart fam y = true)
-    {restart fam : Graph S.sig NR → Bool} (hres : ∀ y', restart y' = true → P y')
-    (hfam : ∀ y', fam y' = true → (mng τ dR y').f o v = none) :
-    ∀ y, rightC dR.sys restart fam y = true → (mng τ dR y).f o v = none := by
-  have cv : ∀ {fam : Graph S.sig NR → Bool}, (∀ y', fam y' = true → (mng τ dR y').f o v = none) →
-      ∀ y' b, fam y' = true → (mng τ dR y').f o v = some b → False := fun h y' b hy hb => by
-    rw [h y' hy] at hb; exact nomatch hb
-  intro y hy
-  cases hm : (mng τ dR y).f o v with
-  | none => rfl
-  | some b =>
-    exact absurd (rightC_mng dR (G := fun _ => False) (fun y' h' => by
-      obtain ⟨r, f, h1, h2, h3⟩ := hP y' h'
-      exact ⟨r, f, h1, cv h2, h3⟩) hres (cv hfam) y hy b hm) id
-
 /-! ### The shape classes -/
 
 /-- The former class of an operation, where the operation is a former or a primitive. -/
@@ -1921,20 +1902,130 @@ theorem sub_of_belowTop [TopLaws S] {N : Nat} (dd : GSys τ N) {t : Graph S.sig 
   intro o x y hxy
   exact SubLe.term dd t _ h.2 (fun j hj => sub_entries dd h.1 _ j hj) o x y (Nat.le_refl _) hxy
 
-variable (dL dR) in
-omit [Shapes S] in
-/-- **The relation from the rows**: a pair passes the rows, or is two entries whose bodies the
-    relation holds, and the meaning reads an entry as its body. -/
-theorem rformP {R : Graph S.sig NL → Graph S.sig NR → Prop} (hR : PostT (rowSpecG dL.sys dR.sys) R)
-    {x : Graph S.sig NL} {v : Mean.V (B := S.sig)}
-    (hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R →
-      ∀ y, rowT (rowSpecG dL.sys dR.sys) Rr Rc x y = true → (mng τ dR y).f o v = none)
-    (hleaf : ∀ i j, x = .leaf i → R (dL.sys i) (dR.sys j) → (mng τ dR (dR.sys j)).f o v = none) :
-    ∀ y, R x y → (mng τ dR y).f o v = none := by
+/-! ### The soundness of a row -/
+
+section RowSound
+variable {Rw : Row dL.sys dR.sys} {R : Graph S.sig NL → Graph S.sig NR → Prop}
+  {Q : Mean.V (B := S.sig) → Option (Mean.V (B := S.sig)) → Prop}
+
+omit [Leaf S.sig] [Shapes S] in
+/-- **The rows at a left term are sound** at one input, for a conclusion on the right answer. -/
+abbrev RowsAt (dR : GSys τ NR) (Rw : Row dL.sys dR.sys) (R : Graph S.sig NL → Graph S.sig NR → Prop)
+    (o : Orient) (v : Mean.V (B := S.sig)) (q : Option (Mean.V (B := S.sig)) → Prop)
+    (x : Graph S.sig NL) : Prop :=
+  ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y, rowT Rw Rr Rc x y = true → q ((mng τ dR y).f o v)
+
+omit [Leaf S.sig] [Shapes S] in
+/-- **The relation from the rows**, at one input, for a conclusion on the right answer. -/
+theorem rform (hR : PostT Rw R) {x : Graph S.sig NL} {v w : Mean.V (B := S.sig)}
+    (hrows : RowsAt dR Rw R o v (Q w) x)
+    (hleaf : ∀ i j, x = .leaf i → R (dL.sys i) (dR.sys j) → Q w ((mng τ dR (dR.sys j)).f o v)) :
+    ∀ y, R x y → Q w ((mng τ dR y).f o v) := by
   intro y hy
   rcases hR x y hy with ⟨Rr, Rc, h1, h3, h4⟩ | ⟨i, j, rfl, rfl, h⟩
   · exact hrows Rr Rc h1 h3 y h4
-  · rw [congrFun (congrFun (mng_leaf dR j) o) v]; exact hleaf i j rfl h
+  · rw [mng_leaf]; exact hleaf i j rfl h
+
+omit [Leaf S.sig] [Shapes S] in
+/-- **Soundness of a row by rule induction on the left derivation**, over a relation post-fixed up
+    to unfolding. `Q` is the conclusion on the two answers, `B` is the base row, and `I` is the
+    invariant of the left term. The decider gives the rows at the guarded formers. -/
+theorem post_sound (hR : PostT Rw R) {B : Graph S.sig NL → Graph S.sig NR → Bool}
+    {I : Graph S.sig NL → Prop}
+    (base : ∀ x y v w, (mng τ dL x).f o v = some w → B x y = true → Q w ((mng τ dR y).f o v))
+    (leaf : ∀ rs i y, Rw.leaf rs i y = (B (.leaf i) y || rs (dL.sys i) y))
+    (refine' : ∀ rs p pA a self kid y, Rw.node rs (.refine p pA) a self kid y =
+      (B (.node (.refine p pA) a) y || self () y))
+    (union : ∀ rs m a self kid y, Rw.node rs (.union m) a self kid y =
+      (B (.node (.union m) a) y || (List.finRange m).all fun p => self p y))
+    (entry : ∀ i, I (dL.sys i))
+    (child : ∀ {op : TOp S.sig} {a : op.Pos → Graph S.sig NL}, I (.node op a) →
+      TOp.kind op ≠ .wall → ∀ p, I (a p))
+    (tail : ∀ {m} {a : Fin (m + 1) → Graph S.sig NL}, I (.node (TOp.union (m + 1)) a) →
+      I (.node (TOp.union m) fun p : Fin m => a p.succ))
+    (prim : ∀ g a v w, (mng τ dL (.node (.prim g) a)).f o v = some w →
+      RowsAt dR Rw R o v (Q w) (.node (.prim g) a))
+    (opaq : ∀ a v w, (mng τ dL (.node .opaq a)).f o v = some w →
+      RowsAt dR Rw R o v (Q w) (.node .opaq a))
+    (down : ∀ (op : TOp S.sig) (a : op.Pos → Graph S.sig NL) v w, TOp.kind op = .down →
+      (mng τ dL (.node op a)).f o v = some w →
+      (∀ p u, Mean.d u < Mean.d v → ∀ w', (mng τ dL (a p)).f o u = some w' →
+        ∀ y, R (a p) y → Q w' ((mng τ dR y).f o u)) → RowsAt dR Rw R o v (Q w) (.node op a))
+    (wall : ∀ (op : TOp S.sig) (a : op.Pos → Graph S.sig NL) v w, TOp.kind op = .wall →
+      (mng τ dL (.node op a)).f o v = some w → I (.node op a) →
+      (∀ p, NoLeaf (a p) → I (a p) → ∀ u w', (mng τ dL (a p)).f o u = some w' →
+        ∀ y, R (a p) y → Q w' ((mng τ dR y).f o u)) → RowsAt dR Rw R o v (Q w) (.node op a)) :
+    ∀ {x o' v r}, Eval dL x o' v r → o' = o → ∀ w, r = some w → I x →
+      RowsAt dR Rw R o v (Q w) x ∧ ∀ y, R x y → Q w ((mng τ dR y).f o v) := by
+  have node : ∀ {op : TOp S.sig} {a : op.Pos → Graph S.sig NL} {v w},
+      RowsAt dR Rw R o v (Q w) (.node op a) → RowsAt dR Rw R o v (Q w) (.node op a) ∧
+        ∀ y, R (.node op a) y → Q w ((mng τ dR y).f o v) :=
+    fun h => ⟨h, rform hR h fun _ _ hx => nomatch hx⟩
+  intro x o' v r h
+  induction h with
+  | @leaf i o' v r h0 ih =>
+    intro ho w hw _; subst o'
+    have IH := (ih rfl w hw (entry i)).2
+    have hrows : RowsAt dR Rw R o v (Q w) (.leaf i) := fun Rr Rc hr _ y h => by
+      rcases Bool.or_eq_true_iff.mp ((leaf Rr i y).symm.trans h) with h | h
+      · exact base _ y v w ((mng_of_eval _ (Eval.leaf h0)).trans hw) h
+      · exact IH y (hr _ _ h)
+    exact ⟨hrows, rform hR hrows fun i' j hx h => by cases hx; exact IH _ h⟩
+  | @prim g a o' v => intro ho w hw _; subst o'; exact node (prim g a v w hw)
+  | @opaq a o' v =>
+    intro ho w hw _; subst o'
+    exact node (opaq a v w ((mng_of_eval _ Eval.opaq).trans hw))
+  | never => exact fun _ w hw => nomatch hw
+  | @refine p pA a o' v r h0 ih =>
+    intro ho w hw hi; subst o'
+    refine node fun Rr Rc hr hc y h => ?_
+    rcases Bool.or_eq_true_iff.mp ((refine' Rr p pA a _ _ y).symm.trans h) with h | h
+    · exact base _ y v w ((mng_of_eval _ (Eval.refine h0)).trans hw) h
+    · exact (ih rfl w (bind_some_eq hw) (child hi (fun h => nomatch h) ())).1 Rr Rc hr hc y h
+  | unionNil => exact fun _ w hw => nomatch hw
+  | @unionHead m o' v w' a h0 ih =>
+    intro ho w hw hi; subst o'
+    refine node fun Rr Rc hr hc y h => ?_
+    rcases Bool.or_eq_true_iff.mp ((union Rr (m + 1) a _ _ y).symm.trans h) with h | h
+    · exact base _ y v w ((mng_of_eval _ (Eval.unionHead h0)).trans hw) h
+    · exact (ih rfl w hw (child hi (fun h => nomatch h) (0 : Fin (m + 1)))).1 Rr Rc hr hc y
+        (List.all_eq_true.mp h 0 (List.mem_finRange _))
+  | @unionTail m o' v r a h0 h1 _ ih =>
+    intro ho w hw hi; subst o'
+    refine node fun Rr Rc hr hc y h => ?_
+    rcases Bool.or_eq_true_iff.mp ((union Rr (m + 1) a _ _ y).symm.trans h) with h | h
+    · exact base _ y v w ((mng_of_eval _ (Eval.unionTail h0 h1)).trans hw) h
+    · exact (ih rfl w hw (tail hi)).1 Rr Rc hr hc y ((union Rr m _ _ _ y).trans
+        (Bool.or_eq_true_iff.mpr (Or.inr (List.all_eq_true.mpr fun p _ =>
+          List.all_eq_true.mp h p.succ (List.mem_finRange _)))))
+  | @down op a o' v hk C hC ih =>
+    intro ho w hw hi; subst o'
+    exact node (down op a v w hk ((mng_of_eval _ (Eval.down hk C hC)).trans hw)
+      fun p u hu w' hw' => (ih p o u hu rfl w' ((mng_of_eval _ (hC p o u hu)).symm.trans hw')
+        (child hi (fun h => by rw [hk] at h; exact nomatch h) p)).2)
+  | @wall op a o' v hk hC ih =>
+    intro ho w hw hi; subst o'
+    exact node (wall op a v w hk ((mng_of_eval _ (Eval.wall hk hC)).trans hw) hi
+      fun p hn hp u w' hw' => (ih p hn o u rfl w' hw' hp).2)
+
+omit [Leaf S.sig] [Shapes S] in
+/-- **A guarded left node whose row is a family that `rightC` reads**: each answer of a term that
+    its rows admit holds `G`, where each answer of a term of the family does. -/
+theorem rows_rightC (hR : PostT Rw R) {op : TOp S.sig} {a : op.Pos → Graph S.sig NL}
+    {v : Mean.V (B := S.sig)} {G : Mean.V (B := S.sig) → Prop}
+    {fam : (Graph S.sig NL → Graph S.sig NR → Bool) → Graph S.sig NR → Bool}
+    (hfam : ∀ Rc, SubR Rc R → ∀ y b, fam Rc y = true → (mng τ dR y).f o v = some b → G b)
+    (heq : ∀ Rr Rc y, rowT Rw Rr Rc (.node op a) y =
+      rightC dR.sys (Rr (.node op a)) (fam Rc) y) :
+    RowsAt dR Rw R o v (fun r => ∀ b, r = some b → G b) (.node op a) := by
+  intro Rr Rc hr hc y h
+  rw [heq] at h
+  refine rightC_mng dR (P := R (.node op a)) (fun y' h' => ?_) (hr _) (hfam Rc hc) y h
+  rcases hR _ _ h' with ⟨Rr', Rc', h1, h3, h4⟩ | ⟨_, _, hx, _⟩
+  · rw [heq] at h4; exact ⟨_, _, h1 _, hfam Rc' h3, h4⟩
+  · exact nomatch hx
+
+end RowSound
 
 variable (dL dR) in
 /-- **Soundness by rule induction on the left derivation**, over a relation post-fixed up to
@@ -1946,154 +2037,71 @@ theorem post_soundP (laws : Laws S o) {R : Graph S.sig NL → Graph S.sig NR →
       (∀ Rr Rc, SubR Rr R → SubR Rc R →
         ∀ y, rowT (rowSpecG dL.sys dR.sys) Rr Rc x y = true → (mng τ dR y).f o v = none) ∧
       ∀ y, R x y → (mng τ dR y).f o v = none := by
-  intro x o' v r h
-  induction h with
-  | @leaf i o' v r _ ih =>
-    intro ho w hw
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecG dL.sys dR.sys) Rr Rc (.leaf i) y = true → (mng τ dR y).f o v = none :=
-      fun Rr Rc hr _ y hy => (ih ho w hw).2 y (hr _ _ hy)
-    exact ⟨hrows, rformP dL dR hR hrows fun i' j hx h => by cases hx; exact (ih ho w hw).2 _ h⟩
-  | @prim g a o' v =>
-    intro ho w hw; subst o'
-    have hf : ∀ y', famPrimG g y' = true → (mng τ dR y').f o v = none := fun y' h' =>
-      none_of_apart (famPrimG_sound laws dR (k := Mean.d (B := S.sig) v + 1)
-        (fun p => mng τ dL (a p)) y' h' v (Nat.lt_succ_self _)) hw
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecG dL.sys dR.sys) Rr Rc (.node (.prim g) a) y = true → (mng τ dR y).f o v = none := by
-      intro Rr Rc hr _ y hy
-      simp only [rowT, rowSpecG] at hy
-      refine rightC_noneP dR (P := R (.node (.prim g) a)) (fun y' h' => ?_) (hr _) hf y hy
-      rcases hR _ _ h' with ⟨Rr', _, h1, _, h4⟩ | ⟨_, _, hx, _⟩
-      · exact ⟨Rr' _, _, h1 _, hf, by simpa only [rowT, rowSpecG] using h4⟩
-      · exact nomatch hx
-    exact ⟨hrows, rformP dL dR hR hrows fun _ _ hx => nomatch hx⟩
-  | @opaq a o' v =>
-    intro ho w hw; subst o'
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecG dL.sys dR.sys) Rr Rc (.node .opaq a) y = true → (mng τ dR y).f o v = none := by
-      intro Rr Rc hr _ y hy
-      simp only [rowT, rowSpecG] at hy
-      refine rightC_noneP dR (P := R (.node .opaq a)) (fun y' h' => ?_) (hr _)
-        (fun _ h' => absurd h' Bool.false_ne_true) y hy
-      rcases hR _ _ h' with ⟨Rr', _, h1, _, h4⟩ | ⟨_, _, hx, _⟩
-      · exact ⟨Rr' _, _, h1 _, fun _ h' => absurd h' Bool.false_ne_true, by simpa only [rowT, rowSpecG] using h4⟩
-      · exact nomatch hx
-    exact ⟨hrows, rformP dL dR hR hrows fun _ _ hx => nomatch hx⟩
-  | never => exact fun _ w hw => nomatch hw
-  | @refine p pA a o' v r h0 ih =>
-    intro ho w hw; subst o'
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecG dL.sys dR.sys) Rr Rc (.node (.refine p pA) a) y = true → (mng τ dR y).f o v = none :=
-      fun Rr Rc hr hc y hy => (ih rfl w (bind_some_eq hw)).1 Rr Rc hr hc y hy
-    exact ⟨hrows, rformP dL dR hR hrows fun _ _ hx => nomatch hx⟩
-  | unionNil => exact fun _ w hw => nomatch hw
-  | @unionHead m o' v w' a _ ih =>
-    intro ho w hw
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecG dL.sys dR.sys) Rr Rc (.node (.union (m + 1)) a) y = true → (mng τ dR y).f o v = none := by
-      intro Rr Rc hr hc y hy
-      simp only [rowT, rowSpecG, List.all_eq_true, List.mem_finRange, true_implies] at hy
-      exact (ih ho w hw).1 Rr Rc hr hc y (hy 0)
-    exact ⟨hrows, rformP dL dR hR hrows fun _ _ hx => nomatch hx⟩
-  | @unionTail m o' v r a _ _ _ ih =>
-    intro ho w hw
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecG dL.sys dR.sys) Rr Rc (.node (.union (m + 1)) a) y = true → (mng τ dR y).f o v = none := by
-      intro Rr Rc hr hc y hy
-      simp only [rowT, rowSpecG, List.all_eq_true, List.mem_finRange, true_implies] at hy
-      exact (ih ho w hw).1 Rr Rc hr hc y (by
-        simp only [rowT, rowSpecG, List.all_eq_true, List.mem_finRange, true_implies]; exact fun p => hy p.succ)
-    exact ⟨hrows, rformP dL dR hR hrows fun _ _ hx => nomatch hx⟩
-  | @down op a o' v hk C hC ih =>
-    intro ho w hw; subst o'
-    have hx : (mng τ dL (.node op a)).f o v = some w := (mng_of_eval dL (Eval.down hk C hC)).trans hw
-    have hAB : ∀ p y', R (a p) y' →
-        AB o (Mean.d (B := S.sig) v) (mng τ dL (a p)) (mng τ dR y') := by
-      intro p y' hy' u hu
-      rw [mng_of_eval dL (hC p o u hu)]
-      cases hcu : (C p).f o u with
+  have guard : ∀ {op : TOp S.sig} {a : op.Pos → Graph S.sig NL} {v}
+      (fam : (Graph S.sig NL → Graph S.sig NR → Bool) → Graph S.sig NR → Bool),
+      (∀ Rc, SubR Rc R → ∀ y, fam Rc y = true → (mng τ dR y).f o v = none) →
+      (∀ Rr Rc y, rowT (rowSpecG dL.sys dR.sys) Rr Rc (.node op a) y =
+        rightC dR.sys (Rr (.node op a)) (fam Rc) y) →
+      RowsAt dR (rowSpecG dL.sys dR.sys) R o v (fun r => r = none) (.node op a) :=
+    fun {_ _ v} fam hf heq Rr Rc hr hc y h => by
+      cases hm : (mng τ dR y).f o v with
       | none => rfl
-      | some w' => rw [(ih p o u hu rfl w' hcu).2 y' hy']; simp
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecG dL.sys dR.sys) Rr Rc (.node op a) y = true → (mng τ dR y).f o v = none := by
-      intro Rr Rc hr hc y hy
-      cases op with
-      | list n s m =>
-        have hf : ∀ Rc : Graph S.sig NL → Graph S.sig NR → Bool, SubR Rc R → ∀ y',
-            famListG ((listParts a).1.map Rc) ((listParts a).2.1.map Rc) ((listParts a).2.2.map Rc) y' = true →
-            (mng τ dR y').f o v = none := fun Rc hc y' h' =>
-          none_of_apart (listRow_sound a (fun p y'' h'' => hAB p y'' (hc _ _ h'')) y' h' v
-            (Nat.lt_succ_self _)) hx
-        simp only [rowT, rowSpecG] at hy
-        rw [listPartsX_eq a Rc] at hy
-        refine rightC_noneP dR (P := R (.node (.list n s m) a)) (fun y' h' => ?_) (hr _) (hf Rc hc) y hy
-        rcases hR _ _ h' with ⟨Rr', Rc', h1, h3, h4⟩ | ⟨_, _, hx, _⟩
-        · refine ⟨Rr' _, _, h1 _, hf Rc' h3, ?_⟩
-          simp only [rowT, rowSpecG] at h4
-          rw [listPartsX_eq a Rc'] at h4
-          exact h4
-        · exact nomatch hx
-      | obj fs md s =>
-        have hf : ∀ Rc : Graph S.sig NL → Graph S.sig NR → Bool, SubR Rc R → ∀ y',
-            famObjG (md := md) (fun k => Rc (a (.inl k))) (blockX (md := md) s fun p => Rc (a p)) y' = true →
-            (mng τ dR y').f o v = none := fun Rc hc y' h' =>
-          none_of_apart (objRow_sound a (fun p y'' h'' => hAB p y'' (hc _ _ h'')) y' h' v
-            (Nat.lt_succ_self _)) hx
-        simp only [rowT, rowSpecG] at hy
-        refine rightC_noneP dR (P := R (.node (.obj fs md s) a)) (fun y' h' => ?_) (hr _) (hf Rc hc) y hy
-        rcases hR _ _ h' with ⟨Rr', Rc', h1, h3, h4⟩ | ⟨_, _, hx, _⟩
-        · exact ⟨Rr' _, _, h1 _, hf Rc' h3, by simpa only [rowT, rowSpecG] using h4⟩
-        · exact nomatch hx
-      | set =>
-        have hf : ∀ Rc : Graph S.sig NL → Graph S.sig NR → Bool, SubR Rc R → ∀ y',
-            famSetG (Rc (a ())) y' = true → (mng τ dR y').f o v = none := by
-          intro Rc hs' y' h'
-          let a' : (TOp.set (B := S.sig)).Pos → Mean.C S.sig :=
-            fun _ => trunc (Mean.d (B := S.sig) v - 1) (mng τ dL (a ()))
-          have hmt : ∀ e, Rc (a ()) e = true → ∀ u,
-              (((a' ()).f o u).isSome && ((mng τ dR e).f o u).isSome) = false := by
-            intro e he u
-            show ((if Mean.d (B := S.sig) u ≤ Mean.d (B := S.sig) v - 1 then (mng τ dL (a ())).f o u
-              else none).isSome && _) = false
-            split
-            · next hu => exact hAB () e (hs' _ _ he) u (by have := Mean.d_pos (B := S.sig) v; omega)
-            · rfl
-          have hag := (TStep_lawful τ).down TOp.set rfl (Mean.d (B := S.sig) v - 1) a'
-            (fun p => mng τ dL (a p)) (fun _ => trunc_agree _ _)
-          have hx' : (TOp.run τ .set a').f o v = some w :=
-            (hag.f o v (by have := Mean.d_pos (B := S.sig) v; omega)).trans hx
-          exact none_of_apart (famSetG_sound dR (k := Mean.d (B := S.sig) v + 1) a' hmt y' h' v
-            (Nat.lt_succ_self _)) hx'
-        simp only [rowT, rowSpecG] at hy
-        refine rightC_noneP dR (P := R (.node .set a)) (fun y' h' => ?_) (hr _) (hf Rc hc) y hy
-        rcases hR _ _ h' with ⟨Rr', Rc', h1, h3, h4⟩ | ⟨_, _, hx, _⟩
-        · exact ⟨Rr' _, _, h1 _, hf Rc' h3, by simpa only [rowT, rowSpecG] using h4⟩
-        · exact nomatch hx
-      | _ => exact nomatch hk
-    exact ⟨hrows, rformP dL dR hR hrows fun _ _ hx => nomatch hx⟩
-  | @wall op a o' v hk _ _ =>
-    intro ho w hw; subst o'
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecG dL.sys dR.sys) Rr Rc (.node op a) y = true → (mng τ dR y).f o v = none := by
-      intro Rr Rc hr _ y hy
-      cases op with
-      | held _ _ _ =>
-        simp only [rowT, rowSpecG] at hy
-        refine rightC_noneP dR (P := R (.node _ a)) (fun y' h' => ?_) (hr _)
-          (fun _ h' => absurd h' Bool.false_ne_true) y hy
-        rcases hR _ _ h' with ⟨Rr', _, h1, _, h4⟩ | ⟨_, _, hx, _⟩
-        · exact ⟨Rr' _, _, h1 _, fun _ h' => absurd h' Bool.false_ne_true, by simpa only [rowT, rowSpecG] using h4⟩
-        · exact nomatch hx
-      | legacy =>
-        simp only [rowT, rowSpecG] at hy
-        refine rightC_noneP dR (P := R (.node _ a)) (fun y' h' => ?_) (hr _)
-          (fun _ h' => absurd h' Bool.false_ne_true) y hy
-        rcases hR _ _ h' with ⟨Rr', _, h1, _, h4⟩ | ⟨_, _, hx, _⟩
-        · exact ⟨Rr' _, _, h1 _, fun _ h' => absurd h' Bool.false_ne_true, by simpa only [rowT, rowSpecG] using h4⟩
-        · exact nomatch hx
-      | _ => exact nomatch hk
-    exact ⟨hrows, rformP dL dR hR hrows fun _ _ hx => nomatch hx⟩
+      | some b => exact (rows_rightC hR (G := fun _ => False) (fam := fam) (fun Rc hc y b h hb =>
+          nomatch (hf Rc hc y h).symm.trans hb) heq Rr Rc hr hc y h b hm).elim
+  have none' : ∀ {v}, ∀ Rc, SubR Rc R → ∀ y : Graph S.sig NR, false = true →
+      (mng τ dR y).f o v = none := fun _ _ _ h => nomatch h
+  intro x o' v r h ho w hw
+  refine post_sound (dL := dL) (dR := dR)
+    (I := fun _ => True) (Q := fun _ r => r = none) (B := fun _ _ => false)
+    hR (fun _ _ _ _ _ h => nomatch h) (fun _ _ _ => rfl) (fun _ _ _ _ _ _ _ => rfl)
+    (fun _ _ _ _ _ _ => rfl) (fun _ => trivial) (fun _ _ _ => trivial) (fun _ => trivial)
+    ?_ ?_ ?_ ?_ h ho w hw trivial
+  · exact fun g a v w hx => guard (fun _ => famPrimG g) (fun _ _ y h =>
+      none_of_apart (famPrimG_sound laws dR (k := Mean.d (B := S.sig) v + 1)
+        (fun p => mng τ dL (a p)) y h v (Nat.lt_succ_self _)) hx) fun _ _ _ => rfl
+  · exact fun a v w _ => guard (fun _ _ => false) none' fun _ _ _ => rfl
+  · intro op a v w hk hx ih
+    have hAB : ∀ Rc, SubR Rc R → ∀ p y, Rc (a p) y = true →
+        AB o (Mean.d (B := S.sig) v) (mng τ dL (a p)) (mng τ dR y) := by
+      intro Rc hc p y hy u hu
+      cases hcu : (mng τ dL (a p)).f o u with
+      | none => rfl
+      | some w' => rw [ih p u hu w' hcu y (hc _ _ hy)]; rfl
+    cases op with
+    | list n s m =>
+      refine guard (fun Rc => famListG ((listParts a).1.map Rc) ((listParts a).2.1.map Rc)
+        ((listParts a).2.2.map Rc)) (fun Rc hc y h => none_of_apart
+          (listRow_sound a (hAB Rc hc) y h v (Nat.lt_succ_self _)) hx) fun Rr Rc y => ?_
+      simp only [rowT, rowSpecG]
+      rw [listPartsX_eq a Rc]
+    | obj fs md s =>
+      exact guard (fun Rc => famObjG (md := md) (fun k => Rc (a (.inl k)))
+        (blockX (md := md) s fun p => Rc (a p))) (fun Rc hc y h => none_of_apart
+          (objRow_sound a (hAB Rc hc) y h v (Nat.lt_succ_self _)) hx) fun _ _ _ => rfl
+    | set =>
+      refine guard (fun Rc => famSetG (Rc (a ()))) (fun Rc hc y h => ?_) fun _ _ _ => rfl
+      let a' : (TOp.set (B := S.sig)).Pos → Mean.C S.sig :=
+        fun _ => trunc (Mean.d (B := S.sig) v - 1) (mng τ dL (a ()))
+      have hmt : ∀ e, Rc (a ()) e = true → ∀ u,
+          (((a' ()).f o u).isSome && ((mng τ dR e).f o u).isSome) = false := by
+        intro e he u
+        show ((if Mean.d (B := S.sig) u ≤ Mean.d (B := S.sig) v - 1 then (mng τ dL (a ())).f o u
+          else none).isSome && _) = false
+        split
+        · next hu => exact hAB Rc hc () e he u (by have := Mean.d_pos (B := S.sig) v; omega)
+        · rfl
+      have hag := (TStep_lawful τ).down TOp.set rfl (Mean.d (B := S.sig) v - 1) a'
+        (fun p => mng τ dL (a p)) (fun _ => trunc_agree _ _)
+      have hx' : (TOp.run τ .set a').f o v = some w :=
+        (hag.f o v (by have := Mean.d_pos (B := S.sig) v; omega)).trans hx
+      exact none_of_apart (famSetG_sound dR (k := Mean.d (B := S.sig) v + 1) a' hmt y h v
+        (Nat.lt_succ_self _)) hx'
+    | _ => exact nomatch hk
+  · intro op a v w hk _ _ _
+    cases op with
+    | held _ _ _ => exact guard (fun _ _ => false) none' fun _ _ _ => rfl
+    | legacy => exact guard (fun _ _ => false) none' fun _ _ _ => rfl
+    | _ => exact nomatch hk
 
 variable (dL dR) in
 /-- **The walk is sound** at every fuel, from the empty table: two terms that the walk separates

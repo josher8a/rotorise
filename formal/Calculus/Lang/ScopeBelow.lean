@@ -1314,53 +1314,6 @@ theorem rows_at {R : Graph S.sig NL → Graph S.sig NR → Prop}
       ((mng τ (Closed.toG τ cR) y).f o v).isSome = true :=
   rows_atE hR hx fun Rr Rc hc y h => ⟨fam Rc, hfam Rc hc, (heq Rr Rc y).symm.trans h⟩
 
-/-- **The relation from the rows**, at one input: each term that the relation pairs with the left
-    term accepts the datum. -/
-theorem rformS {R : Graph S.sig NL → Graph S.sig NR → Prop}
-    (hR : PostT (rowSpecS cL.graph cR.graph o) R) {x : Graph S.sig NL}
-    (hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-      rowT (rowSpecS cL.graph cR.graph o) Rr Rc x y = true →
-      ((mng τ (Closed.toG τ cR) y).f o v).isSome = true)
-    (hleaf : ∀ i j, x = .leaf i → R (cL.graph i) (cR.graph j) →
-      ((mng τ (Closed.toG τ cR) (cR.graph j)).f o v).isSome = true) :
-    ∀ y, R x y → ((mng τ (Closed.toG τ cR) y).f o v).isSome = true := by
-  intro y hy
-  rcases hR x y hy with ⟨Rr, Rc, h1, h3, h4⟩ | ⟨i, j, rfl, rfl, h⟩
-  · exact hrows Rr Rc h1 h3 _ h4
-  · rw [mng_leaf]; exact hleaf i j rfl h
-
-/-- **A left node whose row gives a family that `rightS` reads**: each term that its rows or the
-    relation admit accepts the datum. -/
-theorem node_atE {R : Graph S.sig NL → Graph S.sig NR → Prop}
-    (hR : PostT (rowSpecS cL.graph cR.graph o) R) {op : TOp S.sig} {a : op.Pos → Graph S.sig NL}
-    (hrow : ∀ Rr Rc, SubR Rc R → ∀ y,
-      rowT (rowSpecS cL.graph cR.graph o) Rr Rc (.node op a) y = true →
-      ∃ fam : Graph S.sig NR → Bool,
-        (∀ y', fam y' = true → ((mng τ (Closed.toG τ cR) y').f o v).isSome = true) ∧
-        rightS cR.graph (Rr (.node op a)) fam y = true) :
-    (∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-      rowT (rowSpecS cL.graph cR.graph o) Rr Rc (.node op a) y = true →
-      ((mng τ (Closed.toG τ cR) y).f o v).isSome = true) ∧
-    ∀ y, R (.node op a) y → ((mng τ (Closed.toG τ cR) y).f o v).isSome = true :=
-  have hrows := rows_atE hR (fun _ h => by cases h) hrow
-  ⟨hrows, rformS hR hrows fun _ _ h => nomatch h⟩
-
-/-- **A left node that reads the right operand through a family**: each term that its rows or the relation admit accepts the
-    datum, where each term of the family accepts it. -/
-theorem node_at {R : Graph S.sig NL → Graph S.sig NR → Prop}
-    (hR : PostT (rowSpecS cL.graph cR.graph o) R) {op : TOp S.sig} {a : op.Pos → Graph S.sig NL}
-    {fam : (Graph S.sig NL → Graph S.sig NR → Bool) → Graph S.sig NR → Bool}
-    (hfam : ∀ Rc, SubR Rc R → ∀ y, fam Rc y = true →
-      ((mng τ (Closed.toG τ cR) y).f o v).isSome = true)
-    (heq : ∀ Rr Rc y, rowT (rowSpecS cL.graph cR.graph o) Rr Rc (.node op a) y =
-      rightS cR.graph (Rr (.node op a)) (fam Rc) y) :
-    (∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-      rowT (rowSpecS cL.graph cR.graph o) Rr Rc (.node op a) y = true →
-      ((mng τ (Closed.toG τ cR) y).f o v).isSome = true) ∧
-    ∀ y, R (.node op a) y → ((mng τ (Closed.toG τ cR) y).f o v).isSome = true :=
-  have hrows := rows_at hR (fun _ h => by cases h) hfam heq
-  ⟨hrows, rformS hR hrows fun _ _ h => nomatch h⟩
-
 /-- **Soundness of `belowAt` by rule induction on the left derivation**, over a relation post-fixed
     up to unfolding: where the left term accepts the datum, each term that the relation pairs with
     the left term accepts the datum too. -/
@@ -1371,20 +1324,15 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
         rowT (rowSpecS cL.graph cR.graph o) Rr Rc x y = true →
         ((mng τ (Closed.toG τ cR) y).f o v).isSome = true) ∧
       ∀ y, R x y → ((mng τ (Closed.toG τ cR) y).f o v).isSome = true := by
-  intro x o' v r h
-  induction h with
-  | @leaf i o' v r _ ih =>
-    intro ho w hw; subst o'
-    have IH := ih rfl w hw
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecS cL.graph cR.graph o) Rr Rc (.leaf i) y = true →
-        ((mng τ (Closed.toG τ cR) y).f o v).isSome = true :=
-      fun _ _ hr _ y h => IH.2 y (hr _ _ h)
-    exact ⟨hrows, rformS hR hrows fun i' j hxi h => by cases hxi; exact IH.2 _ h⟩
-  | @prim g a o' v =>
-    intro ho w hw; subst o'
-    have hg : ((Mean.ground (B := S.sig) g).f o v).isSome = true := by rw [hw]; rfl
-    refine node_atE hR fun Rr Rc _ y h => ?_
+  refine fun h ho w hw => post_sound (dL := Closed.toG τ cL) (dR := Closed.toG τ cR)
+    (I := fun _ => True) (Q := fun _ r => r.isSome = true) (B := fun _ _ => false)
+    hR (fun _ _ _ _ _ h => nomatch h) (fun _ _ _ => rfl) (fun _ _ _ _ _ _ _ => rfl)
+    (fun _ _ _ _ _ _ => rfl) (fun _ => trivial) (fun _ _ _ => trivial) (fun _ => trivial)
+    ?_ ?_ ?_ ?_ h ho w hw trivial
+  · intro g a v w hx
+    have hg : ((Mean.ground (B := S.sig) g).f o v).isSome = true :=
+      Option.isSome_iff_exists.mpr ⟨w, hx⟩
+    refine rows_atE hR (fun _ h => by cases h) fun Rr Rc _ y h => ?_
     rcases Bool.or_eq_true_iff.mp h with h | h
     · exact ⟨_, famPrimS_acc laws _ hg, h⟩
     · simp only [splitRowS] at h
@@ -1393,44 +1341,9 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
         obtain ⟨g', hg', hv⟩ := laws.split g gs hs v hg
         exact ⟨_, famPrimS_acc laws _ hv, List.all_eq_true.mp h g' hg'⟩
       · exact nomatch h
-  | @opaq a o' v =>
-    intro ho w hw; subst o'
-    exact node_at hR (fam := fun _ => famTop) (fun _ _ => famTop_acc _) fun _ _ _ => rfl
-  | never => exact fun _ w hw => nomatch hw
-  | @refine p pA a o' v r _ ih =>
-    intro ho w hw; subst o'
-    have IH := ih rfl w (bind_some_eq hw)
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecS cL.graph cR.graph o) Rr Rc (.node (.refine p pA) a) y = true →
-        ((mng τ (Closed.toG τ cR) y).f o v).isSome = true :=
-      fun Rr Rc hr hc y h => IH.1 Rr Rc hr hc y h
-    exact ⟨hrows, rformS hR hrows fun _ _ h => nomatch h⟩
-  | unionNil => exact fun _ w hw => nomatch hw
-  | @unionHead m o' v w' a _ ih =>
-    intro ho w hw; subst o'
-    have IH := ih rfl w hw
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecS cL.graph cR.graph o) Rr Rc (.node (.union (m + 1)) a) y = true →
-        ((mng τ (Closed.toG τ cR) y).f o v).isSome = true := by
-      intro Rr Rc hr hc y h
-      simp only [rowT, rowSpecS, List.all_eq_true, List.mem_finRange, true_implies] at h
-      exact IH.1 Rr Rc hr hc y (h 0)
-    exact ⟨hrows, rformS hR hrows fun _ _ h => nomatch h⟩
-  | @unionTail m o' v r a _ _ _ ih =>
-    intro ho w hw; subst o'
-    have IH := ih rfl w hw
-    have hrows : ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecS cL.graph cR.graph o) Rr Rc (.node (.union (m + 1)) a) y = true →
-        ((mng τ (Closed.toG τ cR) y).f o v).isSome = true := by
-      intro Rr Rc hr hc y h
-      simp only [rowT, rowSpecS, List.all_eq_true, List.mem_finRange, true_implies] at h
-      exact IH.1 Rr Rc hr hc y (by
-        simp only [rowT, rowSpecS, List.all_eq_true, List.mem_finRange, true_implies]
-        exact fun p => h p.succ)
-    exact ⟨hrows, rformS hR hrows fun _ _ h => nomatch h⟩
-  | @down op a o' v hk C hC ih =>
-    intro ho w hw; subst o'
-    have hx := (mng_of_eval _ (Eval.down hk C hC)).trans hw
+  · exact fun a v w _ => rows_at hR (fun _ h => by cases h) (fam := fun _ => famTop)
+      (fun _ _ => famTop_acc _) fun _ _ _ => rfl
+  · intro op a v w hk hx ih
     obtain ⟨j, hj⟩ : ∃ j, Mean.d (B := S.sig) v = j + 1 :=
       ⟨_, (Nat.succ_pred_eq_of_pos (Mean.d_pos (B := S.sig) v)).symm⟩
     have hchild : ∀ p t, R (a p) t → ∀ u,
@@ -1442,12 +1355,12 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
       · next hd =>
         rw [if_pos hd]
         obtain ⟨w', hw'⟩ := Option.isSome_iff_exists.mp hu
-        rw [mng_of_eval _ (hC p o u (by omega))] at hw'
-        exact (ih p o u (by omega) rfl w' hw').2 t hpt
+        exact ih p u (by omega) w' hw' t hpt
       · exact nomatch hu
     cases op with
     | set =>
-      refine node_at hR (fam := fun Rc => famSetS cL.graph cR.graph (a ()) (Rc (a ())))
+      refine rows_at hR (fun _ h => by cases h)
+        (fam := fun Rc => famSetS cL.graph cR.graph (a ()) (Rc (a ())))
         (fun Rc hc y h => ?_)
         fun _ _ _ => rfl
       cases y with
@@ -1506,7 +1419,7 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
             exact nomatch h
       have hv : ((mng τ (Closed.toG τ cL) (.node (.list n s m) a)).f o v).isSome = true :=
         Option.isSome_iff_exists.mpr ⟨w, hx⟩
-      refine node_atE hR fun Rr Rc hc y h => ?_
+      refine rows_atE hR (fun _ h => by cases h) fun Rr Rc hc y h => ?_
       rcases Bool.or_eq_true_iff.mp h with h | h
       · exact ⟨_, hlist a _ (fun p u hu => hchild p u (hc _ _ hu)) hv, h⟩
       · exact ⟨_, fun y' hy => decompList_acc (Closed.toG τ cL) (Closed.toG τ cR) a j hj
@@ -1515,19 +1428,18 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
     | obj fs md s =>
       have hv : ((mng τ (Closed.toG τ cL) (.node (.obj fs md s) a)).f o v).isSome = true :=
         Option.isSome_iff_exists.mpr ⟨w, hx⟩
-      refine node_atE hR fun Rr Rc hc y h => ?_
+      refine rows_atE hR (fun _ h => by cases h) fun Rr Rc hc y h => ?_
       rcases Bool.or_eq_true_iff.mp h with h | h
       · exact ⟨_, famTop_acc _, h⟩
       · exact ⟨_, fun y' hy => decompObj_acc (Closed.toG τ cL) (Closed.toG τ cR) a j hj
           (fun p u hu => hchild p u (hc _ _ hu)) hv y' hy,
           rightS_of_fam _ _ _ (fun b => decompObjS_never _ _ _ b) y h⟩
     | _ => exact nomatch hk
-  | @wall op a o' v hk hC ih =>
-    intro ho w hw; subst o'
-    have hx := (mng_of_eval _ (Eval.wall hk hC)).trans hw
+  · intro op a v w hk hx _ ih
     cases op with
     | held s k₀ ks =>
-      refine node_at hR (fam := fun Rc => famHeldS cL.graph cR.graph o a fun p => Rc (a p))
+      refine rows_at hR (fun _ h => by cases h)
+        (fam := fun Rc => famHeldS cL.graph cR.graph o a fun p => Rc (a p))
         (fun Rc hc y h => ?_)
         fun _ _ _ => rfl
       cases y with
@@ -1547,7 +1459,7 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
                 ((mng τ (Closed.toG τ cR) (b p)).f o u).isSome = true := by
               intro p hn hr u hu
               obtain ⟨w', hw'⟩ := Option.isSome_iff_exists.mp hu
-              exact (ih p (noLeaf_of_noLeafB hn) o u rfl w' hw').2 (b p) (hc _ _ hr)
+              exact ih p (noLeaf_of_noLeafB hn) trivial u w' hw' (b p) (hc _ _ hr)
             exact held1_below (c := mng τ (Closed.toG τ cL) (a true))
               (c' := mng τ (Closed.toG τ cR) (b true)) (P := mng τ (Closed.toG τ cL) (a false))
               (P' := mng τ (Closed.toG τ cR) (b false)) (w := (τ s).word (k₀ :: ks)) hs
@@ -1555,7 +1467,7 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
         | prim _ | never | set | list _ _ _ | obj _ _ _ | refine _ _ | legacy | union _ =>
           exact nomatch h
     | legacy =>
-      refine node_at hR (fam := fun Rc => famLegacyS o a fun p => Rc (a p))
+      refine rows_at hR (fun _ h => by cases h) (fam := fun Rc => famLegacyS o a fun p => Rc (a p))
         (fun Rc hc y h => ?_) fun _ _ _ => rfl
       simp only [famLegacyS, Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true',
         Option.any_eq_true] at h
@@ -1564,7 +1476,7 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
           ((mng τ (Closed.toG τ cR) t).f o u).isSome = true := by
         intro p t hn hr u hu
         obtain ⟨w', hw'⟩ := Option.isSome_iff_exists.mp hu
-        exact (ih p (noLeaf_of_noLeafB hn) o u rfl w' hw').2 t (hc _ _ hr)
+        exact ih p (noLeaf_of_noLeafB hn) trivial u w' hw' t (hc _ _ hr)
       have hsplit := legacy_acc_split (τ := τ) (o := o)
         (fun p => mng τ (Closed.toG τ cL) (a p)) v (Option.isSome_iff_exists.mpr ⟨w, hx⟩)
       rcases h with ⟨⟨⟨hn, hn'⟩, hk⟩, hk'⟩ | ⟨⟨⟨hoc, hn⟩, _⟩, t, ht, hk, _⟩
