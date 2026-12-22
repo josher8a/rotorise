@@ -12,6 +12,7 @@
     "Calculus/Alg/KeyCondition.lean": 5,
     "Calculus/Alg/KeyMatch.lean": 47,
     "Calculus/Alg/KeyUpdate.lean": 158,
+    "Calculus/Alg/Lifting.lean": 0,
     "Calculus/Alg/Lists.lean": 52,
     "Calculus/Alg/Maps.lean": 56,
     "Calculus/Alg/Positions.lean": 42,
@@ -41,7 +42,7 @@
     "Calculus/Dynamo/Alg/Objects.lean": 0,
     "Calculus/Dynamo/Alg/Opaque.lean": 0,
     "Calculus/Dynamo/Alg/Prisms.lean": 27,
-    "Calculus/Dynamo/Alg/Products.lean": 114,
+    "Calculus/Dynamo/Alg/Products.lean": 107,
     "Calculus/Dynamo/Alg/Recursion.lean": 15,
     "Calculus/Dynamo/Alg/Sums.lean": 0,
     "Calculus/Dynamo/Analysis/ScopeBelow.lean": 28,
@@ -94,7 +95,7 @@
     "Calculus/Lang/ScopePath.lean": 289,
     "Calculus/Lang/ScopeRetract.lean": 0,
     "Calculus/Lang/ScopeSound.lean": 157,
-    "Calculus/Lang/Term.lean": 50,
+    "Calculus/Lang/Term.lean": 61,
     "Calculus/Lang/Universe.lean": 43
   },
   "retirement_marks": {
@@ -112,6 +113,7 @@
     "Calculus/Alg/KeyCondition.lean": 0,
     "Calculus/Alg/KeyMatch.lean": 0,
     "Calculus/Alg/KeyUpdate.lean": 0,
+    "Calculus/Alg/Lifting.lean": 0,
     "Calculus/Alg/Lists.lean": 0,
     "Calculus/Alg/Maps.lean": 0,
     "Calculus/Alg/Positions.lean": 0,
@@ -213,6 +215,7 @@
     "Calculus/Alg/KeyCondition.lean": 0,
     "Calculus/Alg/KeyMatch.lean": 0,
     "Calculus/Alg/KeyUpdate.lean": 0,
+    "Calculus/Alg/Lifting.lean": 0,
     "Calculus/Alg/Lists.lean": 1,
     "Calculus/Alg/Maps.lean": 1,
     "Calculus/Alg/Positions.lean": 2,
@@ -310,6 +313,7 @@
     "Calculus/Alg/KeyCondition.lean": 0,
     "Calculus/Alg/KeyMatch.lean": 1,
     "Calculus/Alg/KeyUpdate.lean": 19,
+    "Calculus/Alg/Lifting.lean": 0,
     "Calculus/Alg/Lists.lean": 0,
     "Calculus/Alg/Maps.lean": 1,
     "Calculus/Alg/Positions.lean": 0,
@@ -339,7 +343,7 @@
     "Calculus/Dynamo/Alg/Objects.lean": 0,
     "Calculus/Dynamo/Alg/Opaque.lean": 0,
     "Calculus/Dynamo/Alg/Prisms.lean": 1,
-    "Calculus/Dynamo/Alg/Products.lean": 9,
+    "Calculus/Dynamo/Alg/Products.lean": 0,
     "Calculus/Dynamo/Alg/Recursion.lean": 0,
     "Calculus/Dynamo/Alg/Sums.lean": 0,
     "Calculus/Dynamo/Analysis/ScopeBelow.lean": 0,
@@ -392,7 +396,7 @@
     "Calculus/Lang/ScopePath.lean": 15,
     "Calculus/Lang/ScopeRetract.lean": 0,
     "Calculus/Lang/ScopeSound.lean": 1,
-    "Calculus/Lang/Term.lean": 7,
+    "Calculus/Lang/Term.lean": 8,
     "Calculus/Lang/Universe.lean": 4
   }
 }

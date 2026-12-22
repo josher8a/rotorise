@@ -2,6 +2,7 @@ import Calculus.Alg.Containers
 import Calculus.Alg.Recursion
 import Calculus.Alg.Agree
 import Calculus.Alg.Converse
+import Calculus.Alg.Lifting
 import Mathlib.Data.Finset.Lattice.Fold
 
 /-!
@@ -80,54 +81,42 @@ abbrev Word (S : Syn) : Type := List (S.Gen × Bool)
 A former of the meaning holds one prism of the carrier, its member, and its depth law. The set
 former is a codec transformer over the carrier of the meaning. -/
 
-/-- **The set former of a universe**: the lift, and the move of a set by the element map. The
-    lift moves a set at an orientation by the element map at that orientation. The move reads the
-    element map at the elements of the set only, and keeps the identity and the composite. The laws
-    of the lift are theorems of these. -/
+/-- **The set former of a universe, by its elements**: the elements determine a set (`ext`), the
+    move of a set by an element map is the image of the elements (`graph`), and a family of answers
+    of one member is a set (`tot`). The lift moves a set at an orientation by the element map at
+    that orientation. The laws of the move and of the lift are theorems of these. -/
 structure SetF (V M : Type) (mem : V → M) (depth : V → Nat) where
-  lift : Codec V M → Codec V M
-  /-- The move of a set by an element map. -/
-  move : (V → Option V) → V → Option V
-  lift_f : ∀ c o, (lift c).f o = move (c.f o)
   /-- The elements of a set. -/
   elem : V → V → Prop
+  /-- **The elements determine the set.** -/
+  ext : ∀ {X Y}, (∃ x, elem x X) → (∃ y, elem y Y) → (∀ x, elem x X ↔ elem x Y) → X = Y
   d_lt : ∀ {x X}, elem x X → depth x + 1 ≤ depth X
-  /-- A move reads the element map at the elements only. -/
-  move_congr : ∀ {f g : V → Option V} {X}, (∀ x, elem x X → f x = g x) → move f X = move g X
-  /-- Each element of a moved set moves to an element of the result. -/
-  move_elem : ∀ {f : V → Option V} {X Y}, move f X = some Y → ∀ x, elem x X →
-    ∃ y, f x = some y ∧ elem y Y
-  move_pid : ∀ {f : V → Option V}, (∀ x y, f x = some y → y = x) →
-    ∀ {X Y}, move f X = some Y → Y = X
-  /-- **The identity law**: the identity moves a set that has an element to itself. -/
-  move_id : ∀ {X}, (∃ x, elem x X) → move some X = some X
-  /-- **No set is empty**: a value that a move moves has an element. -/
-  nonempty : ∀ {f : V → Option V} {X Y}, move f X = some Y → ∃ x, elem x X
-  /-- **The lax composite**: where `f` moves a set, `g` moves the result as the composite moves
-      the set. -/
-  move_comp : ∀ {f g : V → Option V} {X Y}, move f X = some Y →
-    move g Y = move (fun x => (f x).bind g) X
-  /-- **The composite under the member typing**: where `f` keeps the member, the composite moves
-      a set exactly where `f` and then `g` move it. -/
-  move_comp_mem : ∀ {f g : V → Option V}, (∀ x y, f x = some y → mem y = mem x) →
-    ∀ X, move (fun x => (f x).bind g) X = (move f X).bind (move g)
-  /-- The held set of a set, from the held set of its element. -/
-  held : (V → Prop) → V → Prop
+  /-- The elements of a set hold one member. -/
+  one : ∀ {x x' X}, elem x X → elem x' X → mem x = mem x'
   /-- The member of a set, from the member of its element. -/
   member : M → Option M
+  mem_of : ∀ {x X}, elem x X → member (mem x) = some (mem X)
   /-- **The unit**: a datum whose member has a set member is the one element of a set. -/
   unit : ∀ {u : V} {mS : M}, member (mem u) = some mS → ∃ X, ∀ x, elem x X ↔ x = u
-  /-- **The lift stamps that member.** The judgement computes a set's member from its element's
-      member, so the lift must stamp the same member, or the `⇝` index of the judgement says
-      nothing about the codec. -/
+  /-- The move of a set by an element map. -/
+  move : (V → Option V) → V → Option V
+  /-- **The graph of a move is the lifting of the graph of the element map**: the result is the
+      image of the elements, and no set is empty. -/
+  graph : ∀ {f : V → Option V} {X Y}, move f X = some Y ↔
+    (Elems.ofMem elem ext).lift (fun _ => True) (fun _ x y => f x = some y) X Y
+  /-- **The domain of a move**: a set moves where each element moves to a value of the member of
+      the elements of one set. -/
+  tot : ∀ {f : V → Option V} {X Y}, (∃ x, elem x X) → (∃ y, elem y Y) →
+    (∀ x, elem x X → ∃ w, f x = some w ∧ ∀ y, elem y Y → mem w = mem y) →
+    (move f X).isSome = true
+  lift : Codec V M → Codec V M
+  lift_f : ∀ c o, (lift c).f o = move (c.f o)
+  /-- The held set of a set, from the held set of its element. -/
+  held : (V → Prop) → V → Prop
+  /-- **The lift stamps the member of the set.** The judgement computes a set's member from its
+      element's member, so the lift must stamp the same member, or the `⇝` index of the judgement
+      says nothing about the codec. -/
   lift_μ : ∀ c, (lift c).μ = c.μ.bind member
-  /-- **The lift writes values of the set member of its element's values.** Where the element
-      writes values of the member `m` only, the lift writes values of `member m` only. -/
-  mem_lift : ∀ {c : Codec V M} {m mS : M}, member m = some mS →
-    (∀ v, (c.e v).isSome = true → mem v = m) → ∀ v, ((lift c).e v).isSome = true → mem v = mS
-  /-- **A move writes a value of the set member of the values that the element map writes.** -/
-  move_member : ∀ {f : V → Option V} {m mS : M} {X Y}, member m = some mS →
-    (∀ x y, f x = some y → mem y = m) → move f X = some Y → mem Y = mS
   /-- The lift of a codec on its carrier is on its carrier. -/
   carrier : ∀ {c : Codec V M}, Carrier c → Carrier (lift c)
   /-- The lift's held set is inside `held` of any bound on the element's held set. -/
@@ -136,6 +125,82 @@ structure SetF (V M : Type) (mem : V → M) (depth : V → Nat) where
 namespace SetF
 
 variable {V M : Type} {mem : V → M} {depth : V → Nat} (L : SetF V M mem depth)
+
+/-- A move reads the element map at the elements only. -/
+theorem move_congr {f g : V → Option V} {X : V} (h : ∀ x, L.elem x X → f x = g x) :
+    L.move f X = L.move g X :=
+  Option.ext fun _ => L.graph.trans (Iff.trans
+    ⟨Elems.lift_mono fun _ x _ hx _ e => (h x hx).symm.trans e,
+      Elems.lift_mono fun _ x _ hx _ e => (h x hx).trans e⟩ L.graph.symm)
+
+/-- Each element of a moved set moves to an element of the result. -/
+theorem move_elem {f : V → Option V} {X Y : V} (h : L.move f X = some Y) (x : V)
+    (hx : L.elem x X) : ∃ y, f x = some y ∧ L.elem y Y :=
+  let ⟨y, hy, e⟩ := (L.graph.1 h).2.1 () x hx; ⟨y, e, hy⟩
+
+/-- A partial identity moves a set to itself. -/
+theorem move_pid {f : V → Option V} (hf : ∀ x y, f x = some y → y = x) {X Y : V}
+    (h : L.move f X = some Y) : Y = X :=
+  (Elems.lift_id
+    (Elems.lift_mono (fun _ x y _ _ e => (hf x y e).symm) (L.graph.1 h))).symm
+
+/-- **The identity law**: the identity moves a set that has an element to itself. -/
+theorem move_id {X : V} (h : ∃ x, L.elem x X) : L.move some X = some X :=
+  L.graph.2 (Elems.lift_refl (D := .ofMem L.elem L.ext) h trivial fun _ _ _ => rfl)
+
+/-- **No set is empty**: a value that a move moves has an element. -/
+theorem nonempty {f : V → Option V} {X Y : V} (h : L.move f X = some Y) : ∃ x, L.elem x X :=
+  (L.graph.1 h).1.1.1
+
+/-- **The lax composite**: where `f` moves a set, `g` moves the result as the composite moves the
+    set. -/
+theorem move_comp {f g : V → Option V} {X Y : V} (h : L.move f X = some Y) :
+    L.move g Y = L.move (fun x => (f x).bind g) X := by
+  have hf := L.graph.1 h
+  refine Option.ext fun Z =>
+    L.graph.trans (Iff.trans ⟨fun hg => ?_, fun hg => ?_⟩ L.graph.symm)
+  · exact Elems.lift_mono (fun _ _ _ _ _ e => Option.bind_eq_some_iff.2 e)
+      (Elems.lift_comp hf hg trivial trivial)
+  · exact Elems.lift_div (fun _ _ _ _ e e' => Option.some.inj (e.symm.trans e')) hf
+      (Elems.lift_mono (fun _ _ _ _ _ e => Option.bind_eq_some_iff.1 e) hg) trivial trivial
+
+/-- **The composite under the member typing**: where `f` keeps the member, the composite moves a
+    set exactly where `f` and then `g` move it. -/
+theorem move_comp_mem {f g : V → Option V} (hf : ∀ x y, f x = some y → mem y = mem x) (X : V) :
+    L.move (fun x => (f x).bind g) X = (L.move f X).bind (L.move g) := by
+  cases h : L.move f X with
+  | some Y => exact (L.move_comp h).symm
+  | none =>
+    cases h' : L.move (fun x => (f x).bind g) X with
+    | none => rfl
+    | some Z =>
+      have hx := L.nonempty h'
+      have := L.tot (f := f) hx hx fun x hxX =>
+        let ⟨_, e, _⟩ := L.move_elem h' x hxX
+        let ⟨w, hw, _⟩ := Option.bind_eq_some_iff.1 e
+        ⟨w, hw, fun y hy => (hf x w hw).trans (L.one hxX hy)⟩
+      rw [h] at this; exact nomatch this
+
+/-- **A move writes a value of the set member of the values that the element map writes.** -/
+theorem move_member {f : V → Option V} {m mS : M} {X Y : V} (hm : L.member m = some mS)
+    (hf : ∀ x y, f x = some y → mem y = m) (h : L.move f X = some Y) : mem Y = mS := by
+  obtain ⟨x, hx⟩ := L.nonempty h
+  obtain ⟨y, e, hy⟩ := L.move_elem h x hx
+  have := L.mem_of hy
+  rw [hf x y e, hm] at this; exact (Option.some.inj this).symm
+
+/-- **The lift writes values of the set member of its element's values.** Where the element writes
+    values of the member `m` only, the lift writes values of `member m` only. -/
+theorem mem_lift {c : Codec V M} {m mS : M} (hm : L.member m = some mS)
+    (hc : ∀ v, (c.e v).isSome = true → mem v = m) (v : V)
+    (hv : ((L.lift c).e v).isSome = true) : mem v = mS := by
+  obtain ⟨Y, hY⟩ := Option.isSome_iff_exists.mp hv
+  have hY' : L.move (c.f .host) v = some Y := (congrFun (L.lift_f c .host) v).symm.trans hY
+  obtain ⟨x, hx⟩ := L.nonempty hY'
+  obtain ⟨y, e, -⟩ := L.move_elem hY' x hx
+  have := L.mem_of hx
+  rw [hc x (Option.isSome_iff_exists.mpr ⟨y, e⟩), hm] at this
+  exact (Option.some.inj this).symm
 
 /-- A move by a map moves the set by the partial identity on the domain of the map. -/
 theorem move_dom {f : V → Option V} {X Y : V} (h : L.move f X = some Y) :

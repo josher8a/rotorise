@@ -109,24 +109,20 @@ abbrev dMap : Alg.MapA Value Member Attr.member Attr.depth where
 
 /-- The set former: the lift, with the store's set rule as the element's obligation. -/
 abbrev dSet : Alg.SetF Value Member Attr.member Attr.depth where
-  lift := setCodec
-  move := setMove
-  lift_f := setCodec_f_move
   elem := setElem
+  ext := setElem_ext
   d_lt := setElem_depth
-  move_congr := setMove_congr
-  move_elem h := setMove_elem h
-  move_pid h _ _ := setMove_pid h
-  move_id := setMove_id
-  nonempty := setMove_nonempty
-  move_comp h := setMove_comp h
-  move_comp_mem := setMove_comp_mem
-  held := HSet
+  one := setElem_one
   member := setMember
+  mem_of := setElem_member
   unit := setElem_unit
+  move := setMove
+  graph := setMove_lift
+  tot := setMove_tot
+  lift := setCodec
+  lift_f := setCodec_f_move
+  held := HSet
   lift_μ _ := rfl
-  mem_lift hs hc _ hv := setCodec_e_mem hs hc hv
-  move_member := setMove_member
   carrier h := carrier_setCodec h
   held_of {c T} ih v hv := by
     cases v <;> first

@@ -61,6 +61,10 @@ theorem Ctor.out_eq_some {α β : Type} (p : Ctor α β) {b : β} {x : α} :
     p.out b = some x ↔ b = p.into x :=
   ⟨p.into_out, fun h => h ▸ p.out_into x⟩
 
+/-- The build of a prism is injective. -/
+theorem Ctor.into_inj {α β : Type} (p : Ctor α β) {x y : α} (h : p.into x = p.into y) : x = y :=
+  Option.some.inj ((p.out_into x).symm.trans ((congrArg p.out h).trans (p.out_into y)))
+
 /-- A `bind` through a prism pins the datum. -/
 theorem Ctor.bind_out {α β : Type} (p : Ctor α β) {o : Option β} {y : α}
     (h : o.bind p.out = some y) : o = some (p.into y) := by

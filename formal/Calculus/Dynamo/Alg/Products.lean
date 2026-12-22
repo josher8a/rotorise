@@ -1,5 +1,6 @@
 import Calculus.Dynamo.Alg.Prisms
 import Calculus.Alg.Containers
+import Calculus.Alg.Lifting
 
 /-!
 # Products
@@ -51,16 +52,6 @@ theorem neSetImage_none {α β : Type} [DecidableEq β] {f : α → Option β} {
   · rfl
 
 export Alg (setImage_eq setImage_none_of setImage_isSome_of setImage_congr)
-
-/-- …and the same at `℘⁺fin`. -/
-theorem neSetImage_congr {α β : Type} [DecidableEq β] {f g : α → Option β} {S : NEFinset α}
-    (h : ∀ x ∈ S.1, f x = g x) : neSetImage f S = neSetImage g S := by
-  cases hs : setImage f S.1 with
-  | none => rw [neSetImage_none hs, neSetImage_none ((setImage_congr h).symm.trans hs)]
-  | some T =>
-    have hT : setImage g S.1 = some T := (setImage_congr h).symm.trans hs
-    rw [(neSetImage_eq_setImage (T := ⟨T, setImage_nonempty hs S.2⟩)).mpr hs,
-      (neSetImage_eq_setImage (T := ⟨T, setImage_nonempty hs S.2⟩)).mpr hT]
 
 /-- The member a set stores, computed from its element's (the rule `(set)`). -/
 def setMember : Member → Option Member
@@ -141,15 +132,6 @@ theorem setAt_elem (h : setAt o c inj S = some a) : ∀ x ∈ S.1, (c.f o (inj x
   obtain ⟨T, hT, -⟩ := setAtK_eq.mp hk
   exact fun x hx => Option.isSome_of_isSome_bind (setImage_some (neSetImage_eq_setImage.mp hT) x hx)
 
-/-- Two codecs that agree at the orientation on each element move one set. -/
-theorem setAt_congr {d : Codec} (h : ∀ x ∈ S.1, c.f o (inj x) = d.f o (inj x)) :
-    setAt o c inj S = setAt o d inj S := by
-  have hk : ∀ k, setAtK o c inj S k = setAtK o d inj S k := fun k => by
-    unfold setAtK
-    rw [neSetImage_congr (S := S) (g := fun x => (d.f o (inj x)).bind k.elem.out)
-      (fun x hx => by rw [h x hx])]
-  simp only [setAt, hk]
-
 /-- What a move produces: the wire set of one kind, each element the image of an element of the
     set. -/
 theorem setAt_mem {v : Attr} (h : setAt o c inj S = some v) :
@@ -218,41 +200,6 @@ theorem setCodec_T_wire {c : Codec} {k : SetKind} {S : NEFinset k.Carrier} :
     (setCodec c).T (k.wire S) ↔ ∀ x ∈ S.1, c.T (k.elem.into x) := by
   cases k <;> exact Iff.rfl
 
-/-- **A set writes values of the set member of its element's values**: the member of the values
-    that the element writes fixes the kind of the wire set. -/
-theorem setCodec_e_mem {c : Codec} {m mS : Member} (hs : setMember m = some mS)
-    (hc : ∀ v, (c.e v).isSome = true → Attr.member v = m) {v : Attr}
-    (hv : ((setCodec c).e v).isSome = true) : Attr.member v = mS := by
-  obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp hv
-  obtain ⟨k, S, rfl, hE⟩ := setCodec_f_eq.mp ha
-  obtain ⟨x₀, hx₀⟩ := S.2
-  have hm : m = k.member := (hc _ (setAt_elem hE x₀ hx₀)).symm.trans (k.ground.summand.hμ x₀)
-  subst hm
-  exact (Option.some.inj (hs.symm.trans (k.wire_member S))).symm
-
-/-- The image of a nonempty set under `some` is the set. -/
-theorem neSetImage_id {α : Type} [DecidableEq α] (S : NEFinset α) :
-    neSetImage (fun x => some x) S = some S := by
-  refine neSetImage_eq_setImage.mpr (setImage_eq (fun _ _ => rfl) (fun y => ?_))
-  simp
-
-/-- **A codec that sends each element of a set to itself moves the set to itself**, at the
-    set's own kind: every other kind misses. -/
-theorem setAt_ident {o : Alg.Orient} {c : Codec} {k : SetKind} {S : NEFinset k.Carrier}
-    (h : ∀ x ∈ S.1, c.f o (k.elem.into x) = some (k.elem.into x)) :
-    setAt o c k.elem.into S = some (k.wire S) := by
-  have hk : neSetImage (fun x => (c.f o (k.elem.into x)).bind k.elem.out) S = some S := by
-    rw [neSetImage_congr (g := fun x => some x) fun x hx => by
-      rw [h x hx]; exact k.elem.out_into x]
-    exact neSetImage_id S
-  obtain ⟨x₀, hx₀⟩ := S.2
-  refine setAt_of (setAtK_eq.mpr ⟨S, hk, rfl⟩) fun k' hk' => ?_
-  have hmiss : (c.f o (k.elem.into x₀)).bind k'.elem.out = none := by
-    rw [h x₀ hx₀]; exact SetKind.elem_out_ne (Ne.symm hk') x₀
-  unfold setAtK
-  rw [neSetImage_none (setImage_none_of hx₀ hmiss)]
-  rfl
-
 /-! ### The move of a set
 
 The set codec reads one element map at each orientation, and no other map. -/
@@ -268,10 +215,6 @@ theorem setCodec_f_move (c : Codec) (o : Alg.Orient) : (setCodec c).f o = setMov
   funext x
   cases x <;> rfl
 
-/-- The move of a wire set is the move of its payloads into each kind. -/
-theorem setMove_wire {g : Attr → Option Attr} {k : SetKind} {S : NEFinset k.Carrier} :
-    setMove g (k.wire S) = setAt .host (moveCodec g) k.elem.into S := setCodec_wire_f
-
 /-- The elements of a wire set. -/
 def setElem (x : Attr) : Attr → Prop
   | .ss S => ∃ y ∈ S.1, x = .s y
@@ -284,58 +227,126 @@ theorem setElem_wire {x : Attr} {k : SetKind} {S : NEFinset k.Carrier} :
     setElem x (k.wire S) ↔ ∃ y ∈ S.1, x = k.elem.into y := by
   cases k <;> exact Iff.rfl
 
-/-- **A move reads the element map at the elements only.** -/
-theorem setMove_congr {f g : Attr → Option Attr} {X : Attr} (h : ∀ x, setElem x X → f x = g x) :
-    setMove f X = setMove g X := by
+/-- A datum with an element is the wire set of a kind. -/
+theorem setElem_kind {x X : Attr} (h : setElem x X) :
+    ∃ (k : SetKind) (S : NEFinset k.Carrier), X = k.wire S := by
   cases X
-  case ss S => exact setAt_congr fun x hx => h _ ⟨x, hx, rfl⟩
-  case ns S => exact setAt_congr fun x hx => h _ ⟨x, hx, rfl⟩
-  case bs S => exact setAt_congr fun x hx => h _ ⟨x, hx, rfl⟩
-  all_goals rfl
+  case ss S => exact ⟨.string, S, rfl⟩
+  case ns S => exact ⟨.number, S, rfl⟩
+  case bs S => exact ⟨.binary, S, rfl⟩
+  all_goals exact nomatch h
 
-/-- **Each element of a moved set moves to an element of the result.** -/
-theorem setMove_elem {f : Attr → Option Attr} {X Y : Attr} (h : setMove f X = some Y) :
-    ∀ x, setElem x X → ∃ y, f x = some y ∧ setElem y Y := by
-  intro x hx
-  obtain ⟨k, S, rfl, hE⟩ := setCodec_f_eq.mp h
-  obtain ⟨k', hk'⟩ := setAt_some hE
-  obtain ⟨T, hT, rfl⟩ := setAtK_eq.mp hk'
-  obtain ⟨y, hy, rfl⟩ := setElem_wire.mp hx
-  have hs : setImage (fun x => (f (k.elem.into x)).bind k'.elem.out) S.1 = some T.1 :=
-    neSetImage_eq_setImage.mp hT
-  have hsome := setImage_some hs y hy
-  obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp (Option.isSome_of_isSome_bind hsome)
-  cases hz : k'.elem.out a with
-  | none => simp [ha, hz] at hsome
-  | some z =>
-    have hzT : z ∈ T.1 := (mem_setImage hs z).mpr ⟨y, hy, by simp [ha, hz]⟩
-    exact ⟨a, ha, setElem_wire.mpr ⟨z, hzT, k'.elem.into_out hz⟩⟩
+/-- **The member of a wire set** is the set member of the member of each element. -/
+theorem setElem_member {x X : Attr} (h : setElem x X) :
+    setMember (Attr.member x) = some (Attr.member X) := by
+  obtain ⟨k, S, rfl⟩ := setElem_kind h
+  obtain ⟨y, -, rfl⟩ := setElem_wire.mp h
+  exact (congrArg setMember (k.ground.summand.hμ y)).trans (k.wire_member S)
 
-/-- **A partial identity moves a set to itself.** -/
-theorem setMove_pid {f : Attr → Option Attr} (h : ∀ x y, f x = some y → y = x) {X Y : Attr}
-    (hf : setMove f X = some Y) : Y = X := by
-  obtain ⟨k, S, rfl, hE⟩ := setCodec_f_eq.mp hf
-  have hid : ∀ x ∈ S.1, (moveCodec f).f .host (k.elem.into x) = some (k.elem.into x) := by
-    intro x hx
-    obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp (setAt_elem hE x hx)
-    rw [ha, h _ _ ha]
-  exact Option.some.inj (hE.symm.trans (setAt_ident hid))
+/-- The elements of a wire set hold one member. -/
+theorem setElem_one {x x' X : Attr} (h : setElem x X) (h' : setElem x' X) :
+    Attr.member x = Attr.member x' := by
+  obtain ⟨k, S, rfl⟩ := setElem_kind h
+  obtain ⟨y, -, rfl⟩ := setElem_wire.mp h
+  obtain ⟨y', -, rfl⟩ := setElem_wire.mp h'
+  exact (k.ground.summand.hμ y).trans (k.ground.summand.hμ y').symm
 
-/-- **The identity moves a set that has an element to itself.** -/
-theorem setMove_id {X : Attr} (h : ∃ x, setElem x X) : setMove some X = some X := by
-  obtain ⟨x, hx⟩ := h
-  cases X
-  case ss S => exact (setMove_wire (k := .string)).trans (setAt_ident fun _ _ => rfl)
-  case ns S => exact (setMove_wire (k := .number)).trans (setAt_ident fun _ _ => rfl)
-  case bs S => exact (setMove_wire (k := .binary)).trans (setAt_ident fun _ _ => rfl)
-  all_goals exact nomatch hx
+/-- **The elements of a wire set determine the wire set**: they determine the kind and the
+    payloads. -/
+theorem setElem_ext {X Y : Attr} (hX : ∃ x, setElem x X) (hY : ∃ y, setElem y Y)
+    (h : ∀ x, setElem x X ↔ setElem x Y) : X = Y := by
+  obtain ⟨x, hx⟩ := hX
+  obtain ⟨y, hy⟩ := hY
+  obtain ⟨k, S, rfl⟩ := setElem_kind hx
+  obtain ⟨k', T, rfl⟩ := setElem_kind hy
+  obtain ⟨s, -, rfl⟩ := setElem_wire.mp hx
+  obtain ⟨t, -, hst⟩ := setElem_wire.mp ((h _).mp hx)
+  have hk : k = k' := Decidable.byContradiction fun hn => by
+    have := SetKind.elem_out_ne hn s; rw [hst, k'.elem.out_into] at this; exact nomatch this
+  subst hk
+  have hz : ∀ (A B : NEFinset k.Carrier) z, (∀ u, setElem u (k.wire A) → setElem u (k.wire B)) →
+      z ∈ A.1 → z ∈ B.1 := fun A B z hAB hzA => by
+    obtain ⟨z', hz', he⟩ := setElem_wire.mp (hAB _ (setElem_wire.mpr ⟨z, hzA, rfl⟩))
+    cases k.elem.into_inj he; exact hz'
+  exact congrArg _ (Subtype.ext (Finset.ext fun z =>
+    ⟨hz S T z fun u => (h u).mp, hz T S z fun u => (h u).mpr⟩))
 
-/-- **A moved value is a wire set, and has an element.** -/
-theorem setMove_nonempty {f : Attr → Option Attr} {X Y : Attr} (h : setMove f X = some Y) :
-    ∃ x, setElem x X := by
-  obtain ⟨k, S, rfl, -⟩ := setCodec_f_eq.mp h
-  obtain ⟨y, hy⟩ := S.2
-  exact ⟨_, setElem_wire.mpr ⟨y, hy, rfl⟩⟩
+/-- **The graph of a move is the lifting of the graph of the element map.** -/
+theorem setMove_lift {f : Attr → Option Attr} {X Y : Attr} :
+    setMove f X = some Y ↔
+      (Alg.Elems.ofMem setElem setElem_ext).lift (fun _ => True) (fun _ u w => f u = some w) X Y := by
+  constructor
+  · intro h
+    obtain ⟨k, S, rfl, hE⟩ := setCodec_f_eq.mp h
+    obtain ⟨k', hk'⟩ := setAt_some hE
+    obtain ⟨T, hT, rfl⟩ := setAtK_eq.mp hk'
+    have hs : setImage (fun x => (f (k.elem.into x)).bind k'.elem.out) S.1 = some T.1 :=
+      neSetImage_eq_setImage.mp hT
+    obtain ⟨s, hs₀⟩ := S.2
+    obtain ⟨t, ht₀⟩ := T.2
+    refine ⟨⟨⟨⟨_, setElem_wire.mpr ⟨s, hs₀, rfl⟩⟩, trivial⟩,
+      ⟨_, setElem_wire.mpr ⟨t, ht₀, rfl⟩⟩, trivial⟩, fun _ u hu => ?_, fun _ w hw => ?_⟩
+    · obtain ⟨s, hsS, rfl⟩ := setElem_wire.mp hu
+      obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp (setImage_some hs s hsS)
+      exact ⟨_, setElem_wire.mpr ⟨t, (mem_setImage hs t).mpr ⟨s, hsS, ht⟩, rfl⟩,
+        k'.elem.bind_out ht⟩
+    · obtain ⟨t, ht, rfl⟩ := setElem_wire.mp hw
+      obtain ⟨s, hsS, hst⟩ := (mem_setImage hs t).mp ht
+      exact ⟨_, setElem_wire.mpr ⟨s, hsS, rfl⟩, k'.elem.bind_out hst⟩
+  · rintro ⟨⟨⟨⟨_, hX⟩, -⟩, ⟨_, hY⟩, -⟩, h1, h2⟩
+    obtain ⟨k, S, rfl⟩ := setElem_kind hX
+    obtain ⟨k', T, rfl⟩ := setElem_kind hY
+    have h1' : ∀ s ∈ S.1, ∃ t ∈ T.1, f (k.elem.into s) = some (k'.elem.into t) := fun s hs => by
+      obtain ⟨_, hw, hf⟩ := h1 () _ (setElem_wire.mpr ⟨s, hs, rfl⟩)
+      obtain ⟨t, ht, rfl⟩ := setElem_wire.mp hw
+      exact ⟨t, ht, hf⟩
+    refine setCodec_wire_f.trans (setAt_of (k := k') (setAtK_eq.mpr ⟨T, neSetImage_eq_setImage.mpr
+      (setImage_eq (fun s hs => ?_) fun t => ⟨fun ht => ?_, ?_⟩), rfl⟩) fun k'' hk'' => ?_)
+    · obtain ⟨t, -, hf⟩ := h1' s hs
+      simp only [moveCodec, hf, Option.bind_some, k'.elem.out_into, Option.isSome_some]
+    · obtain ⟨_, hu, hf⟩ := h2 () _ (setElem_wire.mpr ⟨t, ht, rfl⟩)
+      obtain ⟨s, hs, rfl⟩ := setElem_wire.mp hu
+      exact ⟨s, hs, by simp only [moveCodec, hf, Option.bind_some, k'.elem.out_into]⟩
+    · rintro ⟨s, hs, hst⟩
+      obtain ⟨t', ht', hf⟩ := h1' s hs
+      simp only [moveCodec, hf, Option.bind_some, k'.elem.out_into] at hst
+      cases hst; exact ht'
+    · obtain ⟨s, hs⟩ := S.2
+      obtain ⟨t, -, hf⟩ := h1' s hs
+      unfold setAtK
+      rw [neSetImage_none (setImage_none_of hs (by
+        simp only [moveCodec, hf, Option.bind_some]; exact SetKind.elem_out_ne (Ne.symm hk'') t))]
+      rfl
+
+/-- **The domain of a move**: a set moves where each element moves to a value of the member of the
+    elements of one wire set. -/
+theorem setMove_tot {f : Attr → Option Attr} {X Y : Attr} (hX : ∃ x, setElem x X)
+    (hY : ∃ y, setElem y Y)
+    (h : ∀ x, setElem x X → ∃ w, f x = some w ∧ ∀ y, setElem y Y → Attr.member w = Attr.member y) :
+    (setMove f X).isSome = true := by
+  obtain ⟨_, hx⟩ := hX
+  obtain ⟨_, hy⟩ := hY
+  obtain ⟨k, S, rfl⟩ := setElem_kind hx
+  obtain ⟨k', S', rfl⟩ := setElem_kind hy
+  obtain ⟨s', -, rfl⟩ := setElem_wire.mp hy
+  have hb : ∀ s ∈ S.1, ∃ y, f (k.elem.into s) = some (k'.elem.into y) := fun s hs => by
+    obtain ⟨w, hw, hm⟩ := h _ (setElem_wire.mpr ⟨s, hs, rfl⟩)
+    obtain ⟨y, hy'⟩ := SetKind.out_of_member ((hm _ hy).trans (k'.ground.summand.hμ s'))
+    exact ⟨y, by rw [hw, k'.elem.into_out hy']⟩
+  obtain ⟨T, hT⟩ := Option.isSome_iff_exists.mp (setImage_isSome_of
+    (f := fun s => (f (k.elem.into s)).bind k'.elem.out) (S := S.1) fun s hs => by
+      obtain ⟨y, hy⟩ := hb s hs; rw [hy, Option.bind_some, k'.elem.out_into]; rfl)
+  obtain ⟨t, ht₀⟩ := setImage_nonempty hT S.2
+  refine Option.isSome_iff_exists.mpr ⟨k'.wire ⟨T, t, ht₀⟩, setMove_lift.mpr
+    ⟨⟨⟨⟨_, hx⟩, trivial⟩, ⟨_, setElem_wire.mpr ⟨t, ht₀, rfl⟩⟩, trivial⟩,
+      fun _ u hu => ?_, fun _ w hw => ?_⟩⟩
+  · obtain ⟨s, hs, rfl⟩ := setElem_wire.mp hu
+    obtain ⟨y, hy⟩ := hb s hs
+    exact ⟨_, setElem_wire.mpr ⟨y, (mem_setImage hT y).mpr
+      ⟨s, hs, by rw [hy, Option.bind_some, k'.elem.out_into]⟩, rfl⟩, hy⟩
+  · obtain ⟨y, hy, rfl⟩ := setElem_wire.mp hw
+    obtain ⟨s, hs, hsy⟩ := (mem_setImage hT y).mp hy
+    exact ⟨_, setElem_wire.mpr ⟨s, hs, rfl⟩, k'.elem.bind_out hsy⟩
 
 /-- **A datum whose member has a set member is the one element of a wire set.** -/
 theorem setElem_unit {u : Attr} {mS : Member} (h : setMember (Attr.member u) = some mS) :
@@ -348,111 +359,6 @@ theorem setElem_unit {u : Attr} {mS : Member} (h : setMember (Attr.member u) = s
     exact (k.elem.into_out hy).symm
   · rintro rfl
     exact ⟨y, Finset.mem_insert_self y ∅, k.elem.into_out hy⟩
-
-/-- Two set images with one image are two images of one set. -/
-theorem neSetImage_eq_of {α β γ : Type} [DecidableEq γ] {f : α → Option γ} {g : β → Option γ}
-    {S : NEFinset α} {T : NEFinset β} (h : setImage f S.1 = setImage g T.1) :
-    neSetImage f S = neSetImage g T := by
-  cases hs : setImage f S.1 with
-  | none => rw [neSetImage_none hs, neSetImage_none (h.symm.trans hs)]
-  | some U =>
-    have hT : setImage g T.1 = some U := h.symm.trans hs
-    rw [(neSetImage_eq_setImage (T := ⟨U, setImage_nonempty hs S.2⟩)).mpr hs,
-      (neSetImage_eq_setImage (T := ⟨U, setImage_nonempty hT T.2⟩)).mpr hT]
-
-/-- One kind of the composite move, from one kind of the first move. -/
-theorem setAtK_move_comp {f g : Attr → Option Attr} {k k' : SetKind} {S : NEFinset k.Carrier}
-    {T : NEFinset k'.Carrier}
-    (hT : neSetImage (fun x => (f (k.elem.into x)).bind k'.elem.out) S = some T) (k'' : SetKind) :
-    setAtK .host (moveCodec g) k'.elem.into T k'' =
-      setAtK .host (moveCodec fun x => (f x).bind g) k.elem.into S k'' := by
-  have hs : setImage (fun x => (f (k.elem.into x)).bind k'.elem.out) S.1 = some T.1 :=
-    neSetImage_eq_setImage.mp hT
-  unfold setAtK
-  congr 1
-  apply neSetImage_eq_of
-  rw [Alg.setImage_bind hs]
-  apply setImage_congr
-  intro x hx
-  have hsome := setImage_some hs x hx
-  cases ha : f (k.elem.into x) with
-  | none => simp [ha] at hsome
-  | some a =>
-    cases hy : k'.elem.out a with
-    | none => simp [ha, hy] at hsome
-    | some y =>
-      have hay : a = k'.elem.into y := k'.elem.into_out hy
-      subst hay
-      show ((some (k'.elem.into y)).bind k'.elem.out).bind
-          (fun z => (g (k'.elem.into z)).bind k''.elem.out) =
-        ((f (k.elem.into x)).bind g).bind k''.elem.out
-      rw [ha, Option.bind_some, Option.bind_some, hy, Option.bind_some]
-
-/-- **The lax composite of the move.** -/
-theorem setMove_comp {f g : Attr → Option Attr} {X Y : Attr} (hf : setMove f X = some Y) :
-    setMove g Y = setMove (fun x => (f x).bind g) X := by
-  obtain ⟨k, S, rfl, hE⟩ := setCodec_f_eq.mp hf
-  obtain ⟨k', hk'⟩ := setAt_some hE
-  obtain ⟨T, hT, rfl⟩ := setAtK_eq.mp hk'
-  have hT' : neSetImage (fun x => (f (k.elem.into x)).bind k'.elem.out) S = some T := hT
-  rw [setMove_wire, setMove_wire]
-  unfold setAt
-  simp only [setAtK_move_comp (g := g) hT']
-
-/-- **The composite of the move under the member typing**: a first map that keeps the member keeps
-    the kind of each set that the composite moves. -/
-theorem setMove_comp_mem {f g : Attr → Option Attr}
-    (hm : ∀ x y, f x = some y → Attr.member y = Attr.member x) (X : Attr) :
-    setMove (fun x => (f x).bind g) X = (setMove f X).bind (setMove g) := by
-  cases hf : setMove f X with
-  | some Y => rw [Option.bind_some, setMove_comp hf]
-  | none =>
-    cases hfg : setMove (fun x => (f x).bind g) X with
-    | none => rfl
-    | some Z =>
-      exfalso
-      obtain ⟨k, S, rfl, hE⟩ := setCodec_f_eq.mp hfg
-      have hall := setAt_elem hE
-      have hkind : ∀ x ∈ S.1, ∃ y, f (k.elem.into x) = some (k.elem.into y) := by
-        intro x hx
-        obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp
-          (Option.isSome_of_isSome_bind (hall x hx : ((f (k.elem.into x)).bind g).isSome = true))
-        have hma : Attr.member a = k.member := (hm _ _ ha).trans (k.ground.summand.hμ x)
-        obtain ⟨y, hy⟩ := SetKind.out_of_member hma
-        exact ⟨y, ha.trans (congrArg some (k.elem.into_out hy))⟩
-      have hs : (setImage (fun x => (f (k.elem.into x)).bind k.elem.out) S.1).isSome = true :=
-        setImage_isSome_of fun x hx => by
-          obtain ⟨y, hy⟩ := hkind x hx
-          simp [hy, k.elem.out_into]
-      obtain ⟨U, hU⟩ := Option.isSome_iff_exists.mp hs
-      have hn : neSetImage (fun x => ((moveCodec f).f .host (k.elem.into x)).bind k.elem.out) S =
-          some ⟨U, setImage_nonempty hU S.2⟩ := neSetImage_eq_setImage.mpr hU
-      have hset : setAt .host (moveCodec f) k.elem.into S = some (k.wire ⟨U, setImage_nonempty hU S.2⟩) := by
-        refine setAt_of (setAtK_eq.mpr ⟨_, hn, rfl⟩) fun k' hk' => ?_
-        obtain ⟨x₀, hx₀⟩ := S.2
-        obtain ⟨y₀, hy₀⟩ := hkind x₀ hx₀
-        have hmiss : ((moveCodec f).f .host (k.elem.into x₀)).bind k'.elem.out = none := by
-          show (f (k.elem.into x₀)).bind k'.elem.out = none
-          rw [hy₀]; exact SetKind.elem_out_ne (Ne.symm hk') y₀
-        unfold setAtK
-        rw [neSetImage_none (setImage_none_of hx₀ hmiss)]
-        rfl
-      rw [setMove_wire, hset] at hf
-      cases hf
-
-/-- **The member of a moved set**: the set member of the member of the element outputs. -/
-theorem setMove_member {f : Attr → Option Attr} {m mS : Member} {X Y : Attr}
-    (hmS : setMember m = some mS) (hf : ∀ x y, f x = some y → Attr.member y = m)
-    (h : setMove f X = some Y) : Attr.member Y = mS := by
-  obtain ⟨k, S, rfl, hE⟩ := setCodec_f_eq.mp h
-  obtain ⟨k', hk'⟩ := setAt_some hE
-  obtain ⟨T, hT, rfl⟩ := setAtK_eq.mp hk'
-  obtain ⟨x₀, hx₀⟩ := S.2
-  obtain ⟨y₀, hy₀, hyT⟩ := setMove_elem h _ (setElem_wire.mpr ⟨x₀, hx₀, rfl⟩)
-  obtain ⟨z, -, rfl⟩ := setElem_wire.mp hyT
-  have hm : m = k'.member := (hf _ _ hy₀).symm.trans (k'.ground.summand.hμ z)
-  subst hm
-  exact (Option.some.inj (hmS.symm.trans (k'.wire_member T))).symm
 
 export Alg (zip_canonS alignL)
 
