@@ -24,14 +24,6 @@ namespace Calculus.Alg.Scoped
 
 variable {S : Syn} [Sem S]
 
-/-- **A ground reads only values of its member**: the read of a lawful ground writes back the value. -/
-theorem ground_read_mem (g : S.Ground) {A : S.V} (h : ((Mean.ground (B := S.sig) g).p A).isSome = true) :
-    (Mean.ground (B := S.sig) g).μ = some (Mean.mem A) := by
-  obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp h
-  have he := (Mean.lawful_ground (B := S.sig) g).canon ht
-  have hμ := Mean.mem_ground g t (by rw [he]; rfl)
-  rw [hμ, (Mean.lawful_ground (B := S.sig) g).writes hμ he]
-
 /-! ## The walk of the stored view -/
 
 def oneMember : List (Option S.M) → Option S.M
@@ -188,7 +180,7 @@ theorem memAt_sound {km : Fin N → Option S.M}
       ∀ A, ((storedAt τ sys e t).p A).isSome = true → Mean.mem A = m
   | .leaf j, _, h, A, hA => hk j _ h A hA
   | .node (.prim g) _, m, h, A, hA =>
-      Option.some.inj ((ground_read_mem g hA).symm.trans h)
+      Option.some.inj ((ground_mem g (Option.some_get hA).symm).1.symm.trans h)
   | .node (.held false _ _) a, _, h, A, hA => memAt_sound hk (a true) h A hA
   | .node (.held true _ _) a, _, h, A, hA => memAt_sound hk (a false) h A hA
   | .node (.refine p pA) a, m, h, A, hA =>

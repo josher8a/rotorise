@@ -59,7 +59,7 @@ definition it touches.
 | `Calculus/JSON/Carrier.lean` | The carrier `Json` of the second universe, with the canonical object, the decidable equality and the depth of `Json` |
 | `Calculus/JSON/Basic.lean` | A second universe on the generic layer, with no DynamoDB import: the scalar grounds `JGround` and their codecs over the carrier `Json`, the prisms `arrA` and `objA`, the formers `jsonList` and `jsonMap`, the signature `jsonSyn`/`jsonSem` with `id_topLaws`, and the kind test as the primitive admission row `jsonPrimAdm` |
 | `Calculus/JSON/Disjoint.lean` | The leaf `jsonLeaf` (two grounds are apart where they are two grounds) and the shape classes `jsonShapes` |
-| `Calculus/JSON/Laws.lean` | The laws that the deciders read, at JSON: `jsonLaws`, the order `jsonLeafLe`, `jsonSLaws` and the witness laws `jsonWLaws` |
+| `Calculus/JSON/Laws.lean` | The laws that the deciders read, at JSON: `jsonLaws`, the order `jsonLeafLe`, `jsonSLaws` and the witness law `jsonWLaws` |
 | `Calculus/JSON/Guard.lean` | The condition language of JSON: the tests `JTest` (`exists`, and `type` over a list of kinds) and the printer `jsonPrinter` |
 | `Calculus/JSON/Levels.lean` | Each generic level L0 to L3 at JSON, each theorem with its statement at JSON and the generic theorem as its proof |
 | `Calculus/JSON/Examples.lean` | One example of each level L0 to L3 at JSON with its control, each checked by `decide` |

@@ -55,14 +55,14 @@ theorem disjoint_sound {τ : (s : Bool) → TableAt jsonSig s} (o : Orient) {NL 
   Alg.Scoped.disjoint_sound (S := jsonSyn) (jsonLaws o) h v
 
 /-- **The disjointness is exact at JSON** over the fragment. -/
-theorem disjoint_exact {τ : (s : Bool) → TableAt jsonSig s} (o : Orient) (setOk : JGround → Bool)
-    {NL NR : Nat} {dL : Scoped.Closed jsonSig NL} {dR : Scoped.Closed jsonSig NR} {rL : Fin NL}
-    {rR : Fin NR} (hL : ∀ i, Frag (S := jsonSyn) setOk (dL.graph i) = true)
-    (hR : ∀ j, Frag (S := jsonSyn) setOk (dR.graph j) = true) :
+theorem disjoint_exact {τ : (s : Bool) → TableAt jsonSig s} (o : Orient) {NL NR : Nat}
+    {dL : Scoped.Closed jsonSig NL} {dR : Scoped.Closed jsonSig NR} {rL : Fin NL}
+    {rR : Fin NR} (hL : ∀ i, Frag (S := jsonSyn) (dL.graph i) = true)
+    (hR : ∀ j, Frag (S := jsonSyn) (dR.graph j) = true) :
     disjoint dL rL dR rR = true ↔ ∀ v : Json,
       (((Scoped.Closed.meaning τ dL rL).f o v).isSome &&
         ((Scoped.Closed.meaning τ dR rR).f o v).isSome) = false :=
-  Alg.Scoped.disjoint_exact (S := jsonSyn) (jsonLaws o) (jsonWLaws o setOk) hL hR
+  Alg.Scoped.disjoint_exact (S := jsonSyn) (jsonLaws o) (jsonWLaws o) hL hR
 
 /-- **The containment is sound at JSON**: each value that the left meaning accepts, the right
     meaning accepts. -/

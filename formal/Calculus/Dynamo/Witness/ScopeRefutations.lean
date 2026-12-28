@@ -1,4 +1,5 @@
 import Calculus.Dynamo.Lang.ScopeSound
+import Calculus.Dynamo.Analysis.ScopeExact
 
 /-!
 # The "Do not hold" table of `≡`, over closed codecs
@@ -50,6 +51,19 @@ theorem Scoped.setElem_union_refused (ρw : Fin w → Codec) (ρk : Fin k → Co
     ¬ SetElem (Alg.SFlat.interp (Alg.Scoped.TStep τ)
       (Scoped.Term.union [.string, .boolean] : Scoped.Term w k) ρw ρk) :=
   Bool.false_ne_true
+
+/-- **A set of booleans accepts no datum**, at each orientation, and the primitive of a boolean
+    accepts one. So two sets whose elements share a datum can share none, and the exactness of the
+    disjointness reads the primitives that a set holds (`Scoped.setOk`). -/
+theorem set_boolean_empty (o : Alg.Orient) :
+    (∃ u : Value, ((Alg.Mean.ground (B := dynSig) (.base .boolean)).f o u).isSome = true) ∧
+      ∀ X, ¬ ((dSet.lift (Alg.Mean.ground (B := dynSig) (.base .boolean))).f o X).isSome = true :=
+  ⟨⟨baseWit .boolean, (base_acc o .boolean _).trans rfl⟩, fun _ h =>
+    let ⟨⟨u, hu⟩, hA⟩ := (Alg.Scoped.runSet_answers (B := dynSig) dSet
+      fun _ _ h => (Alg.ground_mem _ h).2).1 h
+    have hm : u.member = Member.BOOL :=
+      of_decide_eq_true ((base_acc o .boolean u).symm.trans (hA u hu))
+    Option.some_ne_none _ ((dSet.mem_of hu).symm.trans (congrArg setMember hm))⟩
 
 /-- The union on its own is typed at a scope, at the member `none`. -/
 theorem Scoped.typed_union_string_boolean (ρw : Fin w → Codec) (ρk : Fin k → Codec) :

@@ -126,20 +126,6 @@ end Defs
 variable {S : Syn} [Sem S]
 /-! ## The store side of a path -/
 
-/-- **The write of the store at one name**: the name holds the value, and every other name keeps
-    its value. -/
-def _root_.Calculus.MapOf.put {V : Type} (m : MapOf V) (k : String) (x : V) : MapOf V :=
-  MapOf.ofFun (insert k m.keys) fun j => if j = k then some x else m.at j
-
-/-- A lookup after a write at one name. -/
-theorem _root_.Calculus.MapOf.put_at {V : Type} (m : MapOf V) (k : String) (x : V) (j : String) :
-    (m.put k x).at j = if j = k then some x else m.at j := by
-  unfold MapOf.put
-  refine MapOf.at_ofFun (fun j hj => ?_) j
-  have hk : j ≠ k := fun h => hj (h ▸ Finset.mem_insert_self _ _)
-  have hm : j ∉ m.keys := fun h => hj (Finset.mem_insert.mpr (Or.inr h))
-  rw [if_neg hk, MapOf.at_none hm]
-
 /-- The value at a segment, where the attribute is the container and holds the entry. -/
 def getSeg : Seg → S.V → Option S.V
   | .name k, a =>

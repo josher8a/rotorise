@@ -239,6 +239,35 @@ theorem MapOf.at_ofFun {α : Type} {ks : Finset String} {g : String → Option �
       | some x => rw [hgk] at h; exact absurd rfl (h hk)
     · exact (hg k hk).symm
 
+/-- **The write of the store at one name**: the name holds the value, and every other name keeps
+    its value. -/
+def MapOf.put {V : Type} (m : MapOf V) (k : String) (x : V) : MapOf V :=
+  MapOf.ofFun (insert k m.keys) fun j => if j = k then some x else m.at j
+
+/-- A lookup after a write at one name. -/
+theorem MapOf.put_at {V : Type} (m : MapOf V) (k : String) (x : V) (j : String) :
+    (m.put k x).at j = if j = k then some x else m.at j := by
+  unfold MapOf.put
+  refine MapOf.at_ofFun (fun j hj => ?_) j
+  have hk : j ≠ k := fun h => hj (h ▸ Finset.mem_insert_self _ _)
+  have hm : j ∉ m.keys := fun h => hj (Finset.mem_insert.mpr (Or.inr h))
+  rw [if_neg hk, MapOf.at_none hm]
+
+/-- **A family with an element at each name of a list is a map with these names.** -/
+theorem MapOf.of_family {V : Type} {R : String → V → Prop} :
+    ∀ {l : List String}, (∀ k ∈ l, ∃ w, R k w) →
+      ∃ m : MapOf V, ∀ k, (∃ w, m.at k = some w ∧ R k w) ∨ (m.at k = none ∧ k ∉ l)
+  | [], _ => ⟨⟨∅, fun k => absurd k.2 (Finset.notMem_empty _)⟩, fun k =>
+      .inr ⟨MapOf.at_none (Finset.notMem_empty k), List.not_mem_nil⟩⟩
+  | n :: l, h => by
+    obtain ⟨w, hw⟩ := h n List.mem_cons_self
+    obtain ⟨m, hm⟩ := of_family fun k hk => h k (List.mem_cons_of_mem _ hk)
+    refine ⟨m.put n w, fun k => ?_⟩
+    rw [MapOf.put_at]
+    rcases Decidable.em (k = n) with rfl | hkn
+    · rw [if_pos rfl]; exact .inl ⟨w, rfl, hw⟩
+    · rw [if_neg hkn]
+      exact (hm k).imp id fun h => ⟨h.1, fun hk => (List.mem_cons.mp hk).elim hkn h.2⟩
 
 /-! ### The monoid of records
 

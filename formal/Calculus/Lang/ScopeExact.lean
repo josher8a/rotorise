@@ -6,8 +6,8 @@ import Calculus.Lang.ScopeFuel
 `Scoped.disjoint_sound` proves that the answer `true` is correct. This module proves the converse
 over the fragment of free constructors: where `disjoint` answers `false`, the two meanings share a
 datum (`disjoint_exact`). The universe supplies the dual of its laws (`WLaws`): two primitives that
-the leaf does not keep apart share a datum, and a primitive that a set holds is the identity at its
-data. Two sets over elements that share a datum then share the one-element set (`WLaws.set`).
+the leaf does not keep apart share a datum. The meaning says which primitives a set holds (`setOk`),
+and two sets over elements that share a datum share the one-element set (`set_wit`).
 
 `decO_complete` is the core: over the fragment, the walk whose empty fuel answers `true` answers
 `false` only where the two terms share a datum. The proof is an induction on the fuel and then on
@@ -79,94 +79,45 @@ end RowsFalse
 section Frag
 variable {S : Syn} [Sem S] [Leaf S.sig]
 
-/-- A set element of the fragment: a union of primitives, which the universe holds in a set. -/
-def elemFrag {N : Nat} (setOk : S.sig.Ground → Bool) : Graph S.sig N → Bool
+/-- **Whether a set holds the data of a primitive**: the member of the primitive has a set member. -/
+def setOk (g : S.sig.Ground) : Bool :=
+  match Mean.set (B := S.sig) with
+  | some L => ((Mean.ground (B := S.sig) g).μ.bind L.member).isSome
+  | none => false
+
+/-- A set element of the fragment: a union of primitives that a set holds. -/
+def elemFrag {N : Nat} : Graph S.sig N → Bool
   | .node (.prim g) _ => setOk g
-  | .node (.union m) a => (List.finRange m).all fun p => elemFrag setOk (a p)
+  | .node (.union m) a => (List.finRange m).all fun p => elemFrag (a p)
   | _ => false
 
 /-- **The fragment**: the free constructors of the datum algebra. It has no predicate, no caller
     code, no top, and only the formers that the universe has. -/
-def Frag {N : Nat} (setOk : S.sig.Ground → Bool) : Graph S.sig N → Bool
+def Frag {N : Nat} : Graph S.sig N → Bool
   | .leaf _ => true
   | .node (.prim _) _ | .node .never _ => true
-  | .node (.union m) a => (List.finRange m).all fun p => Frag setOk (a p)
+  | .node (.union m) a => (List.finRange m).all fun p => Frag (a p)
   | .node (.list x s y) a => (Mean.list (B := S.sig)).isSome &&
-      (TOp.pos (B := S.sig) (.list x s y)).attach.all fun p => Frag setOk (a p.1)
+      (TOp.pos (B := S.sig) (.list x s y)).attach.all fun p => Frag (a p.1)
   | .node (.obj fs md s) a => (Mean.map (B := S.sig)).isSome &&
       !(TOp.adapts (B := S.sig) (.obj fs md s)) &&
-      (TOp.pos (B := S.sig) (.obj fs md s)).attach.all fun p => Frag setOk (a p.1)
-  | .node .set a => (Mean.set (B := S.sig)).isSome && elemFrag setOk (a ())
+      (TOp.pos (B := S.sig) (.obj fs md s)).attach.all fun p => Frag (a p.1)
+  | .node .set a => (Mean.set (B := S.sig)).isSome && elemFrag (a ())
   | _ => false
 
-/-- **A codec that a set holds as an element**: a primitive that the universe holds in a set, or
-    a union of such codecs. -/
-inductive SetEl (setOk : S.sig.Ground → Bool) : Mean.C S.sig → Prop
-  | ground (g : S.sig.Ground) : setOk g = true → SetEl setOk (Mean.ground g)
-  | alt (cs : List (Mean.C S.sig)) (μ : Option (Mean.Mem (B := S.sig))) :
-      (∀ c ∈ cs, SetEl setOk c) → SetEl setOk (altCodec cs μ)
+variable (S) (o : Orient)
 
-omit [Leaf S.sig] in
-/-- **A property of the elements that a set holds**, from its primitives and its unions. -/
-theorem SetEl.rec' {setOk : S.sig.Ground → Bool} (P : Mean.C S.sig → Prop)
-    (hg : ∀ g, setOk g = true → P (Mean.ground g))
-    (ha : ∀ cs μ, (∀ c ∈ cs, P c) → P (altCodec cs μ)) {c : Mean.C S.sig}
-    (h : SetEl setOk c) : P c := by
-  induction h with
-  | ground g hg' => exact hg g hg'
-  | alt cs μ _ ih => exact ha cs μ ih
-
-variable (S) (o : Orient) (setOk : S.sig.Ground → Bool)
-
-/-- **The witness laws**, the dual of `Laws`: the primitive law and the set law. -/
+/-- **The witness law**, the dual of `Laws`: the primitive law. -/
 structure WLaws : Prop where
   /-- Two primitives that the leaf does not keep apart share a datum. -/
   prim : ∀ g g' : S.sig.Ground, Leaf.primsApart g g' = false →
     ∃ v, ((Mean.ground (B := S.sig) g).f o v).isSome = true ∧
       ((Mean.ground (B := S.sig) g').f o v).isSome = true
-  /-- A primitive that a set holds is the identity at its data, and the member of each datum
-      has a set member. The universe states this law, because `setOk` is data of the universe;
-      the set law itself is a theorem (`WLaws.set`). -/
-  setPrim : ∀ L, Mean.set (B := S.sig) = some L → ∀ g, setOk g = true → ∀ u,
-    ((Mean.ground (B := S.sig) g).f o u).isSome = true →
-    (Mean.ground (B := S.sig) g).f o u = some u ∧ ∃ mS, L.member (Mean.mem u) = some mS
 
 end Frag
 
-section WLaws
-variable {S : Syn} [Sem S] [Leaf S.sig] {o : Orient} {setOk : S.sig.Ground → Bool}
-
-/-- **An element that a set holds is the identity at its data**, and the member of each datum
-    has a set member: a union selects one option at a datum. -/
-theorem WLaws.setEl_id (wl : WLaws S o setOk) {L : SetF (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d}
-    (hL : Mean.set (B := S.sig) = some L) {c : Mean.C S.sig} (hc : SetEl setOk c) :
-    ∀ u, (c.f o u).isSome = true → c.f o u = some u ∧ ∃ mS, L.member (Mean.mem u) = some mS := by
-  refine hc.rec' (fun c => ∀ u, (c.f o u).isSome = true →
-    c.f o u = some u ∧ ∃ mS, L.member (Mean.mem u) = some mS)
-    (fun g hg u h => wl.setPrim L hL g hg u h) (fun cs μ ih u h => ?_)
-  have hs : select cs (·.f o) u = (altCodec cs μ).f o u := rfl
-  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp h
-  obtain ⟨c0, hfind, hrun⟩ := select_eq_some.mp (hs.trans hy)
-  have hsome : (c0.f o u).isSome = true := by rw [hrun]; rfl
-  obtain ⟨hid, hk⟩ := ih c0 (List.mem_of_find?_eq_some hfind) u hsome
-  rw [hid] at hrun
-  cases hrun
-  exact ⟨hy, hk⟩
-
-/-- **Two sets over elements that share a datum share a set**: the one-element set of the
-    datum. -/
-theorem WLaws.set (wl : WLaws S o setOk) : ∀ L, Mean.set (B := S.sig) = some L →
-    ∀ c c' : Mean.C S.sig, SetEl setOk c → SetEl setOk c' →
-    (∃ u, (c.f o u).isSome = true ∧ (c'.f o u).isSome = true) →
-    ∃ v, ((L.lift c).f o v).isSome = true ∧ ((L.lift c').f o v).isSome = true :=
-  fun L hL _ _ hc hc' hu =>
-    L.lift_wit (wl.setEl_id hL hc) (fun u h => (wl.setEl_id hL hc' u h).1) hu
-
-end WLaws
-
 section Wit
 variable {S : Syn} [Sem S] [Leaf S.sig] {τ : (s : Bool) → TableAt S.sig s} {o : Orient}
-  {setOk : S.sig.Ground → Bool}
 
 /-- **Two terms share a datum**: one datum is accepted by the meanings of both. -/
 def Wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (o : Orient) (x : Graph S.sig NL)
@@ -196,9 +147,9 @@ theorem rightC_wit {NR : Nat} (dR : GSys τ NR) (P : Mean.V (B := S.sig) → Pro
     (restart fam : Graph S.sig NR → Bool)
     (hr : ∀ j, restart (dR.sys j) = false →
       ∃ v, P v ∧ ((mng τ dR (.leaf j)).f o v).isSome = true)
-    (hf : ∀ y, Frag setOk y = true → isFormer y = true → fam y = false →
+    (hf : ∀ y, Frag y = true → isFormer y = true → fam y = false →
       ∃ v, P v ∧ ((mng τ dR y).f o v).isSome = true) :
-    ∀ y, Frag setOk y = true → rightC dR.sys restart fam y = false →
+    ∀ y, Frag y = true → rightC dR.sys restart fam y = false →
       ∃ v, P v ∧ ((mng τ dR y).f o v).isSome = true := by
   intro y
   induction y with
@@ -229,7 +180,7 @@ theorem rightC_wit {NR : Nat} (dR : GSys τ NR) (P : Mean.V (B := S.sig) → Pro
 omit [Leaf S.sig] in
 /-- A set element of the fragment is in the fragment. -/
 theorem frag_of_elemFrag {N : Nat} (t : Graph S.sig N) :
-    elemFrag setOk t = true → Frag setOk t = true := by
+    elemFrag t = true → Frag t = true := by
   induction t with
   | leaf _ => intro h; exact nomatch h
   | node op a ih =>
@@ -243,20 +194,25 @@ theorem frag_of_elemFrag {N : Nat} (t : Graph S.sig N) :
     | _ => simp [elemFrag] at h
 
 omit [Leaf S.sig] in
-/-- **A set element of the fragment is a codec that a set holds.** -/
-theorem setEl_of_elemFrag {N : Nat} (d : GSys τ N) (t : Graph S.sig N) :
-    elemFrag setOk t = true → SetEl setOk (mng τ d t) := by
+/-- **A set element of the fragment keeps the member**, and the member of each datum has a set member. -/
+theorem elemFrag_keeps {N : Nat} (d : GSys τ N) {L : SetF (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d}
+    (hL : Mean.set (B := S.sig) = some L) (t : Graph S.sig N) : elemFrag t = true →
+      ∀ u v, (mng τ d t).f o u = some v → Mean.mem v = Mean.mem u ∧ ∃ m, L.member (Mean.mem u) = some m := by
   induction t with
   | leaf _ => intro h; exact nomatch h
   | node op a ih =>
-    intro h
+    intro h u v hv
     cases op with
-    | prim g => exact SetEl.ground g h
+    | prim g =>
+      obtain ⟨h1, h2⟩ := ground_mem g hv
+      simp only [elemFrag, setOk, hL, h1, Option.bind_some] at h
+      exact ⟨h2, Option.isSome_iff_exists.mp h⟩
     | union m =>
       simp only [elemFrag] at h
-      refine SetEl.alt _ _ fun c hc => ?_
-      obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
-      exact ih p (List.all_eq_true.mp h p (List.mem_finRange p))
+      obtain ⟨c, hc, hr⟩ := select_eq_some.mp
+        (show select (List.ofFn fun p => mng τ d (a p)) (·.f o) u = some v from hv)
+      obtain ⟨p, rfl⟩ := List.mem_ofFn.mp (List.mem_of_find?_eq_some hc)
+      exact ih p (List.all_eq_true.mp h p (List.mem_finRange p)) u v hr
     | _ => simp [elemFrag] at h
 
 omit [Leaf S.sig] in
@@ -269,6 +225,25 @@ theorem mng_set {N : Nat} (d : GSys τ N)
   rw [e]
   simp only [TOp.run, hs]
 
+omit [Leaf S.sig] in
+/-- **Two set nodes share a datum** where their elements share one: the set of that one element. -/
+theorem set_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR)
+    {L : SetF (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d}
+    (hL : Mean.set (B := S.sig) = some L) (a : (TOp.set (B := S.sig)).Pos → Graph S.sig NL)
+    (b : (TOp.set (B := S.sig)).Pos → Graph S.sig NR)
+    (ha : elemFrag (a ()) = true) (hb : elemFrag (b ()) = true)
+    (hw : Wit dL dR o (a ()) (b ())) : Wit dL dR o (.node .set a) (.node .set b) := by
+  obtain ⟨u, h1, h2⟩ := hw
+  have ka := elemFrag_keeps (o := o) dL hL _ ha
+  have kb := elemFrag_keeps (o := o) dR hL _ hb
+  obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h1
+  obtain ⟨m, hm⟩ := (ka u v hv).2
+  obtain ⟨X, hX⟩ := L.unit hm
+  refine ⟨X, ?_, ?_⟩
+  · rw [mng_set dL hL]
+    exact (runSet_answers L fun u v h => (ka u v h).1).2 ⟨⟨u, (hX u).2 rfl⟩, fun x hx => (hX x).1 hx ▸ h1⟩
+  · rw [mng_set dR hL]
+    exact (runSet_answers L fun u v h => (kb u v h).1).2 ⟨⟨u, (hX u).2 rfl⟩, fun x hx => (hX x).1 hx ▸ h2⟩
 
 omit [Leaf S.sig] in
 /-- **Aligned witnesses are one list of data.** -/
@@ -304,9 +279,9 @@ theorem list_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR)
   · rw [mng_list]; simp only [TOp.run, hL]; exact (list_answers (mng τ dR) b).2 ⟨_, hu, h2⟩
 
 /-- A walk whose answer `false` has a datum. -/
-def Complete {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (o : Orient) (setOk : S.sig.Ground → Bool)
+def Complete {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (o : Orient)
     (prev : Tbl NL NR → Graph S.sig NL → Graph S.sig NR → Bool) : Prop :=
-  ∀ A x y, Frag setOk x = true → Frag setOk y = true → prev A x y = false → Wit dL dR o x y
+  ∀ A x y, Frag x = true → Frag y = true → prev A x y = false → Wit dL dR o x y
 
 
 omit [Leaf S.sig] in
@@ -326,8 +301,8 @@ theorem wit_leaf_right {NL NR : Nat} {dL : GSys τ NL} {dR : GSys τ NR} {x : Gr
 omit [Leaf S.sig] in
 /-- A list node of the fragment has a list former and a fragment term at each position. -/
 theorem frag_list {N n m : Nat} {s : Fin 2} {a : (TOp.list n s m (B := S.sig)).Pos → Graph S.sig N}
-    (h : Frag setOk (.node (.list n s m) a) = true) :
-    (Mean.list (B := S.sig)).isSome = true ∧ ∀ q, Frag setOk (a q) = true := by
+    (h : Frag (.node (.list n s m) a) = true) :
+    (Mean.list (B := S.sig)).isSome = true ∧ ∀ q, Frag (a q) = true := by
   simp only [Frag, Bool.and_eq_true] at h
   exact ⟨h.1, fun q => List.all_eq_true.mp h.2 ⟨q, TOp.pos_complete _ q⟩ (List.mem_attach _ _)⟩
 
@@ -336,9 +311,9 @@ omit [Leaf S.sig] in
     position. -/
 theorem frag_obj {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig} {w : Fin 2}
     {a : (TOp.obj fs md w (B := S.sig)).Pos → Graph S.sig N}
-    (h : Frag setOk (.node (.obj fs md w) a) = true) :
+    (h : Frag (.node (.obj fs md w) a) = true) :
     (Mean.map (B := S.sig)).isSome = true ∧ (∀ x, md x = .req ∨ md x = .opt) ∧
-      (∀ q, Frag setOk (a q) = true) := by
+      (∀ q, Frag (a q) = true) := by
   simp only [Frag, Bool.and_eq_true] at h
   refine ⟨h.1.1, fun x => ?_, fun q => List.all_eq_true.mp h.2 ⟨q, TOp.pos_complete _ q⟩ (List.mem_attach _ _)⟩
   have h2 := h.1.2
@@ -351,11 +326,11 @@ theorem frag_obj {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMo
 
 /-- **The test of a pair below a guard is complete.** -/
 theorem pairX_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR)
-    (hL : ∀ i, Frag setOk (dL.sys i) = true) (hR : ∀ j, Frag setOk (dR.sys j) = true)
+    (hL : ∀ i, Frag (dL.sys i) = true) (hR : ∀ j, Frag (dR.sys j) = true)
     (prev : Tbl NL NR → Graph S.sig NL → Graph S.sig NR → Bool)
-    (hp : Complete dL dR o setOk prev) (A : Tbl NL NR) (t : Graph S.sig NL) (u : Graph S.sig NR)
-    (hu : Frag setOk u = true) (ht : Frag setOk t = true)
-    (ih : ∀ y, Frag setOk y = true → rowG dL.sys dR.sys prev A t y = false → Wit dL dR o t y)
+    (hp : Complete dL dR o prev) (A : Tbl NL NR) (t : Graph S.sig NL) (u : Graph S.sig NR)
+    (hu : Frag u = true) (ht : Frag t = true)
+    (ih : ∀ y, Frag y = true → rowG dL.sys dR.sys prev A t y = false → Wit dL dR o t y)
     (h : pairX (sL := dL.sys) (sR := dR.sys) prev A t (rowG dL.sys dR.sys prev A t) u = false) :
     Wit dL dR o t u := by
   cases t with
@@ -371,31 +346,14 @@ omit [Leaf S.sig] in
 /-- The fragment term of the slot that an object node gives one name. -/
 theorem frag_slotAtG {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig} {w : Fin 2}
     {a : (TOp.obj fs md w (B := S.sig)).Pos → Graph S.sig N}
-    (ha : ∀ q, Frag setOk (a q) = true) (n : String) :
-    Frag setOk (slotAtG (md := md) a n).2 = true := by
+    (ha : ∀ q, Frag (a q) = true) (n : String) :
+    Frag (slotAtG (md := md) a n).2 = true := by
   unfold slotAtG
   split
   · exact ha _
   · match w, a, ha with
     | ⟨0, _⟩, _, _ => rfl
     | ⟨1, _⟩, a, ha => exact ha _
-
-/-- **A witness for each name of a list is one association list.** -/
-theorem exists_assoc {V : Type} {P : String → V → Prop} :
-    ∀ l : List String, (∀ n ∈ l, ∃ v, P n v) →
-      ∃ g : List (String × V), ∀ n ∈ l, ∃ v, g.lookup n = some v ∧ P n v
-  | [], _ => ⟨[], fun _ h => nomatch h⟩
-  | n :: l, h => by
-    obtain ⟨g, hg⟩ := exists_assoc l fun m hm => h m (List.mem_cons_of_mem _ hm)
-    obtain ⟨v, hv⟩ := h n List.mem_cons_self
-    refine ⟨(n, v) :: g, fun m hm => ?_⟩
-    rcases Decidable.em (m = n) with rfl | hne
-    · exact ⟨v, by simp [List.lookup], hv⟩
-    · rcases List.mem_cons.mp hm with rfl | hm
-      · exact absurd rfl hne
-      · obtain ⟨w, hw1, hw2⟩ := hg m hm
-        have hb : (m == n) = false := by simpa using hne
-        exact ⟨w, by simp [List.lookup, hb, hw1], hw2⟩
 
 /-- Whether an object requires a name: the name is declared, and its slot requires it. -/
 def reqS {fs : Finset String} (md : {x // x ∈ fs} → SlotMode S.sig) (n : String) : Bool :=
@@ -438,25 +396,18 @@ theorem obj_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR)
     (hW : ∀ n, (reqS md n || reqS md' n) = true →
       Wit dL dR o (slotAtG (md := md) a n).2 (slotAtG (md := md') b n).2) :
     Wit dL dR o (.node (.obj fs md w) a) (.node (.obj fs' md' w') b) := by
-  let l : List String := (keysOf fs ++ keysOf fs').filter fun n => reqS md n || reqS md' n
-  obtain ⟨gl, hgl⟩ := exists_assoc l fun n hn => hW n (List.mem_filter.mp hn).2
-  let g : String → Option (Mean.V (B := S.sig)) := fun n =>
-    if (reqS md n || reqS md' n) = true then gl.lookup n else none
-  let p : MapOf (Mean.V (B := S.sig)) := MapOf.ofFun (fs ∪ fs') g
-  have hmem : ∀ n, (reqS md n || reqS md' n) = true → n ∈ fs ∨ n ∈ fs' := fun n hK =>
-    (Bool.or_eq_true_iff.mp hK).imp mem_of_reqS mem_of_reqS
-  have hat : ∀ n, p.at n = g n := MapOf.at_ofFun fun n hn => if_neg fun hK => hn (Finset.mem_union.mpr (hmem n hK))
-  have hp : ∀ n, slotAns (mng τ dL) o (slotAtG (md := md) a n) (p.at n) = true ∧
-      slotAns (mng τ dR) o (slotAtG (md := md') b n) (p.at n) = true := fun n => by
-    rw [hat]
-    rcases Decidable.em ((reqS md n || reqS md' n) = true) with hK | hK
-    · obtain ⟨v, hv, h⟩ := hgl n (List.mem_filter.mpr
-        ⟨List.mem_append.mpr ((hmem n hK).imp mem_keysOf.mpr mem_keysOf.mpr), hK⟩)
-      simp only [g, if_pos hK, hv]; exact h
-    · simp only [g, if_neg hK]
-      obtain ⟨h1, h2⟩ := Bool.or_eq_false_iff.mp (Bool.eq_false_iff.mpr hK)
+  obtain ⟨x, hx⟩ := MapOf.of_family (l := (keysOf fs ++ keysOf fs').filter fun n => reqS md n || reqS md' n)
+    fun n hn => hW n (List.mem_filter.mp hn).2
+  have hp : ∀ n, slotAns (mng τ dL) o (slotAtG (md := md) a n) (x.at n) = true ∧
+      slotAns (mng τ dR) o (slotAtG (md := md') b n) (x.at n) = true := fun n => by
+    rcases hx n with ⟨v, e, h⟩ | ⟨e, h⟩ <;> rw [e]
+    · exact h
+    · have hK : (reqS md n || reqS md' n) = false := Bool.eq_false_iff.mpr fun hK => h (List.mem_filter.mpr
+        ⟨List.mem_append.mpr ((Bool.or_eq_true_iff.mp hK).imp (mem_keysOf.mpr <| mem_of_reqS ·)
+          (mem_keysOf.mpr <| mem_of_reqS ·)), hK⟩)
+      obtain ⟨h1, h2⟩ := Bool.or_eq_false_iff.mp hK
       exact ⟨absentOk_of_reqS hmd a h1, absentOk_of_reqS hmd' b h2⟩
-  refine ⟨F.p.into p, ?_, ?_⟩
+  refine ⟨F.p.into x, ?_, ?_⟩
   · show ((TOp.run τ (.obj fs md w) fun p => mng τ dL (a p)).f o _).isSome = true
     simp only [TOp.run, hF]; exact (obj_answers (mng τ dL) (fun _ => rfl) a).2 fun n => (hp n).1
   · show ((TOp.run τ (.obj fs' md' w') fun p => mng τ dR (b p)).f o _).isSome = true
@@ -487,11 +438,11 @@ theorem forall₂_of_mem {X Y : Type} {R Q : X → Y → Prop} {l : List X} {l' 
 
 
 /-- **A row is complete** where the walk that it reads is complete. -/
-theorem row_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (wl : WLaws S o setOk)
-    (hL : ∀ i, Frag setOk (dL.sys i) = true) (hR : ∀ j, Frag setOk (dR.sys j) = true)
+theorem row_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (wl : WLaws S o)
+    (hL : ∀ i, Frag (dL.sys i) = true) (hR : ∀ j, Frag (dR.sys j) = true)
     (prev : Tbl NL NR → Graph S.sig NL → Graph S.sig NR → Bool)
-    (hp : Complete dL dR o setOk prev) (A : Tbl NL NR) :
-    ∀ x, Frag setOk x = true → ∀ y, Frag setOk y = true →
+    (hp : Complete dL dR o prev) (A : Tbl NL NR) :
+    ∀ x, Frag x = true → ∀ y, Frag y = true →
       rowG dL.sys dR.sys prev A x y = false → Wit dL dR o x y := by
   intro x
   induction x with
@@ -543,8 +494,8 @@ theorem row_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (wl : WLaws S 
         | set =>
           simp only [Frag, Bool.and_eq_true] at hx hy'
           simp only [famSetG] at hfam
-          have hf1 : Frag setOk (a ()) = true := frag_of_elemFrag _ hx.2
-          have hf2 : Frag setOk (b ()) = true := frag_of_elemFrag _ hy'.2
+          have hf1 : Frag (a ()) = true := frag_of_elemFrag _ hx.2
+          have hf2 : Frag (b ()) = true := frag_of_elemFrag _ hy'.2
           have hpair : rowG dL.sys dR.sys prev A (a ()) (b ()) = false := by
             cases ha : a () with
             | leaf _ => rw [ha] at hf1; exact absurd hx.2 (by rw [ha]; simp [elemFrag])
@@ -553,10 +504,7 @@ theorem row_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (wl : WLaws S 
           cases hs : Mean.set (B := S.sig) with
           | none => rw [hs] at hx; exact nomatch hx.1
           | some L =>
-            obtain ⟨v, hv1, hv2⟩ := wl.set L hs _ _ (setEl_of_elemFrag dL _ hx.2)
-              (setEl_of_elemFrag dR _ hy'.2) ⟨u, hu1, hu2⟩
-            exact ⟨v, (congrArg (fun c => ((c.f o v).isSome = true)) (mng_set dL hs a)).mpr hv1,
-              (congrArg (fun c => ((c.f o v).isSome = true)) (mng_set dR hs b)).mpr hv2⟩
+            exact set_wit dL dR hs a b hx.2 hy'.2 ⟨u, hu1, hu2⟩
         | prim _ => exact nomatch hfam
         | list _ _ _ => exact nomatch hfam
         | obj _ _ _ => exact nomatch hfam
@@ -657,9 +605,9 @@ theorem row_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (wl : WLaws S 
 
 /-- **Completeness of the optimistic walk**: over the fragment, an answer `false` at any fuel and
     any table has a common datum. -/
-theorem decO_complete {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (wl : WLaws S o setOk)
-    (hL : ∀ i, Frag setOk (dL.sys i) = true) (hR : ∀ j, Frag setOk (dR.sys j) = true) :
-    ∀ n, Complete dL dR o setOk (decO dL.sys dR.sys n)
+theorem decO_complete {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (wl : WLaws S o)
+    (hL : ∀ i, Frag (dL.sys i) = true) (hR : ∀ j, Frag (dR.sys j) = true) :
+    ∀ n, Complete dL dR o (decO dL.sys dR.sys n)
   | 0 => fun _ _ _ _ _ h => nomatch h
   | n + 1 => fun A x y hx hy h =>
     row_wit dL dR wl hL hR (decO dL.sys dR.sys n) (decO_complete dL dR wl hL hR n) A x hx y hy h
@@ -668,14 +616,14 @@ end Wit
 
 section Exact
 variable {S : Syn} [Sem S] [Leaf S.sig] [Shapes S]
-  {τ : (s : Bool) → TableAt S.sig s} {o : Orient} {setOk : S.sig.Ground → Bool}
+  {τ : (s : Bool) → TableAt S.sig s} {o : Orient}
 
 omit [Shapes S] in
 /-- **A refused pair has a common datum.** Two closed codecs of the fragment that `disjoint` does not
     separate both accept one datum. -/
-theorem disjoint_false_witness (wl : WLaws S o setOk) {NL NR : Nat}
+theorem disjoint_false_witness (wl : WLaws S o) {NL NR : Nat}
     {dL : Closed S.sig NL} {dR : Closed S.sig NR} {rL : Fin NL} {rR : Fin NR}
-    (hL : ∀ i, Frag setOk (dL.graph i) = true) (hR : ∀ j, Frag setOk (dR.graph j) = true)
+    (hL : ∀ i, Frag (dL.graph i) = true) (hR : ∀ j, Frag (dR.graph j) = true)
     (hd : disjoint dL rL dR rR = false) : ∃ v : Mean.V (B := S.sig),
       ((Closed.meaning τ dL rL).f o v).isSome = true ∧ ((Closed.meaning τ dR rR).f o v).isSome = true := by
   have hO : decO dL.graph dR.graph (fuel NL NR) [] (.leaf rL) (.leaf rR) = false := by
@@ -693,9 +641,9 @@ theorem disjoint_false_witness (wl : WLaws S o setOk) {NL NR : Nat}
 /-- **The decision is exact over the fragment.** Two closed codecs of the fragment share no datum
     exactly where `disjoint` answers `true`. The universe supplies the laws of the decision and
     their duals. -/
-theorem disjoint_exact (laws : Laws S o) (wl : WLaws S o setOk) {NL NR : Nat}
+theorem disjoint_exact (laws : Laws S o) (wl : WLaws S o) {NL NR : Nat}
     {dL : Closed S.sig NL} {dR : Closed S.sig NR} {rL : Fin NL} {rR : Fin NR}
-    (hL : ∀ i, Frag setOk (dL.graph i) = true) (hR : ∀ j, Frag setOk (dR.graph j) = true) :
+    (hL : ∀ i, Frag (dL.graph i) = true) (hR : ∀ j, Frag (dR.graph j) = true) :
     disjoint dL rL dR rR = true ↔ ∀ v : Mean.V (B := S.sig),
       (((Closed.meaning τ dL rL).f o v).isSome && ((Closed.meaning τ dR rR).f o v).isSome) = false := by
   refine ⟨fun h v => disjoint_sound laws h v, fun h => ?_⟩
@@ -710,8 +658,8 @@ theorem disjoint_exact (laws : Laws S o) (wl : WLaws S o setOk) {NL NR : Nat}
 
 /-- **Inhabitation is the self disjointness.** A closed codec of the fragment accepts a datum
     exactly where `disjoint` answers `false` at the pair of the codec with itself. -/
-theorem inhabited_iff (laws : Laws S o) (wl : WLaws S o setOk) {N : Nat}
-    {d : Closed S.sig N} {r : Fin N} (h : ∀ i, Frag setOk (d.graph i) = true) :
+theorem inhabited_iff (laws : Laws S o) (wl : WLaws S o) {N : Nat}
+    {d : Closed S.sig N} {r : Fin N} (h : ∀ i, Frag (d.graph i) = true) :
     (∃ v : Mean.V (B := S.sig), ((Closed.meaning τ d r).f o v).isSome = true) ↔
       disjoint d r d r = false := by
   constructor

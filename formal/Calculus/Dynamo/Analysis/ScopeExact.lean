@@ -4,60 +4,13 @@ import Calculus.Lang.ScopeExact
 /-!
 # Exactness of disjointness at DynamoDB
 
-The witness laws hold at DynamoDB. Two primitives that the leaf does not keep apart share the
-datum of their base, or their literal. A set holds strings, numbers and bytes, and such a
-primitive is the identity at its data.
+The witness law holds at DynamoDB. Two primitives that the leaf does not keep apart share the
+datum of their base, or their literal.
 -/
 
 namespace Calculus
 
 open Alg
-
-/-- The kind of set that holds the elements of a base. -/
-def GroundKind.setKind : GroundKind → Option SetKind
-  | .string => some .string
-  | .number => some .number
-  | .binary => some .binary
-  | _ => none
-
-/-- **The primitives that a set holds**: a base or a literal of a string, a number or bytes. -/
-def dynSetOk : Ground → Bool
-  | .base k | .literal k _ => k.setKind.isSome
-
-/-- A base with a kind of set stamps a member that has a set member. -/
-theorem GroundKind.setMember_of_setKind {k : GroundKind} (h : k.setKind.isSome = true) :
-    ∃ mS, setMember k.member = some mS := by
-  cases k <;> first | exact ⟨_, rfl⟩ | exact nomatch h
-
-
-/-- **A primitive that a set holds is the identity at its data**, and the member of each datum
-    has a set member. -/
-theorem ground_set_id (o : Orient) {g : Ground} (hg : dynSetOk g = true) {u : Value}
-    (h : ((Mean.ground (B := dynSig) g).f o u).isSome = true) :
-    (Mean.ground (B := dynSig) g).f o u = some u ∧ ∃ mS, setMember u.member = some mS := by
-  cases g with
-  | base k =>
-    have hf : (baseCodec k).f o u = if Attr.member u = k.member then some u else none := rfl
-    change ((baseCodec k).f o u).isSome = true at h
-    rw [hf] at h
-    split at h
-    · next hm =>
-      exact ⟨by change (baseCodec k).f o u = _; rw [hf, if_pos hm],
-        by rw [hm]; exact GroundKind.setMember_of_setKind hg⟩
-    · exact nomatch h
-  | literal k x =>
-    change ((literalCodec k x).f o u).isSome = true at h
-    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp h
-    have hy' := (refine2_f (c := baseCodec k) (qV := inL k x) (qA := fun _ => true)).mp hy
-    have hb : (baseCodec k).f o u = some y := hy'.2.1
-    have hf : (baseCodec k).f o u = if Attr.member u = k.member then some u else none := rfl
-    rw [hf] at hb
-    split at hb
-    · next hm =>
-      cases hb
-      exact ⟨hy, by rw [hm]; exact GroundKind.setMember_of_setKind hg⟩
-    · exact nomatch hb
-
 
 /-- A base accepts exactly the data of its member. -/
 theorem base_acc (o : Orient) (k : GroundKind) (v : Value) :
@@ -116,20 +69,16 @@ theorem dynPWit (o : Orient) (g g' : Ground) (h : Leaf.primsApart (B := dynSig) 
       subst h
       exact ⟨_, lit_acc o _ x, lit_acc o _ x⟩
 
-/-- **The witness laws hold at DynamoDB**, at each orientation. -/
-theorem dynWLaws (o : Orient) : Scoped.WLaws dynSyn o dynSetOk where
+/-- **The witness law holds at DynamoDB**, at each orientation. -/
+theorem dynWLaws (o : Orient) : Scoped.WLaws dynSyn o where
   prim := dynPWit o
-  setPrim L hL _ hg _ h := by
-    obtain rfl : dSet = L := Option.some.inj hL
-    exact ground_set_id o hg h
-
 
 /-- **The decision is exact over the fragment at DynamoDB.** Two closed codecs whose entries are
     in the fragment share no datum, at one orientation and one table, exactly where the decision
     separates them. A fragment term is a primitive, a union, the bottom, a list, an object with no
     fill, or a set over primitives that a wire set holds. -/
-theorem Closed.disjoint_exact {x y : Closed} (hx : ∀ i, Scoped.Frag (S := dynSyn) dynSetOk (x.scope.graph i) = true)
-    (hy : ∀ j, Scoped.Frag (S := dynSyn) dynSetOk (y.scope.graph j) = true) (α : Table) (o : Orient) :
+theorem Closed.disjoint_exact {x y : Closed} (hx : ∀ i, Scoped.Frag (S := dynSyn) (x.scope.graph i) = true)
+    (hy : ∀ j, Scoped.Frag (S := dynSyn) (y.scope.graph j) = true) (α : Table) (o : Orient) :
     x.disjoint y = true ↔ ∀ v : Value,
       (((x.meaning α).f o v).isSome && ((y.meaning α).f o v).isSome) = false :=
   Scoped.disjoint_exact (S := dynSyn) (dynLaws o) (dynWLaws o) hx hy
@@ -137,7 +86,7 @@ theorem Closed.disjoint_exact {x y : Closed} (hx : ∀ i, Scoped.Frag (S := dynS
 /-- **Inhabitation at DynamoDB.** A closed codec whose entries are in the fragment accepts a datum,
     at one orientation and one table, exactly where `disjoint` answers `false` at the pair of the
     codec with itself. -/
-theorem Closed.inhabited_iff {x : Closed} (hx : ∀ i, Scoped.Frag (S := dynSyn) dynSetOk (x.scope.graph i) = true)
+theorem Closed.inhabited_iff {x : Closed} (hx : ∀ i, Scoped.Frag (S := dynSyn) (x.scope.graph i) = true)
     (α : Table) (o : Orient) :
     (∃ v : Value, ((x.meaning α).f o v).isSome = true) ↔ x.disjoint x = false :=
   Scoped.inhabited_iff (S := dynSyn) (dynLaws o) (dynWLaws o) hx

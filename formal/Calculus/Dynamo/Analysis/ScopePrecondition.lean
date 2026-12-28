@@ -139,7 +139,7 @@ theorem lit_reads (k : GroundKind) (x : k.Carrier) (v : Attr) :
 /-- A ground reads the attributes of its member. -/
 theorem ground_member (g : Ground) {v : Attr} (h : ((Mean.ground (B := dynSig) g).p v).isSome = true) :
     v.member = (match g with | .base k => k.member | .literal k _ => k.member) := by
-  have hμ := Alg.Scoped.ground_read_mem (S := dynSyn) g h
+  have hμ := (Alg.ground_mem (B := dynSig) g (Option.some_get h).symm).1
   cases g with
   | base k => cases k <;> exact (Option.some.inj hμ).symm
   | literal k x => cases k <;> exact (Option.some.inj hμ).symm

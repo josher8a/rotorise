@@ -7,7 +7,7 @@ import Calculus.JSON.Disjoint
 
 The disjointness reads `Laws`, its exactness reads `WLaws`, and the containment reads `LeafLe` and
 `SLaws`. JSON supplies each as a value with its law. The order of two grounds is the identity, and no
-ground splits. The law of the primitives that a set holds is empty, because JSON has no set former.
+ground splits.
 -/
 
 namespace Calculus.JSON
@@ -51,13 +51,12 @@ def JGround.wit : JGround → Json
   | .num => .num 0
   | .str => .str ""
 
-/-- **The witness laws hold at JSON**: two grounds that the leaf does not keep apart are one
+/-- **The witness law holds at JSON**: two grounds that the leaf does not keep apart are one
     ground, so the value of the ground lies in both. -/
-theorem jsonWLaws (o : Orient) (setOk : JGround → Bool) : WLaws jsonSyn o setOk where
+theorem jsonWLaws (o : Orient) : WLaws jsonSyn o where
   prim g g' h := by
     have : g = g' := by simpa [Leaf.primsApart] using h
     subst this
     refine ⟨g.wit, ?_, ?_⟩ <;> (rw [ground_f]; cases g <;> rfl)
-  setPrim _ h := nomatch h
 
 end Calculus.JSON

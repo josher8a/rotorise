@@ -126,21 +126,10 @@ namespace SetF
 
 variable {V M : Type} {mem : V → M} {depth : V → Nat} (L : SetF V M mem depth)
 
-/-- A move reads the element map at the elements only. -/
-theorem move_congr {f g : V → Option V} {X : V} (h : ∀ x, L.elem x X → f x = g x) :
-    L.move f X = L.move g X :=
-  Option.ext fun _ => L.graph.trans (Iff.trans
-    ⟨Elems.lift_mono fun _ x _ hx _ e => (h x hx).symm.trans e,
-      Elems.lift_mono fun _ x _ hx _ e => (h x hx).trans e⟩ L.graph.symm)
-
 /-- Each element of a moved set moves to an element of the result. -/
 theorem move_elem {f : V → Option V} {X Y : V} (h : L.move f X = some Y) (x : V)
     (hx : L.elem x X) : ∃ y, f x = some y ∧ L.elem y Y :=
   let ⟨y, hy, e⟩ := (L.graph.1 h).2.1 () x hx; ⟨y, e, hy⟩
-
-/-- **The identity law**: the identity moves a set that has an element to itself. -/
-theorem move_id {X : V} (h : ∃ x, L.elem x X) : L.move some X = some X :=
-  L.graph.2 (Elems.lift_refl (D := .ofMem L.elem L.ext) h trivial fun _ _ _ => rfl)
 
 /-- **No set is empty**: a value that a move moves has an element. -/
 theorem nonempty {f : V → Option V} {X Y : V} (h : L.move f X = some Y) : ∃ x, L.elem x X :=
@@ -158,23 +147,6 @@ theorem mem_lift {c : Codec V M} {m mS : M} (hm : L.member m = some mS)
   have := L.mem_of hx
   rw [hc x (Option.isSome_iff_exists.mpr ⟨y, e⟩), hm] at this
   exact (Option.some.inj this).symm
-
-/-- **Two sets over elements that share a datum share the one-element set of the datum**, where
-    each element is the identity at its data and the member of the datum has a set member. -/
-theorem lift_wit {o : Orient} {c c' : Codec V M}
-    (hc : ∀ u, (c.f o u).isSome = true → c.f o u = some u ∧ ∃ mS, L.member (mem u) = some mS)
-    (hc' : ∀ u, (c'.f o u).isSome = true → c'.f o u = some u)
-    (hu : ∃ u, (c.f o u).isSome = true ∧ (c'.f o u).isSome = true) :
-    ∃ v, ((L.lift c).f o v).isSome = true ∧ ((L.lift c').f o v).isSome = true := by
-  obtain ⟨u, h1, h2⟩ := hu
-  obtain ⟨hid, mS, hmS⟩ := hc u h1
-  obtain ⟨X, hX⟩ := L.unit hmS
-  have hm : ∀ f : V → Option V, f u = some u → L.move f X = some X := fun f hf => by
-    rw [L.move_congr (g := some) (fun x hx => by rw [(hX x).mp hx]; exact hf),
-      L.move_id ⟨u, (hX u).mpr rfl⟩]
-  refine ⟨X, ?_, ?_⟩
-  · rw [L.lift_f, hm _ hid]; rfl
-  · rw [L.lift_f, hm _ (hc' u h2)]; rfl
 
 end SetF
 
@@ -223,6 +195,22 @@ abbrev Mean.C (B : Sig) [Mean B] : Type :=
 
 instance Mean.instDecM {B : Sig} [Mean B] : DecidableEq (Mean.Mem (B := B)) := Mean.decM
 
+/-- **The data of a primitive have its member, and the primitive keeps the member**, at each
+    orientation. -/
+theorem ground_mem {B : Sig} [Mean B] {o : Orient} (g : B.Ground) {u v : Mean.V (B := B)}
+    (h : (Mean.ground g).f o u = some v) :
+    (Mean.ground g).μ = some (Mean.mem u) ∧ Mean.mem v = Mean.mem u := by
+  have key : ∀ t y, (Mean.ground g).e t = some y →
+      (Mean.ground g).μ = some (Mean.mem t) ∧ Mean.mem y = Mean.mem t := fun t y he =>
+    have hμ := Mean.mem_ground g t (by rw [he]; rfl)
+    ⟨hμ, (Mean.lawful_ground g).writes hμ he⟩
+  obtain ⟨⟨c, s⟩, hcs⟩ := o
+  cases c <;> cases s
+  · exact absurd rfl hcs
+  · exact key u v h
+  · obtain ⟨h1, h2⟩ := key v u ((Mean.lawful_ground g).inv h)
+    exact ⟨h2.symm ▸ h1, h2.symm⟩
+  · exact absurd rfl hcs
 
 /-- **The meaning of a universe**: the meaning of its signature. One instance serves every
     orientation, so the dual universe finds the meaning of the universe, and a lemma finds its

@@ -68,7 +68,7 @@ instance, and JSON is a second instance.
 | `Alg/Retract/` | the retract `Retract`: two decidable subsets of the carrier, a write from the first to the second, and a read back that inverts the write, with its encoding `Retract.codec`. The order by restriction, and the core `Retract.core` of a codec: the greatest retract inside the codec, whose maps are the maps of the codec exactly where the codec meets the retraction and the canonicity. |
 | `Lang/Scope.lean`, `Lang/ScopeSound.lean`, `Lang/ScopeHeldFree.lean` | the closed codec `Scoped.Closed` and its meaning, the judgement `Scoped.Typed` and `Scoped.Obligations`, `Scoped.Closed.sound`, `Scoped.Closed.meaning_sub` |
 | `Lang/Universe.lean`, `Lang/ScopeDisjoint.lean` | the class `Leaf`, the one walk of the decisions (`Scoped.Row`, `Scoped.walk`) over pairs of terms, the structural disjointness decision `Scoped.disjoint` over two closed codecs with its soundness `Scoped.disjoint_sound`, the view `viewG` at an orientation, and `views_apart` |
-| `Lang/ScopeFuel.lean`, `Lang/ScopeExact.lean` | the adequacy of the fuel of the walk on a flat system, for each row that meets `Scoped.RowMono` and `Scoped.RowNever`, the witness laws `Scoped.WLaws`, the fragment `Scoped.Frag`, and the exactness `Scoped.disjoint_exact`; `Dynamo/Analysis/ScopeExact.lean` gives the universe of DynamoDB |
+| `Lang/ScopeFuel.lean`, `Lang/ScopeExact.lean` | the adequacy of the fuel of the walk on a flat system, for each row that meets `Scoped.RowMono` and `Scoped.RowNever`, the witness law `Scoped.WLaws`, the fragment `Scoped.Frag`, and the exactness `Scoped.disjoint_exact`; `Dynamo/Analysis/ScopeExact.lean` gives the universe of DynamoDB |
 | `Lang/ScopeCompat.lean` | the compatibility decision `Scoped.compatPair` over two closed codecs under an identification of their entries, the row of agreement on the one walk, and `Scoped.compatPair_sound` |
 | `Lang/ScopeBelow.lean` | the containment decision `Scoped.belowAt` over two closed codecs at an orientation, the row of containment on the one walk, and the soundness `Scoped.belowAt_sound`; the class `Scoped.LeafLe` gives the order and the split of the primitives, and `Scoped.SLaws` gives their laws; `Dynamo/Analysis/ScopeBelow.lean` gives the universe of DynamoDB and `Closed.belowAt_sound` |
 | `Lang/CodecPath.lean`, `Lang/ScopePath.lean` | the write of the store at a path `putPath` with `path_law`, the frontier of a closed codec `Rooted.at`, the strong law `Closed.strong_law`, and narrowing `narrowC` with `narrowC_law` |
@@ -122,7 +122,7 @@ top reads every datum and sends each datum to itself.
 | the admission row of a primitive, and its exactness | `PrimAdm` | `inBase` and `inL` (`dynPrimAdm`), and each primitive is self-dual (`ground_selfdual`) | the kind test (`jsonPrimAdm`) |
 | the leaf: two primitives apart | `Leaf` | `dynLeaf`: `Ground.apart` | `jsonLeaf`: one ground |
 | the law of the leaf | the primitive law of `Scoped.Laws` | `dynLaws`, at each orientation | `jsonLaws`, at each orientation |
-| the law of the primitives that a set holds, which the exactness reads | the set law of `Scoped.WLaws` | `dynWLaws`, at each orientation | `jsonWLaws`: no set former |
+| the witness law, which the exactness reads | the primitive law of `Scoped.WLaws` | `dynWLaws`, at each orientation | `jsonWLaws`, at each orientation |
 | the former class of each value and attribute, and where each former lands | `Shapes` | `dynShapes`: the root constructor | `jsonShapes`: the root constructor |
 
 **The member of a node is the meaning's member, at every universe (`μG_sound`).** `μG` reads
@@ -178,11 +178,12 @@ what its inner term accepts (`refine2_acc`). At DynamoDB, a leaf law is a fact a
 **The decision is exact over the fragment.** `Scoped.disjoint_exact` says that the decision answers
 `true` exactly where the two meanings share no datum, for two closed codecs whose entries are in the
 fragment `Scoped.Frag`. The fragment is the free constructors that the universe has: a primitive,
-a union, the bottom, a list, an object with no fill, and a set over the primitives that the
-universe holds in a set. `Scoped.WLaws` holds the dual laws: two primitives that the leaf does not
-keep apart share a datum, and a primitive that a set holds is the identity at its data, whose member
-has a set member. Two sets over elements that share a datum then share the one-element set of the
-datum (`Scoped.WLaws.set`). A common
+a union, the bottom, a list, an object with no fill, and a set over the primitives that a set
+holds. The meaning says which primitives a set holds: the member of the primitive has a set member
+(`Scoped.setOk`). `Scoped.WLaws` holds the dual law: two primitives that the leaf does not
+keep apart share a datum. Two sets over elements that share a datum then share the one-element set of
+the datum (`Scoped.set_wit`), because a set answers exactly where it has an element and each element
+answers (`Scoped.runSet_answers`). A common
 datum comes from a path of the walk, by induction. The fuel of `disjoint` suffices, because on a
 flat system each step of the walk lowers a measure of the table and the unguarded height.
 Outside the fragment the converse fails: the decision does not read the admission of a
@@ -210,7 +211,7 @@ theorems of the shape of a set (`setShape_holds`, `Shape.Holds`). The elements a
 container share a sort: the member at a set, and the trivial sort at a list and at an object. Where
 each position keeps the sort, a container answers at a datum exactly where its shape admits the datum
 and each slot answers at each element (`Shape.Holds.answers`). The set laws of the top and of the
-witnesses are theorems of these laws (`Shape.Holds.sub_id`, `SetF.lift_wit`), so a target supplies the former and proves
+witnesses are theorems of these laws (`Shape.Holds.sub_id`, `Scoped.set_wit`), so a target supplies the former and proves
 no set fact of the top or of a witness. At DynamoDB the lift is `setCodec`, over the three wire-set constructors of
 `Value`, and the move is `setMove`.
 

@@ -94,6 +94,18 @@ theorem setShape_holds (L : SetF (Mean.V (B := B)) (Mean.Mem (B := B)) Mean.mem 
   opt h := nomatch h
   fill h := nomatch h
 
+/-- **A set answers exactly where it has an element and each element answers**, where the element
+    keeps the member. -/
+theorem runSet_answers (L : SetF (Mean.V (B := B)) (Mean.Mem (B := B)) Mean.mem Mean.d) {c : Mean.C B}
+    {o : Orient} (hc : ∀ u v, c.f o u = some v → Mean.mem v = Mean.mem u) {X : Mean.V (B := B)} :
+    ((L.lift c).f o X).isSome = true ↔
+      (∃ u, L.elem u X) ∧ ∀ u, L.elem u X → (c.f o u).isSome = true := by
+  refine ((setShape_holds L).answers (a := fun _ => c) fun _ => hc).trans
+    ⟨fun ⟨⟨h, _⟩, A⟩ => ⟨h, fun u hu => ?_⟩, fun ⟨h, A⟩ => ⟨⟨h, trivial⟩, ?_⟩⟩
+  · obtain ⟨_, _, v, -, hv, -⟩ := A () _ ⟨u, rfl, hu⟩; rw [hv]; rfl
+  · rintro _ _ ⟨u, rfl, hu⟩
+    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (A u hu); exact ⟨_, (), v, rfl, hv, rfl⟩
+
 /-! ## The list -/
 
 /-- The row of positions that a list operation assigns to a length. -/
