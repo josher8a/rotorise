@@ -729,70 +729,74 @@ theorem StepG.obj (d : GSys τ N) (n : Nat) {fs : Finset String} {md : {x // x �
   intro gs hgs A hA
   simp only [childN, unfolding, childG, Option.some.injEq] at hgs
   subst hgs
-  replace hA : ((TOp.run τ (.obj fs md w) fun p => mng τ d (a p)).p A).isSome = true := hA
-  refine Or.inr ⟨_, List.mem_singleton_self _, ?_, ?_⟩
-  · intro B hB
-    show ((mng τ d (slotAtG (md := md) a k).2).f .dual B).isSome = true
-    rw [← entry_slot (o := .dual) d a k B]
-    simp only [getSeg] at hB
-    simp only [TOp.run] at hA
-    revert hA hB
-    rcases hF : (Mean.map (B := S.sig)) with _ | F
-    · intro _ hB; exact nomatch hB
-    · intro hA hB; exact object_get hA hB
-  · intro B A' hput hB
-    replace hB : ((mng τ d (slotAtG (md := md) a k).2).f .dual B).isSome = true := hB
-    rw [← entry_slot (o := .dual) d a k B] at hB
-    show ((TOp.run τ (.obj fs md w) fun p => mng τ d (a p)).p A').isSome = true
-    simp only [putSeg] at hput
-    simp only [TOp.run] at hA ⊢
-    revert hA hput
-    rcases hF : (Mean.map (B := S.sig)) with _ | F
-    · intro _ hput; exact nomatch hput
-    · intro hA hput; exact object_put hA hput hB
+  replace hA : ((TOp.run τ (.obj fs md w) fun p => mng τ d (a p)).f .dual A).isSome = true := hA
+  refine Or.inr ⟨_, List.mem_singleton_self _, ?_⟩
+  show _ ∧ ∀ B A', putSeg _ B A = some A' → _ →
+    ((TOp.run τ (.obj fs md w) fun p => mng τ d (a p)).f .dual A').isSome = true
+  simp only [TOp.run, getSeg, putSeg] at hA ⊢
+  revert hA
+  rcases Mean.map (B := S.sig) with _ | F
+  · exact fun h => nomatch h
+  intro hA
+  obtain ⟨⟨⟨x, rfl⟩, -⟩, -⟩ := (objShape_holds (F := F)).acts (a := fun p => mng τ d (a p)) hA
+  have hx := (obj_answers (mng τ d) (fun _ => rfl) a).1 hA
+  simp only [F.p.out_into, Option.bind_some, Option.map_some, Option.some.injEq]
+  refine ⟨fun B hB => ?_, ?_⟩
+  · have := hx k; rw [hB] at this; exact this
+  · rintro B _ rfl hB
+    refine (obj_answers (mng τ d) (fun _ => rfl) a).2 fun j => ?_
+    rw [MapOf.put_at]
+    split
+    · next e => subst e; exact hB
+    · exact hx j
 
-/-- **The codec of a position is the codec of the term at the position.** -/
-theorem slotsL_listChildG {X : Type} {bot : X} {pre : List X} {sp : Option X} {suf : List X}
-    (dm : X → S.C) {i : Nat} {t : X} {n : Nat} {ds : List S.C}
-    (ht : listChildG bot pre sp suf i = some t)
-    (hs : slotsL (pre.map dm) (sp.map dm) (suf.map dm) n = some ds) (hi : i < n) :
-    ds[i]? = some (dm t) := by
+/-- A row of a shape starts with the prefix of the shape. -/
+theorem rowOfG_prefix {X : Type} {pre : List X} {sp : Option X} {suf : List X} {n : Nat} {row : List X}
+    (h : rowOfG pre sp suf n = some row) : ∃ r, row = pre ++ r := by
+  unfold rowOfG at h
+  split at h
+  · split at h
+    · exact nomatch h
+    · exact ⟨_, (Option.some.inj h).symm.trans (List.append_assoc ..)⟩
+  · split at h
+    · exact ⟨_, (Option.some.inj h).symm⟩
+    · exact nomatch h
+
+/-- **The child of a position reads the row**: inside the row, the child is the term at the position.
+    Past the end, the row one longer ends with the child, or the child is the bottom. -/
+theorem rowOfG_listChildG {X : Type} {bot : X} {pre : List X} {sp : Option X} {suf : List X} {i : Nat}
+    {t : X} {n : Nat} {row : List X} (ht : listChildG bot pre sp suf i = some t)
+    (hr : rowOfG pre sp suf n = some row) : (i < n → row[i]? = some t) ∧
+      (n ≤ i → t = bot ∨ rowOfG pre sp suf (n + 1) = some (row ++ [t])) := by
+  obtain ⟨r, rfl⟩ := rowOfG_prefix hr
+  have hl := rowOfG_length hr
+  rw [List.length_append] at hl
   unfold listChildG at ht
   split at ht
-  · next t' _ _ hp =>
-    cases ht
-    obtain ⟨dsF, hF, rfl, hlen, -⟩ := slotsL_split _ _ _ n ds hs
-    have hle := slots_le_length _ _ _ _ hF
-    have hip : i < (pre.map dm).length := by
-      rw [List.length_map]; exact (List.getElem?_eq_some_iff.mp hp).1
-    have hiF : i < n - (List.map dm _).length := lt_of_lt_of_le hip hle
-    rw [List.getElem?_append_left (by rw [hlen]; exact hiF), slots_getElem? _ _ _ _ hF i hiF,
-      if_pos hip, List.getElem?_map, hp]
-    rfl
-  · next t' hp =>
-    cases ht
-    rw [List.map_nil, slotsL_nil_suf] at hs
-    rw [slots_getElem? _ _ _ _ hs i hi, if_neg (by simpa using hp)]
-    rfl
   · next hp =>
-    rw [List.map_nil, slotsL_nil_suf] at hs
-    have h1 := slots_getElem? _ _ _ _ hs i hi
-    rw [if_neg (by simpa using hp)] at h1
-    have h2 : i < ds.length := by rw [slots_length _ _ _ _ hs]; exact hi
-    rw [List.getElem?_eq_getElem h2] at h1
-    exact nomatch h1
+    have hi := (List.getElem?_eq_some_iff.mp hp).1
+    exact ⟨fun _ => by rw [List.getElem?_append_left hi, hp, ht], fun h => absurd h (by omega)⟩
+  · next hp =>
+    cases ht
+    have hp := List.getElem?_eq_none_iff.mp hp
+    rw [rowOfG_some_eq] at hr ⊢
+    split at hr
+    · exact nomatch hr
+    · next h =>
+      rw [List.append_nil, Option.some.injEq, List.append_cancel_left_eq] at hr
+      subst hr
+      simp only [List.length_nil, List.length_replicate] at h hl ⊢
+      refine ⟨fun _ => ?_, fun _ => .inr ?_⟩
+      · rw [List.getElem?_append_right hp, List.getElem?_replicate, if_pos (by omega)]
+      · rw [if_neg (by omega), List.append_nil, List.append_assoc, ← List.replicate_succ',
+          show n + 1 - pre.length - 0 = n - pre.length - 0 + 1 by omega]
+  · next hp =>
+    have hp := List.getElem?_eq_none_iff.mp hp
+    rw [rowOfG_none_eq] at hr
+    split at hr
+    · next e => rw [List.length_nil] at e; exact ⟨fun h => absurd h (by omega), fun _ => .inl (Option.some.inj ht).symm⟩
+    · exact nomatch hr
   · exact nomatch ht
-
-/-- The codec of a node at a list is the list codec of the codecs of its parts. -/
-theorem mng_listCodec (d : GSys τ N) {n m : Nat} {s : Fin 2}
-    (a : (TOp.list n s m (B := S.sig)).Pos → Graph S.sig N) {L : ListA S.V S.M Mean.mem Mean.d}
-    (hL : Mean.list (B := S.sig) = some L) :
-    mng τ d (.node (.list n s m) a) = listCodec L.toSummand ((listParts a).1.map (mng τ d))
-      ((listParts a).2.1.map (mng τ d)) ((listParts a).2.2.map (mng τ d)) := by
-  show TOp.run τ (.list n s m) (fun p => mng τ d (a p)) = _
-  simp only [TOp.run, hL, listParts, List.map_ofFn]
-  rw [← optOf_map]
-  rfl
 
 /-- **The list row**: a node at a list keeps its law at every position that the shape gives a
     term. The child reads the entry, and a value that the child reads keeps the list readable
@@ -803,63 +807,38 @@ theorem StepG.list (d : GSys τ N) (k : Nat) {n m : Nat} {s : Fin 2}
   intro gs hgs A hA
   simp only [childN, unfolding, childG, Option.map_eq_some_iff] at hgs
   obtain ⟨t, ht, rfl⟩ := hgs
-  rcases hL : (Mean.list (B := S.sig)) with _ | L
-  · replace hA : ((TOp.run τ (.list n s m) fun p => mng τ d (a p)).p A).isSome = true := hA
-    simp only [TOp.run, hL] at hA
-    exact absurd hA (by simp [Codec.empty])
-  rw [mng_listCodec d a hL] at hA
-  obtain ⟨xs, ds, hxs, hds, hall⟩ := listCodec_p_isSome.mp hA
-  have hlen := slotsL_length _ _ _ _ _ hds
-  refine Or.inr ⟨t, List.mem_singleton_self _, ?_, ?_⟩
-  · intro B hB
-    simp only [getSeg, hL, hxs, Option.bind_some] at hB
-    have hi : i < xs.length := (List.getElem?_eq_some_iff.mp hB).1
-    have hdi := slotsL_listChildG (mng τ d) ht hds hi
-    rw [List.getElem?_eq_getElem (by omega), Option.some.injEq] at hdi
-    rw [List.getElem?_eq_getElem hi, Option.some.injEq] at hB
-    have hmem : (ds[i]'(by omega), xs[i]) ∈ ds.zip xs := by
-      have h' : i < (ds.zip xs).length := by
-        rw [List.length_zip]; exact Nat.lt_min.mpr ⟨by omega, hi⟩
-      have := List.getElem_mem h'
-      rwa [List.getElem_zip] at this
-    have := hall _ hmem
-    rwa [hdi, hB] at this
-  · intro B A' hput hB
-    rw [mng_listCodec d a hL]
-    simp only [putSeg, hL, hxs, Option.map_some, Option.some.injEq] at hput
-    subst hput
-    refine listCodec_p_isSome.mpr ?_
-    rcases Nat.lt_or_ge i xs.length with hi | hi
-    · rw [if_pos hi]
-      refine ⟨_, ds, L.p.out_into _, by rw [List.length_set]; exact hds, fun q hq => ?_⟩
-      rcases mem_zip_set ds xs i B q hq with hq' | ⟨hq1, hq2⟩
-      · exact hall q hq'
-      · rw [slotsL_listChildG (mng τ d) ht hds hi, Option.some.injEq] at hq1
-        rw [← hq1, hq2]; exact hB
-    · rw [if_neg (Nat.not_lt.mpr hi)]
-      obtain ⟨dsF, hF, -, -, -⟩ := slotsL_split _ _ _ _ ds hds
-      have hle := slots_le_length _ _ _ _ hF
-      simp only [List.length_map] at hle
-      unfold listChildG at ht
-      split at ht
-      · next hp =>
-        exact absurd (List.getElem?_eq_some_iff.mp hp).1 (by omega)
-      · next t' hp hsuf hsp =>
-        cases ht
-        rw [hsuf, hsp] at hds
-        simp only [Option.map_some, List.map_nil, slotsL_nil_suf] at hds ⊢
-        rw [hsuf, hsp]
-        simp only [Option.map_some, List.map_nil, slotsL_nil_suf]
-        refine ⟨_, ds ++ [mng τ d t], L.p.out_into _, ?_, fun q hq => ?_⟩
-        · rw [List.length_append, List.length_singleton]; exact slots_snoc _ _ _ _ hds
-        · rw [List.zip_append (by omega)] at hq
-          rcases List.mem_append.mp hq with hq' | hq'
-          · exact hall q hq'
-          · rw [List.zip_cons_cons, List.zip_nil_left, List.mem_singleton] at hq'
-            subst hq'; exact hB
-      · cases ht
-        exact absurd hB (by simp [mng, Graph.never, Flat.interp, TStep, TOp.run, Codec.empty])
-      · exact nomatch ht
+  replace hA : ((TOp.run τ (.list n s m) fun p => mng τ d (a p)).f .dual A).isSome = true := hA
+  refine Or.inr ⟨t, List.mem_singleton_self _, ?_⟩
+  show _ ∧ ∀ B A', putSeg _ B A = some A' → _ →
+    ((TOp.run τ (.list n s m) fun p => mng τ d (a p)).f .dual A').isSome = true
+  simp only [TOp.run, getSeg, putSeg] at hA ⊢
+  revert hA
+  rcases Mean.list (B := S.sig) with _ | L
+  · exact fun h => nomatch h
+  intro hA
+  obtain ⟨⟨⟨xs, rfl⟩, -⟩, -⟩ := (listShape_holds (L := L)).acts (a := fun p => mng τ d (a p)) hA
+  obtain ⟨row, hr, hF⟩ := (list_answers (mng τ d) a).1 hA
+  obtain ⟨hl, hx⟩ := (forall₂_idx _ _).1 hF
+  simp only [L.p.out_into, Option.bind_some, Option.map_some, Option.some.injEq]
+  have hc := rowOfG_listChildG ht hr
+  refine ⟨fun B hB => hx i t B (hc.1 (List.getElem?_eq_some_iff.mp hB).1) hB, ?_⟩
+  rintro B _ rfl hB
+  refine (list_answers (mng τ d) a).2 ?_
+  split
+  · next hi =>
+    rw [List.length_set]
+    refine ⟨row, hr, (forall₂_idx _ _).2 ⟨by rw [List.length_set]; exact hl, fun j u x hu hj => ?_⟩⟩
+    rw [List.getElem?_set] at hj
+    split at hj
+    · next e =>
+      subst e
+      cases hj; cases (hc.1 hi).symm.trans hu; exact hB
+    · exact hx j u x hu hj
+  · next hi =>
+    rw [List.length_append]
+    rcases hc.2 (Nat.not_lt.mp hi) with rfl | h
+    · exact nomatch hB
+    · exact ⟨_, h, forall₂_append hF (.cons hB .nil)⟩
 
 end Rows2
 

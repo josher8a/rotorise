@@ -1462,28 +1462,6 @@ theorem listRow_sound {test : Graph S.sig NL → Graph S.sig NR → Bool} {k : N
 
 /-! ### The object row -/
 
-omit [Leaf S.sig] [Shapes S] in
-/-- The codec of a field from a slot mode is the codec of the slot. -/
-theorem fieldCodec_mkField (md : SlotMode S.sig) (c : Mean.C S.sig) : (mkField md c).codec = c := by
-  cases md <;> rfl
-
-omit [Leaf S.sig] [Shapes S] in
-/-- **The entry of an object node at a name is the term of its slot.** -/
-theorem entry_slot {N : Nat} (d : GSys τ N) {fs : Finset String}
-    {md : {x // x ∈ fs} → SlotMode S.sig} {w : Fin 2} (a : (TOp.obj fs md w).Pos → Graph S.sig N)
-    (n : String) (u : Mean.V (B := S.sig)) :
-    ((entryCodec ⟨fs, fun x => mkField (md x) (mng τ d (a (.inl x)))⟩
-        (rcOf (restOf w fun p => mng τ d (a (.inr p)))) n).bind fun c => c.f o u).isSome =
-      ((mng τ d (slotAtG (md := md) a n).2).f o u).isSome := by
-  unfold entryCodec slotAtG
-  rcases Decidable.em (n ∈ fs) with h | h
-  · rw [MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨n, h⟩, dif_pos h]
-    simp only [Option.bind_some, fieldCodec_mkField]
-  · rw [MapOf.at_none (m := ⟨fs, _⟩) h, dif_neg h]
-    match w with
-    | ⟨0, _⟩ => rfl
-    | ⟨1, _⟩ => rfl
-
 omit [Sem S] [Leaf S.sig] [Shapes S] in
 /-- A declared name holds its declared slot. -/
 theorem slotAtG_mem {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig}

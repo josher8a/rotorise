@@ -123,8 +123,9 @@ theorem storedAt_obj_member {fs md s} {a : (TOp.obj (B := S.sig) fs md s).Pos �
   | none => simp only [TOp.run, hF] at h; exact nomatch h
   | some F =>
     simp only [TOp.run, hF] at h
-    obtain ⟨m, hm, -⟩ := (object_readable (sM := F.toSummand)).mp h
-    exact ⟨F, rfl, Summand.member_of_out (s := F.toSummand) (by rw [hm]; rfl)⟩
+    obtain ⟨⟨⟨m, rfl⟩, -⟩, -⟩ := (objShape_holds (F := F) (md := fun x => SlotMode.view .dual (md x))).acts
+      (a := fun p => storedAt τ sys e (a p)) h
+    exact ⟨F, rfl, F.hμ m⟩
 
 /-- The stored view of a list reads only values of the list member. -/
 theorem storedAt_list_member {n sp m'} {a : (TOp.list (B := S.sig) n sp m').Pos → Graph S.sig N}
@@ -135,8 +136,8 @@ theorem storedAt_list_member {n sp m'} {a : (TOp.list (B := S.sig) n sp m').Pos 
   | none => simp only [TOp.run, hL] at h; exact nomatch h
   | some L =>
     simp only [TOp.run, hL] at h
-    obtain ⟨xs, -, hxs, -⟩ := (listCodec_p_isSome (sL := L.toSummand)).mp h
-    exact ⟨L, rfl, Summand.member_of_out (s := L.toSummand) (by rw [hxs]; rfl)⟩
+    obtain ⟨⟨⟨xs, rfl⟩, -⟩, -⟩ := (listShape_holds (L := L)).acts (a := fun p => storedAt τ sys e (a p)) h
+    exact ⟨L, rfl, L.hμ xs⟩
 
 /-- The read of a lifted set, as the write of the lift of the converse codec. -/
 def conv (c : Mean.C S.sig) : Mean.C S.sig := { c with f := fun o => c.f o.op }
@@ -239,10 +240,6 @@ theorem foldr_bitsJoin : ∀ l : List (Bool × Bool),
 
 /-! ### The object rows -/
 
-/-- The codec of a field is the codec that the field carries. -/
-theorem mkField_codec (m : SlotMode S.sig) (c : Mean.C S.sig) : (mkField (B := S.sig) m c).codec = c := by
-  cases m <;> rfl
-
 section Entry
 variable (τ : (s : Bool) → TableAt S.sig s) {N : Nat} (sys : Fin N → Graph S.sig N)
   (e : Fin N → Mean.C S.sig)
@@ -262,30 +259,23 @@ theorem storedAt_obj_entry {fs : Finset String} {md : {x // x ∈ fs} → SlotMo
   | none => simp only [TOp.run, hF] at h; exact nomatch h
   | some F =>
   simp only [TOp.run, hF] at h
-  obtain ⟨⟨keys, g⟩, hm, hr⟩ := (object_readable (sM := F.toSummand)).mp h
-  refine ⟨F, keys, g, rfl, hm, fun n => ⟨fun hf hk => ?_, fun hf hreq => ?_, fun hf hs hk => ?_⟩⟩
-  · have hl := objAt_isSome_all.mp hr n
-    rw [MapOf.at_eq_some.mpr ⟨hk, rfl⟩] at hl
-    simp only [liftTable, Option.isSome_map, entryCodec,
-      MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨n, hf⟩, Option.bind_some] at hl
-    rw [mkField_codec] at hl
+  obtain ⟨⟨⟨⟨keys, g⟩, rfl⟩, -⟩, -⟩ :=
+    (objShape_holds (F := F) (md := fun x => SlotMode.view .dual (md x))).acts
+      (a := fun p => storedAt τ sys e (a p)) h
+  have hx := (obj_answers (md := fun x => SlotMode.view .dual (md x)) (storedAt τ sys e) (fun _ => rfl) a).1 h
+  refine ⟨F, keys, g, rfl, F.p.out_into _, fun n => ⟨fun hf hk => ?_, fun hf hreq => ?_, fun hf hs hk => ?_⟩⟩
+  · have hl := hx n
+    rw [slotAtG_mem (md := fun x => SlotMode.view .dual (md x)) a ⟨n, hf⟩, MapOf.at_eq_some.mpr ⟨hk, rfl⟩] at hl
     exact hl
   · refine Decidable.byContradiction fun hk => ?_
-    have hl := objAt_isSome_all.mp hr n
-    rw [MapOf.at_none hk] at hl
-    simp only [liftTable, MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨n, hf⟩] at hl
+    have hl := hx n
+    rw [slotAtG_mem (md := fun x => SlotMode.view .dual (md x)) a ⟨n, hf⟩, MapOf.at_none hk] at hl
     simp only [hreq] at hl
     exact nomatch hl
-  · have hl := objAt_isSome_all.mp hr n
-    rw [MapOf.at_eq_some.mpr ⟨hk, rfl⟩] at hl
-    revert hl
-    match s, hs with
-    | ⟨0, _⟩, _ =>
-      intro hl
-      simp only [liftTable, Option.isSome_map, entryCodec,
-        MapOf.at_none (m := ⟨fs, _⟩) hf] at hl
-      exact nomatch hl
-    | ⟨1, _⟩, hs => exact nomatch hs
+  · have hl := hx n
+    rw [slotAtG_out (md := fun x => SlotMode.view .dual (md x)) a hf, MapOf.at_eq_some.mpr ⟨hk, rfl⟩] at hl
+    obtain rfl : s = 0 := Fin.ext hs
+    exact nomatch hl
 
 end Entry
 
@@ -376,33 +366,18 @@ theorem storedAt_reqAt (τ : (s : Bool) → TableAt S.sig s) {N : Nat} (sys : Fi
   change ((TOp.run τ (.obj fs (fun x => SlotMode.view .dual (reqAt md n x)) s)
     (fun p => storedAt τ sys e (a p))).p A).isSome = true
   simp only [TOp.run, hF] at h ⊢
-  obtain ⟨m, hm, hr⟩ := (object_readable (sM := F.toSummand)).mp h
-  refine (object_readable (sM := F.toSummand)).mpr ⟨m, hm, objAt_isSome_all.mpr fun k => ?_⟩
-  have hl := objAt_isSome_all.mp hr k
-  obtain rfl : (⟨keys, g⟩ : MapOf S.V) = m := Option.some.inj (ho.symm.trans hm)
-  cases hv : ({ keys := keys, get := g } : MapOf S.V).at k with
-  | some v =>
-    rw [hv] at hl
-    simp only [liftTable, Option.isSome_map] at hl ⊢
-    rcases Decidable.em (k ∈ fs) with hf | hf
-    · simp only [entryCodec, MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨k, hf⟩, Option.bind_some] at hl ⊢
-      rw [mkField_codec] at hl ⊢
-      exact hl
-    · simp only [entryCodec, MapOf.at_none (m := ⟨fs, _⟩) hf] at hl ⊢
-      exact hl
-  | none =>
-    have hkn : k ≠ n := fun h => by
-      subst h
-      rw [MapOf.at_eq_some.mpr ⟨hn, rfl⟩] at hv
-      exact nomatch hv
-    rw [hv] at hl
-    simp only [liftTable] at hl ⊢
-    rcases Decidable.em (k ∈ fs) with hf | hf
-    · rw [MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨k, hf⟩] at hl ⊢
-      simp only [reqAt, if_neg hkn]
-      exact hl
-    · rw [MapOf.at_none (m := ⟨fs, _⟩) hf] at hl ⊢
-      exact hl
+  obtain rfl := F.p.into_out ho
+  refine (runObj_answers (md := fun x => SlotMode.view .dual (reqAt md n x))
+    (a := fun p => storedAt τ sys e (a p))).2 fun k => ?_
+  have hl := (runObj_answers (md := fun x => SlotMode.view .dual (md x))
+    (a := fun p => storedAt τ sys e (a p))).1 h k
+  rcases Decidable.em (k = n) with rfl | hkn
+  · rw [MapOf.at_eq_some.mpr ⟨hn, rfl⟩] at hl ⊢; exact hl
+  · cases hu : MapOf.at (⟨keys, g⟩ : MapOf S.V) k with
+    | some v => rw [hu] at hl; exact hl
+    | none =>
+      rw [hu] at hl
+      simp only [Shape.slot, objShape, reqAt, if_neg hkn] at hl ⊢; exact hl
 
 section Cert
 variable (τ : (s : Bool) → TableAt S.sig s)
@@ -445,13 +420,13 @@ theorem Rooted.empty_reads {F : MapA S.V S.M Mean.mem Mean.d} (hF : Mean.map (B 
   have hf := (Closed.toG τ (Rooted.empty (S := S)).d).fix (Rooted.empty (S := S)).root
   show (((Closed.toG τ (Rooted.empty (S := S)).d).e (Rooted.empty (S := S)).root).f .dual (F.p.into ⟨∅, g⟩)).isSome = true
   rw [hf]
-  simp only [sysB, Closed.toG, Rooted.empty, Rooted.one, SSys.graph, Term.object, SFlat.inl, Flat.interp,
-    TStep, TOp.run, hF]
-  refine (object_readable (sM := F.toSummand)).mpr ⟨⟨∅, g⟩, F.p.out_into _, objAt_isSome_all.mpr fun k => ?_⟩
-  rw [MapOf.at_none (m := ⟨∅, g⟩) (Finset.notMem_empty k)]
-  simp only [liftTable]
-  rw [MapOf.at_none (Finset.notMem_empty k)]
-  rfl
+  have key : ∀ md a, ((TOp.run τ (.obj ∅ md 0) a).f .dual (F.p.into ⟨∅, g⟩)).isSome = true := fun md a => by
+    simp only [TOp.run, hF]
+    refine runObj_answers.2 fun k => ⟨none, ?_⟩
+    rw [MapOf.at_none (m := ⟨∅, g⟩) (Finset.notMem_empty k)]
+    simp only [Shape.slot, objShape, dif_neg (Finset.notMem_empty k)]; rfl
+  simp only [sysB, Closed.toG, Rooted.empty, Rooted.one, SSys.graph, Term.object, SFlat.inl, Flat.interp, TStep]
+  exact key _ _
 
 /-- The ground that the stored view of a graph term is, where it is one. -/
 def storedPrim {N : Nat} : Graph S.sig N → Option S.Ground
@@ -1003,28 +978,31 @@ theorem object_reads {F : MapA S.V S.M Mean.mem Mean.d} {fs : Finset String}
     ((objectCodec F.toSummand ⟨fs, fun x => .req (cs x)⟩ (.codec rc)).p A).isSome = true ↔
       ∃ keys g, F.p.out A = some ⟨keys, g⟩ ∧ ∀ x : {x // x ∈ fs}, ∃ h : x.1 ∈ keys,
         ((cs x).p (g ⟨x.1, h⟩)).isSome = true := by
-  rw [object_readable]
+  let a : (TOp.obj fs (fun _ => .req) 1 (B := S.sig)).Pos → Mean.C S.sig := Sum.elim cs fun _ => rc
+  change ((runObj F a).f .dual A).isSome = true ↔ _
   constructor
-  · rintro ⟨⟨keys, g⟩, hm, hm'⟩
-    obtain ⟨ha, he⟩ := objAt_isSome.mp hm'
-    refine ⟨keys, g, hm, fun x => ?_⟩
-    have hk : x.1 ∈ keys := Decidable.byContradiction fun hn => by
-      have := ha x.1 x.2 hn
-      rw [MapOf.at_of_mem (m := ⟨fs, _⟩) x] at this
-      exact nomatch this
-    refine ⟨hk, ?_⟩
-    have := he ⟨x.1, hk⟩
-    simp only [entryCodec, MapOf.at, dif_pos x.2] at this
-    exact this
+  · intro h
+    obtain ⟨⟨⟨⟨keys, g⟩, rfl⟩, -⟩, -⟩ := (objShape_holds (F := F)).acts h
+    refine ⟨keys, g, F.p.out_into _, fun x => ?_⟩
+    obtain ⟨w, hw⟩ := runObj_answers.1 h x.1
+    simp only [MapOf.at] at hw
+    split at hw
+    · next hk =>
+      obtain ⟨p, v, hp, hv, -⟩ := hw
+      simp only [objShape, dif_pos x.2] at hp; cases hp
+      exact ⟨hk, Option.isSome_iff_exists.mpr ⟨v, hv⟩⟩
+    · simp only [Shape.slot, objShape, dif_pos x.2] at hw; exact nomatch hw
   · rintro ⟨keys, g, he, h⟩
-    refine ⟨⟨keys, g⟩, he, objAt_isSome.mpr ⟨fun k hk hn => ?_, fun k => ?_⟩⟩
-    · exact absurd (h ⟨k, hk⟩).1 hn
-    · simp only [entryCodec, MapOf.at]
-      rcases Decidable.em (k.1 ∈ fs) with hk | hk
-      · rw [dif_pos hk]
-        obtain ⟨_, h'⟩ := h ⟨k.1, hk⟩
-        exact h'
-      · rw [dif_neg hk]; exact hrc _
+    obtain rfl := F.p.into_out he
+    refine runObj_answers.2 fun n => ?_
+    rcases Decidable.em (n ∈ fs) with hf | hf
+    · obtain ⟨hk, hv⟩ := h ⟨n, hf⟩
+      rw [MapOf.at_of_mem (m := ⟨keys, g⟩) ⟨n, hk⟩]
+      exact ⟨_, .inl ⟨n, hf⟩, _, dif_pos hf, (Option.some_get hv).symm, rfl⟩
+    · simp only [MapOf.at]
+      split
+      · exact ⟨_, .inr ⟨0, Nat.one_pos⟩, _, dif_neg hf, (Option.some_get (hrc _)).symm, rfl⟩
+      · exact ⟨none, by simp only [Shape.slot, objShape, dif_neg hf]; rfl⟩
 
 section Exact
 variable (τ : (s : Bool) → TableAt S.sig s) {N : Nat} (sys : Fin N → Graph S.sig N)

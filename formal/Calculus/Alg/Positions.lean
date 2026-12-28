@@ -91,37 +91,10 @@ theorem alignL_of_slotsL {α : Type} {pre : List (Codec V M)} {sp : Option (Code
     (hn : xs.length = n) : alignL pre sp suf xs = some (ds.zip xs) := by
   unfold alignL; rw [hn, h]; rfl
 
-/-- No suffix is `tuple`'s row, on the nose. -/
-theorem slotsL_nil_suf (pre : List (Codec V M)) (sp : Option (Codec V M)) (n : Nat) :
-    slotsL pre sp [] n = slots pre sp n := by
-  unfold slotsL
-  simp
-
-/-- A row the shape accepts splits at the suffix: `tuple`'s row for the positions before
-    it, then the suffix itself. -/
-theorem slotsL_split (pre : List (Codec V M)) (sp : Option (Codec V M))
-    (suf : List (Codec V M)) (n : Nat)
-    (ds) (h : slotsL pre sp suf n = some ds) :
-    ∃ dsF, slots pre sp (n - suf.length) = some dsF ∧ ds = dsF ++ suf
-        ∧ dsF.length = n - suf.length ∧ suf.length ≤ n := by
-  unfold slotsL at h
-  split at h
-  · exact absurd h (by simp)
-  · next hlt =>
-    obtain ⟨dsF, h', rfl⟩ := Option.map_eq_some_iff.mp h
-    exact ⟨dsF, h', rfl, slots_length _ _ _ _ h', by omega⟩
-
-
-
 section ListShape
 variable {pre : List (Codec V M)} {sp : Option (Codec V M)} {suf : List (Codec V M)}
 
 end ListShape
-
-/-- A spread alone assigns the same codec to every position. -/
-theorem slots_spread (c : Codec V M) : ∀ n : Nat, slots [] (some c) n = some (List.replicate n c)
-  | 0 => rfl
-  | n + 1 => by rw [slots, slots_spread c n]; rfl
 
 /-! ## Related shapes -/
 

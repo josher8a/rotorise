@@ -238,30 +238,6 @@ def objAt (sems : MapOf (FieldSem V M)) (rc? : Option (Codec V M)) (o : Orient) 
     MapOf V → Option (MapOf V) :=
   objP (liftTable sems rc?) sems.keys o
 
-/-- **The domain of the payload map**: every absent declared name answers at absence, and every
-    present entry goes through its codec. -/
-theorem objAt_isSome {o : Orient} {p : MapOf V} :
-    (objAt sems rc? o p).isSome ↔
-      (∀ k ∈ sems.keys, k ∉ p.keys → (absentOf o (sems.at k)).isSome) ∧
-        ∀ k : {k // k ∈ p.keys}, ((entryCodec sems rc? k.1).bind fun c => c.f o (p.get k)).isSome := by
-  unfold objAt objP
-  split
-  · next hall =>
-    simp only [Option.isSome_some, true_iff]
-    refine ⟨fun k hk hkp => ?_, fun k => ?_⟩
-    · have := hall k (Finset.mem_union.mpr (Or.inl hk))
-      rwa [MapOf.at_none hkp] at this
-    · have := hall k.1 (Finset.mem_union.mpr (Or.inr k.2))
-      rw [MapOf.at_of_mem k] at this
-      simpa only [liftTable, Option.isSome_map] using this
-  · next hall =>
-    refine ⟨fun h => (nomatch h), fun ⟨ha, he⟩ => absurd (fun k hk => ?_) hall⟩
-    rcases Decidable.em (k ∈ p.keys) with hkp | hkp
-    · rw [MapOf.at_of_mem ⟨k, hkp⟩]
-      simpa only [liftTable, Option.isSome_map] using he ⟨k, hkp⟩
-    · rw [MapOf.at_none hkp]
-      exact ha k ((Finset.mem_union.mp hk).resolve_right hkp) hkp
-
 /-! ### The product of two closed objects
 
 A closed object refuses a name that it does not declare. So the product of two closed objects
