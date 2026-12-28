@@ -15,8 +15,9 @@ fuel answers `false`.
 
 A set is below a set where the left element is below the right element, and the right element
 reaches no adapter (`famSetS`). The lift of a set is not monotone in its element at DynamoDB:
-an element codec outside the top can send two elements of one set to two kinds of set. A set over
-a restriction of the top is monotone (`set_below`), so the row reads `belowTop`. A list is
+an element codec outside the top can send two elements of one set to two kinds of set. A set is
+monotone where the right element keeps the member (`set_below`). A restriction of the top keeps the
+member, so the row reads `belowTop`. A list is
 below a list where the right shape writes each length that the left shape writes, and each pair of
 positions at a common length is below (`listLeG`).
 
@@ -587,10 +588,10 @@ theorem listLeG_sound {X Y : Type} {Ag : X → Y → Prop} {T : X → Y → Bool
         exact rowOfG_total (by omega)
   exact ⟨r₂, h₂, alignedAll_forall₂ hT h.2 n r r₂ hr h₂⟩
 
-/-- **A set below another**: where the right element is a restriction of the top, and the right
-    element accepts each datum that the left element accepts, the right set accepts each set that
-    the left set accepts. -/
-theorem set_below {c c' : Mean.C S.sig} (hsub : Sub c' (Syn.top (S := S)))
+/-- **A set below another**: where the right element keeps the member of each datum that the right
+    element moves, and accepts each datum that the left element accepts, the right set accepts each
+    set that the left set accepts. -/
+theorem set_below {c c' : Mean.C S.sig} (hs : ∀ u v, c'.f o u = some v → Mean.mem v = Mean.mem u)
     (h : ∀ w, (c.f o w).isSome = true → (c'.f o w).isSome = true) :
     ∀ v, ((TOp.run τ .set fun _ => c).f o v).isSome = true →
       ((TOp.run τ .set fun _ => c').f o v).isSome = true := by
@@ -599,7 +600,7 @@ theorem set_below {c c' : Mean.C S.sig} (hsub : Sub c' (Syn.top (S := S)))
   · next L _ =>
     exact fun v => (setShape_holds L).acc (setShape_holds L) (n := Mean.d (B := S.sig) v) (a := fun _ => c)
       (b := fun _ => c') (fun _ h => h) (fun _ w h => ⟨w, h⟩) (fun _ p hp => ⟨p, hp, fun w _ => h w⟩)
-      (fun _ _ => hsub) (Nat.le_succ _)
+      (fun _ => hs) (Nat.le_succ _)
   · exact fun _ hv => nomatch hv
 
 /-- **A list below another**: where, at each length that the left list writes, the right list
@@ -626,7 +627,7 @@ theorem list_below {n m n' m' : Nat} {s s' : Fin 2}
   · next L _ =>
     refine fun v => (listShape_holds (L := L)).acc listShape_holds (n := Mean.d (B := S.sig) v)
       (fun _ ⟨xs, r, hv, hr⟩ => let ⟨r', h', _⟩ := key _ _ hr; ⟨xs, r', hv, h'⟩) (fun _ w h => ⟨w, h⟩)
-      (fun k p hp => ?_) (fun hh => hh.elim) (Nat.le_succ _)
+      (fun k p hp => ?_) (fun _ _ _ _ => rfl) (Nat.le_succ _)
     obtain ⟨r, hr, hp⟩ := Option.bind_eq_some_iff.mp hp
     obtain ⟨r', h', hF⟩ := key _ _ hr
     obtain ⟨hl, hi⟩ := (forall₂_idx _ _).1 hF
@@ -1369,7 +1370,8 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
             sub_trunc fun o' x y _ hxy => sub_of_belowTop (Closed.toG τ cR) h.1 o' x y hxy
           exact PW.down (Φ := fun x y => x.isSome = true → y.isSome = true)
             (op := .set) (op' := .set) rfl rfl
-            (set_below (τ := τ) hsub (hchild () (b ()) (hc _ _ h.2)))
+            (set_below (τ := τ) (fun u v h => congrArg Mean.mem (Option.some.inj (hsub o u v h)).symm)
+              (hchild () (b ()) (hc _ _ h.2)))
             v (by omega) (Option.isSome_iff_exists.mpr ⟨w, hx⟩)
         | prim _ | never | list _ _ _ | obj _ _ _ | refine _ _ | held _ _ _ | legacy | union _ =>
           exact nomatch h

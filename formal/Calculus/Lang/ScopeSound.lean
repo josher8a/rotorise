@@ -96,22 +96,6 @@ def TOp.obl : (o : TOp B) → (o.Pos → Mean.C B) → Prop
   | .obj _ md _, _ => ∀ x, (md x).isFill = false
   | _, _ => True
 
-/-- **The obligation of an operation for the core laws**: the cancellation of a `held`, the
-    agreement of the options of a union at both orientations, and a migration that keeps the
-    observation that the operation reads. A `legacy` owes nothing. The obligation of a union
-    keeps both halves of agreement, because the obligation states that the join of the options
-    exists, and the join exists exactly under agreement at both orientations. Without the write
-    half, a typed union reads the order of its options (`altCodec_order`). An object owes nothing:
-    a stage below the solution can lose a write, so no stage owes that a write exists. -/
-def TOp.oblCore : (o : TOp B) → (o.Pos → Mean.C B) → Prop
-  | .held s k₀ ks, a => Obl1 Mean.mem (a true) s ((τ s).word (k₀ :: ks)) ∧
-      MigKeeps (adapt2 (a true) (PairAt.one s ((τ s).word (k₀ :: ks))))
-        fun x => (true != s || ((a false).p x).isSome) = true
-  | .union _, a => ∀ p q, Agree .host (a p) (a q) ∧ Agree .dual (a p) (a q)
-  | .refine _ pA, a => MigKeeps (a ()) (Mean.eval true pA · = true)
-  | .set, a => ∀ m, MigKeeps (a ()) (Mean.mem · = m)
-  | _, _ => True
-
 /-- **The obligations of a closed graph term**: the obligation of each operation. -/
 def ObligationsC : Graph B 0 → Prop
   | .leaf _ => True
@@ -182,7 +166,7 @@ theorem TOp.lawful {o : TOp B} {a : o.Pos → Mean.C B} (ha : ∀ p, Lawful Mean
   | opaq => exact lawful_idCodec
   | never => exact Lawful.empty
   | set | list _ _ _ | obj _ _ _ =>
-    rcases hs rfl with he | ⟨_, _, s, _, H, -, hf⟩
+    rcases hs rfl with he | ⟨_, _, s, _, _, H, -, hf⟩
     · rw [he]; exact Lawful.empty
     · exact H.lawful (fun o' k v h => TOp.noFill τ rfl hob (hf o' k v h).1) ha
   | refine p pA => exact (ha ()).refine2 _ _
@@ -222,12 +206,11 @@ theorem TOp.lawfulLe {o : TOp B} {a b : o.Pos → Mean.C B} {n m : Nat}
   | opaq => exact lawful_idCodec.core.le m
   | never => exact Lawful.empty.core.le m
   | set | list _ _ _ | obj _ _ _ =>
-    rcases hs rfl with he | ⟨_, _, s, _, H, hset, hf⟩
+    rcases hs rfl with he | ⟨_, _, s, _, _, H, hs, hf⟩
     · rw [he]; exact Lawful.empty.core.le m
-    · refine (H.lawfulLe ha (fun o' k v h hd => ?_) fun hh p m' => ?_).mono hm
+    · refine (H.lawfulLe ha (fun o' k v h hd => ?_) (hs a hob)).mono hm
       · obtain ⟨-, p, hp, hw⟩ := hf o' k v h
         exact ⟨p, hp, (congrArg Option.isSome ((hb p).f .host _ hd)).symm.trans (hw b hfill)⟩
-      · cases hset hh <;> exact hob m'
   | refine p pA => exact ((ha ()).refine2 _ _ hob).mono (hk nofun)
   | held s k₀ ks => exact ((hw rfl true).held1 _ hob.1 hob.2).le m
   | legacy =>

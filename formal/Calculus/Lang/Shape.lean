@@ -69,9 +69,10 @@ def setShape (L : SetF (Mean.V (B := B)) (Mean.Mem (B := B)) Mean.mem Mean.d) :
     Shape (Elems.ofMem L.elem L.ext).present (TOp.set (B := B)).Pos :=
   ⟨fun _ => True, fun _ => some (), fun _ _ => none⟩
 
-/-- **The lift of a set holds the shape of a set.** The elements of one set hold one member. -/
+/-- **The lift of a set holds the shape of a set.** The sort of an element is its member,
+    because the elements of one set hold one member. -/
 theorem setShape_holds (L : SetF (Mean.V (B := B)) (Mean.Mem (B := B)) Mean.mem Mean.d) :
-    (setShape L).Holds Mean.mem Mean.d (fun a => L.lift (a ())) True where
+    (setShape L).Holds Mean.mem Mean.d (fun a => L.lift (a ())) Mean.mem where
   lift a o x y := by
     rw [L.lift_f]
     exact L.graph.trans (Elems.lift_present fun _ u w' =>
@@ -88,9 +89,8 @@ theorem setShape_holds (L : SetF (Mean.V (B := B)) (Mean.Mem (B := B)) Mean.mem 
     rw [L.lift_f]
     refine L.tot hy hx fun u hu => ?_
     obtain ⟨_, ⟨_, v, -, hv, rfl⟩, hh⟩ := h () (some u) ⟨u, rfl, hu⟩
-    exact ⟨v, hv, fun u' hu' => hh trivial u' v ⟨u', rfl, hu'⟩ rfl⟩
-  req _ _ _ := rfl
-  one _ := by rintro _ _ _ _ ⟨_, e, h⟩ ⟨_, e', h'⟩; cases e; cases e'; exact L.one h h'
+    exact ⟨v, hv, fun u' hu' => hh u' v ⟨u', rfl, hu'⟩ rfl⟩
+  one := by rintro _ _ _ _ ⟨_, rfl, h⟩ ⟨_, rfl, h'⟩; exact congrArg some (L.one h h')
   opt h := nomatch h
   fill h := nomatch h
 
@@ -144,16 +144,15 @@ theorem listShape_slot (a : (TOp.list (B := B) n t m).Pos → Mean.C B) (o : Ori
     obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.mp ((List.getElem?_map ..).symm.trans hc)
     exact ⟨p, w, ⟨r, hr, hp⟩, hw, rfl⟩
 
-/-- **The list codec holds the shape of a list.** -/
-theorem listShape_holds : (listShape L n t m).Holds Mean.mem Mean.d (runList L) False where
+/-- **The list codec holds the shape of a list**, at the trivial sort. -/
+theorem listShape_holds : (listShape L n t m).Holds Mean.mem Mean.d (runList L) fun _ => () where
   lift a o x y := (list_isLift o x y).trans ((Elems.lift_iff (listShape_admits a) fun _ _ _ => Iff.rfl).trans
     (Elems.lift_present (listShape_slot a o)))
   under := by rintro _ _ _ ⟨_, e, xs, rfl, -, hu⟩; cases e; exact L.d_lt xs _ (List.mem_of_getElem? hu)
   stamp := by rintro _ _ _ hμ ⟨xs, rfl⟩ -; exact (L.hμ xs).trans (Option.some.inj hμ)
   free {a o _ y} _ hy hφ h := list_total o y hy ((listShape_admits a y).2 hφ) fun k u hu =>
     let ⟨_, hr, _⟩ := h k _ ⟨u, rfl, hu⟩; let ⟨w, hw, _⟩ := (listShape_slot a o k u _).1 hr; ⟨w, hw⟩
-  req h := h.elim
-  one h := h.elim
+  one := by rintro _ _ _ _ ⟨_, rfl, -⟩ ⟨_, rfl, -⟩; rfl
   opt h := nomatch h
   fill h := nomatch h
 
@@ -202,16 +201,15 @@ theorem objShape_slot (a : (TOp.obj fs md t).Pos → Mean.C B) (o : Orient) (k :
       | ⟨1, _⟩, a => exact ⟨fun ⟨v, hv, e⟩ => ⟨_, v, rfl, hv, e.symm⟩,
           fun ⟨_, v, hp, hv, e⟩ => ⟨v, by cases hp; exact hv, e.symm⟩⟩
 
-/-- **The object codec holds the shape of an object.** -/
-theorem objShape_holds : (objShape F fs md t).Holds Mean.mem Mean.d (runObj F) False where
+/-- **The object codec holds the shape of an object**, at the trivial sort. -/
+theorem objShape_holds : (objShape F fs md t).Holds Mean.mem Mean.d (runObj F) fun _ => () where
   lift a o x y := (obj_isLift o x y).trans (Elems.lift_iff (fun _ => Iff.rfl) (objShape_slot a o))
   under := by
     rintro k u _ ⟨m, rfl, hu⟩; obtain ⟨hk, rfl⟩ := MapOf.at_eq_some.mp hu; exact F.d_lt m ⟨k, hk⟩
   stamp := by rintro _ _ _ hμ ⟨xs, rfl⟩ -; exact (F.hμ xs).trans (Option.some.inj hμ)
   free {a o _ y} _ hy hφ h := obj_total o y hy hφ fun k u hu =>
     let ⟨w, hw, _⟩ := h k u hu; ⟨w, (objShape_slot a o k u w).2 hw⟩
-  req h := h.elim
-  one h := h.elim
+  one := by rintro _ _ _ _ ⟨_, rfl, rfl⟩ ⟨_, e, rfl⟩; cases F.p.into_inj e; rfl
   opt {o k} h o' := by
     simp only [objShape] at h ⊢
     split at h
@@ -235,11 +233,29 @@ theorem objShape_holds : (objShape F fs md t).Holds Mean.mem Mean.d (runObj F) F
 
 variable (τ : (s : Bool) → TableAt B s)
 
+/-- **The obligation of an operation for the core laws**: the cancellation of a `held`, the
+    agreement of the options of a union at both orientations, and a migration that keeps the
+    observation that the operation reads. A `legacy` owes nothing. The obligation of a union
+    keeps both halves of agreement, because the obligation states that the join of the options
+    exists, and the join exists exactly under agreement at both orientations. Without the write
+    half, a typed union reads the order of its options (`altCodec_order`). An object owes nothing:
+    a stage below the solution can lose a write, so no stage owes that a write exists. -/
+def TOp.oblCore : (o : TOp B) → (o.Pos → Mean.C B) → Prop
+  | .held s k₀ ks, a => Obl1 Mean.mem (a true) s ((τ s).word (k₀ :: ks)) ∧
+      MigKeeps (adapt2 (a true) (PairAt.one s ((τ s).word (k₀ :: ks))))
+        fun x => (true != s || ((a false).p x).isSome) = true
+  | .union _, a => ∀ p q, Agree .host (a p) (a q) ∧ Agree .dual (a p) (a q)
+  | .refine _ pA, a => MigKeeps (a ()) (Mean.eval true pA · = true)
+  | .set, a => ∀ m, MigKeeps (a ()) (Mean.mem · = m)
+  | _, _ => True
+
 /-- **Each container operation of the term holds a shape**, or denotes the bottom. The one case on
-    the former. A position of a filled name writes the constant where the fills are typed. -/
+    the former. The core obligation keeps the sort of the elements at each position. A position of a
+    filled name writes the constant where the fills are typed. -/
 theorem TOp.shape (op : TOp B) (hk : op.kind = .down) :
     (∀ a, TOp.run τ op a = .empty) ∨ ∃ (K : Type) (D : Elems (Mean.V (B := B)) (Option (Mean.V (B := B))) K)
-      (s : Shape D op.Pos) (hom : Prop), s.Holds Mean.mem Mean.d (TOp.run τ op) hom ∧ (hom → op = .set) ∧
+      (s : Shape D op.Pos) (T : Type) (sort : Mean.V (B := B) → T), s.Holds Mean.mem Mean.d (TOp.run τ op) sort ∧
+      (∀ a, TOp.oblCore τ op a → ∀ p t, MigKeeps (a p) (sort · = t)) ∧
       ∀ o k v, s.absent o k = some (some v) → op.adapts = true ∧ ∃ p, s.row k = some p ∧
         ∀ b, TOp.fills op b = true → ((b p).e v).isSome = true := by
   cases op with
@@ -250,21 +266,21 @@ theorem TOp.shape (op : TOp B) (hk : op.kind = .down) :
     | some L =>
       have e : TOp.run τ (.set (B := B)) = fun a => L.lift (a ()) := by funext a; simp only [TOp.run, hL]
       rw [e]
-      exact .inr ⟨_, _, setShape L, True, setShape_holds L, fun _ => rfl, fun _ _ _ h => nomatch h⟩
+      exact .inr ⟨_, _, setShape L, _, Mean.mem, setShape_holds L, fun _ h _ => h, fun _ _ _ h => nomatch h⟩
   | list n t m =>
     cases hL : Mean.list (B := B) with
     | none => exact .inl fun a => by simp only [TOp.run, hL]
     | some L =>
       have e : TOp.run τ (.list (B := B) n t m) = runList L := by funext a; simp only [TOp.run, hL]
       rw [e]
-      exact .inr ⟨_, _, listShape L n t m, False, listShape_holds, False.elim, fun _ _ _ h => nomatch h⟩
+      exact .inr ⟨_, _, listShape L n t m, _, _, listShape_holds, fun _ _ _ _ _ _ h _ => h, fun _ _ _ h => nomatch h⟩
   | obj fs md t =>
     cases hF : Mean.map (B := B) with
     | none => exact .inl fun a => by simp only [TOp.run, hF]
     | some F =>
       have e : TOp.run τ (.obj fs md t) = runObj F := by funext a; simp only [TOp.run, hF]
       rw [e]
-      refine .inr ⟨_, _, objShape F fs md t, False, objShape_holds, False.elim, fun o k v h => ?_⟩
+      refine .inr ⟨_, _, objShape F fs md t, _, _, objShape_holds, fun _ _ _ _ _ _ h _ => h, fun o k v h => ?_⟩
       simp only [objShape] at h ⊢
       split at h
       · next hk' =>
@@ -298,6 +314,6 @@ theorem TStep_lawful : (TStep τ).Lawful (Mean.d (B := B)) where
     | obj _ _ _ => exact nomatch hk
   down o hk _ a₁ a₂ h := (TOp.shape τ o hk).elim
     (fun he => ⟨fun o' x _ => congrArg (fun c : Mean.C B => c.f o' x) ((he a₁).trans (he a₂).symm)⟩)
-    fun ⟨_, _, _, _, H, _⟩ => H.agreeLe h
+    fun ⟨_, _, _, _, _, H, _⟩ => H.agreeLe h
 
 end Calculus.Alg.Scoped

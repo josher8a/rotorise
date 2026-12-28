@@ -1586,7 +1586,7 @@ theorem sub_run [TopLaws S] {op : TOp S.sig} (hop : op.adapts = false) {a : op.P
   | opaq => exact fun _ _ _ h => h
   | never => exact sub_empty
   | set | list _ _ _ | obj _ _ _ =>
-    rcases hs rfl with he | ⟨_, _, _, _, H, -, hf⟩
+    rcases hs rfl with he | ⟨_, _, _, _, _, H, -, hf⟩
     · rw [he]; exact sub_empty
     · exact H.sub_id (fun o k v hm => nomatch hop.symm.trans (hf o k v hm).1) h
   | refine q qA => exact sub_trans (sub_refine2_self _ _ _) (h ())
@@ -2386,8 +2386,8 @@ theorem node_le {op : TOp S.sig} {a : op.Pos → Graph S.sig N} {k : Nat}
       split at hA'
       · next F _ =>
         exact (setShape_holds F).acc (setShape_holds F) (fun _ h => h) (fun _ w h => ⟨w, h⟩)
-          (fun _ p h => ⟨p, h, hd k rfl rfl p⟩) (fun _ p => sub_of_belowTop (Closed.viewToG τ o d)
-            (belowTop_viewG d.graph o _)) hv hA'
+          (fun _ p h => ⟨p, h, hd k rfl rfl p⟩) (fun p u v h => congrArg Mean.mem (Option.some.inj
+            (sub_of_belowTop (Closed.viewToG τ o d) (belowTop_viewG d.graph o _) o u v h)).symm) hv hA'
       · exact nomatch hA'
   | list n s m =>
     cases k with
@@ -2400,8 +2400,7 @@ theorem node_le {op : TOp S.sig} {a : op.Pos → Graph S.sig N} {k : Nat}
       split at hA'
       · next F _ =>
         exact (listShape_holds (L := F)).acc (listShape_holds) (fun _ h => h) (fun _ w h => ⟨w, h⟩)
-          (fun _ p h => ⟨p, h, hd k rfl rfl p⟩) (fun _ p => sub_of_belowTop (Closed.viewToG τ o d)
-            (belowTop_viewG d.graph o _)) hv hA'
+          (fun _ p h => ⟨p, h, hd k rfl rfl p⟩) (fun _ _ _ _ => rfl) hv hA'
       · exact nomatch hA'
   | obj fs md w =>
     cases k with
@@ -2415,8 +2414,7 @@ theorem node_le {op : TOp S.sig} {a : op.Pos → Graph S.sig N} {k : Nat}
       · next F _ =>
         exact (objShape_holds (F := F) (md := md)).acc
           (objShape_holds (md := fun x => SlotMode.view o (md x))) (fun _ h => h) (objShape_view (md := md) o)
-          (fun _ p h => ⟨p, h, hd k rfl rfl p⟩) (fun _ p => sub_of_belowTop (Closed.viewToG τ o d)
-            (belowTop_viewG d.graph o _)) hv hA'
+          (fun _ p h => ⟨p, h, hd k rfl rfl p⟩) (fun _ _ _ _ => rfl) hv hA'
       · exact nomatch hA'
 
 omit [TopLaws S] in
