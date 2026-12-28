@@ -156,6 +156,29 @@ theorem listShape_holds : (listShape L n t m).Holds Mean.mem Mean.d (runList L) 
   opt h := nomatch h
   fill h := nomatch h
 
+/-- **A list answers exactly where its row answers**, place by place. -/
+theorem runList_answers {a : (TOp.list (B := B) n t m).Pos → Mean.C B} {o : Orient}
+    {xs : List (Mean.V (B := B))} : ((runList L a).f o (L.p.into xs)).isSome = true ↔
+      ∃ r, listRow (B := B) n t m xs.length = some r ∧
+        List.Forall₂ (fun p x => ((a p).f o x).isSome = true) r xs := by
+  refine (listShape_holds.answers fun _ _ _ _ => rfl).trans ⟨?_, ?_⟩
+  · rintro ⟨⟨-, ys, r, e, hr⟩, h⟩
+    cases L.p.into_inj e
+    refine ⟨r, hr, (forall₂_idx _ _).2 ⟨rowOfG_length hr, fun i p u hp hu => ?_⟩⟩
+    obtain ⟨_, q, w, hq, hw, -⟩ := h (xs.length, i) (some u) ⟨u, rfl, xs, rfl, rfl, hu⟩
+    simp only [listShape, hr, Option.bind_some] at hq
+    cases hp.symm.trans hq
+    exact Option.isSome_iff_exists.mpr ⟨w, hw⟩
+  · rintro ⟨r, hr, hF⟩
+    obtain ⟨hl, hi⟩ := (forall₂_idx _ _).1 hF
+    refine ⟨⟨⟨xs, rfl⟩, xs, r, rfl, hr⟩, ?_⟩
+    rintro ⟨_, i⟩ _ ⟨u, rfl, zs, hz, rfl, hu⟩
+    cases L.p.into_inj hz
+    obtain ⟨hlt, -⟩ := List.getElem?_eq_some_iff.mp hu
+    have hp := List.getElem?_eq_getElem (l := r) (i := i) (hl ▸ hlt)
+    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (hi i _ _ hp hu)
+    exact ⟨_, _, w, by simp only [listShape, hr, Option.bind_some]; exact hp, hw, rfl⟩
+
 /-! ## The object -/
 
 /-- The shape of an object: the index is the name. A declared name reads its position, and the open
@@ -228,6 +251,15 @@ theorem objShape_holds : (objShape F fs md t).Holds Mean.mem Mean.d (runObj F) f
       | fill v => rw [hm] at h; simp only [mkField, absentOf] at h; cases hc : o.c <;> rw [hc] at h <;> first | rfl | exact nomatch h
       | _ => rw [hm] at h; exact nomatch h
     · exact nomatch h
+
+/-- **An object answers exactly where the slot of each name answers.** -/
+theorem runObj_answers {a : (TOp.obj fs md t).Pos → Mean.C B} {o : Orient}
+    {x : MapOf (Mean.V (B := B))} : ((runObj F a).f o (F.p.into x)).isSome = true ↔
+      ∀ k, ∃ w, (objShape F fs md t).slot a o k (x.at k) w := by
+  refine (objShape_holds.answers fun _ _ _ _ => rfl).trans
+    ⟨fun h k => h.2 k _ ⟨x, rfl, rfl⟩, fun h => ⟨⟨⟨x, rfl⟩, trivial⟩, ?_⟩⟩
+  rintro k _ ⟨y, e, rfl⟩
+  cases F.p.into_inj e; exact h k
 
 /-! ## Each container operation -/
 

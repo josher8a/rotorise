@@ -25,18 +25,6 @@ theorem select_isSome_attempt {V M X Y : Type} (os : List (Codec V M))
       (List.find?_isSome.mpr ⟨o, ho, he⟩ : (os.find? fun c => (run c x).isSome).isSome = true)
     unfold select; rw [hf]; exact List.find?_some (p := fun c => (run c x).isSome) hf
 
-/-- **The list codec at an orientation**: read the prism, align, run each position at the
-    orientation, and build with the prism. -/
-theorem listCodec_f {V M : Type} {member : V → M} (sL : Summand (List V) V M member)
-    (pre : List (Codec V M)) (sp : Option (Codec V M)) (suf : List (Codec V M)) :
-    ∀ (o : Orient) (x : V), (listCodec sL pre sp suf).f o x =
-      ((sL.p.out x).bind fun xs =>
-        (alignL pre sp suf xs).bind (traverse fun cx => cx.1.f o cx.2)).map sL.p.into :=
-  Orient.both (P := fun o => ∀ x, (listCodec sL pre sp suf).f o x =
-      ((sL.p.out x).bind fun xs =>
-        (alignL pre sp suf xs).bind (traverse fun cx => cx.1.f o cx.2)).map sL.p.into)
-    (fun _ => rfl) (fun _ => rfl)
-
 /-- **The value-side row of each primitive**, and its exactness. A universe supplies this class. -/
 class PrimAdm (S : Syn) [Sem S] where
   /-- The values that a primitive writes. -/

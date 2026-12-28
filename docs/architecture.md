@@ -207,8 +207,9 @@ identity and the member, and it keeps the composite where the first map keeps th
 element. No set is empty, and a datum whose member has a set member is the one element of a set
 (`SetF.unit`). The laws of the lift and its agreement one layer down are
 theorems of the shape of a set (`setShape_holds`, `Shape.Holds`). The elements at one index of a
-container share a sort: the member at a set, and the trivial sort at a list and at an object. A
-container answers where each slot answers in that sort. The set laws of the top and of the
+container share a sort: the member at a set, and the trivial sort at a list and at an object. Where
+each position keeps the sort, a container answers at a datum exactly where its shape admits the datum
+and each slot answers at each element (`Shape.Holds.answers`). The set laws of the top and of the
 witnesses are theorems of these laws (`Shape.Holds.sub_id`, `SetF.lift_wit`), so a target supplies the former and proves
 no set fact of the top or of a witness. At DynamoDB the lift is `setCodec`, over the three wire-set constructors of
 `Value`, and the move is `setMove`.

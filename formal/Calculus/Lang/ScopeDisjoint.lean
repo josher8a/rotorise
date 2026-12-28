@@ -215,6 +215,13 @@ def slotAtG {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B}
     | ⟨0, _⟩ => Graph.never
     | ⟨1, _⟩ => g (.inr ⟨0, Nat.one_pos⟩))
 
+/-- **Whether a slot accepts the absence of its name** at the orientation: an `optional` slot
+    always, a `fill` where the orientation reads (`o.c`), and a required slot never. -/
+def absentOkG (o : Orient) : SlotMode B → Bool
+  | .req => false
+  | .opt => true
+  | .fill _ => o.c
+
 /-- Whether a slot mode requires the name. -/
 def SlotMode.isReq : SlotMode B → Bool
   | .req => true
@@ -1215,24 +1222,14 @@ theorem former_of_run [Shapes S] {op : TOp S.sig} {c : Former} (hc : op.cls = so
     simp only [TOp.run] at h
     split at h
     · next L hL =>
-      rw [listCodec_f] at h
-      cases hx : L.p.out v with
-      | none => rw [hx] at h; exact nomatch h
-      | some xs =>
-        rw [L.p.into_out hx]
-        exact Shapes.list L hL xs
+      obtain ⟨⟨⟨xs, rfl⟩, -⟩, -⟩ := (listShape_holds (L := L)).acts h; exact Shapes.list L hL xs
     · exact nomatch h
   | obj fs md w =>
     obtain rfl : c = .object := (Option.some.inj hc).symm
     simp only [TOp.run] at h
     split at h
     · next F hF =>
-      rw [objectCodec_f] at h
-      cases hx : F.p.out v with
-      | none => rw [hx] at h; exact nomatch h
-      | some m =>
-        rw [F.p.into_out hx]
-        exact Shapes.map F hF m
+      obtain ⟨⟨⟨m, rfl⟩, -⟩, -⟩ := (objShape_holds (F := F)).acts h; exact Shapes.map F hF m
     · exact nomatch h
   | opaq => exact nomatch hc
   | never => exact nomatch hc
@@ -1363,6 +1360,23 @@ theorem rowOfG_listParts {N : Nat} (φ : Graph S.sig N → Mean.C S.sig) {n m : 
   rw [← rowOfG_map]
   simp only [listParts, List.map_ofFn, ← optOf_map]
   rfl
+
+omit [Leaf S.sig] [Shapes S] in
+/-- **A list node answers exactly where its row of terms answers**, place by place. -/
+theorem list_answers {N : Nat} (φ : Graph S.sig N → Mean.C S.sig)
+    {L : ListA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d} {n m : Nat} {t : Fin 2}
+    (a : (TOp.list n t m (B := S.sig)).Pos → Graph S.sig N) {xs : List (Mean.V (B := S.sig))} :
+    ((runList L fun p => φ (a p)).f o (L.p.into xs)).isSome = true ↔
+      ∃ row, rowOfG (listParts a).1 (listParts a).2.1 (listParts a).2.2 xs.length = some row ∧
+        List.Forall₂ (fun t x => ((φ t).f o x).isSome = true) row xs := by
+  have e : rowOfG (listParts a).1 (listParts a).2.1 (listParts a).2.2 xs.length =
+      (listRow (B := S.sig) n t m xs.length).map (List.map a) := rowOfG_listPartsX a xs.length
+  rw [runList_answers, e]
+  constructor
+  · rintro ⟨r, hr, hF⟩; exact ⟨_, by rw [hr]; rfl, List.forall₂_map_left_iff.mpr hF⟩
+  · rintro ⟨_, hr, hF⟩
+    obtain ⟨r, hr', rfl⟩ := Option.map_eq_some_iff.mp hr
+    exact ⟨r, hr', List.forall₂_map_left_iff.mp hF⟩
 
 omit [Leaf S.sig] [Shapes S] in
 /-- A member of a count of zero or one is a value of the function. -/
@@ -1499,6 +1513,51 @@ theorem objShape_row (a : (TOp.obj fs md t).Pos → Graph S.sig N) {k : String} 
     match t, a, p, h with
     | ⟨0, _⟩, _, _, h => exact nomatch h
     | ⟨1, _⟩, _, _, h => cases h; rfl
+
+omit [Leaf S.sig] [Shapes S] in
+/-- **A slot accepts the absence of its name** exactly where `absentOkG` says so. -/
+theorem absentOf_mkField (m : SlotMode S.sig) (c : Mean.C S.sig) :
+    (absentOf o (some (mkField m c))).isSome = absentOkG o m := by
+  cases m with
+  | req => rfl
+  | opt => rfl
+  | fill _ => simp only [mkField, absentOf, absentOkG]; cases o.c <;> rfl
+
+/-- **What a slot answers at the lookup of its name.** -/
+def slotAns {N : Nat} (φ : Graph S.sig N → Mean.C S.sig) (o : Orient) (sl : SlotMode S.sig × Graph S.sig N) :
+    Option (Mean.V (B := S.sig)) → Bool
+  | some u => ((φ sl.2).f o u).isSome
+  | none => absentOkG o sl.1
+
+omit [Leaf S.sig] [Shapes S] in
+/-- **An object node answers exactly where the slot of each name answers.** The bottom answers
+    nothing, because an undeclared name of a closed object reads the bottom. -/
+theorem obj_answers (φ : Graph S.sig N → Mean.C S.sig) (hnev : ∀ w, ((φ Graph.never).f o w).isSome = false)
+    (a : (TOp.obj fs md t).Pos → Graph S.sig N) {x : MapOf (Mean.V (B := S.sig))} :
+    ((runObj F fun p => φ (a p)).f o (F.p.into x)).isSome = true ↔
+      ∀ k, slotAns φ o (slotAtG (md := md) a k) (x.at k) = true := by
+  refine runObj_answers.trans (forall_congr' fun k => ?_)
+  cases x.at k with
+  | none =>
+    show (∃ w, (objShape F fs md t).absent o k = some w) ↔ _
+    rw [objShape_absent a, ← Option.isSome_iff_exists, absentOf_mkField]; rfl
+  | some u =>
+    constructor
+    · rintro ⟨_, p, v, hp, hv, -⟩
+      exact Option.isSome_iff_exists.mpr ⟨v, (congrArg (fun t => (φ t).f o u) (objShape_row a hp)).trans hv⟩
+    · intro h
+      obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h
+      cases hp : (objShape F fs md t).row k with
+      | some p => exact ⟨_, p, v, hp, (congrArg (fun t => (φ t).f o u) (objShape_row a hp)).symm.trans hv, rfl⟩
+      | none =>
+        simp only [objShape] at hp
+        split at hp
+        · exact nomatch hp
+        · next hk =>
+          simp only [slotAtG, dif_neg hk] at hv
+          match t, a, hp, hv with
+          | ⟨0, _⟩, _, _, hv => have := hnev u; rw [hv] at this; exact nomatch this
+          | ⟨1, _⟩, _, hp, _ => exact nomatch hp
 
 end ObjectSlots
 

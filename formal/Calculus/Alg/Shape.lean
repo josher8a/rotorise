@@ -139,6 +139,29 @@ theorem Holds.lawfulLe (H : s.Holds member depth run sort) (ha : ∀ p, LawfulLe
   writes := H.writes fun p => (ha p).writes
   sloc := H.sloc (fun p => (ha p).sloc) hW hk
 
+/-- **Where a container answers, each of its slots answers.** -/
+theorem Holds.acts (H : s.Holds member depth run sort) {x : V} (hx : ((run a).f o x).isSome = true) :
+    (D.dom x ∧ s.admits x) ∧ ∀ k u, D.elem k u x → ∃ w, s.slot a o k u w := by
+  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp hx
+  have l := (H.lift a o x y).1 hy
+  exact ⟨l.1.1, fun k u hu => let ⟨w, _, hw⟩ := l.2.1 k u hu; ⟨w, hw⟩⟩
+
+/-- **Where a container answers**: where each position keeps the sort, the container answers at a
+    datum exactly where the shape admits the datum and each slot answers at each element. -/
+theorem Holds.answers (H : s.Holds member depth run sort) {x : V}
+    (hs : ∀ p u v, (a p).f o u = some v → sort v = sort u) :
+    ((run a).f o x).isSome = true ↔
+      (D.dom x ∧ s.admits x) ∧ ∀ k u, D.elem k u x → ∃ w, s.slot a o k u w :=
+  ⟨H.acts, fun ⟨⟨hd, hφ⟩, h⟩ => H.free hd hd hφ fun k w hw => by
+    obtain ⟨v, hv⟩ := h k w hw
+    refine ⟨v, hv, fun u' v' hu' e => ?_⟩
+    cases w with
+    | none => exact nomatch H.one hw hu'
+    | some u =>
+      obtain ⟨p, v₀, -, hf, e'⟩ := hv
+      cases e.symm.trans e'
+      exact (hs p u v' hf).trans (Option.some.inj (H.one hw hu'))⟩
+
 /-- **A container accepts what another accepts**, one layer above their positions. -/
 theorem Holds.acc (H : s.Holds member depth run sort) (H' : s'.Holds member depth run' sort')
     (hφ : ∀ x, s.admits x → s'.admits x)
@@ -147,21 +170,17 @@ theorem Holds.acc (H : s.Holds member depth run sort) (H' : s'.Holds member dept
       ∀ u, depth u ≤ n → ((a p).f o u).isSome = true → ((b q).f o u).isSome = true)
     (hs : ∀ q u v, (b q).f o u = some v → sort' v = sort' u) {x : V} (hx : depth x ≤ n + 1)
     (hA : ((run a).f o x).isSome = true) : ((run' b).f o x).isSome = true := by
-  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp hA
-  have l := (H.lift a o x y).1 hy
-  refine H'.free l.1.1.1 l.1.1.1 (hφ x l.1.1.2) fun k u hu => ?_
-  obtain ⟨w, -, hw⟩ := l.2.1 k u hu
+  obtain ⟨⟨hd, hx'⟩, h⟩ := H.acts hA
+  refine (H'.answers hs).2 ⟨⟨hd, hφ x hx'⟩, fun k u hu => ?_⟩
+  obtain ⟨w, hw⟩ := h k u hu
   cases u with
-  | none =>
-    obtain ⟨w', hw'⟩ := hm k w hw
-    exact ⟨w', hw', fun _ _ hu' _ => nomatch H'.one hu hu'⟩
+  | none => exact hm k w hw
   | some u =>
-    obtain ⟨p, v, hp, hv, rfl⟩ := hw
+    obtain ⟨p, v, hp, hv, -⟩ := hw
     obtain ⟨q, hq, hab⟩ := hr k p hp
     have := H.under hu
     obtain ⟨v', hv'⟩ := Option.isSome_iff_exists.mp (hab u (by omega) (by rw [hv]; rfl))
-    exact ⟨some v', ⟨q, v', hq, hv', rfl⟩, fun u' _ hu' e => by
-      cases e; exact (hs q u v' hv').trans (Option.some.inj (H'.one hu hu'))⟩
+    exact ⟨some v', q, v', hq, hv', rfl⟩
 
 /-- **Two containers agree** where the two slots at each index agree. -/
 theorem Holds.agree (H : s.Holds member depth run sort) (H' : s'.Holds member depth run' sort')
@@ -174,13 +193,6 @@ theorem Holds.agree (H : s.Holds member depth run sort) (H' : s'.Holds member de
     | some u =>
       obtain ⟨p, v, hp, hv, rfl⟩ := h1; obtain ⟨q, v', hq, hv', rfl⟩ := h2
       exact congrArg some (hr k p q hp hq u v v' hv hv')
-
-/-- **Where a container answers, each of its slots answers.** -/
-theorem Holds.acts (H : s.Holds member depth run sort) {x : V} (hx : ((run a).f o x).isSome = true) :
-    (D.dom x ∧ s.admits x) ∧ ∀ k u, D.elem k u x → ∃ w, s.slot a o k u w := by
-  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp hx
-  have l := (H.lift a o x y).1 hy
-  exact ⟨l.1.1, fun k u hu => let ⟨w, _, hw⟩ := l.2.1 k u hu; ⟨w, hw⟩⟩
 
 /-- **Two containers are apart** at a datum with an index that the two slots cannot share. -/
 theorem Holds.apart (H : s.Holds member depth run sort) (H' : s'.Holds member depth run' sort') {x : V}

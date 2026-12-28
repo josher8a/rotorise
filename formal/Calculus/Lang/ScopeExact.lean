@@ -285,30 +285,6 @@ theorem forall₂_wit {NL NR : Nat} {dL : GSys τ NL} {dR : GSys τ NR} {rowL : 
     exact ⟨v :: xs, .cons h1 a, .cons h2 b⟩
 
 omit [Leaf S.sig] in
-/-- **A list node accepts the list of data that its row accepts.** -/
-theorem list_accepts {N : Nat} (d : GSys τ N)
-    {L : ListA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d}
-    (hL : Mean.list (B := S.sig) = some L) {n m : Nat} {s' : Fin 2}
-    (a : (TOp.list n s' m (B := S.sig)).Pos → Graph S.sig N) {len : Nat} {row : List (Graph S.sig N)}
-    (hrow : rowOfG (listParts a).1 (listParts a).2.1 (listParts a).2.2 len = some row)
-    {xs : List (Mean.V (B := S.sig))}
-    (h : List.Forall₂ (fun t x => ((mng τ d t).f o x).isSome = true) row xs) :
-    ((mng τ d (.node (.list n s' m) a)).f o (L.p.into xs)).isSome = true := by
-  have e : mng τ d (.node (.list n s' m) a) = listCodec L.toSummand
-      (List.ofFn fun p => mng τ d (a (.inl p))) (optOf s' fun p => mng τ d (a (.inr (.inl p))))
-      (List.ofFn fun p => mng τ d (a (.inr (.inr p)))) := by
-    rw [mng_list]; simp only [TOp.run, hL]
-  have hlen : xs.length = len := by rw [← h.length_eq]; exact rowOfG_length hrow
-  have hrow' : rowOfG (listParts a).1 (listParts a).2.1 (listParts a).2.2 xs.length = some row := by
-    rw [hlen]; exact hrow
-  rw [e, listCodec_f, L.p.out_into]
-  simp only [Option.bind_some, Option.isSome_map]
-  unfold alignL
-  rw [slotsL_eq_rowOfG, rowOfG_listParts (mng τ d) a xs.length, hrow']
-  simp only [Option.map_some, Option.bind_some]
-  exact traverse_zip_isSome (List.forall₂_map_left_iff.mpr h)
-
-omit [Leaf S.sig] in
 /-- **Two list nodes share a datum** where one common length has two rows of aligned shared
     data. -/
 theorem list_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR)
@@ -322,7 +298,10 @@ theorem list_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR)
     (hw : List.Forall₂ (Wit dL dR o) rowL rowU) :
     Wit dL dR o (.node (.list n s m) a) (.node (.list n' s' m') b) := by
   obtain ⟨xs, h1, h2⟩ := forall₂_wit hw
-  exact ⟨L.p.into xs, list_accepts dL hL a hl h1, list_accepts dR hL b hu h2⟩
+  obtain rfl : xs.length = len := h1.length_eq.symm.trans (rowOfG_length hl)
+  refine ⟨L.p.into xs, ?_, ?_⟩
+  · rw [mng_list]; simp only [TOp.run, hL]; exact (list_answers (mng τ dL) a).2 ⟨_, hl, h1⟩
+  · rw [mng_list]; simp only [TOp.run, hL]; exact (list_answers (mng τ dR) b).2 ⟨_, hu, h2⟩
 
 /-- A walk whose answer `false` has a datum. -/
 def Complete {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (o : Orient) (setOk : S.sig.Ground → Bool)
@@ -401,32 +380,6 @@ theorem frag_slotAtG {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → Sl
     | ⟨0, _⟩, _, _ => rfl
     | ⟨1, _⟩, a, ha => exact ha _
 
-omit [Leaf S.sig] in
-/-- **An object node accepts the map that its slots accept.** -/
-theorem obj_accepts {N : Nat} (d : GSys τ N)
-    {F : MapA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d}
-    (hF : Mean.map (B := S.sig) = some F) {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig}
-    {w : Fin 2} (a : (TOp.obj fs md w (B := S.sig)).Pos → Graph S.sig N)
-    (hmd : ∀ x, md x = .req ∨ md x = .opt) (p : MapOf (Mean.V (B := S.sig)))
-    (hreq : ∀ x : {x // x ∈ fs}, md x = .req → x.1 ∈ p.keys)
-    (hent : ∀ k : {k // k ∈ p.keys},
-      ((mng τ d (slotAtG (md := md) a k.1).2).f o (p.get k)).isSome = true) :
-    ((mng τ d (.node (.obj fs md w) a)).f o (F.p.into p)).isSome = true := by
-  have e : mng τ d (.node (.obj fs md w) a) = objectCodec F.toSummand
-      ⟨fs, fun x => mkField (md x) (mng τ d (a (.inl x)))⟩ (restOf w fun p => mng τ d (a (.inr p))) := by
-    have e0 : mng τ d (.node (.obj fs md w) a) = TOp.run τ (.obj fs md w) (fun p => mng τ d (a p)) := rfl
-    rw [e0]; simp only [TOp.run, hF]
-  rw [e, objectCodec_f, F.p.out_into]
-  simp only [Option.bind_some, Option.isSome_map]
-  refine objAt_isSome.mpr ⟨fun k hk hkp => ?_, fun k => ?_⟩
-  · rw [MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨k, hk⟩]
-    simp only
-    rcases hmd ⟨k, hk⟩ with h | h
-    · exact absurd (hreq ⟨k, hk⟩ h) hkp
-    · rw [h]; rfl
-  · rw [entry_slot d a k.1 (p.get k)]
-    exact hent k
-
 /-- **A witness for each name of a list is one association list.** -/
 theorem exists_assoc {V : Type} {P : String → V → Prop} :
     ∀ l : List String, (∀ n ∈ l, ∃ v, P n v) →
@@ -457,6 +410,21 @@ theorem mem_of_reqS {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.si
   · assumption
   · exact nomatch h
 
+omit [Sem S] [Leaf S.sig] in
+/-- A name that an object with no `fill` does not require has a slot that accepts absence. -/
+theorem absentOk_of_reqS {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig} {w : Fin 2}
+    (hmd : ∀ x, md x = .req ∨ md x = .opt) (a : (TOp.obj fs md w (B := S.sig)).Pos → Graph S.sig N)
+    {n : String} (h : reqS md n = false) : absentOkG o (slotAtG (md := md) a n).1 = true := by
+  unfold reqS at h
+  unfold slotAtG
+  split
+  · next hn =>
+    rw [dif_pos hn] at h
+    rcases hmd ⟨n, hn⟩ with e | e
+    · rw [e] at h; exact nomatch h
+    · simp only [e]; rfl
+  · rfl
+
 omit [Leaf S.sig] in
 /-- **Two object nodes share a datum** where the slots of the two nodes share a datum at each name
     that one of the two requires. -/
@@ -470,54 +438,29 @@ theorem obj_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR)
     (hW : ∀ n, (reqS md n || reqS md' n) = true →
       Wit dL dR o (slotAtG (md := md) a n).2 (slotAtG (md := md') b n).2) :
     Wit dL dR o (.node (.obj fs md w) a) (.node (.obj fs' md' w') b) := by
-  let P : String → Mean.V (B := S.sig) → Prop := fun n v =>
-    ((mng τ dL (slotAtG (md := md) a n).2).f o v).isSome = true ∧
-      ((mng τ dR (slotAtG (md := md') b n).2).f o v).isSome = true
   let l : List String := (keysOf fs ++ keysOf fs').filter fun n => reqS md n || reqS md' n
-  have hl : ∀ n ∈ l, (reqS md n || reqS md' n) = true ∧ ∃ v, P n v := by
-    intro n hn
-    have hK := (List.mem_filter.mp hn).2
-    exact ⟨hK, hW n hK⟩
-  obtain ⟨gl, hgl⟩ := exists_assoc (P := P) l fun n hn => (hl n hn).2
+  obtain ⟨gl, hgl⟩ := exists_assoc l fun n hn => hW n (List.mem_filter.mp hn).2
   let g : String → Option (Mean.V (B := S.sig)) := fun n =>
     if (reqS md n || reqS md' n) = true then gl.lookup n else none
   let p : MapOf (Mean.V (B := S.sig)) := MapOf.ofFun (fs ∪ fs') g
-  have hmemL : ∀ n, (reqS md n || reqS md' n) = true → n ∈ l := by
-    intro n hK
-    refine List.mem_filter.mpr ⟨?_, hK⟩
-    rcases Bool.or_eq_true_iff.mp hK with h | h
-    · exact List.mem_append.mpr (Or.inl (mem_keysOf.mpr (mem_of_reqS h)))
-    · exact List.mem_append.mpr (Or.inr (mem_keysOf.mpr (mem_of_reqS h)))
-  have hmem : ∀ n, n ∈ p.keys ↔ (reqS md n || reqS md' n) = true := by
-    intro n
-    simp only [p, MapOf.ofFun, Finset.mem_filter, Finset.mem_union]
-    constructor
-    · rintro ⟨-, hs⟩
-      by_cases hK : (reqS md n || reqS md' n) = true
-      · exact hK
-      · simp only [g, if_neg hK] at hs; exact nomatch hs
-    · intro hK
-      obtain ⟨v, hlk, -⟩ := hgl n (hmemL n hK)
-      refine ⟨?_, by simp only [g, if_pos hK, hlk]; rfl⟩
-      rcases Bool.or_eq_true_iff.mp hK with h | h
-      · exact Or.inl (mem_of_reqS h)
-      · exact Or.inr (mem_of_reqS h)
-  have hget : ∀ (n : String) (hn : n ∈ p.keys), P n (p.get ⟨n, hn⟩) := by
-    intro n hn
-    have hK := (hmem n).mp hn
-    obtain ⟨v, hlk, hP⟩ := hgl n (hmemL n hK)
-    have hgv : g n = some v := by simp only [g, if_pos hK, hlk]
-    have : p.get ⟨n, hn⟩ = v := by
-      simp only [p, MapOf.ofFun]
-      simp only [hgv]
-      rfl
-    rw [this]; exact hP
-  refine ⟨F.p.into p, obj_accepts dL hF a hmd p (fun x hx => ?_) (fun k => (hget k.1 k.2).1),
-    obj_accepts dR hF b hmd' p (fun x hx => ?_) (fun k => (hget k.1 k.2).2)⟩
-  · refine (hmem x.1).mpr ?_
-    simp [reqS, x.2, hx, SlotMode.isReq]
-  · refine (hmem x.1).mpr ?_
-    simp [reqS, x.2, hx, SlotMode.isReq]
+  have hmem : ∀ n, (reqS md n || reqS md' n) = true → n ∈ fs ∨ n ∈ fs' := fun n hK =>
+    (Bool.or_eq_true_iff.mp hK).imp mem_of_reqS mem_of_reqS
+  have hat : ∀ n, p.at n = g n := MapOf.at_ofFun fun n hn => if_neg fun hK => hn (Finset.mem_union.mpr (hmem n hK))
+  have hp : ∀ n, slotAns (mng τ dL) o (slotAtG (md := md) a n) (p.at n) = true ∧
+      slotAns (mng τ dR) o (slotAtG (md := md') b n) (p.at n) = true := fun n => by
+    rw [hat]
+    rcases Decidable.em ((reqS md n || reqS md' n) = true) with hK | hK
+    · obtain ⟨v, hv, h⟩ := hgl n (List.mem_filter.mpr
+        ⟨List.mem_append.mpr ((hmem n hK).imp mem_keysOf.mpr mem_keysOf.mpr), hK⟩)
+      simp only [g, if_pos hK, hv]; exact h
+    · simp only [g, if_neg hK]
+      obtain ⟨h1, h2⟩ := Bool.or_eq_false_iff.mp (Bool.eq_false_iff.mpr hK)
+      exact ⟨absentOk_of_reqS hmd a h1, absentOk_of_reqS hmd' b h2⟩
+  refine ⟨F.p.into p, ?_, ?_⟩
+  · show ((TOp.run τ (.obj fs md w) fun p => mng τ dL (a p)).f o _).isSome = true
+    simp only [TOp.run, hF]; exact (obj_answers (mng τ dL) (fun _ => rfl) a).2 fun n => (hp n).1
+  · show ((TOp.run τ (.obj fs' md' w') fun p => mng τ dR (b p)).f o _).isSome = true
+    simp only [TOp.run, hF]; exact (obj_answers (mng τ dR) (fun _ => rfl) b).2 fun n => (hp n).2
 
 omit [Sem S] [Leaf S.sig] in
 /-- **A block test that answers `false` reads a position of the block**, and an undeclared name has

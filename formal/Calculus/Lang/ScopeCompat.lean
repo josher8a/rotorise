@@ -332,46 +332,6 @@ variable {NL NR : Nat}
 /-! ### The object row -/
 
 omit [Leaf S.sig] [Shapes S] [TopLaws S] in
-/-- **The entry of an object node at a name is the term of its slot**, and an undeclared name with
-    an entry reads the open block. -/
-theorem entry_of_slot {N : Nat} (φ : Graph S.sig N → Mean.C S.sig) {fs : Finset String}
-    {md : {x // x ∈ fs} → SlotMode S.sig} {s : Fin 2} (a : (TOp.obj fs md s).Pos → Graph S.sig N)
-    (n : String) {c : Mean.C S.sig}
-    (h : entryCodec ⟨fs, fun x => mkField (md x) (φ (a (.inl x)))⟩
-      (rcOf (restOf s fun p => φ (a (.inr p)))) n = some c) :
-    c = φ (slotAtG (md := md) a n).2 ∧
-      (n ∉ fs → (slotAtG (md := md) a n).2 = blockG (md := md) s a ∧ s.val ≠ 0) := by
-  unfold entryCodec at h
-  unfold slotAtG
-  rcases Decidable.em (n ∈ fs) with hn | hn
-  · rw [MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨n, hn⟩] at h
-    rw [dif_pos hn]
-    refine ⟨?_, fun h' => absurd hn h'⟩
-    rw [← Option.some.inj h, fieldCodec_mkField]
-  · rw [MapOf.at_none (m := ⟨fs, _⟩) hn] at h
-    rw [dif_neg hn]
-    match s, a, h with
-    | ⟨0, _⟩, _, h => exact nomatch h
-    | ⟨1, _⟩, _, h => exact ⟨(Option.some.inj h).symm, fun _ => ⟨rfl, Nat.one_ne_zero⟩⟩
-
-omit [Leaf S.sig] [Shapes S] [TopLaws S] in
-/-- **A name acts at absence as its slot does**: a declared name as its declared slot, and an
-    undeclared name as an `optional` slot. -/
-theorem absentOf_slot {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig}
-    {s : Fin 2} (a : (TOp.obj fs md s).Pos → Graph S.sig N) (c : {x // x ∈ fs} → Mean.C S.sig)
-    (c₀ : Mean.C S.sig) (n : String) :
-    absentOf o ((⟨fs, fun x => mkField (md x) (c x)⟩ : MapOf _).at n) =
-      absentOf o (some (mkField (slotAtG (md := md) a n).1 c₀)) := by
-  unfold slotAtG
-  rcases Decidable.em (n ∈ fs) with hn | hn
-  · rw [MapOf.at_of_mem (m := ⟨fs, _⟩) ⟨n, hn⟩, dif_pos hn]
-    show absentOf o (some (mkField (md ⟨n, hn⟩) (c ⟨n, hn⟩))) =
-      absentOf o (some (mkField (md ⟨n, hn⟩) c₀))
-    cases md ⟨n, hn⟩ <;> rfl
-  · rw [MapOf.at_none (m := ⟨fs, _⟩) hn, dif_neg hn]
-    rfl
-
-omit [Leaf S.sig] [Shapes S] [TopLaws S] in
 /-- **Two slots that `absentAgreeG` admits answer alike at absence.** -/
 theorem absentAgree_sound {m m' : SlotMode S.sig} {c c' : Mean.C S.sig} {y₁ y₂ : Option (Mean.V (B := S.sig))}
     (h : (!o.c || absentAgreeG m m') = true) (e1 : absentOf o (some (mkField m c)) = some y₁)

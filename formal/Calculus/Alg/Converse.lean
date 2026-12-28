@@ -9,8 +9,6 @@ to the side. `held1 s` is the one-sided `held`: the adapter with a pair at the s
 identity at the other side, restricted at `s` by an outer codec. A two-sided adapter is two nested
 one-sided ones. `Obl1` is the obligation of the one-sided adapter: one `IsoCancelsAt`
 at its side, and the member fact where its side holds the attributes.
-
-The object codec reads the map payload at each orientation (`objectCodec_f`).
 -/
 
 namespace Calculus.Alg
@@ -215,15 +213,5 @@ theorem LawfulCore.held1 {member : V → M} {M₁ : Type} {c : Codec V M} (hc : 
       cases s <;> cases t
       all_goals first | exact h.1 | exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩)
     (by cases s; exacts [fun _ _ _ _ _ => rfl, h.2])).refine2 _ _ hk
-
-/-! ## The object codec at an orientation -/
-
-/-- **The object codec at an orientation**: read the prism, run the product of the slots at the
-    orientation, and build with the prism. -/
-theorem objectCodec_f {member : V → M} (sM : Summand (MapOf V) V M member)
-    (sems : MapOf (FieldSem V M)) {rest : RestSem V M} (o : Orient) (x : V) :
-    (objectCodec sM sems rest).f o x =
-      ((sM.p.out x).bind (objAt sems (rcOf rest) o)).map sM.p.into :=
-  rfl
 
 end Calculus.Alg
