@@ -124,13 +124,13 @@ import {
     leanPathModules,
     leanSeparationRowModule,
     leanShapes,
-    leanSlice,
-    leanSliceModule,
+    leanSliceModules,
     leanValueOf,
     reachable,
     separationForm,
     separationRows,
     sliceableOf,
+    sliceWalks,
     unionAt,
 } from './lean'
 import type { ForeignSample, MeetPair } from './typeVectors'
@@ -1048,21 +1048,73 @@ const clauseVocabulary: readonly (() => AnyCodec)[] = [
     () => erase(binary(new Uint8Array([1, 2]))),
 ]
 
+/** The clauses that the kernel rows read beside {@link clauseVocabulary}. */
+const rowClauses: readonly (() => AnyCodec)[] = [
+    () => erase(nullValue),
+    () => erase(union([boolean(true), boolean(false)])),
+]
+
 /**
- * The slices of one seed: each union of object options, once, with each clause that the emitter
- * states. The name holds the seed and a hash of the union.
+ * The names of the objects that a term holds, through `refine`, `legacy`, `ref` and `union`, or
+ * nothing where a part of the term is no object.
  */
-const slicesOf = (declared: readonly Declared[], at: number): SliceCase[] => {
+const namesIn = (
+    t: Term,
+    above: ReadonlySet<Term> = new Set(),
+): readonly string[] | undefined => {
+    if (above.has(t)) return undefined
+    const inside = new Set([...above, t])
+    const all = (parts: readonly Term[]) => {
+        const names: string[] = []
+        for (const part of parts) {
+            const found = namesIn(part, inside)
+            if (found === undefined) return undefined
+            names.push(...found)
+        }
+        return names
+    }
+    switch (t.kind) {
+        case 'object':
+            return Object.keys(t.body.fields)
+        case 'refine':
+            return namesIn(t.inner, inside)
+        case 'legacy':
+            return all([t.inner, t.from])
+        case 'union':
+            return all(t.options)
+        case 'ref': {
+            const target = nodeOf(t)
+            return target === t ? undefined : namesIn(target, inside)
+        }
+        default:
+            return undefined
+    }
+}
+
+/**
+ * The slices of one seed, and the rows that the kernel reads. The slices hold each union of object
+ * options, once, with each clause that the emitter states. The rows also hold a union whose options
+ * reach objects through another former, and the clauses of {@link rowClauses}. A name holds the seed
+ * and a hash of the union.
+ */
+const slicesOf = (
+    declared: readonly Declared[],
+    at: number,
+): { readonly slices: SliceCase[]; readonly walks: WalkRow[] } => {
     const seen = new Set<string>()
     const slices: SliceCase[] = []
+    const walks: WalkRow[] = []
     for (const { codec, keys } of declared) {
         const def = codec.def
         if ('mark' in def || def.kind !== 'union') continue
-        const fields = def.options.flatMap((t) =>
-            t.kind === 'object' ? [Object.keys(t.body.fields)] : [],
-        )
-        // the class that the pool measured: a union whose options are all objects
+        const fields = def.options.flatMap((t) => {
+            const names = namesIn(t)
+            return names === undefined ? [] : [names]
+        })
         if (fields.length !== def.options.length) continue
+        // the class of the laws and of the type square: a union whose options are all objects
+        const objects = def.options.every((t) => t.kind === 'object')
+        const row = objects ? '' : 'row '
         let printed: string
         try {
             printed = leanGraphOf(codec, 'slice', {
@@ -1071,39 +1123,124 @@ const slicesOf = (declared: readonly Declared[], at: number): SliceCase[] => {
             })
         } catch (error) {
             if (!(error instanceof LeanUnemittable)) throw error
-            drop(`slice term: ${error.reason}`)
+            drop(`${row}slice term: ${error.reason}`)
             continue
         }
         const id = `${keys.join(',')}|${printed}`
-        if (seen.has(id)) continue
-        seen.add(id)
+        if (seen.has(`${row}${id}`)) continue
+        seen.add(`${row}${id}`)
         const sliceable = sliceableOf(codec)
-        const name = `slice_${at}_${tag(id)}`
+        const name = objects ? `slice_${at}_${tag(id)}` : `row_${at}_${tag(id)}`
         const clauses: Readonly<Record<string, AnyCodec>>[] = []
         for (const key of new Set(fields.flat())) {
-            for (const make of clauseVocabulary) {
+            for (const [i, make] of [
+                ...clauseVocabulary,
+                ...rowClauses,
+            ].entries()) {
                 const clause = { [key]: make() }
+                const law = objects && i < clauseVocabulary.length
                 try {
-                    leanSlice({ name, codec: sliceable, clauses: [clause] })
-                    clauses.push(clause)
+                    walks.push(
+                        ...sliceWalks({
+                            name: `${name}_${key}_${i}`,
+                            codec: sliceable,
+                            clauses: [clause],
+                        }),
+                    )
+                    if (law) clauses.push(clause)
                 } catch (error) {
                     if (!(error instanceof LeanUnemittable)) throw error
-                    drop(`slice: ${error.reason}`)
+                    drop(`${law ? '' : 'row '}slice: ${error.reason}`)
                 }
             }
         }
         let assigned = keys
         try {
-            leanSlice({ name, codec: sliceable, clauses: [], keys })
+            walks.push(
+                ...sliceWalks({ name, codec: sliceable, clauses: [], keys }),
+            )
         } catch (error) {
             if (!(error instanceof LeanUnemittable)) throw error
-            drop(`assignment: ${error.reason}`)
+            drop(`${row}assignment: ${error.reason}`)
             assigned = []
         }
-        if (clauses.length === 0 && assigned.length === 0) continue
+        if (!objects || (clauses.length === 0 && assigned.length === 0))
+            continue
         slices.push({ name, codec: sliceable, clauses, keys: assigned })
     }
-    return slices
+    return { slices, walks }
+}
+
+/**
+ * **The slices that a draw can miss**, each with one clause that keeps the first option and one clause
+ * that does not. A reader that stops at the node of the option decides each of them wrong.
+ */
+const fixedSlices = (): readonly WalkRow[] => {
+    const a = string('a')
+    const b = string('b')
+    const every = (_: unknown): _ is never => true
+    const two = [object({ k: a, x: string }), object({ k: a, y: string })]
+    const { Field, Union } = scope({
+        A: a,
+        Field: object({ k: ref('A') }),
+        Two: union(two as never),
+        Union: ref('Two'),
+    } as never) as unknown as Record<string, AnyCodec>
+    const rows: readonly (readonly [string, unknown, unknown, unknown])[] = [
+        ['refined_object', refine(object({ k: a }), every as never), a, b],
+        [
+            'refined_union',
+            refine(union(two as never) as never, every as never),
+            a,
+            b,
+        ],
+        ['ref_union', Union, a, b],
+        [
+            'wide_boolean',
+            object({ k: boolean }),
+            union([boolean(true), boolean(false)]),
+            boolean(true),
+        ],
+        ['null_field', object({ k: nullValue }), nullValue, b],
+        [
+            'legacy_objects',
+            legacy({ current: two[0], older: two[1] } as never),
+            a,
+            b,
+        ],
+        [
+            'legacy_one_outside',
+            legacy({
+                current: two[0],
+                older: object({ k: b, y: string }),
+            } as never),
+            string('a', 'b'),
+            a,
+        ],
+        ['ref_field', Field, a, b],
+        [
+            'number_literal',
+            object({ k: number(1) }),
+            number(1),
+            dynamoNumber(orThrow(DynamoNumber.from('1'))),
+        ],
+    ]
+    return rows.flatMap(([name, option, keeps, refuses]) =>
+        ['k', 'j'].flatMap((other) =>
+            sliceWalks({
+                name: `fixed_${name}_${other}`,
+                codec: sliceableOf(
+                    erase(
+                        union([
+                            option,
+                            object({ [other]: string('zz') }),
+                        ] as never),
+                    ),
+                ),
+                clauses: [{ k: erase(keeps) }, { k: erase(refuses) }],
+            }),
+        ),
+    )
 }
 
 /**
@@ -1711,6 +1848,7 @@ const buildPool = () => {
         seed: number
         pairs: readonly PoolPair[]
         slices: readonly SliceCase[]
+        walks: readonly WalkRow[]
         guards: readonly FormerGuard[]
         paths: readonly PathVectors[]
     }[] = []
@@ -1720,15 +1858,16 @@ const buildPool = () => {
         seeds.push({
             seed,
             pairs,
-            slices: slicesOf(unions, at),
+            ...slicesOf(unions, at),
             guards: formerGuards(refused, at),
             paths: pathVectorsOf(offered, printedPaths),
         })
     }
-    return seeds.map(({ seed, pairs, slices, guards, paths }) => ({
+    return seeds.map(({ seed, pairs, slices, walks, guards, paths }) => ({
         seed,
         pairs,
         slices,
+        walks,
         guards,
         paths,
         ...kernelPairs(pairs),
@@ -2089,7 +2228,12 @@ const fitRowsOf = (
                         leanClosedOfTerm(opening, name, bound)
                     })
                 ) {
-                    walks.push({ name, option, pattern: opening })
+                    walks.push({
+                        name,
+                        option: termOf(option),
+                        pattern: opening,
+                        holds,
+                    })
                 }
                 continue
             }
@@ -2193,10 +2337,10 @@ const poolModules = (
             'pool',
         ),
     ],
-    [
-        '.pool.slices.lean',
-        leanSliceModule(perSeed.flatMap((one) => one.slices)),
-    ],
+    ...leanSliceModules(
+        [...perSeed.flatMap((one) => one.walks), ...fixedSlices()],
+        4,
+    ).map((text, i) => [`.pool.slices${i}.lean`, text] as const),
     ...leanPathModules(
         [
             ...perSeed.flatMap((one) => one.paths),
@@ -2415,14 +2559,13 @@ describe('the generated pool, against the model', () => {
               "a constructor refused the draw": 76,
               "path: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 63,
               "slice term: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 25,
-              "slice: the clause is a \`number\` literal: the host reads the literal under the float adapter of \`number\`, and the model names no float adapter": 2256,
               "slice: the slice narrows an option itself, as an optional field that the clause pins becomes required, and the row states only whole options": 2,
               "term: an open fragment: a thunk names a codec not yet declared, so the term has no scoped form": 484,
             },
             "seeds": [
               {
                 "assignments": 18,
-                "clauses": 5068,
+                "clauses": 5744,
                 "codecsPathed": 234,
                 "disjoints": 1102,
                 "dropPaths": 5089,
@@ -2436,7 +2579,7 @@ describe('the generated pool, against the model', () => {
               },
               {
                 "assignments": 25,
-                "clauses": 5775,
+                "clauses": 6545,
                 "codecsPathed": 179,
                 "disjoints": 1133,
                 "dropPaths": 4356,
@@ -2450,7 +2593,7 @@ describe('the generated pool, against the model', () => {
               },
               {
                 "assignments": 35,
-                "clauses": 6075,
+                "clauses": 6885,
                 "codecsPathed": 178,
                 "disjoints": 1106,
                 "dropPaths": 6047,
@@ -2493,8 +2636,8 @@ describe('the generated pool, against the model', () => {
                             ),
                         ].map(
                             (m) =>
-                                // the path modules share one name space: a vector moves between files
-                                `${file.startsWith('.pool.paths') ? '.pool.paths' : file}|${m[1] ?? m[2]}`,
+                                // the modules of one split share one name space: a vector moves between files
+                                `${file.replace(/\d+\.lean$/, '')}|${m[1] ?? m[2]}`,
                         ),
                     ),
                 )
@@ -2614,7 +2757,9 @@ describe('the generated pool, against the model', () => {
                 // is the witness
                 expect(
                     [...base].filter((id) =>
-                        /\|(?:slice_\d+_\d{1,5}|path_\d{1,5})$/.test(id),
+                        /\|(?:(?:slice|row)_\d+_\d{1,5}(?:_.*)?|path_\d{1,5})$/.test(
+                            id,
+                        ),
                     ),
                 ).toEqual([])
                 expect(moved).toEqual([])
@@ -2623,13 +2768,13 @@ describe('the generated pool, against the model', () => {
                     removed: removed.length,
                     removedNamedRows: named_.length,
                     removedSlices: removed.filter((id) =>
-                        id.startsWith('.pool.slices.lean|'),
+                        id.startsWith('.pool.slices|'),
                     ).length,
                 }).toEqual({
                     slots: { kept: 2952, repicked: 140, lost: 249, gained: 9 },
-                    removed: 44978,
+                    removed: 49709,
                     removedNamedRows: 140,
-                    removedSlices: 33,
+                    removedSlices: 4764,
                 })
             } finally {
                 dropped.clear()
@@ -2772,7 +2917,10 @@ describe('the generated pool, against the model', () => {
         expect(modules.map(([file]) => file)).toEqual([
             '.pool.disjoints.lean',
             '.pool.separations.lean',
-            '.pool.slices.lean',
+            '.pool.slices0.lean',
+            '.pool.slices1.lean',
+            '.pool.slices2.lean',
+            '.pool.slices3.lean',
             '.pool.paths0.lean',
             '.pool.paths1.lean',
             '.pool.paths2.lean',
@@ -3373,10 +3521,10 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         }
         expect(broken).toEqual([])
         expect(count).toEqual({
-            slices: 16918,
+            slices: 19174,
             unrooted: 0,
-            values: 95868,
-            wider: 5797,
+            values: 108652,
+            wider: 6279,
         })
     })
 

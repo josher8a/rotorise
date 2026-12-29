@@ -31,7 +31,14 @@ import {
     preconditions as preconditionsOf,
     type Segment,
 } from '../codec'
-import { accepts, assignmentOf, defOf, judge, readsBack } from '../denote'
+import {
+    accepts,
+    assignmentOf,
+    defOf,
+    judge,
+    readsBack,
+    termOf,
+} from '../denote'
 import { admitsNothing } from '../frontier'
 import { andThen, CodecError, failed, orThrow, type Result } from '../result'
 import {
@@ -56,7 +63,6 @@ import type {
 } from '../term'
 import {
     childrenOf,
-    clauseForm,
     componentsOf,
     cycleReason,
     mapChildren,
@@ -1089,8 +1095,8 @@ export const leanShapes = (
         printer: Printer,
     ) => (codec: AnyCodec, at: string) => string
     readonly closed: (printed: string, printer: Printer) => string
-    /** A closed codec and a closed term in one session, so one closure is one argument of both. */
-    readonly closedPair: (left: AnyCodec, right: Term, at: string) => RowTerms
+    /** Two closed terms in one session, so one closure is one argument of both. */
+    readonly closedPair: (left: Term, right: Term, at: string) => RowTerms
     readonly defs: () => string
     /** Expands each shared term, so the row text holds no index of the file. */
     readonly canonical: (row: string) => string
@@ -1164,7 +1170,10 @@ export const leanShapes = (
         closedPair: (left, right, at) => {
             const apply = session()
             return {
-                l: apply((bound) => leanClosedOf(left, at, bound), 'Closed'),
+                l: apply(
+                    (bound) => leanClosedOfTerm(left, at, bound),
+                    'Closed',
+                ),
                 r: apply(
                     (bound) => leanClosedOfTerm(right, at, bound),
                     'Closed',
@@ -1608,12 +1617,35 @@ export type FitRow = {
     readonly holds: boolean
 }
 
-/** A pair whose evaluation runs an adapter of a caller, where `fits` says that the option fits. */
+/** An option, a pattern as `src/` opens it, and whether `src/` puts the option below the pattern. */
 export type WalkRow = {
     readonly name: string
-    readonly option: AnyCodec
+    readonly option: Term
     readonly pattern: Term
+    readonly holds: boolean
 }
+
+const walkForm = {
+    type: '(Closed × Closed × Bool)',
+    ok: 'walkOk',
+} as const satisfies RowForm
+
+const walkRow = (shapes: Shapes, one: WalkRow): Row<'walks'> => {
+    const { l, r } = shapes.closedPair(one.option, one.pattern, one.name)
+    return {
+        name: leanIdent(one.name),
+        form: 'walks',
+        row: `(${l}, ${r}, ${one.holds})`,
+    }
+}
+
+const walkLift = (name: string): readonly string[] => [
+    `theorem ${name}_walks ${rowBinders} :`,
+    `    ∀ x A P, (x, A, P, true) ∈ ${name} κ π →`,
+    '      ∀ (α : Table) w, ((A.meaning α).e w).isSome = true →',
+    '        ((P.meaning α).e w).isSome = true :=',
+    `  walks_of_rows (${name}_check κ π)`,
+]
 
 const fitRows = (
     fits: readonly FitRow[],
@@ -1624,12 +1656,12 @@ const fitRows = (
             type: '(Nat × Closed × Closed × Value × Attr × Bool)',
             ok: 'fitsOk',
         },
-        walks: { type: '(Closed × Closed)', ok: 'walkOk' },
+        walks: walkForm,
     },
     rows: (shapes) => [
         ...fits.map((one) => {
             const { l: o, r: p } = shapes.closedPair(
-                one.option,
+                termOf(one.option),
                 one.pattern,
                 one.name,
             )
@@ -1639,18 +1671,7 @@ const fitRows = (
                 row: `(${fuelFor(one.attribute)}, ${o}, ${p}, ${leanValueOf(one.value, one.name)}, ${leanAttrOf(one.attribute, one.name)}, ${one.holds})`,
             }
         }),
-        ...walks.map((one) => {
-            const { l: o, r: p } = shapes.closedPair(
-                one.option,
-                one.pattern,
-                one.name,
-            )
-            return {
-                name: leanIdent(one.name),
-                form: 'walks' as const,
-                row: `(${o}, ${p})`,
-            }
-        }),
+        ...walks.map((one) => walkRow(shapes, one)),
     ],
 })
 
@@ -1672,21 +1693,15 @@ writes from the value exactly where the flag is \`true\`. Where the flag is \`tr
 also states that the containment walk of the model decides that the option is below the opened
 pattern at the host. \`fits_of_rows\` lifts the checker to that statement at each row: the sampled
 value is a witness, and the walk gives the containment of the meanings at each value. A pair whose
-evaluation runs the adapter of a caller states a walk row: the closed codec of the option and the
-closed codec of the opened pattern, where \`fits\` says that the option fits. The checker states
+evaluation runs the adapter of a caller states a walk row: the closed codec of the option, the
+closed codec of the opened pattern, and \`true\`, where \`fits\` says that the option fits. The checker states
 that the walk decides that the option is below the opened pattern at the host, and
 \`walks_of_rows\` lifts the checker to the containment of the meanings at each table.`,
         subject,
         file: fitRows(fits, walks),
         lift: ({ form, name }) =>
             form === 'walks'
-                ? [
-                      `theorem ${name}_walks ${rowBinders} :`,
-                      `    ∀ x A P, (x, A, P) ∈ ${name} κ π →`,
-                      '      ∀ (α : Table) w, ((A.meaning α).e w).isSome = true →',
-                      '        ((P.meaning α).e w).isSome = true :=',
-                      `  walks_of_rows (${name}_check κ π)`,
-                  ]
+                ? walkLift(name)
                 : [
                       `theorem ${name}_fits ${rowBinders} :`,
                       `    ∀ x n A P v s holds, (x, n, A, P, v, s, holds) ∈ ${name} κ π →`,
@@ -1914,7 +1929,7 @@ export const sliceableOf = (codec: AnyCodec): Sliceable => ({
 
 /** The clauses of `src/`'s `extract`, against `Closed.belowAt` at the host. */
 export type SliceCase = {
-    /** A Lean identifier; anything else is sanitized, because a bad name loses the whole file. */
+    /** The prefix of the name of each row. */
     readonly name: string
     readonly codec: Sliceable
     readonly clauses: readonly Readonly<Record<string, AnyCodec>>[]
@@ -1924,24 +1939,18 @@ export type SliceCase = {
     readonly shapes?: readonly Readonly<Record<string, AnyCodec>>[]
 }
 
-const numberForm =
-    'the clause is a `number` literal: the host reads the literal under the float adapter of `number`, and the model names no float adapter'
-
-type SliceRow = {
-    readonly clause: string
+/** A clause as `src/` opens it, and whether the slice keeps each option. */
+type KeptRow = {
+    readonly pattern: Term
     readonly keeps: readonly boolean[]
 }
-
-/** A clause is the pattern that `extract` opens, as a closed codec. */
-const leanClause = (pattern: AnyCodec, bound: Bound, at: string): string =>
-    closedPrint(clauseOf(pattern), at, bound).text
 
 const keptBy = (
     codec: Sliceable,
     options: readonly Term[],
     pattern: AnyCodec,
     at: string,
-): Omit<SliceRow, 'clause'> => {
+): KeptRow => {
     const def = defOf(codec.extract(pattern))
     if (def.kind === 'field') throw new Error(`${at}: a slice returned a field`)
     const kept = def.kind === 'never' ? [] : optionsOf(def)
@@ -1951,25 +1960,9 @@ const keptBy = (
             'the slice narrows an option itself, as an optional field that the clause pins becomes required, and the row states only whole options',
         )
     }
-    return { keeps: options.map((t) => kept.includes(t)) }
-}
-
-const sliceRow = (
-    codec: Sliceable,
-    options: readonly Term[],
-    clause: Readonly<Record<string, AnyCodec>>,
-    bound: Bound,
-    at: string,
-): SliceRow => {
-    for (const value of Object.values(clause)) {
-        const def = defOf(value)
-        if (def.kind !== 'field' && clauseForm(def)?.form === 'number')
-            refuse(at, numberForm)
-    }
-    const pattern = object(clause)
     return {
-        clause: leanClause(pattern, bound, at),
-        ...keptBy(codec, options, pattern, at),
+        pattern: clauseOf(pattern),
+        keeps: options.map((t) => kept.includes(t)),
     }
 }
 
@@ -1977,9 +1970,8 @@ const sliceRow = (
 const assignmentRows = (
     options: readonly Term[],
     keys: readonly string[],
-    bound: Bound,
     at: string,
-): readonly SliceRow[] => {
+): readonly KeptRow[] => {
     if (keys.length === 0) return []
     const assigned = options.map((t, i) => {
         if (t.kind !== 'object') {
@@ -2004,22 +1996,15 @@ const assignmentRows = (
                     `${at}.option${i}: the tag at '${key}' stores no literal`,
                 )
             }
-            if (clauseForm(field.def)?.form === 'number') {
-                refuse(`${at}.option${i}`, numberForm)
-            }
             // The predicate of a refined tag is no part of the assignment, so the clause states the pin.
             const { held, under } = storedPin(field.def)
             return { key, base: alts.base, pin: codecOfTerm(held ?? under) }
         }
         return keys.map((key) => [entryAt(key), tags[key]] as const)
     })
-    return assigned.flatMap((mine, i) =>
+    return assigned.flatMap((mine) =>
         mine.map(([entry, tag], k) => ({
-            clause: leanClause(
-                object({ [entry.key]: entry.pin }),
-                bound,
-                `${at}.option${i}`,
-            ),
+            pattern: clauseOf(object({ [entry.key]: entry.pin })),
             keeps: assigned.map((other) => {
                 // Each side maps over `keys`, so `other[k]` exists. The checker types an index read as `undefined` (TS2488).
                 const [{ base }, t] = other[k] as (typeof other)[number]
@@ -2029,12 +2014,13 @@ const assignmentRows = (
     )
 }
 
-/** One Lean `theorem` per union, so the file prints each option one time. A caller's function is a variable of the theorem. */
-export const leanSlice = (
-    { name, codec, clauses, keys = [] }: SliceCase,
-    /** The name of a `def` that holds the clause, where the module shares the clause. */
-    named: (clause: string) => string = (clause) => clause,
-): string => {
+/** The rows of a slice: one for each option under each clause, with the verdict of the host. */
+export const sliceWalks = ({
+    name,
+    codec,
+    clauses,
+    keys = [],
+}: SliceCase): readonly WalkRow[] => {
     const def = defOf(codec)
     if (def.kind === 'field' || def.kind !== 'union') {
         return refuse(
@@ -2048,35 +2034,20 @@ export const leanSlice = (
             'the union reads a `ref` that no scope binds, so the host keeps no option under a clause',
         )
     }
-    const options = def.options
-    // One bound for the clauses and the options. One adapter then has one generator in both.
-    const bound: Bound = {
-        closures: new Map(),
-        adapters: new Map(),
-    }
-    const rows = [
-        ...clauses.map((clause, i) =>
-            sliceRow(codec, options, clause, bound, `${name}.clause${i}`),
-        ),
-        ...assignmentRows(options, keys, bound, name),
-    ]
-    // A `def` binds no predicate of the caller. The options print later, so the map holds the predicates of the clauses.
-    const shared = bound.closures.size === 0
-    const clauseList = rows
-        .map(({ clause }) => (shared ? named(clause) : clause))
-        .join(',\n      ')
-    const printed = options.map(
-        (t, i) => closedPrint(t, `${name}.option${i}`, bound).text,
-    )
-    const binders = leanBinders(bound)
+    const { options } = def
     return [
-        `/-- \`${name}\` — the options \`src/\` keeps under each clause -/`,
-        `theorem ${leanIdent(name)}${binders === '' ? '' : ` ${binders}`} :`,
-        `    ([${clauseList}] : List Closed).map`,
-        `      (fun c => let os := [${printed.map((t) => `(${t})`).join(',\n        ')}]`,
-        '        os.map (fun x => x.belowAt .host c)) =',
-        `    [${rows.map((row) => `[${row.keeps.join(', ')}]`).join(',\n      ')}] := ${closing(binders)}`,
-    ].join('\n')
+        ...clauses.map((clause, i) =>
+            keptBy(codec, options, object(clause), `${name}.clause${i}`),
+        ),
+        ...assignmentRows(options, keys, name),
+    ].flatMap(({ pattern, keeps }, i) =>
+        options.map((option, j) => ({
+            name: `${name}_${i}_${j}`,
+            option,
+            pattern,
+            holds: keeps[j] === true,
+        })),
+    )
 }
 
 export type PathStep =
@@ -2736,44 +2707,48 @@ export const leanPath = (
     ].join('\n')
 }
 
-/** The imports of a slice module. A path module imports `Calculus.Bridge.ScopePaths` too. */
-const sliceImports = `import Calculus.Bridge.Vectors
-import Calculus.Dynamo.Analysis.ScopeBelow
-import Calculus.Dynamo.Lang.Store`
-
-/** Generated at gate time and elaborated, never committed. */
-export const leanSliceModule = (slices: readonly SliceCase[]): string => {
-    // One clause is one `def`, so the file prints each clause once.
-    const clauses = new Map<string, string>()
-    const theorems = slices.map((slice) =>
-        leanSlice(slice, (clause) => boundName(clauses, clause, 'clause')),
+/**
+ * The rows of the slices, split over `files` modules for a parallel kernel check. The print of the
+ * option selects the file, so two rows with one proposition land in one file, which drops the second.
+ *
+ * Generated at gate time and elaborated, never committed.
+ */
+export const leanSliceModules = (
+    walks: readonly WalkRow[],
+    files: number,
+): string[] => {
+    const fileOf = new Map<Term, number>()
+    for (const { option, name } of walks) {
+        if (fileOf.has(option)) continue
+        const { text } = closedPrint(option, name, {
+            closures: new Map(),
+            adapters: new Map(),
+        })
+        fileOf.set(
+            option,
+            Number.parseInt(digest(text).slice(0, 8), 16) % files,
+        )
+    }
+    return Array.from({ length: files }, (_, file) =>
+        leanRowModule({
+            title: `The slices of the pool, checked in the model, file ${file} of ${files}`,
+            states: `One row per option of a union and clause: the closed codec of the option, the
+closed codec of the clause as \`extract\` opens it, and whether \`src/\` keeps the option. \`extract\` gives
+the verdict of a clause of the caller, and \`assignmentOf\` gives the verdict of a clause at the tag of
+a dissection's option. The checker of a list states that \`Calculus.Closed.belowAt\` at the host gives the
+same verdict, and \`walks_of_rows\` lifts each kept option to the containment of the meanings at each
+table.`,
+            subject: 'pool',
+            file: {
+                forms: { walks: walkForm },
+                rows: (shapes) =>
+                    walks
+                        .filter(({ option }) => fileOf.get(option) === file)
+                        .map((one) => walkRow(shapes, one)),
+            },
+            lift: ({ name }) => walkLift(name),
+        }),
     )
-    const defs = [...clauses].map(
-        ([clause, name]) => `def ${name} : Closed := ${clause}`,
-    )
-    return leanModule(`${sliceImports}
-
-/-!
-# Slices, proposed to the model
-
-**Generated — do not edit.** One theorem per union. Each row is a clause: the options that \`src/\`
-keeps under it. \`extract\` gives the verdict of a clause of the caller, and \`assignmentOf\` gives
-the verdict of a clause at the tag of a dissection's option. Each option is a closed codec of its
-own, and a clause is the closed codec of the pattern that \`extract\` opens. The theorem states that
-\`Calculus.Closed.belowAt\` at the host gives the same verdict at each option. Each distinct clause
-is one \`def\`, which each theorem with that clause reads.
--/
-
-/-! The emitted key function is total on a membership subtype, so a one-name clause binds a \`k\`
-it never reads; the binder cannot be \`_\` because a clause of several names reads \`k.1\`. -/
-set_option linter.unusedVariables false
-
-namespace Calculus
-
-${[...defs, ...theorems].join('\n\n')}
-
-end Calculus
-`)
 }
 
 /**
@@ -2806,7 +2781,9 @@ export const leanPathModules = (
         const defs = [...shared].map(
             ([printed, name]) => `def ${name} : Closed := ${printed}`,
         )
-        return leanModule(`${sliceImports}
+        return leanModule(`import Calculus.Bridge.Vectors
+import Calculus.Dynamo.Analysis.ScopeBelow
+import Calculus.Dynamo.Lang.Store
 import Calculus.Bridge.ScopePaths
 
 /-!

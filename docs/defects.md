@@ -241,7 +241,7 @@ the option with the name required. The result is a term that the union does not 
 keeps whole options, and `Closed.belowAt` reads required presence, so no row states the result.
 The host is right as a codec, because each value that it keeps holds the name.
 
-**Effect.** `leanSlice(...)` refuses the clause with the reason "the slice narrows an option itself".
+**Effect.** `sliceWalks(...)` refuses the clause with the reason "the slice narrows an option itself".
 
 **Pin.** `src/codec/lean/lean.spec.ts` builds the union, shows the narrowed option, and checks the refusal.
 

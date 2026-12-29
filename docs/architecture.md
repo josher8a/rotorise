@@ -1131,8 +1131,8 @@ function of a term is a parameter of the `def`. A row is the name of its vector,
 the vector, and a list holds the rows of one form. The theorem of a list states
 `failing ok L = []` for the comparator `ok` of the form, and `kernel_rfl%` closes the theorem, so
 the kernel decides each row. `ok_of_failing` gives the comparator at each row of the list. The
-samples, the read vectors and the guards of the pool state one theorem per vector. The slices state
-one theorem per union, and the paths one theorem per codec.
+samples, the read vectors and the guards of the pool state one theorem per vector. The paths state
+one theorem per codec.
 
 **Each comparator has a law in `Calculus/Bridge`, and the law makes `true` the statement of the
 row.** `Vectors.lean` holds `check` and `vcheck`, which compare an attribute by `aeq` and a value by
@@ -1140,7 +1140,7 @@ row.** `Vectors.lean` holds `check` and `vcheck`, which compare an attribute by 
 with `veq_sound` as the twin at `Value`. `Rows.lean` holds `failing`, `ok_of_failing`, the
 comparator of each evaluation form with its law (`writesOk_iff` and the others), the lifts of the
 separation forms, the cover of the meet (`meetCoversOk_sound`, `meetCovers_of_rows`), the fit
-(`fitsOk_sound`, `fits_of_rows`), and the walk row of a fit (`walkOk`, `walks_of_rows`).
+(`fitsOk_sound`, `fits_of_rows`), and the walk row of a fit and of a slice (`walkOk`, `walks_of_rows`).
 `ScopePaths.lean` holds `pathKindC` and `pathReadC`, with `pathReadC_resolved_sem` and
 `two_frames_of_ambiguousC`, `pathKindC_place_ne_ambiguous`, and `frameSameC` with its proved limit `pathKindC_reads_no_closure`.
 
@@ -1165,7 +1165,9 @@ A term with a refinement states no row.
 A pair whose evaluation runs the adapter of a caller states a walk row, because the table of the
 model names no function for that adapter. The kernel checks that `Closed.belowAt` at the host
 answers true where `fits(...)` says yes, and `walks_of_rows` lifts the answer to the containment of
-the write maps at each table.
+the write maps at each table. A slice states a walk row for each option of a union under each clause,
+with the verdict of `extract(...)`. The kernel checks that `Closed.belowAt` at the host gives the same
+verdict, for a kept option and for a refused option.
 
 **A read row asserts a decoded value.** A read vector states that the model's `p`, at the
 attribute that the library wrote, gives the value that `decode(...)` read back, by `vcheck`. The

@@ -50,7 +50,8 @@ SPECS = {
         "reads": ["formal/lean.sample.lean", "formal/lean.sample.check.lean"],
     },
     "src/codec/lean/lean.pool.spec.ts": {
-        "writes": [".pool.disjoints.lean", ".pool.separations.lean", ".pool.slices.lean",
+        "writes": [".pool.disjoints.lean", ".pool.separations.lean", ".pool.slices0.lean",
+                   ".pool.slices1.lean", ".pool.slices2.lean", ".pool.slices3.lean",
                    ".pool.paths0.lean", ".pool.paths1.lean", ".pool.paths2.lean",
                    ".pool.paths3.lean", ".pool.guards.lean", ".pool.fits.lean",
                    ".pool.meets.lean", ".pool.types"],

@@ -121,7 +121,7 @@ if [ "$RUN_BUILD" -eq 1 ]; then
       [ -z "$o" ] || { echo "$f: $o"; fail=1; }
     done
     reported=$(ls "$out"/*.rc | wc -l)
-    [ "$reported" -eq 22 ] || { echo "$reported jobs reported, and the step pins 22"; fail=1; }
+    [ "$reported" -eq 25 ] || { echo "$reported jobs reported, and the step pins 25"; fail=1; }
     exit $fail'
 else
   printf 'SKIP  %-28s (--no-build)\n' 'lake build'

@@ -98,6 +98,7 @@ import {
     type LegacyConstruction,
     leanAttrOf,
     leanClosedOf,
+    leanClosedOfTerm,
     leanDisjointRowModule,
     leanFormerGuard,
     leanGraphOf,
@@ -110,8 +111,7 @@ import {
     leanResolutionRowModule,
     leanSeparationRowModule,
     leanShapes,
-    leanSlice,
-    leanSliceModule,
+    leanSliceModules,
     leanValueOf,
     leanVector,
     leanVectorModule,
@@ -126,7 +126,9 @@ import {
     separationForm,
     separationRows,
     sliceableOf,
+    sliceWalks,
     vectorRows,
+    type WalkRow,
 } from './lean'
 
 /** The emitter takes the erased codec; the constructors return precise ones. */
@@ -3043,24 +3045,27 @@ describe("the slice, against the model's `Closed.belowAt` at the host", () => {
         `(Scoped.Term.held false (Scoped.Graph.Term.literal GroundKind.number (WFNumeral.of "${n}")) (Scoped.Graph.Term.literal GroundKind.string "${n}") (.decimalText, false) [])`
     const sliceable = (options: readonly unknown[]): Sliceable =>
         sliceableOf(union(options as never))
-    const one = (t: unknown, clause: Readonly<Record<string, unknown>>) =>
-        refusal(() =>
-            leanSlice({
-                name: 'one',
-                codec: sliceable([
-                    object({ t } as never),
-                    object({ t: string('z') }),
-                ]),
-                clauses: [clause as Readonly<Record<string, AnyCodec>>],
+    /** The verdicts of the rows, one list for each clause, over a union of `width` options. */
+    const verdicts = (rows: readonly WalkRow[], width = 2): boolean[][] =>
+        Array.from({ length: rows.length / width }, (_, i) =>
+            rows.slice(i * width, (i + 1) * width).map((row) => row.holds),
+        )
+    /** The clause of each row, as the module prints the clause. */
+    const patterns = (rows: readonly WalkRow[]): string[] =>
+        rows.map((row) =>
+            leanClosedOfTerm(row.pattern, 'pattern', {
+                closures: new Map(),
+                adapters: new Map(),
             }),
-        ).reason
+        )
+    const holding = (text: string) => expect.stringContaining(text)
 
     it('states the options that the host keeps under each clause', () => {
         const codec = sliceable([
             object({ kind: string('a'), x: string }),
             object({ kind: string('b'), x: boolean }),
         ])
-        const text = leanSlice({
+        const rows = sliceWalks({
             name: 'kinds',
             codec,
             clauses: [
@@ -3068,12 +3073,13 @@ describe("the slice, against the model's `Closed.belowAt` at the host", () => {
                 { kind: erase(string('c')) },
             ],
         })
-        expect(text).toContain(
+        expect(patterns(rows)[0]).toContain(
             clauseAt('kind', 'Scoped.Term.literal GroundKind.string "a"'),
         )
-        expect(text).toContain(
-            '[[true, false],\n      [false, false]] := of_decide_eq_true kernel_rfl%',
-        )
+        expect(verdicts(rows)).toEqual([
+            [true, false],
+            [false, false],
+        ])
     })
 
     /**
@@ -3082,7 +3088,7 @@ describe("the slice, against the model's `Closed.belowAt` at the host", () => {
      * option below the clause there, so the row states an empty extraction.
      */
     it('states a clause that no member fits as an empty extraction at the host and the model', () => {
-        const text = leanSlice({
+        const rows = sliceWalks({
             name: 'unfit',
             codec: sliceable([
                 object({ t: string('a') }),
@@ -3090,15 +3096,13 @@ describe("the slice, against the model's `Closed.belowAt` at the host", () => {
             ]),
             clauses: [{ u: erase(string('a')) }],
         })
-        expect(text).toContain(
-            '[[false, false]] := of_decide_eq_true kernel_rfl%',
-        )
+        expect(verdicts(rows)).toEqual([[false, false]])
     })
 
     /**
-     * **The verdict is the host's, so a wrong host verdict writes a false theorem.** A codec whose
+     * **The verdict is the host's, so a wrong host verdict writes a false row.** A codec whose
      * `extract` keeps every option states `true` where the clause describes no option, and the
-     * kernel refuses the theorem in the gate.
+     * kernel refuses the list in the gate.
      */
     it('states a mutant host verdict, which the kernel then refuses', () => {
         const codec = sliceable([
@@ -3107,12 +3111,14 @@ describe("the slice, against the model's `Closed.belowAt` at the host", () => {
         ])
         const mutant: Sliceable = { ...codec, extract: () => codec }
         expect(
-            leanSlice({
-                name: 'mutant',
-                codec: mutant,
-                clauses: [{ t: erase(string('a')) }],
-            }),
-        ).toContain('[[true, true]] := of_decide_eq_true kernel_rfl%')
+            verdicts(
+                sliceWalks({
+                    name: 'mutant',
+                    codec: mutant,
+                    clauses: [{ t: erase(string('a')) }],
+                }),
+            ),
+        ).toEqual([[true, true]])
     })
 
     /**
@@ -3141,7 +3147,7 @@ describe("the slice, against the model's `Closed.belowAt` at the host", () => {
         expect(narrowed).not.toBe(termOf(erase(optionalName)))
         expect(
             refusal(() =>
-                leanSlice({ name: 'narrows', codec, clauses: [clause] }),
+                sliceWalks({ name: 'narrows', codec, clauses: [clause] }),
             ).reason,
         ).toMatch(/narrows an option itself/)
     })
@@ -3157,23 +3163,26 @@ describe("the slice, against the model's `Closed.belowAt` at the host", () => {
                 object({ kind: string('b'), y: string }),
             ] as never),
         )
-        const text = leanSlice({
+        const rows = sliceWalks({
             name: 'tags',
             codec,
             clauses: [],
             keys: ['kind'],
         })
-        expect(text).toContain(
-            clauseAt('kind', 'Scoped.Term.literal GroundKind.string "b"'),
+        expect(patterns(rows)).toContainEqual(
+            holding(
+                clauseAt('kind', 'Scoped.Term.literal GroundKind.string "b"'),
+            ),
         )
-        expect(text).toContain(
-            '[[true, false],\n      [false, true]] := of_decide_eq_true kernel_rfl%',
-        )
+        expect(verdicts(rows)).toEqual([
+            [true, false],
+            [false, true],
+        ])
     })
 
-    /** The verdict rows of a slice over the member `t` and a member at `z`, one row per clause. */
-    const rows = (t: unknown, clauses: readonly unknown[]): string =>
-        leanSlice({
+    /** The rows of a slice over the member `t` and a member at `z`. */
+    const sliced = (t: unknown, clauses: readonly unknown[]) =>
+        sliceWalks({
             name: 'rows',
             codec: sliceable([
                 object({ t, k: string('h') } as never),
@@ -3188,10 +3197,15 @@ describe("the slice, against the model's `Closed.belowAt` at the host", () => {
      */
     it('keeps a member pinned through `decimal` under a `decimal` clause alone', () => {
         const at = dynamoNumber(orThrow(DynamoNumber.from('1')))
-        const text = rows(decimal('1'), [decimal('1'), at])
-        expect(text).toContain(clauseAt('t', decimalAt('1')))
+        const rows = sliced(decimal('1'), [decimal('1'), at])
+        expect(patterns(rows)).toContainEqual(
+            holding(clauseAt('t', decimalAt('1'))),
+        )
         // no member pins 't' at the form of `dynamoNumber`, so the host keeps no member there
-        expect(text).toContain('[[true, false],\n      [false, false]] := ')
+        expect(verdicts(rows)).toEqual([
+            [true, false],
+            [false, false],
+        ])
     })
 
     /** **A caller adapter matches only itself**, so a plain clause at the stored literal keeps nothing. */
@@ -3200,47 +3214,59 @@ describe("the slice, against the model's `Closed.belowAt` at the host", () => {
             encode: (v: string) => (v === 'x' ? 'a' : new CodecError('no')),
             decode: () => 'x',
         })
-        const text = rows(adapter, [string('a'), adapter])
-        expect(text).toContain(
-            clauseAt(
-                't',
-                '(Scoped.Term.held false (Scoped.Graph.Term.literal GroundKind.string "a") (Scoped.Graph.Term.string) (.caller 0, false) [])',
+        const rows = sliced(adapter, [string('a'), adapter])
+        expect(patterns(rows)).toContainEqual(
+            holding(
+                clauseAt(
+                    't',
+                    '(Scoped.Term.held false (Scoped.Graph.Term.literal GroundKind.string "a") (Scoped.Graph.Term.string) (.caller 0, false) [])',
+                ),
             ),
         )
-        expect(text).toContain('[[false, false],\n      [true, false]] := ')
+        expect(verdicts(rows)).toEqual([
+            [false, false],
+            [true, false],
+        ])
     })
 
     /** **A refinement of a literal admits a subset of the literal**, so the literal bounds the member. */
     it('keeps a member pinned through a `refine` under the literal it refines', () => {
-        const text = rows(refine(string('1'), isNumeral as never), [
+        const rows = sliced(refine(string('1'), isNumeral as never), [
             string('1'),
             string('z'),
         ])
-        expect(text).toContain('[[true, false],\n      [false, true]] := ')
+        expect(verdicts(rows)).toEqual([
+            [true, false],
+            [false, true],
+        ])
     })
 
     /** **The caller must write a fill**, so a fill is required where the clause reads presence. */
     it('keeps a member pinned with a fill, because the caller must write the name', () => {
         const filled = fill(string('a'), 'a')
-        expect(rows(filled, [string('a')])).toContain('[[true, false]] := ')
+        expect(verdicts(sliced(filled, [string('a')]))).toEqual([[true, false]])
     })
 
     /** **A clause keeps a member whose alternatives lie inside the clause's**, and not one that overlaps. */
     it('keeps a member pinned to a union of literals under a clause that contains the union', () => {
-        const text = rows(string('a', 'b'), [
+        const rows = sliced(string('a', 'b'), [
             string('a'),
             string('a', 'b', 'c'),
             string('b', 'z'),
         ])
-        expect(text).toContain(
-            clauseAt(
-                't',
-                'Scoped.Term.union [Scoped.Term.literal GroundKind.string "a", Scoped.Term.literal GroundKind.string "b", Scoped.Term.literal GroundKind.string "c"]',
+        expect(patterns(rows)).toContainEqual(
+            holding(
+                clauseAt(
+                    't',
+                    'Scoped.Term.union [Scoped.Term.literal GroundKind.string "a", Scoped.Term.literal GroundKind.string "b", Scoped.Term.literal GroundKind.string "c"]',
+                ),
             ),
         )
-        expect(text).toContain(
-            '[[false, false],\n      [true, false],\n      [false, true]] := ',
-        )
+        expect(verdicts(rows)).toEqual([
+            [false, false],
+            [true, false],
+            [false, true],
+        ])
     })
 
     /** **A dissection tag behind `decimal` keys its member under the adapter of `decimal`.** */
@@ -3251,14 +3277,19 @@ describe("the slice, against the model's `Closed.belowAt` at the host", () => {
                 object({ kind: decimal('2'), y: string }),
             ] as never),
         )
-        const text = leanSlice({
+        const rows = sliceWalks({
             name: 'tags',
             codec,
             clauses: [],
             keys: ['kind'],
         })
-        expect(text).toContain(clauseAt('kind', decimalAt('2')))
-        expect(text).toContain('[[true, false],\n      [false, true]] := ')
+        expect(patterns(rows)).toContainEqual(
+            holding(clauseAt('kind', decimalAt('2'))),
+        )
+        expect(verdicts(rows)).toEqual([
+            [true, false],
+            [false, true],
+        ])
     })
 
     /**
@@ -3275,59 +3306,79 @@ describe("the slice, against the model's `Closed.belowAt` at the host", () => {
         const codec = sliceableOf(
             discriminatedUnion('kind', [names.A, names.B] as never),
         )
-        const text = leanSlice({
+        const rows = sliceWalks({
             name: 'tags',
             codec,
             clauses: [],
             keys: ['kind'],
         })
-        expect(text).toContain(clauseAt('kind', decimalAt('2')))
-    })
-
-    /** **The model names no float adapter**, so a clause at the `number` form has no pin to state. */
-    it('refuses a clause at the `number` form', () => {
-        const at = dynamoNumber(orThrow(DynamoNumber.from('1')))
-        expect(one(at, { t: number(1) })).toContain(
-            'the model names no float adapter',
-        )
-    })
-
-    it('emits a module that imports the slice', () => {
-        expect(leanSliceModule([])).toContain(
-            'import Calculus.Dynamo.Analysis.ScopeBelow',
+        expect(patterns(rows)).toContainEqual(
+            holding(clauseAt('kind', decimalAt('2'))),
         )
     })
 
     /**
-     * **Each distinct clause is one `def`**, so the kernel elaborates the clause one time. A `def`
-     * binds no predicate of the caller, so a clause that reads a predicate prints in its theorem.
+     * **The float adapter of `number` is one adapter of the caller table**, so a `number` clause keeps
+     * the member at `number`, and not the member at `dynamoNumber`, which stores the same numeral.
      */
-    it('shares one `def` between two unions with one clause, and none for a predicate of the caller', () => {
-        const module = (pin: () => unknown): string =>
-            leanSliceModule(
-                ['one', 'two'].map((name) => ({
-                    name,
-                    codec: sliceable([
-                        object({ t: string('a') }),
-                        object({ t: string('z') }),
-                    ]),
-                    clauses: [{ t: erase(pin()) }],
-                })),
-            )
-        const defs = (text: string) => text.match(/^def clause\d+ /gm) ?? []
-        const plain = module(() => string('a'))
-        expect(defs(plain)).toEqual(['def clause0 '])
-        expect(plain.match(/\(\[clause0\] : List Closed\)/g)).toHaveLength(2)
-        const short = (v: string): v is string => v.length < 9
-        const outer = refine(string, short)
-        const reading = module(() =>
-            held(string('a'), outer, {
-                encode: () => 'a',
-                decode: () => '1',
-            } as never),
+    it('states a clause at the `number` form under a generator of the caller table', () => {
+        const at = dynamoNumber(orThrow(DynamoNumber.from('1')))
+        const rows = sliced(number(1), [number(1), at])
+        expect(patterns(rows)[0]).toContain('(.caller 0, false)')
+        expect(verdicts(rows)).toEqual([
+            [true, false],
+            [false, false],
+        ])
+    })
+
+    const plain = (name: string, tags: readonly [string, string]) =>
+        sliceWalks({
+            name,
+            codec: sliceable(tags.map((t) => object({ t: string(t) }))),
+            clauses: [{ t: erase(string('a')) }],
+        })
+    const namesOf = (text: string): readonly string[] =>
+        [...text.matchAll(/^ {2}\("([^"]+)", /gm)].map((m) => m[1] ?? '')
+
+    /**
+     * **A row states one proposition once.** Two unions that hold one option put one question to the
+     * kernel under one clause, so the file holds one row for both.
+     */
+    it('states one row for two unions that share an option and a clause', () => {
+        const [text = ''] = leanSliceModules(
+            [...plain('one', ['a', 'z']), ...plain('two', ['a', 'y'])],
+            1,
         )
-        expect(defs(reading)).toEqual([])
-        expect(reading).toContain('theorem one (')
+        expect(namesOf(text)).toHaveLength(3)
+    })
+
+    /** **The split loses no row and states no row twice**, so the kernel reads each proposition once. */
+    it('puts each row in one file of the split', () => {
+        const tags = ['a', 'b', 'c', 'd', 'e', 'f'] as const
+        const walks = tags.flatMap((t) => [
+            ...plain(`one_${t}`, [t, 'z']),
+            ...plain(`two_${t}`, [t, 'y']),
+        ])
+        const whole = leanSliceModules(walks, 1).flatMap(namesOf)
+        const split = leanSliceModules(walks, 3).map(namesOf)
+        expect(whole).toHaveLength(8)
+        expect(split.flat().sort()).toEqual([...whole].sort())
+        expect(
+            split.filter((names) => names.length > 0).length,
+        ).toBeGreaterThan(1)
+    })
+
+    /** **A predicate of the caller is a variable of the list**, and the option and the clause read one. */
+    it('gives one predicate of the caller to the option and to the clause of a row', () => {
+        const short = (v: string): v is string => v.length < 9
+        const pin = held(string('a'), refine(string, short), {
+            encode: () => 'a',
+            decode: () => '1',
+        } as never)
+        const [text = ''] = leanSliceModules(sliced(pin, [pin]).slice(0, 1), 1)
+        expect(text).toMatch(
+            /\("rows_0_0", \(\(t0 \(π 0\)\), \(t1 \(π 0\)\), true\)\)/,
+        )
     })
 })
 
