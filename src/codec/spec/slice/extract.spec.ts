@@ -49,6 +49,7 @@ import {
     object,
     optional,
     ref,
+    refine,
     scope,
     string,
     undefinable,
@@ -433,6 +434,82 @@ describe('a clause is a literal at a base', () => {
                 M: { t: { N: '1' }, k: { S: 'a' } },
             }),
         ).toEqual({ t: 1, k: 'a' })
+    })
+
+    /**
+     * **The type cannot tell two adapters of a caller apart.** Two calls of `held` build two adapters,
+     * so the run time drops the member. The type keeps the member where the inner terms fit, because
+     * the type of one adapter is the type of the other.
+     */
+    it('the type keeps a member whose refined literal sits under an adapter of a caller, as it keeps a plain literal there', () => {
+        const isA = (_value: 'a'): _value is 'a' => true
+        const toX = {
+            encode: (v: string) =>
+                v === 'x'
+                    ? ('a' as const)
+                    : new CodecError(`'${v}' is not 'x'`),
+            decode: () => 'x',
+        }
+        const refined = held(refine(string('a'), isA), string, toX)
+        const pets = union([
+            object({ t: refined, k: string('h') }),
+            object({ t: string('z'), k: string('p') }),
+        ])
+        const byItself = extract(pets, object({ t: refined }))
+        expect(byItself.unsafeEncode({ t: 'x', k: 'h' })).toEqual({
+            M: { t: { S: 'a' }, k: { S: 'h' } },
+        })
+        const kept = extract(
+            pets,
+            object({ t: held(string('a'), string, toX) }),
+        )
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<{
+            readonly t: string
+            readonly k: 'h'
+        }>()
+        expect(kept.def.kind).toBe('never')
+    })
+
+    it('drops a member whose literal under an adapter is another literal, at the type as at run time', () => {
+        const to = <const L extends string>(literal: L) =>
+            held(string(literal), string, {
+                encode: () => literal,
+                decode: () => 'x',
+            })
+        const kept = extract(
+            union([
+                object({ t: to('b'), k: string('h') }),
+                object({ t: string('z'), k: string('p') }),
+            ]),
+            object({ t: to('a') }),
+        )
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<never>()
+        expect(kept.def.kind).toBe('never')
+    })
+
+    /**
+     * An adapter of a caller over `decimal` is a path of two adapters. The outer one alone makes the
+     * type unable to decide, so the exclusion keeps the member in its type, as the run time keeps it.
+     */
+    it('the exclusion keeps a member under an adapter of a caller over a library adapter, at the type as at run time', () => {
+        const over = (decoded: string) =>
+            held(decimal('1'), string, {
+                encode: () => '1' as const,
+                decode: () => decoded,
+            })
+        const rest = exclude(
+            union([
+                object({ t: over('x'), k: string('h') }),
+                object({ j: string('z') }),
+            ]),
+            object({ t: over('y') }),
+        )
+        expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<
+            { readonly t: string; readonly k: 'h' } | { readonly j: 'z' }
+        >()
+        expect(rest.unsafeEncode({ t: 'x', k: 'h' })).toEqual({
+            M: { t: { N: '1' }, k: { S: 'h' } },
+        })
     })
 })
 

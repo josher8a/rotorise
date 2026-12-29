@@ -1319,6 +1319,32 @@ describe('the order of the slice is a preorder', () => {
     })
 })
 
+describe('one adapter over two inner terms', () => {
+    /**
+     * An adapter keeps the order of its inner terms, so a pin through an adapter reads its refinement
+     * as a pin with no adapter does. Two calls of `held` build two adapters, so the pair is one term
+     * with two inner terms.
+     */
+    it('fits where the inner term fits, so an adapter over a refined literal fits the adapter over the literal', () => {
+        const literal: Term = { kind: 'prim', base: 'string', v: 'a' }
+        const refined: Term = {
+            kind: 'refine',
+            inner: literal,
+            q: { is: (_value: never) => true, what: 'same' },
+        }
+        const { def } = held(string('a'), string, {
+            encode: () => 'a' as const,
+            decode: () => 'x',
+        })
+        if (def.kind !== 'held') throw new Error('the codec has no adapter')
+        const over = (inner: Term): Term => ({ ...def, inner })
+        expect(fits(over(refined), over(literal))).toBe(true)
+        // the host cannot read a predicate, so the literal is below no refinement of the literal
+        expect(fits(over(literal), over(refined))).toBe(false)
+        expect(fits(over(refined), over({ ...literal, v: 'b' }))).toBe(false)
+    })
+})
+
 describe('a refinement on the side of the pattern', () => {
     const same = { is: (_value: never) => true, what: 'same' }
     const other = { is: (_value: never) => true, what: 'other' }

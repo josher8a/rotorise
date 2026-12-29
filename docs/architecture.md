@@ -606,8 +606,9 @@ is the top, and a term that holds no value is the bottom. The value side reads a
 undefined as an absent key, because DynamoDB stores no undefined: `undefinable(...)` decodes the
 absent row to that key, and `opaque` refuses that key on a write. An open block that admitted the
 key would relate the absent row to two values, and decode would be no function. So `opaque` is the
-top of the values only up to that reading. A literal fits a literal of one base and adapter, and a
-literal fits its base. A base fits itself. A set fits a set where its element fits. An option fits a
+top of the values only up to that reading. A literal fits an equal literal of its base, and a
+literal fits its base. A base fits itself. A set fits a set where its element fits. A term under an
+adapter fits a term under the same adapter where the inner term fits. An option fits a
 union where each part of the option fits a member of the union. The parts are the join-prime terms
 of the normal form: a base of finite literals splits into its literals, an object at a field and a
 list at a position split at a union, and an optional field splits into its absent row and its

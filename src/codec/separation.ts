@@ -4,7 +4,6 @@ import type { InexactValue, IsUnion, UnionToIntersection } from './derivedItem'
 import type {
     Block,
     HoldsNoValue,
-    NodeOf,
     Norm,
     OpenT,
     Same,
@@ -14,7 +13,6 @@ import { never } from './prisms'
 import type {
     Body,
     Field,
-    NameForm,
     ObjectTermOf,
     Order,
     RefSlot,
@@ -26,7 +24,6 @@ import type {
 import {
     absentBelow,
     alwaysWritten,
-    clauseForm,
     holdsNoValue,
     isBase,
     markField,
@@ -271,72 +268,27 @@ type BelowN<A, P, EA, EP, Seen extends readonly unknown[]> = HoldsNoValue<
                       : 'u'
                   : P extends ['legacy', infer I, unknown]
                     ? BelowT<A, I, EA, EP, Seen>
-                    : [ClauseOf<P>] extends [never]
-                      ? BelowShape<A, P, EA, EP, Seen>
-                      : BelowClause<A, P>
+                    : P extends ['prim', ['literal', infer PK, infer PV]]
+                      ? A extends ['prim', ['literal', infer AK, infer AV]]
+                          ? Same<AK, PK> extends true
+                              ? BelowLiteral<AV, PV>
+                              : 'f'
+                          : 'f'
+                      : BelowShape<A, P, EA, EP, Seen>
 type SomeOf<U extends Fit> = 't' extends U ? 't' : 'u' extends U ? 'u' : 'f'
 export type AllOf<U extends Fit> = 'f' extends U
     ? 'f'
     : 'u' extends U
       ? 'u'
       : 't'
-/**
- * A `held` node carries the inner term at `I`, the outer term at `O`, and the adapter tag at `G`.
- * An adapter whose held side is `opaque` names no form.
- */
-type ClauseOf<N, Tags extends readonly unknown[] = []> = N extends [
-    'prim',
-    ['literal', infer K, infer V],
-]
-    ? ['form', Tags, K, V]
-    : N extends [
-            'held',
-            unknown,
-            infer I,
-            infer O,
-            [infer G, unknown],
-            ...unknown[],
-        ]
-      ? [NodeOf<O>] extends [['opaq']]
-          ? never
-          : ClauseOf<NodeOf<I>, [...Tags, G]>
-      : never
 /** A literal whose value type is not one value gives `'u'`, or `'f'` where the value types are disjoint. */
-type BelowClause<A, P> = ClauseOf<A> extends [
-    'form',
-    infer AT,
-    infer AK,
-    infer AV,
-]
-    ? ClauseOf<P> extends ['form', infer PT, infer PK, infer PV]
-        ? SameTags<AT, PT> extends 'f'
-            ? 'f'
-            : Same<AK, PK> extends true
-              ? SameTags<AT, PT> extends 'u'
-                  ? 'u'
-                  : true extends InexactValue<AV> | InexactValue<PV>
-                    ? [AV & PV] extends [never]
-                        ? 'f'
-                        : 'u'
-                    : [AV] extends [PV]
-                      ? 't'
-                      : 'f'
-              : 'f'
-        : 'f'
-    : 'f'
-type SameTags<A, B> = Same<A, B> extends true
-    ? [A] extends [readonly []]
-        ? 't'
-        : true extends (
-                A extends readonly (infer G)[]
-                    ? [G] extends [['caller']]
-                        ? true
-                        : false
-                    : false
-            )
-          ? 'u'
-          : 't'
-    : 'f'
+type BelowLiteral<AV, PV> = true extends InexactValue<AV> | InexactValue<PV>
+    ? [AV & PV] extends [never]
+        ? 'f'
+        : 'u'
+    : [AV] extends [PV]
+      ? 't'
+      : 'f'
 type BelowShape<A, P, EA, EP, Seen extends readonly unknown[]> = P extends [
     'object',
     ['mk', infer PF, infer PW],
@@ -386,10 +338,13 @@ type BelowShape<A, P, EA, EP, Seen extends readonly unknown[]> = P extends [
               ...unknown[],
           ]
             ? Same<AG, PG> extends true
-                ? // a caller's adapter: the type cannot read it
-                  [AG] extends [['caller']]
-                    ? 'u'
-                    : BelowT<AI, PI, EA, EP, Seen>
+                ? BelowT<AI, PI, EA, EP, Seen> extends infer F extends Fit
+                    ? // a caller's adapter: the type cannot tell two adapters apart, so the inner
+                      // terms can refuse the fit and cannot grant it
+                      [AG, F] extends [['caller'], 't']
+                        ? 'u'
+                        : F
+                    : 'u'
                 : 'f'
             : 'f'
         : P extends ['set', infer PE]
@@ -669,18 +624,6 @@ export type KeepsFit<Keep extends boolean, F extends Fit> = Keep extends true
       : true
 
 /**
- * Two clauses over literals of one base are at one form where the adapters agree. `sameAdapter` holds
- * only for one `held` term, or for one library pair, whose `via` fixes the kind of the held side.
- */
-const sameForm = (
-    a: Omit<NameForm, 'required'>,
-    b: Omit<NameForm, 'required'>,
-): boolean =>
-    a.adapter === undefined || b.adapter === undefined
-        ? a.adapter === b.adapter
-        : sameAdapter(a.adapter, b.adapter)
-
-/**
  * The meet of `a` as written and `p` open equals `a`, up to a refinement. The host cannot read the
  * predicate of a refinement.
  */
@@ -856,15 +799,12 @@ const fitsNode = (
     }
     // an older reading holds each pair of its current form
     if (P.kind === 'legacy') return fits(A, P.inner)
-    const pinned = clauseForm(P)
-    if (pinned) {
-        const mine = clauseForm(A)
+    if (P.kind === 'prim' && P.v !== undefined) {
         return (
-            mine !== undefined &&
-            sameForm(mine, pinned) &&
-            mine.alts.ls.every((one) =>
-                pinned.alts.ls.some((tag) => sameLiteral(one, tag)),
-            )
+            A.kind === 'prim' &&
+            A.v !== undefined &&
+            A.base === P.base &&
+            sameLiteral(A.v, P.v)
         )
     }
     if (P.kind === 'object') {
@@ -907,15 +847,7 @@ const fitsNode = (
         return sameAdapter(A, P) && fits(A.inner, P.inner)
     }
     if (A.kind === 'set' && P.kind === 'set') return fits(A.elem, P.elem)
-    const literal = clauseForm(A)
-    if (
-        literal &&
-        literal.adapter === undefined &&
-        isBase(P, literal.alts.base)
-    ) {
-        return true
-    }
-    return A.kind === 'prim' && A.v === undefined && isBase(P, A.base)
+    return A.kind === 'prim' && isBase(P, A.base)
 }
 
 export const objectMembersOf = (t: Term): readonly TermNode<'object'>[] =>
