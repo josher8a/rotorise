@@ -86,7 +86,7 @@
     "Calculus/Lang/CodecPath.lean": 69,
     "Calculus/Lang/Scope.lean": 131,
     "Calculus/Lang/ScopeBelow.lean": 357,
-    "Calculus/Lang/ScopeCompat.lean": 134,
+    "Calculus/Lang/ScopeCompat.lean": 154,
     "Calculus/Lang/ScopeDisjoint.lean": 609,
     "Calculus/Lang/ScopeExact.lean": 148,
     "Calculus/Lang/ScopeFuel.lean": 89,

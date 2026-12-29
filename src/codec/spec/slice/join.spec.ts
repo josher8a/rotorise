@@ -892,14 +892,15 @@ describe("an accepted union's options never write one value, or read one attribu
                         disagreements.push(
                             `${an} | ${bn} read ${JSON.stringify(attribute)}`,
                         )
-                    // a value one option reads, the other writes back at the same attribute
-                    for (const [r, w] of [
-                        [rx, y],
-                        [ry, x],
+                    // a value one option reads, the other writes back where the option itself writes it: at the
+                    // same attribute, or at the current form of an older reading
+                    for (const [r, own, w] of [
+                        [rx, x, y],
+                        [ry, y, x],
                     ] as const) {
                         if (!ok(r)) continue
                         const back = w.encode(r)
-                        if (ok(back) && !sameAnswer(back, attribute))
+                        if (ok(back) && !sameAnswer(back, own.encode(r)))
                             disagreements.push(
                                 `${an} | ${bn} cross ${JSON.stringify(attribute)}`,
                             )

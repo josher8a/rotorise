@@ -884,11 +884,13 @@ whose caller views share no value, meet at `never`, because each view is a proje
 relation. A refinement meets as the refinement of the meet of its inner term, whatever adapter the
 other side holds, because a pair of the meet has one value. A `held` meets only a part that it lies
 below: an opaque function decides which common rows relate one value. An older reading writes as its
-current form, and reads the older pairs of a value that the current form writes. Where each value
-that both sides write goes to one attribute, two older readings meet at the older reading of the
-meets of their two forms, and an older reading meets a term at the meet of its current form.
-Otherwise a pair that both sides read can hold a value that no common pair writes, and the meet
-refuses. The model has no term for the meet at a shared name.
+current form, and reads the older pairs of a value that the current form writes. Two older readings
+meet at the older reading of the meets of their two forms, and an older reading meets a term at the
+meet of its current form. The rule has two premises: each value that both sides write goes to one
+attribute, and the term, or each of the two current forms, holds no older reading. Without the first
+premise, a pair that both sides read can hold a value that no common pair writes. Without the second
+premise, the meet can miss a pair that both sides read. The meet refuses there. The model has no
+term for the meet at a shared name.
 
 The prism inventory is partial on both sides on purpose. The gaps are the constructions that are
 not one payload between one pair: the numeric constructor, where the numeral gate stops the
@@ -944,8 +946,8 @@ reads the write domain and the read row of each meaning.
 The union obligation is compatibility, and the certificate is sufficient for it.
 `Closed.viewsDisjoint` certifies a pair where the two closed codecs are orthogonal.
 
-**The certificate is orthogonality.** A term that holds no older reading denotes a partial isomorphism. The caller view,
-`viewG` at the host, states its domain. The stored view, `viewG` at the dual, states its range. In an inverse semigroup, two elements are
+**The certificate is orthogonality.** A term that holds no older reading and no fill denotes a partial
+isomorphism. The caller view, `viewG` at the host, states its domain. The stored view, `viewG` at the dual, states its range. In an inverse semigroup, two elements are
 orthogonal where the product of their domain idempotents is zero and the product of their range
 idempotents is zero (Lawson, *Primer on inverse semigroups I*, Lemma 2.16). `Closed.viewsDisjoint` asks
 the decision `Closed.disjoint` of the two caller views and of the two stored views. The decision
@@ -983,7 +985,9 @@ one value write one attribute (`Agree` at the host), and two readers of one attr
 value (`Agree` at the dual). `Scoped.compat` decides each half per component: the two terms are
 disjoint there, one codec bounds both there, or the two positions are one entry of one scope. The
 bottom agrees with every term. Two terms below
-the top are bounded by the top (`belowTop`). The decision over
+the top are bounded by the top (`belowTop`). A `legacy` agrees with a term at the host where its
+current term does, and at the dual where both of its terms do, because it writes as its current term
+and reads as a union of the two (`legacyK`). The decision over
 closed codecs, `Closed.compatPair`, takes no oracle. A `held` whose
 half, or the half of the `held` inside it, is disjoint from the partner agrees there.
 `Scoped.compat_sound` proves each half, and `Scoped.compatPair_sound` proves both halves at every

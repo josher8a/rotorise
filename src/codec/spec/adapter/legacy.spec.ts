@@ -718,10 +718,16 @@ describe('an older encoding with a stored term of its own', () => {
         )
     })
 
-    it('refuses a union beside a string, because a stored string reads in both options', () => {
-        expect(() => union([fromNumber, string])).toThrow(
-            'legacy and string are not shown compatible: an adapter or a `ref` is on a side, and the declaration cannot show that a value both admit is written to one attribute, or that an attribute both read is read to one value.',
-        )
+    it('builds beside a string, because the current term writes and reads each text as the string does, and a stored number reads in one option', () => {
+        for (const either of [
+            union([fromNumber, string]),
+            union([string, fromNumber]),
+        ]) {
+            expect(either.decode({ N: '1' })).toBe('A')
+            expect(either.decode({ S: 'A' })).toBe('A')
+            expect(either.decode({ S: 'z' })).toBe('z')
+            expect(either.encode('A')).toEqual({ S: 'A' })
+        }
     })
 
     it('refuses a reader over an opaque stored term, because that term reads each attribute that the current term reads', () => {
@@ -739,11 +745,12 @@ describe('an older encoding with a stored term of its own', () => {
         )
     })
 
-    it('refuses a union beside a boolean where the stored term is opaque, because that term reads every attribute', () => {
+    it('builds beside a boolean where the two terms are opaque, because each reads and writes a boolean as the boolean does', () => {
         const opaqueOlder = legacy({ current: opaque, older: opaque })
-        expect(() => union([opaqueOlder, boolean])).toThrow(
-            'legacy and boolean are not shown compatible: an adapter or a `ref` is on a side, and the declaration cannot show that a value both admit is written to one attribute, or that an attribute both read is read to one value.',
-        )
+        const either = union([opaqueOlder, boolean])
+        expect(either.decode({ BOOL: true })).toBe(true)
+        expect(either.encode(true)).toEqual({ BOOL: true })
+        expect(either.decode({ S: 'a' })).toBe('a')
     })
 })
 

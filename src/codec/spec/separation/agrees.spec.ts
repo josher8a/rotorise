@@ -6,8 +6,10 @@
  * the position at the same index in a row of the other list.
  */
 import { describe, expect, it } from 'vitest'
+import { DynamoNumber } from '../../attribute'
 import {
     decimal,
+    held,
     legacy,
     list,
     object,
@@ -17,8 +19,16 @@ import {
     spread,
     string,
 } from '../../codec'
-import { agrees } from '../../scoped'
+import { dynamoNumber } from '../../prisms'
+import { orThrow } from '../../result'
+import { agrees, agreesApart, agreesRead, agreesWrite } from '../../scoped'
 import type { Term } from '../../term'
+
+/** An adapter of its own over the stored number, so nothing shows that it reads as `decimal` does. */
+const dynamoNumberAsText = held(dynamoNumber, string, {
+    encode: (text) => orThrow(DynamoNumber.from(text)),
+    decode: (stored) => stored.toString(),
+})
 
 const termOf = (codec: { readonly def: Term }): Term => codec.def
 
@@ -72,21 +82,60 @@ describe('two lists agree where each aligned pair of positions agrees', () => {
 })
 
 describe('a set and a list agree with a term of another kind only where the kinds part', () => {
-    // an opaque stored term reads every attribute, so the older reading states nothing about a kind
     const older = legacy({ current: opaque, older: opaque })
+    // the adapter reads every attribute through caller code, so it states nothing about a kind
+    const adapted = held(opaque, opaque, {
+        encode: (value) => value,
+        decode: (value) => value,
+    })
 
-    it('does not read the element of a set against an older reader, and states nothing', () => {
-        expect(agree(termOf(set(string)), termOf(older))).toBe(false)
+    it('does not read the element of a set against an adapter, and states nothing', () => {
+        expect(agree(termOf(set(string)), termOf(adapted))).toBe(false)
+    })
+
+    it('does not read the positions of a list against an adapter, and states nothing', () => {
+        expect(agree(termOf(list()), termOf(adapted))).toBe(false)
+        expect(agree(termOf(list(string)), termOf(adapted))).toBe(false)
+    })
+
+    it('agrees a set and a list with an older reader of two opaque terms, because each lies below the top that both terms are', () => {
+        expect(agree(termOf(set(string)), termOf(older))).toBe(true)
+        expect(agree(termOf(list()), termOf(older))).toBe(true)
+        expect(agree(termOf(list(string)), termOf(older))).toBe(true)
     })
 
     it('agrees a set with an older reader whose stored term is a string, because the two stored views share no datum', () => {
         const stored = legacy({ current: decimal, older: string })
         expect(agree(termOf(set(string)), termOf(stored))).toBe(true)
     })
+})
 
-    it('does not read the positions of a list against an older reader, and states nothing', () => {
-        expect(agree(termOf(list()), termOf(older))).toBe(false)
-        expect(agree(termOf(list(string)), termOf(older))).toBe(false)
+describe('an older reader writes as its current term, and reads as either of its two terms', () => {
+    const older = termOf(legacy({ current: string, older: decimal }))
+
+    it('agrees at the write with a term that its stored term writes apart from, because no write runs the stored term', () => {
+        // `decimal` writes "1" to a number, and `string` writes "1" to a string
+        expect(agreesWrite(termOf(decimal), termOf(string))).toBe(false)
+        expect(agreesWrite(older, termOf(string))).toBe(true)
+        expect(agreesWrite(termOf(string), older)).toBe(true)
+        expect(agree(older, termOf(string))).toBe(true)
+    })
+
+    it('refuses at the read a term that its current term agrees with and its stored term does not', () => {
+        // the stored term reads `N 1` as text, and `dynamoNumber` reads `N 1` as a number
+        expect(agreesRead(termOf(string), termOf(dynamoNumber))).toBe(true)
+        expect(agreesRead(older, termOf(dynamoNumber))).toBe(false)
+        expect(agreesRead(termOf(dynamoNumber), older)).toBe(false)
+        expect(agree(older, termOf(dynamoNumber))).toBe(false)
+    })
+
+    it('agrees two declarations of one older reader, and refuses two that read one row as two values', () => {
+        const again = termOf(legacy({ current: string, older: decimal }))
+        const numeric = termOf(
+            legacy({ current: string, older: dynamoNumberAsText }),
+        )
+        expect(agree(older, again)).toBe(true)
+        expect(agree(older, numeric)).toBe(false)
     })
 })
 
@@ -94,5 +143,29 @@ describe('an object with an open block agrees with an object that has no block',
     it('reads the missing block as the bottom, so no name meets it', () => {
         const open = object({}, [string, optional(decimal)])
         expect(agree(termOf(open), termOf(object({})))).toBe(true)
+    })
+})
+
+describe('one node that two terms hold agrees with itself in one scope, whatever the node holds', () => {
+    const flip = held(string, string, {
+        encode: (text) => text.toUpperCase(),
+        decode: (text) => text.toLowerCase(),
+    })
+    // no constructor judged this union: its two options read one text as two values
+    const unjudged: Term = {
+        kind: 'union',
+        options: [termOf(flip), termOf(string)],
+    }
+
+    it('agrees a term with itself, because one entry has one meaning', () => {
+        expect(agree(unjudged, unjudged)).toBe(true)
+        expect(agreesApart(unjudged, unjudged)).toBe(false)
+    })
+
+    it('agrees two containers of one node, and refuses the two as two scopes', () => {
+        const one: Term = { kind: 'list', pre: [unjudged], suf: [] }
+        const other: Term = { kind: 'list', pre: [unjudged], suf: [] }
+        expect(agree(one, other)).toBe(true)
+        expect(agreesApart(one, other)).toBe(false)
     })
 })

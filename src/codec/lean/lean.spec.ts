@@ -2721,7 +2721,7 @@ describe("the declaration guard, against the model's classifier", () => {
             count('accepted'),
             count('acceptedShared'),
             count('refused'),
-        ]).toEqual([1015, 4, 45])
+        ]).toEqual([1021, 0, 43])
     })
 
     /**

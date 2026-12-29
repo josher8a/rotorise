@@ -8,13 +8,16 @@ import { DynamoNumber } from '../../attribute'
 import {
     array,
     CodecError,
+    decimal,
     failed,
     held,
     item,
+    legacy,
     list,
     nullable,
     number,
     object,
+    optional,
     orThrow,
     refine,
     set,
@@ -125,6 +128,47 @@ describe('the compiled read and write of an item', () => {
             tags: { L: [{ S: 'a' }] },
         })
         expect(seen).toEqual([true])
+    })
+
+    it('reads and writes a field whose options hold equal older readings as the interpreter does', () => {
+        const migrated = () => legacy({ current: string, older: decimal })
+        const row = () =>
+            item(
+                object({
+                    id: string,
+                    row: union([
+                        object({ k: migrated(), a: optional(string) }),
+                        object({ k: migrated(), b: optional(string) }),
+                    ]),
+                }),
+            )
+        const old = { id: { S: 'p1' }, row: { M: { k: { N: '1' } } } }
+        expect(row().decode(old)).toEqual({ id: 'p1', row: { k: '1' } })
+        agree(
+            row,
+            [
+                old,
+                {
+                    id: { S: 'p1' },
+                    row: { M: { k: { N: '1' }, b: { S: 'y' } } },
+                },
+                {
+                    id: { S: 'p1' },
+                    row: { M: { k: { S: 't' }, a: { S: 'x' } } },
+                },
+                { id: { S: 'p1' }, row: { M: { k: { BOOL: true } } } },
+            ],
+            'decode',
+        )
+        agree(
+            row,
+            [
+                { id: 'p1', row: { k: '1' } },
+                { id: 'p1', row: { k: 't', b: 'y' } },
+                { id: 'p1', row: { k: 1 } },
+            ],
+            'encode',
+        )
     })
 
     it('reads and writes a union of objects through the compiled code, which agrees with denote', () => {

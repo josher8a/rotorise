@@ -9,7 +9,8 @@ codec, with one row per operation of the left operand. Each row is one of two wa
 terms share no datum there, or both lie below the top. The walk is the walk of `Scoped.disjoint`
 with the row of agreement (`rowSpecC`). Below a guard, the walk assumes a pair of entries while it
 compares the two bodies, and it reads any other pair at the same fuel (`pairX`). A fuel bounds the
-walk, and an empty fuel answers `false`.
+walk, and an empty fuel answers `false`. A `legacy` on a side is a choice of its two terms: it
+writes as its current term, and it reads as its current term or as its stored term.
 
 `Scoped.compat_sound` states the soundness against `Closed.meaning`. The pairs that the walk visits
 form one relation (`Vis`), and the relation is post-fixed up to the unfolding of two entries
@@ -87,10 +88,15 @@ def objK {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {s : Fin 2}
       blockX (md := md) s kid (blockG (md := md') s' b)
   | _ => false
 
+/-- **A test of the terms that a `legacy` acts as**: its current term and, at an orientation that
+    reads, its stored term. -/
+def legacyK (o : Orient) (k : Bool → Bool) : Bool := k false && (!o.c || k true)
+
 /-- **The family of a guarded left node beside a node of its class**: the inner terms of two
     `held`s, the element of two sets, two lists, and two objects. Two lists read the aligned rows
     at each common length (`alignedRows`), and each position is read at the test `kid` below a
-    guard. Any other pair has no family. -/
+    guard. A `legacy` agrees where its current term does and, at an orientation that reads, where its
+    stored term does too. Any other pair has no family. -/
 def famN : (op : TOp B) → (op.Pos → Graph B NL) → (op.Pos → Graph B NR → Bool) →
     Graph B NR → Bool
   | .held s k₀ ks, _, kid, .node (.held s' k₀' ks') b =>
@@ -102,7 +108,18 @@ def famN : (op : TOp B) → (op.Pos → Graph B NL) → (op.Pos → Graph B NR �
         (listPartsX (B := B) (a := n) (s := s) (b := m) fun p => p).2.2
         (listParts b).1 (listParts b).2.1 (listParts b).2.2
   | .obj _ md _, a, kid, y => objK (md := md) o a kid y
+  | .legacy, _, kid, y => legacyK o fun p => kid p y
   | _, _, _, _ => false
+
+/-- **The rows of a right term with no entry**, for a test `fam` of each term. `fam` answers each
+    term first. A refinement agrees where its inner term does, a union where each option does, and a
+    `legacy` where each term that it acts as does. -/
+def choiceG {N : Nat} (fam : Graph B N → Bool) (y : Graph B N) : Bool :=
+  fam y || match y with
+    | .node (.refine _ _) a => choiceG fam (a ())
+    | .node (.union m) a => (List.finRange m).all fun p => choiceG fam (a p)
+    | .node .legacy a => legacyK o fun p => choiceG fam (a p)
+    | _ => false
 
 omit [Mean B] [Leaf B] in
 /-- **Two positions that are one entry**: a left entry beside a right entry that the
@@ -116,7 +133,8 @@ def oneG (ι : Fin NL → Fin NR → Bool) (i : Fin NL) : Graph B NR → Bool
 variable (sL sR)
 
 /-- **The row of agreement**, one case for each operation of the left operand. An entry agrees
-    with the entry that the identification `ι` names as the same entry. -/
+    with the entry that the identification `ι` names as the same entry. A guarded left node reads the
+    right operand through `rightC`, and a right `legacy` through `choiceG`. -/
 def rowSpecC (ι : Fin NL → Fin NR → Bool) : Row sL sR where
   leaf rs j y := (cbaseG sL sR o (.leaf j) y || oneG ι j y) || rs (sL j) y
   node rs op a self kid y := match op, a, self, kid with
@@ -125,7 +143,7 @@ def rowSpecC (ι : Fin NL → Fin NR → Bool) : Row sL sR where
     | .union m, a, self, _ => cbaseG sL sR o (.node (.union m) a) y ||
         (List.finRange m).all fun p => self p y
     | op, a, _, kid => rightC sR (rs (.node op a))
-        (fun y' => cbaseG sL sR o (.node op a) y' || famN o op a kid y') y
+        (choiceG o fun y' => cbaseG sL sR o (.node op a) y' || famN o op a kid y') y
 
 /-- **The walk at a fuel**, the walk of the row of agreement. -/
 def compG (ι : Fin NL → Fin NR → Bool) : Nat → Tbl NL NR → Graph B NL → Graph B NR → Bool :=
@@ -422,6 +440,43 @@ theorem identSound_oneScope {N : Nat} (c : Closed S.sig N) : IdentSound (τ := �
 
 variable {cL : Closed S.sig NL} {cR : Closed S.sig NR} {ι : Fin NL → Fin NR → Bool}
 
+omit [Leaf S.sig] [Shapes S] [TopLaws S] in
+/-- **A `legacy` answers as a term that it acts as**: where a test holds at each such term, the test
+    holds at the term that gives the answer. -/
+theorem legacy_acts {a : Bool → Mean.C S.sig} {v w : Mean.V (B := S.sig)} {k : Bool → Bool} :
+    legacyK o k = true → (TOp.run τ (.legacy) a).f o v = some w →
+      ∃ p, k p = true ∧ (a p).f o v = some w :=
+  Orient.both (P := fun o => legacyK o k = true → (TOp.run τ (.legacy) a).f o v = some w →
+      ∃ p, k p = true ∧ (a p).f o v = some w)
+    (fun h hw => ⟨false, (Bool.and_eq_true_iff.mp h).1, hw⟩)
+    (fun h hw => (extendRead_p.mp hw).elim (fun hw => ⟨false, (Bool.and_eq_true_iff.mp h).1, hw⟩)
+      fun hw => ⟨true, (Bool.and_eq_true_iff.mp h).2, hw.2.1⟩) o
+
+omit [Leaf S.sig] [Shapes S] [TopLaws S] in
+/-- **The rows of a right term with no entry are sound**: each answer of a term that the rows admit
+    holds `G`, where each answer of a term that `fam` admits does. -/
+theorem choiceG_sound {N : Nat} (d : GSys τ N) {v : Mean.V (B := S.sig)}
+    {G : Mean.V (B := S.sig) → Prop} {fam : Graph S.sig N → Bool}
+    (hfam : ∀ y b, fam y = true → (mng τ d y).f o v = some b → G b) :
+    ∀ y b, choiceG o fam y = true → (mng τ d y).f o v = some b → G b := by
+  intro y
+  induction y with
+  | leaf j => exact fun b h => hfam _ b (by simpa [choiceG] using h)
+  | node op a ih =>
+    intro b h hb
+    unfold choiceG at h
+    refine (Bool.or_eq_true_iff.mp h).elim (fun h => hfam _ b h hb) fun h => ?_
+    cases op with
+    | refine _ _ => exact ih () b h (refine2_f.mp hb).2.1
+    | union m =>
+      obtain ⟨c, hc, _, hcb⟩ := altCodec_admits (os := List.ofFn fun p => mng τ d (a p)) hb
+      obtain ⟨p, rfl⟩ := List.mem_ofFn.mp hc
+      exact ih p b (List.all_eq_true.mp h p (List.mem_finRange p)) hcb
+    | legacy =>
+      obtain ⟨p, h, hb⟩ := legacy_acts (τ := τ) (a := fun p => mng τ d (a p)) h hb
+      exact ih p b h hb
+    | _ => exact nomatch h
+
 /-- **A guarded left node**: each answer of a term that its rows admit is the left answer, where
     each answer of a term of the family is. -/
 theorem guard_at (laws : Laws S o) {R : Graph S.sig NL → Graph S.sig NR → Prop}
@@ -430,13 +485,14 @@ theorem guard_at (laws : Laws S o) {R : Graph S.sig NL → Graph S.sig NR → Pr
     (hfam : ∀ Rc, SubR Rc R → ∀ y' b, famN o op a (fun p => Rc (a p)) y' = true →
       (mng τ (Closed.toG τ cR) y').f o v = some b → w = b)
     (heq : ∀ Rr Rc y, rowT (rowSpecC cL.graph cR.graph o ι) Rr Rc (.node op a) y =
-      rightC cR.graph (Rr (.node op a)) (fun y' => cbaseG cL.graph cR.graph o (.node op a) y' ||
-        famN o op a (fun p => Rc (a p)) y') y) :
+      rightC cR.graph (Rr (.node op a)) (choiceG o fun y' =>
+        cbaseG cL.graph cR.graph o (.node op a) y' || famN o op a (fun p => Rc (a p)) y') y) :
     RowsAt (dL := Closed.toG τ cL) (Closed.toG τ cR) (rowSpecC cL.graph cR.graph o ι) R o v
       (fun r => ∀ z, r = some z → w = z) (.node op a) :=
   rows_rightC (dL := Closed.toG τ cL) (dR := Closed.toG τ cR) hR (fun Rc hc y b h hb =>
-    (Bool.or_eq_true_iff.mp h).elim (fun h => cbaseG_sound laws cL cR h v w b hx hb)
-      fun h => hfam Rc hc y b h hb) heq
+    choiceG_sound (o := o) (Closed.toG τ cR) (fun y b h hb =>
+      (Bool.or_eq_true_iff.mp h).elim (fun h => cbaseG_sound laws cL cR h v w b hx hb)
+        fun h => hfam Rc hc y b h hb) y b h hb) heq
 
 /-- **Soundness of `compat` by rule induction on the left derivation**, over a relation
     post-fixed up to unfolding: where the left term answers, each term that the relation pairs
@@ -561,8 +617,11 @@ theorem post_soundC (laws : Laws S o) (hι : IdentSound (τ := τ) cL cR ι)
           | prim _ | opaq | never | set | list _ _ _ | refine _ _ | legacy | obj _ _ _ | union _ =>
             exact nomatch h) (fun _ _ _ => rfl)
     | legacy =>
-      exact guard_at (τ := τ) laws hR hx
-        (fun _ _ _ _ h _ => nomatch h) (fun _ _ _ => rfl)
+      have hnl := noLeaf_wall hg rfl
+      refine guard_at (τ := τ) laws hR hx (fun Rc hc y' b h hb => ?_) (fun _ _ _ => rfl)
+      obtain ⟨p, h, h1⟩ := legacy_acts (τ := τ) (a := fun p => mng τ (Closed.toG τ cL) (a p))
+        (k := fun p => Rc (a p) y') h hx
+      exact ih p (hnl p) (good_of_noLeaf (hnl p)) v w h1 y' (hc _ _ h) b hb
     | _ => exact nomatch hk
 
 end Sound

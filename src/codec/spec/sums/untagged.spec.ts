@@ -36,6 +36,7 @@ import {
     discriminatedUnion,
     fill,
     item,
+    legacy,
     narrow,
     never,
     nullable,
@@ -481,6 +482,37 @@ describe('the declaration guard, where a term is what the guard reads', () => {
  * required literal has disjoint alternatives. A value that no option encodes is refused, even
  * where its names fit one option.
  */
+describe('two options that read one name through an older reading', () => {
+    const migrated = () => legacy({ current: string, older: decimal })
+
+    it('declares two options whose equal older readings are two declarations, and reads an old row and writes the current form', () => {
+        const either = union([
+            object({ k: migrated(), a: optional(string) }),
+            object({ k: migrated(), b: optional(string) }),
+        ])
+        expect(either.decode({ M: { k: { N: '1' }, a: { S: 'x' } } })).toEqual({
+            k: '1',
+            a: 'x',
+        })
+        expect(either.decode({ M: { k: { N: '1' }, b: { S: 'y' } } })).toEqual({
+            k: '1',
+            b: 'y',
+        })
+        expect(either.encode({ k: '1', b: 'y' })).toEqual({
+            M: { k: { S: '1' }, b: { S: 'y' } },
+        })
+    })
+
+    it('refuses two options that write one text of a shared name to two attributes', () => {
+        expect(() =>
+            union([
+                object({ k: string, a: optional(string) }),
+                object({ k: decimal, b: optional(string) }),
+            ]),
+        ).toThrow('not shown compatible')
+    })
+})
+
 describe('an object option is admitted by attempt', () => {
     /**
      * **Two objects whose required slot meets at the bottom declare.** The two options declare

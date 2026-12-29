@@ -66,6 +66,7 @@ import type {
 } from './term'
 import {
     absentBelow,
+    childrenOf,
     clauseForm,
     fillField,
     holdsNoValue,
@@ -562,12 +563,18 @@ export const meetParts = (a: Term, b: Term, walk: MeetWalk): Result<Term> => {
     // An older reading writes as its current form, and reads the pairs of its older form whose value
     // the current form writes. The meet reads a pair where both sides read it, so each pair that it
     // reads needs a value that it writes. Where each value that both sides write goes to one
-    // attribute, an older pair of a value that both write is a pair of both current forms. Two older
-    // readings meet at the older reading of the meets of their two forms, and an older reading meets
-    // a term at the meet of its current form. Otherwise a common pair can hold a value that no common
-    // pair writes, and the meet refuses.
+    // attribute, and the other side holds no older reading, an older pair of a value that both write is
+    // a pair of both current forms. An older reading of the other side reads a row that it does not
+    // write, and the meet of the current forms can miss that row. Two older readings meet at the older
+    // reading of the meets of their two forms, and an older reading meets a term at the meet of its
+    // current form. Otherwise the meet refuses, because a common pair can hold a value that no common
+    // pair writes, or the meet can miss a common pair.
     if (A.kind === 'legacy' && B.kind === 'legacy') {
-        if (agreesWrite(A.inner, B.inner))
+        if (
+            agreesWrite(A.inner, B.inner) &&
+            holdsNoOlderReading(A.inner) &&
+            holdsNoOlderReading(B.inner)
+        )
             return andThen(meetOfTwo(A.inner, B.inner, walk), (inner) =>
                 holdsNoValue(inner)
                     ? bottom
@@ -576,9 +583,11 @@ export const meetParts = (a: Term, b: Term, walk: MeetWalk): Result<Term> => {
                       ),
             )
     } else if (A.kind === 'legacy') {
-        if (agreesWrite(A.inner, b)) return meetOfTwo(A.inner, b, walk)
+        if (agreesWrite(A.inner, b) && holdsNoOlderReading(b))
+            return meetOfTwo(A.inner, b, walk)
     } else if (B.kind === 'legacy') {
-        if (agreesWrite(a, B.inner)) return meetOfTwo(a, B.inner, walk)
+        if (agreesWrite(a, B.inner) && holdsNoOlderReading(a))
+            return meetOfTwo(a, B.inner, walk)
     }
     for (const one of [A, B]) {
         if (one.kind === 'held' || one.kind === 'legacy') {
@@ -592,6 +601,17 @@ export const meetParts = (a: Term, b: Term, walk: MeetWalk): Result<Term> => {
     throw new CodecError(
         `[meet] no rule of the meet covers a \`${kindName(A)}\` against a \`${kindName(B)}\``,
     )
+}
+
+/** Whether a term holds no `legacy` that a read of the term runs, at any depth. */
+const holdsNoOlderReading = (root: Term): boolean => {
+    const seen = new Set<Term>()
+    const walk = (t: Term): boolean => {
+        if (seen.has(t)) return true
+        seen.add(t)
+        return t.kind !== 'legacy' && childrenOf(t, 'wire').every(walk)
+    }
+    return walk(root)
 }
 
 export const refined = (

@@ -314,9 +314,13 @@ const entryAt = (side: Side, t: Term): Entry | Free => {
 export const childAt = (side: Side, t: Term, closed: boolean): At =>
     closed ? closedAt(side, t) : entryAt(side, t)
 
+/** A `legacy` writes as its current term, and it reads as the union of its two terms. */
+const legacyAs = (writes: boolean, t: TermNode<'legacy'>): Term =>
+    writes ? t.inner : { kind: 'union', options: [t.inner, t.from] }
+
 /**
  * A `held` reads its `outer` term where it writes, and its `inner` term where it reads. A `legacy`
- * reads its `inner` term where it writes, and the union of `inner` and `from` where it reads.
+ * acts as `legacyAs` states.
  */
 const viewAt = (
     side: Side,
@@ -331,12 +335,7 @@ const viewAt = (
             return closedAt(side, side.mode === 'caller' ? t.outer : t.inner)
         case 'legacy':
             if (side.mode === 'raw') break
-            return closedAt(
-                side,
-                side.mode === 'caller'
-                    ? t.inner
-                    : { kind: 'union', options: [t.inner, t.from] },
-            )
+            return closedAt(side, legacyAs(side.mode === 'caller', t))
     }
     return { kind: 'term', def: t, side, closed }
 }
@@ -832,6 +831,27 @@ const agreeBase = (k: Agreement, l: At, r: At): boolean =>
     ) ||
     apartAt(k.viewL, k.viewR, viewOf(k.viewL, l), viewOf(k.viewR, r))
 
+const legacyIn = (half: Half, side: Side, t: TermNode<'legacy'>): At =>
+    closedAt(side, legacyAs(half === 'write', t))
+
+/** The rows of the right operand of the agreement: a `legacy` agrees where the term that it acts as does. */
+const agreeRight = (
+    k: Agreement,
+    restart: (r: At) => boolean,
+    fam: (r: At) => boolean,
+    r: At,
+): boolean => {
+    const own = (r1: At): boolean =>
+        fam(r1) ||
+        termOf(
+            r1,
+            (u) =>
+                u.kind === 'legacy' &&
+                rightRows(k, () => false, own, legacyIn(k.half, k.right, u)),
+        )
+    return rightRows(k, restart, own, r)
+}
+
 /** In one scope, an entry agrees with the same entry, because one entry has one meaning. */
 const agreeRow = (k: Agreement, table: Table, l: At, r: At): boolean => {
     const restart = (r1: At) => k.prev(table, l, r1)
@@ -846,7 +866,7 @@ const agreeRow = (k: Agreement, table: Table, l: At, r: At): boolean => {
         case 'refine':
             return base(r) || agreeRow(k, table, l.inner, r)
         case 'free':
-            return rightRows(k, restart, base, r)
+            return agreeRight(k, restart, base, r)
         case 'term':
             break
     }
@@ -862,7 +882,7 @@ const agreeRow = (k: Agreement, table: Table, l: At, r: At): boolean => {
                 )
             )
         case 'held':
-            return rightRows(
+            return agreeRight(
                 k,
                 restart,
                 (r1) =>
@@ -882,7 +902,7 @@ const agreeRow = (k: Agreement, table: Table, l: At, r: At): boolean => {
                 r,
             )
         case 'set':
-            return rightRows(
+            return agreeRight(
                 k,
                 restart,
                 (r1) =>
@@ -901,7 +921,7 @@ const agreeRow = (k: Agreement, table: Table, l: At, r: At): boolean => {
                 r,
             )
         case 'list':
-            return rightRows(
+            return agreeRight(
                 k,
                 restart,
                 (r1) =>
@@ -935,7 +955,7 @@ const agreeRow = (k: Agreement, table: Table, l: At, r: At): boolean => {
                 r,
             )
         case 'object':
-            return rightRows(
+            return agreeRight(
                 k,
                 restart,
                 (r1) =>
@@ -951,10 +971,11 @@ const agreeRow = (k: Agreement, table: Table, l: At, r: At): boolean => {
                     ),
                 r,
             )
-        case 'prim':
         case 'legacy':
+            return base(r) || agreeRow(k, table, legacyIn(k.half, k.left, t), r)
+        case 'prim':
         case 'opaq':
-            return rightRows(k, restart, base, r)
+            return agreeRight(k, restart, base, r)
         // the arm for a kind that has no row is the build error
         default:
             return t satisfies never
