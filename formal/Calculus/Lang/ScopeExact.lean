@@ -19,27 +19,7 @@ fuel of `disjoint` is enough for the walk that reads an empty fuel as `true`.
 
 namespace Calculus.Alg.Scoped
 
-/-- A list that fails `all` has a member that fails. -/
-theorem all_false' {X : Type} {f : X → Bool} : ∀ {l : List X}, l.all f = false → ∃ x ∈ l, f x = false
-  | [], h => nomatch h
-  | x :: xs, h => by
-    cases hx : f x
-    · exact ⟨x, List.mem_cons_self, hx⟩
-    · rw [List.all_cons, hx, Bool.true_and] at h
-      obtain ⟨y, hy, hfy⟩ := all_false' h
-      exact ⟨y, List.mem_cons_of_mem _ hy, hfy⟩
-
 section RowsFalse
-
-/-- **A failed zip tests each aligned position as `false`.** -/
-theorem anyZipG_false {X : Type} : ∀ {fs : List (X → Bool)} {us : List X},
-    fs.length = us.length → anyZipG fs us = false → List.Forall₂ (fun f u => f u = false) fs us
-  | [], [], _, _ => .nil
-  | [], _ :: _, h, _ => nomatch h
-  | _ :: _, [], h, _ => nomatch h
-  | f :: fs, u :: us, h, hz => by
-    simp only [anyZipG, Bool.or_eq_false_iff] at hz
-    exact .cons hz.1 (anyZipG_false (by simpa using h) hz.2)
 
 /-- **Where the list row answers `false`**, some common length has two rows with no disjoint
     position. -/
@@ -47,32 +27,7 @@ theorem listRowG_false {X : Type} {fpre fsuf : List (X → Bool)} {fsp : Option 
     {pre₂ suf₂ : List X} {sp₂ : Option X}
     (h : listRowG fpre fsp fsuf pre₂ sp₂ suf₂ = false) :
     ∃ n fs us, rowOfG fpre fsp fsuf n = some fs ∧ rowOfG pre₂ sp₂ suf₂ n = some us ∧
-      anyZipG fs us = false := by
-  cases fsp with
-  | none =>
-    simp only [listRowG, alignedAll_none] at h
-    cases hu : rowOfG pre₂ sp₂ suf₂ (fpre.length + fsuf.length) with
-    | none => rw [hu] at h; exact nomatch h
-    | some us =>
-      rw [hu] at h
-      exact ⟨_, fpre ++ fsuf, us, by rw [rowOfG_none_eq, if_pos rfl], hu, h⟩
-  | some f =>
-    cases sp₂ with
-    | none =>
-      simp only [listRowG, alignedAll_some_none] at h
-      cases hf : rowOfG fpre (some f) fsuf (pre₂.length + suf₂.length) with
-      | none => rw [hf] at h; exact nomatch h
-      | some fs =>
-        rw [hf] at h
-        exact ⟨_, fs, pre₂ ++ suf₂, hf, by rw [rowOfG_none_eq, if_pos rfl], h⟩
-    | some c =>
-      simp only [listRowG, alignedAll_some_some] at h
-      obtain ⟨n, hn, hm⟩ := all_false' h
-      have hn' := List.mem_range'_1.mp hn
-      obtain ⟨fs, hfs⟩ := rowOfG_total (pre := fpre) (suf := fsuf) (c := f) (n := n) (by omega)
-      obtain ⟨us, hus⟩ := rowOfG_total (pre := pre₂) (suf := suf₂) (c := c) (n := n) (by omega)
-      rw [hfs, hus] at hm
-      exact ⟨n, fs, us, hfs, hus, hm⟩
+      anyZipG fs us = false := alignedAll_false h
 
 end RowsFalse
 
@@ -128,10 +83,6 @@ def Wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (o : Orient) (x : Grap
 def isFormer {N : Nat} : Graph S.sig N → Bool
   | .node (.prim _) _ | .node .set _ | .node (.list _ _ _) _ | .node (.obj _ _ _) _ => true
   | _ => false
-
-/-- A list that fails `all` has a member that fails. -/
-theorem all_false {X : Type} {f : X → Bool} {l : List X} (h : l.all f = false) :
-    ∃ x ∈ l, f x = false := all_false' h
 
 omit [Leaf S.sig] in
 /-- A union accepts what one option accepts. -/
@@ -533,7 +484,7 @@ theorem row_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (wl : WLaws S 
             have hlen : (rowL.map fun x => pairX (sL := dL.sys) (sR := dR.sys) prev A x
                 (rowG dL.sys dR.sys prev A x)).length = us.length := by
               rw [List.length_map, rowOfG_length hrowL, rowOfG_length hus]
-            have hz' := List.forall₂_map_left_iff.mp (anyZipG_false hlen hz)
+            have hz' := List.forall₂_map_left_iff.mp ((anyZipG_false_iff hlen).mp hz)
             have hW := forall₂_of_mem hz' fun t u ht hu hT => by
               obtain ⟨q, rfl⟩ := listParts_mem a (rowOfG_mem hrowL t ht)
               obtain ⟨q', rfl⟩ := listParts_mem b (rowOfG_mem hus u hu)

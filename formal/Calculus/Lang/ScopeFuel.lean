@@ -213,14 +213,6 @@ theorem rowOfG_mem {α : Type} {pre suf : List α} {sp : Option α} {n : Nat} {r
         · exact Or.inr (Or.inl (by rw [(List.mem_replicate.mp h).2]))
       · exact Or.inr (Or.inr h)
 
-/-- A spreading shape has a row exactly where its prefix and suffix fit. -/
-theorem rowOfG_some_isSome {α : Type} (pre : List α) (c : α) (suf : List α) (n : Nat) :
-    (rowOfG pre (some c) suf n).isSome = decide (pre.length + suf.length ≤ n) := by
-  rw [rowOfG_some_eq]
-  split
-  · next h => simp; omega
-  · next h => simp; omega
-
 omit [Leaf B] in
 /-- **The list row keeps its answer `true`** under tests that imply tests, at the arguments that
     the row reads. -/
@@ -232,58 +224,21 @@ theorem listRowG_mono {U : X → Prop} {fpre fpre' fsuf fsuf' : List (X → Bool
     (hU : ∀ u ∈ pre₂, U u) (hU' : ∀ u, sp₂ = some u → U u) (hU'' : ∀ u ∈ suf₂, U u)
     (h : listRowG fpre fsp fsuf pre₂ sp₂ suf₂ = true) :
     listRowG fpre' fsp' fsuf' pre₂ sp₂ suf₂ = true := by
-  have e1 : fpre'.length = fpre.length := hp.length_eq.symm
-  have e2 : fsuf'.length = fsuf.length := hf.length_eq.symm
-  have hrowU : ∀ {n : Nat} {us : List X}, rowOfG pre₂ sp₂ suf₂ n = some us → ∀ u ∈ us, U u := by
-    intro n us hr u hu
-    rcases rowOfG_mem hr u hu with h | h | h
+  refine (alignedAll_iff once_any).mpr fun n r r' h1 h2 => ?_
+  have hl := rowOfG_isSome_len' h1
+  have e1 := hp.length_eq
+  have e2 := hf.length_eq
+  obtain ⟨r₀, h0⟩ : ∃ r₀, rowOfG fpre fsp fsuf n = some r₀ := by
+    rcases hs with ⟨rfl, rfl⟩ | ⟨f, f', rfl, rfl, -⟩
+    · rw [rowOfG_none_eq] at h1 ⊢; split at h1
+      · next hn => exact ⟨_, if_pos (by omega)⟩
+      · exact nomatch h1
+    · exact rowOfG_total (by omega)
+  exact anyZipG_mono (rowOfG_forall₂ hp hs hf h0 h1) (fun u hu => by
+    rcases rowOfG_mem h2 u hu with h | h | h
     · exact hU _ h
     · exact hU' _ h
-    · exact hU'' _ h
-  rcases hs with ⟨rfl, rfl⟩ | ⟨f, f', rfl, rfl, hff⟩
-  · simp only [listRowG, alignedAll_none] at h ⊢
-    rw [e1, e2]
-    cases hu : rowOfG pre₂ sp₂ suf₂ (fpre.length + fsuf.length) with
-    | none => rfl
-    | some us =>
-      rw [hu] at h
-      simp only at h ⊢
-      exact anyZipG_mono (forall₂_append hp hf) (hrowU hu) h
-  · cases sp₂ with
-    | none =>
-      simp only [listRowG, alignedAll_some_none] at h ⊢
-      cases hf' : rowOfG fpre' (some f') fsuf' (pre₂.length + suf₂.length) with
-      | none => rfl
-      | some fs' =>
-        have hs' := rowOfG_some_isSome fpre' f' fsuf' (pre₂.length + suf₂.length)
-        rw [hf'] at hs'
-        have hfit : fpre.length + fsuf.length ≤ pre₂.length + suf₂.length := by
-          have := of_decide_eq_true hs'.symm
-          omega
-        obtain ⟨fs, hfs⟩ := rowOfG_total (pre := fpre) (suf := fsuf) (c := f) hfit
-        rw [hfs] at h
-        have hF := rowOfG_forall₂ (R := TestMono U) hp (Or.inr ⟨f, f', rfl, rfl, hff⟩) hf hfs hf'
-        refine anyZipG_mono hF ?_ h
-        intro u hu
-        rcases List.mem_append.mp hu with hu | hu
-        · exact hU u hu
-        · exact hU'' u hu
-    | some c =>
-      simp only [listRowG, alignedAll_some_some] at h ⊢
-      rw [e1, e2]
-      refine List.all_eq_true.mpr fun n hn => ?_
-      have hn' := List.all_eq_true.mp h n hn
-      have hlo := (List.mem_range'_1.mp hn).1
-      obtain ⟨fs, hfs⟩ := rowOfG_total (pre := fpre) (suf := fsuf) (c := f) (n := n)
-        (Nat.le_trans (Nat.le_max_left _ _) hlo)
-      obtain ⟨fs', hfs'⟩ := rowOfG_total (pre := fpre') (suf := fsuf') (c := f') (n := n)
-        (by rw [e1, e2]; exact Nat.le_trans (Nat.le_max_left _ _) hlo)
-      obtain ⟨us, hus⟩ := rowOfG_total (pre := pre₂) (suf := suf₂) (c := c) (n := n)
-        (Nat.le_trans (Nat.le_max_right _ _) hlo)
-      rw [hfs, hus] at hn'
-      rw [hfs', hus]
-      exact anyZipG_mono (rowOfG_forall₂ (R := TestMono U) hp (Or.inr ⟨f, f', rfl, rfl, hff⟩) hf hfs hfs')
-        (hrowU hus) hn'
+    · exact hU'' _ h) ((alignedAll_iff once_any).mp h n _ _ h0 h2)
 
 omit [Leaf B] in
 /-- **The object row keeps its answer `true`** under tests that imply tests, at the arguments
