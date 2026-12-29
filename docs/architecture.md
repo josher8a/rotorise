@@ -623,9 +623,9 @@ the open block of the pattern. At the absent row, a required slot fits every slo
 `undefinable(...)` slot fits an `optional` slot, an `optional` slot and an undeclared name of a
 closed option fit only an `optional` slot. A `fill(...)` slot always gives a value, so the
 slot fits as a required slot, as `Closed.belowAt_host_fill_required` states. A name that the
-pattern leaves to an `opaque` block fits every slot. A list with fixed positions fits a list pattern
-with the same positions where each position fits. A list fits a list of one element where each
-position fits that element. An array declares no position, because its length is a run-time fact, so
+pattern leaves to an `opaque` block fits every slot. A list fits a list where the pattern holds each
+length that the option writes, and each pair of positions at a common length fits. An array declares
+no position, because its length is a run-time fact, so
 an array fits no fixed pattern. Any other pair fits only where the two terms are one term. The meet
 of two codecs reads the same walk at the relation order, which counts the absent row of a fill value,
 so a `fill(...)` slot lies below only a slot of the same fill value. `narrow(...)`,

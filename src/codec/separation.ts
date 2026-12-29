@@ -10,6 +10,7 @@ import type {
     SlotAt,
 } from './pathModel'
 import { never } from './prisms'
+import { alignedRows } from './scoped'
 import type {
     Body,
     Field,
@@ -387,6 +388,10 @@ export type AbsentBelow<M extends string, W extends string> = W extends 'req'
           ? 't'
           : 'f'
       : 't'
+/**
+ * Two lists compare at each length that the option writes, as `alignedRows` aligns them. The lengths up
+ * to one past the excess of the pattern reach each pair of positions.
+ */
 type BelowList<
     AP extends unknown[],
     AS,
@@ -397,37 +402,70 @@ type BelowList<
     EA,
     EP,
     Seen extends readonly unknown[],
-> = [PS, PP, PU] extends [['some', infer E], [], []]
-    ? AllOf<
-          | { [I in keyof AP]: BelowT<AP[I], E, EA, EP, Seen> }[number]
-          | (AS extends ['some', infer S] ? BelowT<S, E, EA, EP, Seen> : never)
-          | { [I in keyof AU]: BelowT<AU[I], E, EA, EP, Seen> }[number]
-      >
-    : AP['length'] extends PP['length']
-      ? AU['length'] extends PU['length']
-          ? [AS extends ['some', unknown] ? true : false] extends [
-                PS extends ['some', unknown] ? true : false,
-            ]
-              ? AllOf<
-                    | {
-                          [I in keyof AP]: I extends keyof PP
-                              ? BelowT<AP[I], PP[I], EA, EP, Seen>
-                              : 'f'
-                      }[number]
-                    | {
-                          [I in keyof AU]: I extends keyof PU
-                              ? BelowT<AU[I], PU[I], EA, EP, Seen>
-                              : 'f'
-                      }[number]
-                    | (AS extends ['some', infer S]
-                          ? PS extends ['some', infer E2]
-                              ? BelowT<S, E2, EA, EP, Seen>
-                              : 'f'
-                          : never)
-                >
-              : 'f'
+> = AllOf<
+    AS extends ['some', infer S]
+        ? BelowLengths<
+              AP,
+              S,
+              AU,
+              [unknown, ...Excess<PP, AP>, ...Excess<PU, AU>],
+              PP,
+              PS,
+              PU,
+              EA,
+              EP,
+              Seen
+          >
+        : BelowRow<[...AP, ...AU], PP, PS, PU, EA, EP, Seen>
+>
+/** The elements of `X` past the length of `Y`. */
+type Excess<X extends unknown[], Y extends unknown[]> = X extends [
+    unknown,
+    ...infer XR,
+]
+    ? Y extends [unknown, ...infer YR]
+        ? Excess<XR, YR>
+        : X
+    : []
+/** The row with no spread element, then one row more for each element of `More`. */
+type BelowLengths<
+    AP extends unknown[],
+    S,
+    AU extends unknown[],
+    More extends unknown[],
+    PP extends unknown[],
+    PS,
+    PU extends unknown[],
+    EA,
+    EP,
+    Seen extends readonly unknown[],
+> =
+    | BelowRow<[...AP, ...AU], PP, PS, PU, EA, EP, Seen>
+    | (More extends [unknown, ...infer Fewer]
+          ? BelowLengths<[...AP, S], S, AU, Fewer, PP, PS, PU, EA, EP, Seen>
+          : never)
+/** The fit of a fixed row: the prefix from the start, the suffix from the end, then the spread, or no element more. */
+type BelowRow<
+    Xs extends unknown[],
+    PP extends unknown[],
+    PS,
+    PU extends unknown[],
+    EA,
+    EP,
+    Seen extends readonly unknown[],
+> = PP extends [infer P, ...infer PR]
+    ? Xs extends [infer X, ...infer XR]
+        ? BelowT<X, P, EA, EP, Seen> | BelowRow<XR, PR, PS, PU, EA, EP, Seen>
+        : 'f'
+    : PU extends [...infer PR, infer P]
+      ? Xs extends [...infer XR, infer X]
+          ? BelowT<X, P, EA, EP, Seen> | BelowRow<XR, [], PS, PR, EA, EP, Seen>
           : 'f'
-      : 'f'
+      : PS extends ['some', infer E]
+        ? { [I in keyof Xs]: BelowT<Xs[I], E, EA, EP, Seen> }[number]
+        : Xs extends []
+          ? never
+          : 'f'
 export type PatternNodes<Ps extends readonly unknown[], EP> = {
     [I in keyof Ps]: Norm<Ps[I], EP> extends [infer N, infer E]
         ? N extends ['union', infer Os extends readonly unknown[]]
@@ -819,28 +857,19 @@ const fitsNode = (
     }
     if (P.kind === 'list') {
         if (A.kind !== 'list') return false
-        const { spread } = P
-        if (spread !== undefined && P.pre.length === 0 && P.suf.length === 0) {
-            return [
-                ...A.pre,
-                ...(A.spread === undefined ? [] : [A.spread]),
-                ...A.suf,
-            ].every((one) => fits(one, spread))
-        }
+        const arity = A.pre.length + A.suf.length
+        const least = P.pre.length + P.suf.length
         return (
-            A.pre.length === P.pre.length &&
-            A.suf.length === P.suf.length &&
-            (A.spread === undefined) === (spread === undefined) &&
-            A.pre.every((one, at) => {
-                const there = P.pre[at]
-                return there !== undefined && fits(one, there)
-            }) &&
-            A.suf.every((one, at) => {
-                const there = P.suf[at]
-                return there !== undefined && fits(one, there)
-            }) &&
-            (A.spread === undefined ||
-                (spread !== undefined && fits(A.spread, spread)))
+            (P.spread === undefined
+                ? A.spread === undefined && least === arity
+                : least <= arity) &&
+            alignedRows(A.pre, A.spread, A.suf, P.pre, P.spread, P.suf).every(
+                ([ones, others]) =>
+                    ones.every((one, at) => {
+                        const there = others[at]
+                        return there !== undefined && fits(one, there)
+                    }),
+            )
         )
     }
     if (A.kind === 'held' && P.kind === 'held') {

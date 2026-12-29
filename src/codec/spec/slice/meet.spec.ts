@@ -1226,8 +1226,8 @@ describe('a cell of the distribution that is a union', () => {
         const fixed = object({ k: string('a') })
         const wide = object({ k: string('a'), z: string })
         const met = meet(
-            union([list(string, string, spread(string)), fixed]),
-            union([list(spread(string), string), wide]),
+            union([list(string('a'), string, spread(string)), fixed]),
+            union([list(spread(string), string('b')), wide]),
         )
         const t = termOf(met as AnyCodec)
         expect(t.kind).toBe('union')

@@ -478,23 +478,119 @@ describe('the fit reads the order of the run time at each slot of an object', ()
 })
 
 describe('the fit reads the layout of a list as the run time does', () => {
-    it('keeps in the exclusion a member whose list has no spread against a pattern with a prefix and a spread', () => {
+    it('drops from the exclusion a member whose list has no spread against a pattern with a prefix and a spread', () => {
         const owner = object({ kind: string('owner'), petIds: list(string) })
-        const rest = exclude(
-            union([owner, dog]),
-            object({ petIds: list(string, spread(string)) }),
-        )
-        expectTypeOf<Decoded<typeof owner>>().toMatchTypeOf<
-            Decoded<typeof rest>
+        const pattern = object({ petIds: list(string, spread(string)) })
+        const rest = exclude(union([owner, dog]), pattern)
+        const kept = extract(union([owner, dog]), pattern)
+        expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<
+            Decoded<typeof dog>
         >()
-        expectTypeOf<Decoded<typeof dog>>().toMatchTypeOf<
-            Decoded<typeof rest>
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
+            Decoded<typeof owner>
+        >()
+        const stored = {
+            M: { kind: { S: 'owner' }, petIds: { L: [{ S: 'p1' }] } },
+        }
+        expect(failed(rest.decode(stored))).toBe(true)
+        expect(kept.decode(stored)).toEqual({ kind: 'owner', petIds: ['p1'] })
+    })
+})
+
+describe('a list fits a pattern where each length that the option writes fits the pattern', () => {
+    const a = string('a')
+    const other = object({ l: string })
+
+    it('extracts a list of fixed positions by a prefix and a spread that hold each position', () => {
+        const option = object({ l: list(a, a) })
+        const pattern = object({ l: list(a, spread(string)) })
+        const kept = extract(union([option, other]), pattern)
+        const rest = exclude(union([option, other]), pattern)
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
+            Decoded<typeof option>
+        >()
+        expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<
+            Decoded<typeof other>
+        >()
+        const stored = { M: { l: { L: [{ S: 'a' }, { S: 'a' }] } } }
+        expect(kept.decode(stored)).toEqual({ l: ['a', 'a'] })
+        expect(failed(rest.decode(stored))).toBe(true)
+    })
+
+    it('extracts a list with a suffix by a prefix that each length holds', () => {
+        const option = object({ l: list(spread(a), a) })
+        const pattern = object({ l: list(a, spread(a)) })
+        const kept = extract(union([option, other]), pattern)
+        const rest = exclude(union([option, other]), pattern)
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
+            Decoded<typeof option>
+        >()
+        expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<
+            Decoded<typeof other>
+        >()
+        const stored = { M: { l: { L: [{ S: 'a' }] } } }
+        expect(kept.decode(stored)).toEqual({ l: ['a'] })
+        expect(failed(rest.decode(stored))).toBe(true)
+    })
+
+    it('keeps in the exclusion a list that is shorter than the fixed positions of the pattern', () => {
+        const option = object({ l: list(string) })
+        const rest = exclude(
+            union([option, other]),
+            object({ l: list(string, string, spread(string)) }),
+        )
+        expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<
+            Decoded<typeof option> | Decoded<typeof other>
+        >()
+        expect(rest.decode({ M: { l: { L: [{ S: 'x' }] } } })).toEqual({
+            l: ['x'],
+        })
+    })
+
+    it('keeps in the exclusion a list with a spread against a pattern of one length', () => {
+        const option = object({ l: list(string, spread(string)) })
+        const rest = exclude(
+            union([option, other]),
+            object({ l: list(string) }),
+        )
+        expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<
+            Decoded<typeof option> | Decoded<typeof other>
+        >()
+        expect(
+            rest.decode({ M: { l: { L: [{ S: 'x' }, { S: 'y' }] } } }),
+        ).toEqual({ l: ['x', 'y'] })
+    })
+
+    it('keeps in the exclusion a list whose row with no spread element breaks the prefix of the pattern', () => {
+        const option = object({ l: list(spread(a), string) })
+        const rest = exclude(
+            union([option, other]),
+            object({ l: list(a, spread(string)) }),
+        )
+        expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<
+            Decoded<typeof option> | Decoded<typeof other>
+        >()
+        expect(rest.decode({ M: { l: { L: [{ S: 'b' }] } } })).toEqual({
+            l: ['b'],
+        })
+    })
+
+    it('keeps in the exclusion a list that breaks the pattern only at a length past the excess', () => {
+        const option = object({ l: list(spread(string), a, a) })
+        const rest = exclude(
+            union([option, other]),
+            object({ l: list(string, a, spread(a)) }),
+        )
+        expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<
+            Decoded<typeof option> | Decoded<typeof other>
         >()
         expect(
             rest.decode({
-                M: { kind: { S: 'owner' }, petIds: { L: [{ S: 'p1' }] } },
+                M: {
+                    l: { L: [{ S: 'x' }, { S: 'y' }, { S: 'a' }, { S: 'a' }] },
+                },
             }),
-        ).toEqual({ kind: 'owner', petIds: ['p1'] })
+        ).toEqual({ l: ['x', 'y', 'a', 'a'] })
     })
 })
 
