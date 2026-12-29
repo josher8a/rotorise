@@ -361,12 +361,4 @@ deriving DecidableEq, Repr
 theorem GroundKind.member_inj {k k' : GroundKind} (h : k.member = k'.member) : k = k' := by
   cases k <;> cases k' <;> first | rfl | exact nomatch h
 
-/-! ## What a slice compares -/
-
-/-- **The alternatives a name is pinned to**, with their base packed in: a non-empty set of
-    literals at one base. The set's type depends on the base, so the alternatives as data are this
-    pair and not two fields. One literal pins a set of one, and a union of literals at one base
-    pins the set of its options. -/
-abbrev Alts := (k : GroundKind) × NEFinset k.Carrier
-
 end Calculus

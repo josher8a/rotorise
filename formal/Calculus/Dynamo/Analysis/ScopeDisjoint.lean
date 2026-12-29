@@ -42,6 +42,10 @@ def Closed.disjoint (x y : Closed) : Bool := Alg.Scoped.disjoint x.scope x.root 
 def Closed.viewsDisjoint (x y : Closed) : Bool :=
   Alg.Scoped.viewsDisjoint x.scope x.root y.scope y.root
 
+/-- **The certificate of closed options**: each pair of options has disjoint views. -/
+def certAllC (os : List Closed) : Bool :=
+  decide (os.Pairwise fun x y => x.viewsDisjoint y = true)
+
 /-- **The decision is sound**: two closed codecs that it separates share no datum at either
     orientation. -/
 theorem Closed.disjoint_sound {x y : Closed} (h : x.disjoint y = true) (α : Table) (o : Alg.Orient)

@@ -4,9 +4,9 @@
  * The slice of a union: `extract` and `exclude`, over a dissection and over a plain union of
  * objects.
  *
- * `Calculus.AltClause` at the host. A clause names some keys and admits a set of tags at each; the
- * extraction keeps the members it describes and the exclusion keeps the rest. Both give a codec
- * over the **same keys** and fewer members, which is the ruling the model's `Slice.lean` carries:
+ * A clause names some keys and admits a set of tags at each. The extraction keeps the members that
+ * lie below the clause (`Calculus.Closed.belowAt` at the host), and the exclusion keeps the rest.
+ * Both give a codec over the **same keys** and fewer members:
  * no normalisation drops a constant key, because the codec writes the tag out of the member's own
  * field whatever the key set says.
  *
@@ -221,7 +221,7 @@ describe('the extraction keeps the members a clause describes', () => {
     /**
      * A member whose literal spans several tags is kept only where **all** of them lie inside the
      * clause. Keeping it on a one-tag overlap would make the extraction admit a value the clause
-     * does not describe, which is why the model's `altsSub` reads containment and not membership.
+     * does not describe, which is why the order of the model reads containment and not membership.
      */
     it('drops a member whose tags reach outside the clause', () => {
         // a `union` and not an `discriminatedUnion`: a dissection refuses a member spanning two tags at a key,
@@ -245,8 +245,8 @@ describe('the extraction keeps the members a clause describes', () => {
  *
  * `string('1')` and `decimal('1')` carry the same character and are read from different members;
  * `number(1)` is a third thing again. This is the whole reason a clause value is a codec and not a
- * tag: a tag is text, and text does not say which base it was written at. `Calculus.AltClause`
- * carries `Alts` per key for the same reason, and `altsSub` declines across bases.
+ * tag: a tag is text, and text does not say which base it was written at. The order
+ * of the model compares two literals of one base alone, for the same reason.
  */
 describe('a clause is a literal at a base', () => {
     const byBase = union([
@@ -284,7 +284,7 @@ describe('a clause is a literal at a base', () => {
     /**
      * The adapter is part of the form, as the base is: a plain literal and a literal under an
      * adapter never match. So a plain clause at a key that the members pin under an adapter alone
-     * keeps nothing, as `Calculus.AltClause.admitsC` admits no option there.
+     * keeps nothing, as `Calculus.Closed.belowAt` puts no option below the clause there.
      */
     it('extracts never for a plain clause at a key that the members pin under an adapter alone', () => {
         const toX = held(string('a'), string, {
@@ -304,7 +304,7 @@ describe('a clause is a literal at a base', () => {
     /**
      * **A pattern is a set of values.** A `fill` field always gives a value, because a row
      * without the attribute reads back as the fill value. So the slice reads the field as required,
-     * as `Calculus.AltClause.admitsC` reads a fill through `slotReq`, and the clause keeps the
+     * as `Calculus.Closed.belowAt_host_fill_required` states, and the clause keeps the
      * member. The meet of two codecs counts the absent row, and there the field is not required.
      */
     it('keeps a member whose key reads through fill, because the caller always receives the value', () => {
@@ -485,9 +485,9 @@ describe('the exclusion is the complement of the same clause', () => {
 
 describe('the clause carries no order', () => {
     /**
-     * `Calculus.AltClause` is a key set and a function on it, and the host's clause is an object
-     * literal for the same reason: an object type has no order on its keys, so two spellings of one
-     * clause are one clause.
+     * The clause of the model is a closed object, whose body is a key set and a function on it. The
+     * clause of the host is an object literal for the same reason: an object type has no order on
+     * its keys, so two spellings of one clause are one clause.
      */
     it('gives the same result whichever order the keys are written in', () => {
         const one = extract(
@@ -814,7 +814,7 @@ describe('a union of objects has the same slice', () => {
     /**
      * **A tag no option carries is answered at the type as at run time.** The base matches and the
      * alternatives do not meet: that is a fact about the values, and its answer is the empty
-     * extraction (`Calculus.AltClause.extractC`).
+     * extraction.
      */
     it('answers a tag no option carries with no member, at the type as at run time', () => {
         const none = extract(plain, object({ kind: string('z') }))
@@ -823,8 +823,8 @@ describe('a union of objects has the same slice', () => {
 
     /**
      * **The slice runs the declaration guard again, and it has to.** A sub-selection of a certified
-     * union is certified and a sub-selection of an uncertified one is not. The model's slice keeps
-     * pairwise compatibility with no certificate (`Calculus.AltClause.pairs_extractC`), and the host
+     * union is certified and a sub-selection of an uncertified one is not. A sublist of the options
+     * keeps each property of each pair of options, so it needs no certificate in the model. The host
      * certifies, so rebuilding through `union` is how the host keeps it.
      */
     it('rebuilds through the declaration guard rather than assembling the term', () => {

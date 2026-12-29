@@ -51,7 +51,7 @@ definition it touches.
 | `Calculus/Dynamo/Lang/Store.lean` | The DynamoDB port: `DynamoDB.maxNesting` instantiates the nesting bound at the store's 32 levels; `decimalCodec` over `Numeral.Stored` |
 | `Calculus/Dynamo/Lang/Adapters.lean` | `Numeral.Normal`/`Numeral.Stored`, the text adapter `numeralOfStoredText`/`textOfNumeral`, and the table of the library `libTable` |
 | `Calculus/Dynamo/Lang/Universe.lean` | DynamoDB as a universe: `dynPrimAdm`, `ground_selfdual`, `dynLeaf`, `dynShapes` and `Ω_topLaws`, with the lemmas on literals and sets that they read |
-| `Calculus/Dynamo/Lang/Clause.lean` | The data of a clause: `Pin`, `NameSpec`, `AltClause` with `altsSub` and `litSubAt`, and the conditions of a precondition `Cond` with `readPath` |
+| `Calculus/Dynamo/Lang/Clause.lean` | The precondition as data: the tests `Test`, the conditions `Cond` with `readPath`, and the Boolean algebra `Pre` over the conditions |
 | `Calculus/Dynamo/Witness/Refutations.lean` | Nodes of the "Do not hold" table of the specification's equations: `Closed.not_equiv_refine_held` in `ScopeRefutations.lean`, plus `optional` nesting, which the syntax rules out, and `set(union(…))`, which the DynamoDB set obligation refuses (`Scoped.setElem_union_refused`) |
 | `Calculus/Axioms.lean` | `#assert_axioms`, and the headline theorems run through it — the advertised axiom base (`propext`, `Classical.choice`, `Quot.sound`; **no `sorryAx`**) as a build error rather than a claim in prose |
 | `Calculus/Dynamo/Analysis/ScopePath.lean` | The frontier of a path into a closed codec and narrowing at DynamoDB, as vectors that reduce in the kernel: the store refuses a segment, and an entry that a cycle returns to is one entry. `Closed.narrowC_law` is the narrowing law at DynamoDB |
@@ -66,7 +66,7 @@ definition it touches.
 
 
 `Alg/Agree.lean`, `Alg/Converse.lean`, `Alg/Rows.lean`,
-`Separation.lean`, `ScopeSlice.lean`, `Bridge/Vectors.lean`, `Bridge/Verdicts.lean`, `Bridge/Kinds.lean`,
+`Separation.lean`, `Bridge/Vectors.lean`, `Bridge/Verdicts.lean`, `Bridge/Kinds.lean`,
 `Bridge/Rows.lean`, `Bridge/KeyRows.lean` and `Bridge/ScopePaths.lean` have none, and each opens with a module docstring that says
 what it is for.
 Read those.

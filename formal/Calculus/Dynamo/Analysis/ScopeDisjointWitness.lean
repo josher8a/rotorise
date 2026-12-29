@@ -1,4 +1,4 @@
-import Calculus.Dynamo.Analysis.ScopeSlice
+import Calculus.Dynamo.Analysis.ScopeDisjoint
 import Calculus.Dynamo.Analysis.ScopeOrthogonality
 
 /-!

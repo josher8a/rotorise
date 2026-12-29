@@ -1,4 +1,3 @@
-import Calculus.Dynamo.Analysis.ScopeSlice
 import Calculus.Dynamo.Analysis.ScopePrecondition
 import Calculus.Dynamo.Analysis.ScopeBelow
 import Calculus.Lang.ScopeGuard

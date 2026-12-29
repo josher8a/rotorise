@@ -713,7 +713,7 @@ describe('what cannot be emitted', () => {
      *
      * The host carries a tag as `S` or `N`, so `discriminatedUnion` admits a discriminator at
      * `string`, `number` or `decimal` and refuses `boolean` and `binary`. The model reads a
-     * discriminator as the literal it is, through `Calculus.pinOfG`, at `string` and at
+     * discriminator as the literal it is, through `Calculus.Closed.belowAt`, at `string` and at
      * `decimal` alike — a decimal literal holds its numeral as text — so a decimal discriminator
      * emits on both halves.
      *
@@ -1884,7 +1884,7 @@ const resolutionUnions = (): readonly (readonly [string, AnyCodec])[] => [
     ],
     ['u_literal_pair', erase(union([string('A'), string('B')]))],
     // **the slice, as a term the model can read.** An extraction is a `union` over the members it
-    // kept, so what the bridge elaborates here is `Calculus.AltClause.extractC`'s result spelled as
+    // kept, so what the bridge elaborates here is the filter of the options by `Calculus.Closed.belowAt`, spelled as
     // an ordinary union — which is the whole claim: the slice builds no new kind of term
     [
         'u_extracted',
@@ -3035,7 +3035,12 @@ describe('the committed sample', () => {
     })
 })
 
-describe("the slice, against the model's `AltClause.admitsC`", () => {
+describe("the slice, against the model's `Closed.belowAt` at the host", () => {
+    /** The clause at one key: an object that requires the key at the pin, with an open block. */
+    const clauseAt = (key: string, pin: string): string =>
+        `(⟨3, (fun i => match i with | ⟨0, _⟩ => (Scoped.Term.object (Scoped.Body.mk {"${key}"} (fun k => Scoped.ObjectSlot.req (1)) (some (2))) : Scoped.Term 3 0) | ⟨1, _⟩ => (${pin} : Scoped.Term 3 1) | ⟨2, _⟩ => (Scoped.Term.opaq : Scoped.Term 3 2) | `
+    const decimalAt = (n: string): string =>
+        `(Scoped.Term.held false (Scoped.Graph.Term.literal GroundKind.number (WFNumeral.of "${n}")) (Scoped.Graph.Term.literal GroundKind.string "${n}") (.decimalText, false) [])`
     const sliceable = (options: readonly unknown[]): Sliceable =>
         sliceableOf(union(options as never))
     const one = (t: unknown, clause: Readonly<Record<string, unknown>>) =>
@@ -3064,7 +3069,7 @@ describe("the slice, against the model's `AltClause.admitsC`", () => {
             ],
         })
         expect(text).toContain(
-            '(AltClause.mk {"kind"} (fun k => (([], ⟨.string, NEFinset.of "a" ∅⟩) : Pin)))',
+            clauseAt('kind', 'Scoped.Term.literal GroundKind.string "a"'),
         )
         expect(text).toContain(
             '[[true, false],\n      [false, false]] := of_decide_eq_true kernel_rfl%',
@@ -3073,8 +3078,8 @@ describe("the slice, against the model's `AltClause.admitsC`", () => {
 
     /**
      * **A clause that no member fits extracts nothing, at the host and at the model.** The host
-     * keeps no member under a clause key that no member pins, and `AltClause.admitsC` admits no
-     * option there, so the row states an empty extraction.
+     * keeps no member under a clause key that no member pins, and `Closed.belowAt` puts no
+     * option below the clause there, so the row states an empty extraction.
      */
     it('states a clause that no member fits as an empty extraction at the host and the model', () => {
         const text = leanSlice({
@@ -3114,7 +3119,7 @@ describe("the slice, against the model's `AltClause.admitsC`", () => {
      * **A slice that narrows an option itself has no row.** Where the clause pins a name that an
      * option declares `optional`, the host narrows the option: the name becomes required, because
      * the extracted values hold the name. The narrowed option is a term of its own, and the union
-     * has no such term. The model keeps whole options, and `litSubAt` reads required presence, so
+     * has no such term. The model keeps whole options, and `Closed.belowAt` reads required presence, so
      * under a clause on the optional name the model keeps no option and has no narrowed option to
      * keep. The host is right, as a codec: each value that it keeps holds the name. The row cannot
      * state the narrowing, so the emitter refuses the clause and gives the reason.
@@ -3159,7 +3164,7 @@ describe("the slice, against the model's `AltClause.admitsC`", () => {
             keys: ['kind'],
         })
         expect(text).toContain(
-            '(AltClause.mk {"kind"} (fun k => (([], ⟨.string, NEFinset.of "b" ∅⟩) : Pin)))',
+            clauseAt('kind', 'Scoped.Term.literal GroundKind.string "b"'),
         )
         expect(text).toContain(
             '[[true, false],\n      [false, true]] := of_decide_eq_true kernel_rfl%',
@@ -3178,15 +3183,13 @@ describe("the slice, against the model's `AltClause.admitsC`", () => {
         })
 
     /**
-     * **The adapter word is part of the pin.** `decimal('1')` admits the text `'1'`, and
+     * **The adapter is part of the clause.** `decimal('1')` admits the text `'1'`, and
      * `dynamoNumber(1)` admits the numeral, so each clause keeps only the member at its own form.
      */
     it('keeps a member pinned through `decimal` under a `decimal` clause alone', () => {
         const at = dynamoNumber(orThrow(DynamoNumber.from('1')))
         const text = rows(decimal('1'), [decimal('1'), at])
-        expect(text).toContain(
-            '(([(.decimalText, false)], ⟨.number, NEFinset.of (WFNumeral.of "1") ∅⟩) : Pin)',
-        )
+        expect(text).toContain(clauseAt('t', decimalAt('1')))
         // no member pins 't' at the form of `dynamoNumber`, so the host keeps no member there
         expect(text).toContain('[[true, false],\n      [false, false]] := ')
     })
@@ -3199,7 +3202,10 @@ describe("the slice, against the model's `AltClause.admitsC`", () => {
         })
         const text = rows(adapter, [string('a'), adapter])
         expect(text).toContain(
-            '(([(.caller 0, false)], ⟨.string, NEFinset.of "a" ∅⟩) : Pin)',
+            clauseAt(
+                't',
+                '(Scoped.Term.held false (Scoped.Graph.Term.literal GroundKind.string "a") (Scoped.Graph.Term.string) (.caller 0, false) [])',
+            ),
         )
         expect(text).toContain('[[false, false],\n      [true, false]] := ')
     })
@@ -3227,15 +3233,18 @@ describe("the slice, against the model's `AltClause.admitsC`", () => {
             string('b', 'z'),
         ])
         expect(text).toContain(
-            '(([], ⟨.string, NEFinset.of "a" {"b", "c"}⟩) : Pin)',
+            clauseAt(
+                't',
+                'Scoped.Term.union [Scoped.Term.literal GroundKind.string "a", Scoped.Term.literal GroundKind.string "b", Scoped.Term.literal GroundKind.string "c"]',
+            ),
         )
         expect(text).toContain(
             '[[false, false],\n      [true, false],\n      [false, true]] := ',
         )
     })
 
-    /** **A dissection tag behind `decimal` keys its member under the word of `decimal`.** */
-    it('states the tag of a dissection behind `decimal` under the word of `decimal`', () => {
+    /** **A dissection tag behind `decimal` keys its member under the adapter of `decimal`.** */
+    it('states the tag of a dissection behind `decimal` under the adapter of `decimal`', () => {
         const codec = sliceableOf(
             discriminatedUnion('kind', [
                 object({ kind: decimal('1'), x: string }),
@@ -3248,17 +3257,15 @@ describe("the slice, against the model's `AltClause.admitsC`", () => {
             clauses: [],
             keys: ['kind'],
         })
-        expect(text).toContain(
-            '(([(.decimalText, false)], ⟨.number, NEFinset.of (WFNumeral.of "2") ∅⟩) : Pin)',
-        )
+        expect(text).toContain(clauseAt('kind', decimalAt('2')))
         expect(text).toContain('[[true, false],\n      [false, true]] := ')
     })
 
     /**
-     * **The pin of a tag reads through a `ref`**, as `pinOfG` reads the node of a term. A tag that is a
-     * `ref` to `decimal` goes through the word of `decimal`, and not through the empty word of a literal.
+     * **The pin of a tag reads through a `ref`**, as the order reads the node of a term. A tag that is a
+     * `ref` to `decimal` states the adapter of `decimal`, and not the stored literal alone.
      */
-    it('states the tag of a dissection that is a `ref` to `decimal` under the word of `decimal`', () => {
+    it('states the tag of a dissection that is a `ref` to `decimal` under the adapter of `decimal`', () => {
         const names = scope({
             One: decimal('1'),
             Two: decimal('2'),
@@ -3274,9 +3281,7 @@ describe("the slice, against the model's `AltClause.admitsC`", () => {
             clauses: [],
             keys: ['kind'],
         })
-        expect(text).toContain(
-            '(([(.decimalText, false)], ⟨.number, NEFinset.of (WFNumeral.of "2") ∅⟩) : Pin)',
-        )
+        expect(text).toContain(clauseAt('kind', decimalAt('2')))
     })
 
     /** **The model names no float adapter**, so a clause at the `number` form has no pin to state. */
@@ -3289,8 +3294,40 @@ describe("the slice, against the model's `AltClause.admitsC`", () => {
 
     it('emits a module that imports the slice', () => {
         expect(leanSliceModule([])).toContain(
-            'import Calculus.Dynamo.Analysis.ScopeSlice',
+            'import Calculus.Dynamo.Analysis.ScopeBelow',
         )
+    })
+
+    /**
+     * **Each distinct clause is one `def`**, so the kernel elaborates the clause one time. A `def`
+     * binds no predicate of the caller, so a clause that reads a predicate prints in its theorem.
+     */
+    it('shares one `def` between two unions with one clause, and none for a predicate of the caller', () => {
+        const module = (pin: () => unknown): string =>
+            leanSliceModule(
+                ['one', 'two'].map((name) => ({
+                    name,
+                    codec: sliceable([
+                        object({ t: string('a') }),
+                        object({ t: string('z') }),
+                    ]),
+                    clauses: [{ t: erase(pin()) }],
+                })),
+            )
+        const defs = (text: string) => text.match(/^def clause\d+ /gm) ?? []
+        const plain = module(() => string('a'))
+        expect(defs(plain)).toEqual(['def clause0 '])
+        expect(plain.match(/\(\[clause0\] : List Closed\)/g)).toHaveLength(2)
+        const short = (v: string): v is string => v.length < 9
+        const outer = refine(string, short)
+        const reading = module(() =>
+            held(string('a'), outer, {
+                encode: () => 'a',
+                decode: () => '1',
+            } as never),
+        )
+        expect(defs(reading)).toEqual([])
+        expect(reading).toContain('theorem one (')
     })
 })
 

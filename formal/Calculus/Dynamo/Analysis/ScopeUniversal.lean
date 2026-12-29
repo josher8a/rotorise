@@ -1,5 +1,5 @@
 import Calculus.Dynamo.Lang.ScopeHeldFree
-import Calculus.Dynamo.Analysis.ScopeSlice
+import Calculus.Dynamo.Analysis.ScopeDisjoint
 
 /-!
 # `opaque` is the universal sum, over closed codecs

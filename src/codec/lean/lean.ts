@@ -47,7 +47,6 @@ import {
 } from '../scoped'
 import { atResult, frontierOf, narrow, narrowResult } from '../scopePath'
 import type {
-    Alternatives,
     Body,
     Itemable,
     Literal,
@@ -1913,7 +1912,7 @@ export const sliceableOf = (codec: AnyCodec): Sliceable => ({
     drop: (pattern) => drop(codec, pattern),
 })
 
-/** The clauses of `src/`'s `extract`, against `AltClause.admitsC`. */
+/** The clauses of `src/`'s `extract`, against `Closed.belowAt` at the host. */
 export type SliceCase = {
     /** A Lean identifier; anything else is sanitized, because a bad name loses the whole file. */
     readonly name: string
@@ -1933,34 +1932,17 @@ type SliceRow = {
     readonly keeps: readonly boolean[]
 }
 
-type ClauseEntry = readonly [string, string, Alternatives]
-
-/** The adapter word that `Calculus.pinOfG` reads: `[]` for a literal, else the generator of `held`. A `ref` reads through `storedPin`. */
-const leanWord = (t: Term, bound: Bound): string => {
-    const { held } = storedPin(t)
-    return held === undefined
-        ? '[]'
-        : `[(${leanGenerator(held, bound.adapters)}, false)]`
-}
-
-const leanClause = (entries: readonly ClauseEntry[], at: string): string =>
-    `(AltClause.mk ${leanFinset(entries.map(([name]) => name))} (${leanKeyFunction(
-        entries.map(([name, word, alts]) => [
-            leanString(name),
-            `((${word}, ⟨.${alts.base}, ${leanNonEmptySet(
-                alts.ls.map((one) => leanAlternative(alts.base, one)),
-                at,
-            )}⟩) : Pin)`,
-        ]),
-    )}))`
+/** A clause is the pattern that `extract` opens, as a closed codec. */
+const leanClause = (pattern: AnyCodec, bound: Bound, at: string): string =>
+    closedPrint(clauseOf(pattern), at, bound).text
 
 const keptBy = (
     codec: Sliceable,
     options: readonly Term[],
-    clause: Readonly<Record<string, AnyCodec>>,
+    pattern: AnyCodec,
     at: string,
 ): Omit<SliceRow, 'clause'> => {
-    const def = defOf(codec.extract(object(clause)))
+    const def = defOf(codec.extract(pattern))
     if (def.kind === 'field') throw new Error(`${at}: a slice returned a field`)
     const kept = def.kind === 'never' ? [] : optionsOf(def)
     if (kept.some((t) => !options.includes(t))) {
@@ -1979,21 +1961,15 @@ const sliceRow = (
     bound: Bound,
     at: string,
 ): SliceRow => {
-    const entries = Object.entries(clause).map(([key, value]): ClauseEntry => {
+    for (const value of Object.values(clause)) {
         const def = defOf(value)
-        const form = def.kind === 'field' ? undefined : clauseForm(def)
-        if (def.kind === 'field' || form === undefined) {
-            return refuse(
-                at,
-                `the clause at '${key}' is no literal codec: \`src/\` refuses the clause, and \`AltClause\` has no clause to state`,
-            )
-        }
-        if (form.form === 'number') refuse(at, numberForm)
-        return [key, leanWord(def, bound), form.alts]
-    })
+        if (def.kind !== 'field' && clauseForm(def)?.form === 'number')
+            refuse(at, numberForm)
+    }
+    const pattern = object(clause)
     return {
-        clause: leanClause(entries, at),
-        ...keptBy(codec, options, clause, at),
+        clause: leanClause(pattern, bound, at),
+        ...keptBy(codec, options, pattern, at),
     }
 }
 
@@ -2004,6 +1980,7 @@ const assignmentRows = (
     bound: Bound,
     at: string,
 ): readonly SliceRow[] => {
+    if (keys.length === 0) return []
     const assigned = options.map((t, i) => {
         if (t.kind !== 'object') {
             return refuse(
@@ -2019,7 +1996,7 @@ const assignmentRows = (
             )
         }
         // After `assignmentOf`, each tag is a `req` field that stores one alternative.
-        const entryAt = (key: string): ClauseEntry => {
+        const entryAt = (key: string) => {
             const field = own(t.body.fields, key)
             const alts = field && storedAlternatives(field.def)
             if (field === undefined || alts === undefined) {
@@ -2030,17 +2007,23 @@ const assignmentRows = (
             if (clauseForm(field.def)?.form === 'number') {
                 refuse(`${at}.option${i}`, numberForm)
             }
-            return [key, leanWord(field.def, bound), alts]
+            // The predicate of a refined tag is no part of the assignment, so the clause states the pin.
+            const { held, under } = storedPin(field.def)
+            return { key, base: alts.base, pin: codecOfTerm(held ?? under) }
         }
         return keys.map((key) => [entryAt(key), tags[key]] as const)
     })
     return assigned.flatMap((mine, i) =>
         mine.map(([entry, tag], k) => ({
-            clause: leanClause([entry], `${at}.option${i}`),
+            clause: leanClause(
+                object({ [entry.key]: entry.pin }),
+                bound,
+                `${at}.option${i}`,
+            ),
             keeps: assigned.map((other) => {
                 // Each side maps over `keys`, so `other[k]` exists. The checker types an index read as `undefined` (TS2488).
-                const [[, , alts], t] = other[k] as (typeof other)[number]
-                return alts.base === entry[2].base && t === tag
+                const [{ base }, t] = other[k] as (typeof other)[number]
+                return base === entry.base && t === tag
             }),
         })),
     )
@@ -2049,8 +2032,8 @@ const assignmentRows = (
 /** One Lean `theorem` per union, so the file prints each option one time. A caller's function is a variable of the theorem. */
 export const leanSlice = (
     { name, codec, clauses, keys = [] }: SliceCase,
-    /** The name of a `def` that holds the clause list, where the module shares the list. */
-    named?: (list: string) => string,
+    /** The name of a `def` that holds the clause, where the module shares the clause. */
+    named: (clause: string) => string = (clause) => clause,
 ): string => {
     const def = defOf(codec)
     if (def.kind === 'field' || def.kind !== 'union') {
@@ -2077,17 +2060,21 @@ export const leanSlice = (
         ),
         ...assignmentRows(options, keys, bound, name),
     ]
+    // A `def` binds no predicate of the caller. The options print later, so the map holds the predicates of the clauses.
+    const shared = bound.closures.size === 0
+    const clauseList = rows
+        .map(({ clause }) => (shared ? named(clause) : clause))
+        .join(',\n      ')
     const printed = options.map(
         (t, i) => closedPrint(t, `${name}.option${i}`, bound).text,
     )
     const binders = leanBinders(bound)
-    const list = `[${rows.map((row) => row.clause).join(',\n      ')}]`
     return [
         `/-- \`${name}\` — the options \`src/\` keeps under each clause -/`,
         `theorem ${leanIdent(name)}${binders === '' ? '' : ` ${binders}`} :`,
-        `    ${named === undefined ? list : named(list)}.map`,
+        `    ([${clauseList}] : List Closed).map`,
         `      (fun c => let os := [${printed.map((t) => `(${t})`).join(',\n        ')}]`,
-        '        os.map c.admitsC) =',
+        '        os.map (fun x => x.belowAt .host c)) =',
         `    [${rows.map((row) => `[${row.keeps.join(', ')}]`).join(',\n      ')}] := ${closing(binders)}`,
     ].join('\n')
 }
@@ -2751,23 +2738,18 @@ export const leanPath = (
 
 /** The imports of a slice module. A path module imports `Calculus.Bridge.ScopePaths` too. */
 const sliceImports = `import Calculus.Bridge.Vectors
-import Calculus.Dynamo.Analysis.ScopeSlice
+import Calculus.Dynamo.Analysis.ScopeBelow
 import Calculus.Dynamo.Lang.Store`
 
 /** Generated at gate time and elaborated, never committed. */
 export const leanSliceModule = (slices: readonly SliceCase[]): string => {
-    // One clause list is one `def`, so the file prints each list once.
-    const lists = new Map<string, string>()
-    const named = (list: string): string => {
-        const known = lists.get(list)
-        if (known !== undefined) return known
-        const made = `clauses${lists.size}`
-        lists.set(list, made)
-        return made
-    }
-    const theorems = slices.map((slice) => leanSlice(slice, named))
-    const defs = [...lists].map(
-        ([list, name]) => `def ${name} : List AltClause := ${list}`,
+    // One clause is one `def`, so the file prints each clause once.
+    const clauses = new Map<string, string>()
+    const theorems = slices.map((slice) =>
+        leanSlice(slice, (clause) => boundName(clauses, clause, 'clause')),
+    )
+    const defs = [...clauses].map(
+        ([clause, name]) => `def ${name} : Closed := ${clause}`,
     )
     return leanModule(`${sliceImports}
 
@@ -2777,8 +2759,9 @@ export const leanSliceModule = (slices: readonly SliceCase[]): string => {
 **Generated — do not edit.** One theorem per union. Each row is a clause: the options that \`src/\`
 keeps under it. \`extract\` gives the verdict of a clause of the caller, and \`assignmentOf\` gives
 the verdict of a clause at the tag of a dissection's option. Each option is a closed codec of its
-own. The theorem states that \`Calculus.AltClause.admitsC\` gives the same verdict at each option.
-Each distinct clause list is one \`def\`, which each theorem with that list reads.
+own, and a clause is the closed codec of the pattern that \`extract\` opens. The theorem states that
+\`Calculus.Closed.belowAt\` at the host gives the same verdict at each option. Each distinct clause
+is one \`def\`, which each theorem with that clause reads.
 -/
 
 /-! The emitted key function is total on a membership subtype, so a one-name clause binds a \`k\`

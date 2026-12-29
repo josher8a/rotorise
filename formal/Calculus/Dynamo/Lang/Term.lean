@@ -201,7 +201,5 @@ def dynTableA : Alg.Table dynSyn.op := fun g => nomatch g
 
 /-- A table of the DynamoDB adapters: the two functions of each generator. -/
 abbrev Table := Alg.Table dynSyn
-/-- An adapter word of DynamoDB. -/
-abbrev Word := Alg.Word dynSyn
 
 end Calculus

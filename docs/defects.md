@@ -238,7 +238,7 @@ only. No test pins the triple above.
 
 **Observation.** Where a clause pins a name that an option declares `optional`, `extract(...)` returns
 the option with the name required. The result is a term that the union does not hold. The model
-keeps whole options, and `AltClause.admitsC` reads required presence, so no row states the result.
+keeps whole options, and `Closed.belowAt` reads required presence, so no row states the result.
 The host is right as a codec, because each value that it keeps holds the name.
 
 **Effect.** `leanSlice(...)` refuses the clause with the reason "the slice narrows an option itself".

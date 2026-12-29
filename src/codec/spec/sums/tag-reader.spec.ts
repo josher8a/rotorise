@@ -1,7 +1,7 @@
 /**
  * A tag has one stored literal, and one reader finds it through the wrappers of the field.
  *
- * The reader is the model's `pinOfG` with the `ref` indirection: it passes each `refine`, then one
+ * The reader is `storedPin`: it passes each `ref` and each `refine`, then one
  * `held`, and the term under that `held` pins the stored literal. The variant lookup, the decision
  * of a constant and the type of the tag table each read the tag by it.
  */

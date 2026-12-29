@@ -71,7 +71,6 @@ import Calculus.Dynamo.Analysis.ScopeCompatWitness
 import Calculus.Dynamo.Analysis.ScopeOrthogonality
 import Calculus.Dynamo.Analysis.ScopeSeparation
 import Calculus.Dynamo.Analysis.ScopePath
-import Calculus.Dynamo.Analysis.ScopeSlice
 import Calculus.Dynamo.Analysis.ScopeUniversal
 import Calculus.Dynamo.Analysis.ScopeConfluence
 import Calculus.Dynamo.Analysis.ScopeDisjointWitness

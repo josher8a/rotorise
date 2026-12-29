@@ -449,9 +449,9 @@ describe('a number tag that JS spells with an exponent', () => {
     })
 })
 
-describe('a tag read through a refinement and one adapter, as the model reads a pin', () => {
+describe('a tag read through a refinement and one adapter', () => {
     /**
-     * `Calculus.pinOfG` reads through each `refine`, then through one `held`. A refined tag stores the
+     * `storedPin` reads through each `refine`, then through one `held`. A refined tag stores the
      * literal under the refinement, so the lookup keys the option by that literal, and the refinement
      * refuses the values that the predicate refuses after the lookup.
      */

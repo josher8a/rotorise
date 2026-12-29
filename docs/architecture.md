@@ -259,7 +259,7 @@ a verdict.
 so a verdict at a primitive reduces without the codec. The read row of a closed codec,
 `Closed.AdmA`, is the domain of the read of its meaning.
 
-**The other analyses are DynamoDB tables.** `Separation`, `ScopeSlice` and the certificate read
+**The other analyses are DynamoDB tables.** `Separation` and the certificate read
 the constructors of the DynamoDB carriers. No generic form of them exists. Inside the DynamoDB layer the import graph is an almost-linear spine: `Domain`, then
 `Codec`, then the combinator algebra at the DynamoDB carriers as `Prisms`, `Products`, `Objects`,
 `Sums`, `Carriers`, `Lawful` and `Frontier`, and `Term`, then `Scope` and `ScopeSound`,
@@ -331,21 +331,11 @@ error but a silent "everything": the analysis stays sound and stops saying anyth
 | Companion | For the object | Why it is owed |
 | --- | --- | --- |
 | a denotation clause | the `obj` row of `TOp.run`, generic | the meaning must dispatch with no case split at the use site |
-| a spec projection | `Closed.spec` | a slice reads an object option's names and literals off the spec |
 | a premise carrier | `Scoped.Obligations`, at the object node | semantic side conditions are structural, not global |
 | an emitter clause | the object row of `src/codec/lean/lean.ts` | the bridge writes terms in this language, and a constructor it cannot spell breaks it |
 
-The denotation clause and the premise carrier are generic, and each universe inherits them. The
-spec projection is a DynamoDB table.
-
-The spec projection is owed only by a stratum that holds names. A policy answers to no name.
-Every other row is owed unconditionally.
-
-The spec projection separates a name's presence from what the name holds. The split is
-Rémy's, from the 1989 record and variant extension of ML. A field type carries presence
-beside the value type, so an analysis keeps exact negative information about a name.
-`litSubAt` reads both: the one current-schema presence fact, and the pin of a name: its
-adapter word and its set of alternatives. No reader reads a codec.
+The denotation clause and the premise carrier are generic, and each universe inherits them.
+Each row is owed unconditionally.
 
 The emitter clause is owed for the same reason as the rest: the bridge is part of the
 correspondence, and a stratum whose shape the emitter cannot spell produces committed vector
@@ -560,8 +550,8 @@ The precondition of a read is the stored admission, and the stored view admits e
 attribute that its term admits (`views_apart` at the dual). The decision reads a raw `held` as
 disjoint from the bottom alone, so a tag behind an adapter separates only under the stored view. At
 each orientation, on a datum that the view of the clause admits, the narrowed options read what the
-options read, and a dropped option reads nothing that the view of the clause reads. The slice of a certified union (`AltClause.extractC`) keeps fewer options: the
-options that the clause describes.
+options read, and a dropped option reads nothing that the view of the clause reads. The extraction of a certified union keeps fewer options: the
+options that `Closed.belowAt` at the host puts below the clause.
 
 **The host takes the clause as a codec.** `extract(codec, pattern)` keeps the options of the codec
 that fit the pattern, and `exclude(codec, pattern)` keeps the rest. `drop(codec, pattern)` keeps
@@ -631,7 +621,7 @@ the open block of the option fits
 the open block of the pattern. At the absent row, a required slot fits every slot, an
 `undefinable(...)` slot fits an `optional` slot, an `optional` slot and an undeclared name of a
 closed option fit only an `optional` slot. A `fill(...)` slot always gives a value, so the
-slot fits as a required slot, as the model's `AltClause.admitsC` reads a fill. A name that the
+slot fits as a required slot, as `Closed.belowAt_host_fill_required` states. A name that the
 pattern leaves to an `opaque` block fits every slot. A list with fixed positions fits a list pattern
 with the same positions where each position fits. A list fits a list of one element where each
 position fits that element. An array declares no position, because its length is a run-time fact, so
@@ -1473,7 +1463,6 @@ refusal is the record, and it is the shape every gap of this kind takes.
 required discriminator. A caller that accepts an old input extends the whole union's codec with
 one alternate reader (`Codec.extendRead`). The alternate reader owns that migration after core
 selection refuses.
-`Closed.spec` contains no migration field.
 
 **A former reads the node that a reference names.** A reference and its target are one node of
 the term graph, so each host rule that inspects an argument reads the node at the end of the chain

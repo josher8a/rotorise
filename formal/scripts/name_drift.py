@@ -455,7 +455,7 @@ def dangling_paths(paths, full, base):
 # citation without backticks, in a comment and in an emitted string alike. A TypeScript `'` closes a
 # string, so the tokenizer here is narrower than `IDENT`.
 MODEL_CITATION = re.compile(r"\bCalculus(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
-# `src/` also cites a model name without the prefix, in backticks: `Term.list`, `Closed.spec`. A
+# `src/` also cites a model name without the prefix, in backticks: `Term.list`, `Closed.meaning`. A
 # backticked dotted name is a model citation when its head is a namespace that the code uses, as
 # `Term` is in `Term.list`. The head set comes from the code, so a new namespace needs no entry.
 # The rule reads only a dotted name: a single word such as `encode` names a host function as often
