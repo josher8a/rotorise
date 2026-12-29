@@ -7,29 +7,17 @@ import Calculus.Lang.ScopeFuel
 over the fragment of free constructors: where `disjoint` answers `false`, the two meanings share a
 datum (`disjoint_exact`). The universe supplies the dual of its laws (`WLaws`): two primitives that
 the leaf does not keep apart share a datum. The meaning says which primitives a set holds (`setOk`),
-and two sets over elements that share a datum share the one-element set (`set_wit`).
+and two nodes whose positions share data share a datum (`run_shares`).
 
 `decO_complete` is the core: over the fragment, the walk whose empty fuel answers `true` answers
 `false` only where the two terms share a datum. The proof is an induction on the fuel and then on
-the left term, with one case for each former. A list builds the datum at one common length from
-the row, an object builds a map from the names that one side requires, and a set builds a one
-element set from the datum of the elements. `decO_fuel_imp_decG` closes the gap to `disjoint`: the
+the left term, with one case for the formers and the primitives. In `run_shares`, a list builds the
+datum at one common length from the row, an object builds a map from the names that one side requires,
+and a set builds a one element set from the datum of the elements. `decO_fuel_imp_decG` closes the gap to `disjoint`: the
 fuel of `disjoint` is enough for the walk that reads an empty fuel as `true`.
 -/
 
 namespace Calculus.Alg.Scoped
-
-section RowsFalse
-
-/-- **Where the list row answers `false`**, some common length has two rows with no disjoint
-    position. -/
-theorem listRowG_false {X : Type} {fpre fsuf : List (X → Bool)} {fsp : Option (X → Bool)}
-    {pre₂ suf₂ : List X} {sp₂ : Option X}
-    (h : listRowG fpre fsp fsuf pre₂ sp₂ suf₂ = false) :
-    ∃ n fs us, rowOfG fpre fsp fsuf n = some fs ∧ rowOfG pre₂ sp₂ suf₂ n = some us ∧
-      anyZipG fs us = false := alignedAll_false h
-
-end RowsFalse
 
 section Frag
 variable {S : Syn} [Sem S] [Leaf S.sig]
@@ -77,12 +65,7 @@ variable {S : Syn} [Sem S] [Leaf S.sig] {τ : (s : Bool) → TableAt S.sig s} {o
 /-- **Two terms share a datum**: one datum is accepted by the meanings of both. -/
 def Wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (o : Orient) (x : Graph S.sig NL)
     (y : Graph S.sig NR) : Prop :=
-  ∃ v, ((mng τ dL x).f o v).isSome = true ∧ ((mng τ dR y).f o v).isSome = true
-
-/-- The terms that a family reads: a primitive and the three formers. -/
-def isFormer {N : Nat} : Graph S.sig N → Bool
-  | .node (.prim _) _ | .node .set _ | .node (.list _ _ _) _ | .node (.obj _ _ _) _ => true
-  | _ => false
+  Share o (mng τ dL x) (mng τ dR y)
 
 omit [Leaf S.sig] in
 /-- A union accepts what one option accepts. -/
@@ -98,8 +81,8 @@ theorem rightC_wit {NR : Nat} (dR : GSys τ NR) (P : Mean.V (B := S.sig) → Pro
     (restart fam : Graph S.sig NR → Bool)
     (hr : ∀ j, restart (dR.sys j) = false →
       ∃ v, P v ∧ ((mng τ dR (.leaf j)).f o v).isSome = true)
-    (hf : ∀ y, Frag y = true → isFormer y = true → fam y = false →
-      ∃ v, P v ∧ ((mng τ dR y).f o v).isSome = true) :
+    (hf : ∀ op b, (TOp.cls op).isSome = true → Frag (.node op b) = true → fam (.node op b) = false →
+      ∃ v, P v ∧ ((mng τ dR (.node op b)).f o v).isSome = true) :
     ∀ y, Frag y = true → rightC dR.sys restart fam y = false →
       ∃ v, P v ∧ ((mng τ dR y).f o v).isSome = true := by
   intro y
@@ -119,10 +102,7 @@ theorem rightC_wit {NR : Nat} (dR : GSys τ NR) (P : Mean.V (B := S.sig) → Pro
       obtain ⟨p, -, hp⟩ := all_false h.2
       obtain ⟨v, h1, h2⟩ := ih p (List.all_eq_true.mp hF p (List.mem_finRange p)) hp
       exact ⟨v, h1, union_of dR p h2⟩
-    | prim g => exact hf _ hF rfl h
-    | set => exact hf _ hF rfl h
-    | list _ _ _ => exact hf _ hF rfl h
-    | obj _ _ _ => exact hf _ hF rfl h
+    | prim _ | set | list _ _ _ | obj _ _ _ => exact hf _ _ rfl hF h
     | opaq => exact nomatch hF
     | held _ _ _ => exact nomatch hF
     | legacy => exact nomatch hF
@@ -165,69 +145,6 @@ theorem elemFrag_keeps {N : Nat} (d : GSys τ N) {L : SetF (Mean.V (B := S.sig))
       obtain ⟨p, rfl⟩ := List.mem_ofFn.mp (List.mem_of_find?_eq_some hc)
       exact ih p (List.all_eq_true.mp h p (List.mem_finRange p)) u v hr
     | _ => simp [elemFrag] at h
-
-omit [Leaf S.sig] in
-/-- The meaning of a set node is the lift of the meaning of its element. -/
-theorem mng_set {N : Nat} (d : GSys τ N)
-    {L : SetF (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d}
-    (hs : Mean.set (B := S.sig) = some L) (a : (TOp.set (B := S.sig)).Pos → Graph S.sig N) :
-    mng τ d (.node .set a) = L.lift (mng τ d (a ())) := by
-  have e : mng τ d (.node .set a) = TOp.run τ .set (fun p => mng τ d (a p)) := rfl
-  rw [e]
-  simp only [TOp.run, hs]
-
-omit [Leaf S.sig] in
-/-- **Two set nodes share a datum** where their elements share one: the set of that one element. -/
-theorem set_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR)
-    {L : SetF (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d}
-    (hL : Mean.set (B := S.sig) = some L) (a : (TOp.set (B := S.sig)).Pos → Graph S.sig NL)
-    (b : (TOp.set (B := S.sig)).Pos → Graph S.sig NR)
-    (ha : elemFrag (a ()) = true) (hb : elemFrag (b ()) = true)
-    (hw : Wit dL dR o (a ()) (b ())) : Wit dL dR o (.node .set a) (.node .set b) := by
-  obtain ⟨u, h1, h2⟩ := hw
-  have ka := elemFrag_keeps (o := o) dL hL _ ha
-  have kb := elemFrag_keeps (o := o) dR hL _ hb
-  obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h1
-  obtain ⟨m, hm⟩ := (ka u v hv).2
-  obtain ⟨X, hX⟩ := L.unit hm
-  refine ⟨X, ?_, ?_⟩
-  · rw [mng_set dL hL]
-    exact (runSet_answers L fun u v h => (ka u v h).1).2 ⟨⟨u, (hX u).2 rfl⟩, fun x hx => (hX x).1 hx ▸ h1⟩
-  · rw [mng_set dR hL]
-    exact (runSet_answers L fun u v h => (kb u v h).1).2 ⟨⟨u, (hX u).2 rfl⟩, fun x hx => (hX x).1 hx ▸ h2⟩
-
-omit [Leaf S.sig] in
-/-- **Aligned witnesses are one list of data.** -/
-theorem forall₂_wit {NL NR : Nat} {dL : GSys τ NL} {dR : GSys τ NR} {rowL : List (Graph S.sig NL)}
-    {rowU : List (Graph S.sig NR)} (h : List.Forall₂ (Wit dL dR o) rowL rowU) :
-    ∃ xs : List (Mean.V (B := S.sig)),
-      List.Forall₂ (fun t x => ((mng τ dL t).f o x).isSome = true) rowL xs ∧
-      List.Forall₂ (fun u x => ((mng τ dR u).f o x).isSome = true) rowU xs := by
-  induction h with
-  | nil => exact ⟨[], .nil, .nil⟩
-  | cons hw _ ih =>
-    obtain ⟨v, h1, h2⟩ := hw
-    obtain ⟨xs, a, b⟩ := ih
-    exact ⟨v :: xs, .cons h1 a, .cons h2 b⟩
-
-omit [Leaf S.sig] in
-/-- **Two list nodes share a datum** where one common length has two rows of aligned shared
-    data. -/
-theorem list_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR)
-    {L : ListA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d}
-    (hL : Mean.list (B := S.sig) = some L) {n m n' m' : Nat} {s s' : Fin 2}
-    (a : (TOp.list n s m (B := S.sig)).Pos → Graph S.sig NL)
-    (b : (TOp.list n' s' m' (B := S.sig)).Pos → Graph S.sig NR) {len : Nat}
-    {rowL : List (Graph S.sig NL)} {rowU : List (Graph S.sig NR)}
-    (hl : rowOfG (listParts a).1 (listParts a).2.1 (listParts a).2.2 len = some rowL)
-    (hu : rowOfG (listParts b).1 (listParts b).2.1 (listParts b).2.2 len = some rowU)
-    (hw : List.Forall₂ (Wit dL dR o) rowL rowU) :
-    Wit dL dR o (.node (.list n s m) a) (.node (.list n' s' m') b) := by
-  obtain ⟨xs, h1, h2⟩ := forall₂_wit hw
-  obtain rfl : xs.length = len := h1.length_eq.symm.trans (rowOfG_length hl)
-  refine ⟨L.p.into xs, ?_, ?_⟩
-  · rw [mng_list]; simp only [TOp.run, hL]; exact (list_answers (mng τ dL) a).2 ⟨_, hl, h1⟩
-  · rw [mng_list]; simp only [TOp.run, hL]; exact (list_answers (mng τ dR) b).2 ⟨_, hu, h2⟩
 
 /-- A walk whose answer `false` has a datum. -/
 def Complete {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (o : Orient)
@@ -293,100 +210,113 @@ theorem pairX_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR)
     | node op b => exact ih _ hu h
   | node op a => exact ih _ hu h
 
+
+variable (o) in
+/-- **The premise of the converse** at a former or a primitive: the universe has the former, a set
+    reads elements that keep their member and have a set, and an object has no fill. -/
+def TOp.Exact : (op : TOp S.sig) → (op.Pos → Mean.C S.sig) → Prop
+  | .prim _, _ => True
+  | .set, a => ∃ L, Mean.set (B := S.sig) = some L ∧ ∀ u v, (a ()).f o u = some v →
+      Mean.mem v = Mean.mem u ∧ ∃ m, L.member (Mean.mem u) = some m
+  | .list _ _ _, _ => (Mean.list (B := S.sig)).isSome = true
+  | .obj _ md _, _ => (Mean.map (B := S.sig)).isSome = true ∧ ∀ x, md x = .req ∨ md x = .opt
+  | _, _ => False
+
 omit [Leaf S.sig] in
-/-- The fragment term of the slot that an object node gives one name. -/
-theorem frag_slotAtG {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig} {w : Fin 2}
-    {a : (TOp.obj fs md w (B := S.sig)).Pos → Graph S.sig N}
-    (ha : ∀ q, Frag (a q) = true) (n : String) :
-    Frag (slotAtG (md := md) a n).2 = true := by
-  unfold slotAtG
+/-- An object with no fill accepts the absence of each name that it does not require. -/
+theorem absent_opt {F : MapA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d}
+    {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig} {t : Fin 2} {k : String}
+    (hmd : ∀ x, md x = .req ∨ md x = .opt) (h : reqS md k = false) :
+    (objShape F fs md t).absent o k = some none := by
+  simp only [reqS] at h
+  simp only [objShape]
   split
-  · exact ha _
-  · match w, a, ha with
-    | ⟨0, _⟩, _, _ => rfl
-    | ⟨1, _⟩, a, ha => exact ha _
-
-/-- Whether an object requires a name: the name is declared, and its slot requires it. -/
-def reqS {fs : Finset String} (md : {x // x ∈ fs} → SlotMode S.sig) (n : String) : Bool :=
-  if h : n ∈ fs then (md ⟨n, h⟩).isReq else false
-
-omit [Sem S] [Leaf S.sig] in
-/-- A name that an object requires is a name that the object declares. -/
-theorem mem_of_reqS {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig} {n : String}
-    (h : reqS md n = true) : n ∈ fs := by
-  unfold reqS at h
-  split at h
-  · assumption
-  · exact nomatch h
-
-omit [Sem S] [Leaf S.sig] in
-/-- A name that an object with no `fill` does not require has a slot that accepts absence. -/
-theorem absentOk_of_reqS {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig} {w : Fin 2}
-    (hmd : ∀ x, md x = .req ∨ md x = .opt) (a : (TOp.obj fs md w (B := S.sig)).Pos → Graph S.sig N)
-    {n : String} (h : reqS md n = false) : absentOkG o (slotAtG (md := md) a n).1 = true := by
-  unfold reqS at h
-  unfold slotAtG
-  split
-  · next hn =>
-    rw [dif_pos hn] at h
-    rcases hmd ⟨n, hn⟩ with e | e
+  · next hk =>
+    rw [dif_pos hk] at h
+    rcases hmd ⟨k, hk⟩ with e | e
     · rw [e] at h; exact nomatch h
-    · simp only [e]; rfl
+    · rw [e]; rfl
   · rfl
 
+/-- **Two nodes share a datum** where their positions share data. -/
+theorem run_shares (wl : WLaws S o) {op op' : TOp S.sig} {a : op.Pos → Mean.C S.sig}
+    {b : op'.Pos → Mean.C S.sig} (ha : TOp.Exact o op a) (hb : TOp.Exact o op' b)
+    (h : TOp.Shares op op' fun p q => Share o (a p) (b q)) : Share o (TOp.run τ op a) (TOp.run τ op' b) := by
+  cases op with
+  | prim g => cases op' with
+    | prim g' => exact wl.prim g g' h
+    | _ => exact h.elim
+  | set => cases op' with
+    | set =>
+      obtain ⟨u, h1, h2⟩ := h
+      obtain ⟨L, hL, ka⟩ := ha
+      obtain ⟨L', hL', kb⟩ := hb
+      cases hL.symm.trans hL'
+      obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h1
+      obtain ⟨m, hm⟩ := (ka u v hv).2
+      obtain ⟨X, hX⟩ := L.unit hm
+      refine ⟨X, ?_, ?_⟩ <;> simp only [TOp.run, hL]
+      · exact (runSet_answers L fun u v h => (ka u v h).1).2 ⟨⟨u, (hX u).2 rfl⟩, fun x hx => (hX x).1 hx ▸ h1⟩
+      · exact (runSet_answers L fun u v h => (kb u v h).1).2 ⟨⟨u, (hX u).2 rfl⟩, fun x hx => (hX x).1 hx ▸ h2⟩
+    | _ => exact h.elim
+  | list n t m => cases op' with
+    | list n' t' m' =>
+      obtain ⟨l, r, r', hr, hr', hF⟩ := h
+      obtain ⟨L, hL⟩ := Option.isSome_iff_exists.mp ha
+      obtain ⟨xs, h1, h2⟩ : ∃ xs : List (Mean.V (B := S.sig)),
+          List.Forall₂ (fun p x => ((a p).f o x).isSome = true) r xs ∧
+          List.Forall₂ (fun q x => ((b q).f o x).isSome = true) r' xs := by
+        clear hr hr'
+        induction hF with
+        | nil => exact ⟨[], .nil, .nil⟩
+        | cons hw _ ih => obtain ⟨v, e1, e2⟩ := hw; obtain ⟨xs, f1, f2⟩ := ih; exact ⟨v :: xs, .cons e1 f1, .cons e2 f2⟩
+      obtain rfl : xs.length = l := h1.length_eq.symm.trans (rowOfG_length hr)
+      refine ⟨L.p.into xs, ?_, ?_⟩ <;> simp only [TOp.run, hL]
+      · exact runList_answers.mpr ⟨r, hr, h1⟩
+      · exact runList_answers.mpr ⟨r', hr', h2⟩
+    | _ => exact h.elim
+  | obj fs md t => cases op' with
+    | obj fs' md' t' =>
+      obtain ⟨hF, hmd⟩ := ha
+      obtain ⟨-, hmd'⟩ := hb
+      obtain ⟨F, hF⟩ := Option.isSome_iff_exists.mp hF
+      obtain ⟨x, hx⟩ := MapOf.of_family (l := (keysOf fs ++ keysOf fs').filter fun k => reqS md k || reqS md' k)
+        (R := fun k u => (∃ p, objRow fs md t k = some p ∧ ((a p).f o u).isSome = true) ∧
+          ∃ q, objRow fs' md' t' k = some q ∧ ((b q).f o u).isSome = true) fun k hk => by
+          obtain ⟨p, q, hp, hq, u, h1, h2⟩ := h k (List.mem_filter.mp hk).2
+          exact ⟨u, ⟨p, hp, h1⟩, q, hq, h2⟩
+      have key : ∀ k, (∃ w, (objShape F fs md t).slot a o k (x.at k) w) ∧
+          ∃ w, (objShape F fs' md' t').slot b o k (x.at k) w := fun k => by
+        rcases hx k with ⟨u, e, ⟨p, hp, h1⟩, q, hq, h2⟩ | ⟨e, hk⟩ <;> rw [e]
+        · obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp h1
+          obtain ⟨v', hv'⟩ := Option.isSome_iff_exists.mp h2
+          exact ⟨⟨_, p, v, hp, hv, rfl⟩, _, q, v', hq, hv', rfl⟩
+        · have hK : (reqS md k || reqS md' k) = false := Bool.eq_false_iff.mpr fun hK => hk (List.mem_filter.mpr
+            ⟨List.mem_append.mpr ((Bool.or_eq_true_iff.mp hK).imp (mem_keysOf.mpr <| mem_of_reqS ·)
+              (mem_keysOf.mpr <| mem_of_reqS ·)), hK⟩)
+          obtain ⟨h1, h2⟩ := Bool.or_eq_false_iff.mp hK
+          exact ⟨⟨_, absent_opt hmd h1⟩, _, absent_opt hmd' h2⟩
+      refine ⟨F.p.into x, ?_, ?_⟩ <;> simp only [TOp.run, hF]
+      · exact runObj_answers.mpr fun k => (key k).1
+      · exact runObj_answers.mpr fun k => (key k).2
+    | _ => exact h.elim
+  | _ => exact ha.elim
+
 omit [Leaf S.sig] in
-/-- **Two object nodes share a datum** where the slots of the two nodes share a datum at each name
-    that one of the two requires. -/
-theorem obj_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR)
-    {F : MapA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d}
-    (hF : Mean.map (B := S.sig) = some F) {fs fs' : Finset String}
-    {md : {x // x ∈ fs} → SlotMode S.sig} {md' : {x // x ∈ fs'} → SlotMode S.sig} {w w' : Fin 2}
-    (a : (TOp.obj fs md w (B := S.sig)).Pos → Graph S.sig NL)
-    (b : (TOp.obj fs' md' w' (B := S.sig)).Pos → Graph S.sig NR)
-    (hmd : ∀ x, md x = .req ∨ md x = .opt) (hmd' : ∀ x, md' x = .req ∨ md' x = .opt)
-    (hW : ∀ n, (reqS md n || reqS md' n) = true →
-      Wit dL dR o (slotAtG (md := md) a n).2 (slotAtG (md := md') b n).2) :
-    Wit dL dR o (.node (.obj fs md w) a) (.node (.obj fs' md' w') b) := by
-  obtain ⟨x, hx⟩ := MapOf.of_family (l := (keysOf fs ++ keysOf fs').filter fun n => reqS md n || reqS md' n)
-    fun n hn => hW n (List.mem_filter.mp hn).2
-  have hp : ∀ n, slotAns (mng τ dL) o (slotAtG (md := md) a n) (x.at n) = true ∧
-      slotAns (mng τ dR) o (slotAtG (md := md') b n) (x.at n) = true := fun n => by
-    rcases hx n with ⟨v, e, h⟩ | ⟨e, h⟩ <;> rw [e]
-    · exact h
-    · have hK : (reqS md n || reqS md' n) = false := Bool.eq_false_iff.mpr fun hK => h (List.mem_filter.mpr
-        ⟨List.mem_append.mpr ((Bool.or_eq_true_iff.mp hK).imp (mem_keysOf.mpr <| mem_of_reqS ·)
-          (mem_keysOf.mpr <| mem_of_reqS ·)), hK⟩)
-      obtain ⟨h1, h2⟩ := Bool.or_eq_false_iff.mp hK
-      exact ⟨absentOk_of_reqS hmd a h1, absentOk_of_reqS hmd' b h2⟩
-  refine ⟨F.p.into x, ?_, ?_⟩
-  · show ((TOp.run τ (.obj fs md w) fun p => mng τ dL (a p)).f o _).isSome = true
-    simp only [TOp.run, hF]; exact (obj_answers (mng τ dL) (fun _ => rfl) a).2 fun n => (hp n).1
-  · show ((TOp.run τ (.obj fs' md' w') fun p => mng τ dR (b p)).f o _).isSome = true
-    simp only [TOp.run, hF]; exact (obj_answers (mng τ dR) (fun _ => rfl) b).2 fun n => (hp n).2
-
-omit [Sem S] [Leaf S.sig] in
-/-- **A block test that answers `false` reads a position of the block**, and an undeclared name has
-    that position as its slot. -/
-theorem blockX_slot {N M : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig}
-    (w : Fin 2) (a : (TOp.obj fs md w (B := S.sig)).Pos → Graph S.sig N) {n : String} (hn : n ∉ fs)
-    (T : Graph S.sig N → Graph S.sig M → Bool) (u : Graph S.sig M)
-    (h : blockX (md := md) w (fun p => T (a p)) u = false) :
-    ∃ q, a q = (slotAtG (md := md) a n).2 ∧ T (a q) u = false := by
-  match w, a, h with
-  | ⟨0, _⟩, _, h => exact nomatch h
-  | ⟨1, _⟩, a, h =>
-    refine ⟨.inr ⟨0, Nat.one_pos⟩, ?_, h⟩
-    unfold slotAtG; rw [dif_neg hn]
-
-/-- A relation between two lists, kept on the members of the lists. -/
-theorem forall₂_of_mem {X Y : Type} {R Q : X → Y → Prop} {l : List X} {l' : List Y}
-    (h : List.Forall₂ R l l') (hq : ∀ x y, x ∈ l → y ∈ l' → R x y → Q x y) : List.Forall₂ Q l l' := by
-  induction h with
-  | nil => exact .nil
-  | cons hr _ ih =>
-    exact .cons (hq _ _ List.mem_cons_self List.mem_cons_self hr)
-      (ih fun x y hx hy => hq x y (List.mem_cons_of_mem _ hx) (List.mem_cons_of_mem _ hy))
-
+/-- A former or a primitive of the fragment has the premise of the converse, and a fragment term at each
+    position. -/
+theorem frag_exact {N : Nat} (d : GSys τ N) {op : TOp S.sig} {a : op.Pos → Graph S.sig N}
+    (hc : op.cls.isSome = true) (h : Frag (.node op a) = true) :
+    TOp.Exact o op (fun p => mng τ d (a p)) ∧ ∀ p, Frag (a p) = true := by
+  cases op with
+  | prim _ => exact ⟨trivial, fun p => nomatch p⟩
+  | set =>
+    simp only [Frag, Bool.and_eq_true] at h
+    obtain ⟨L, hL⟩ := Option.isSome_iff_exists.mp h.1
+    exact ⟨⟨L, hL, elemFrag_keeps d hL _ h.2⟩, fun _ => frag_of_elemFrag _ h.2⟩
+  | list _ _ _ => exact frag_list h
+  | obj _ _ _ => obtain ⟨h1, h2, h3⟩ := frag_obj h; exact ⟨⟨h1, h2⟩, h3⟩
+  | _ => exact nomatch hc
 
 /-- **A row is complete** where the walk that it reads is complete. -/
 theorem row_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (wl : WLaws S o)
@@ -397,161 +327,28 @@ theorem row_wit {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) (wl : WLaws S 
       rowG dL.sys dR.sys prev A x y = false → Wit dL dR o x y := by
   intro x
   induction x with
-  | leaf j =>
-    intro _ y hy h
-    exact wit_leaf_left (hp A _ y (hL j) hy h)
+  | leaf j => exact fun _ y hy h => wit_leaf_left (hp A _ y (hL j) hy h)
   | node op a ih =>
     intro hx y hy h
-    -- the restart of a row that reads the right operand
-    have hrestart : ∀ j, prev A (.node op a) (dR.sys j) = false →
-        ∃ v, ((mng τ dL (.node op a)).f o v).isSome = true ∧
-          ((mng τ dR (.leaf j)).f o v).isSome = true := fun j hj =>
-      (wit_leaf_right (hp A _ _ hx (hR j) hj))
+    have former : op.cls.isSome = true → Wit dL dR o (.node op a) y := fun hc => by
+      replace h := ((goW_eq_rowT (rowSpecG dL.sys dR.sys) prev A (.node op a) y).trans
+        (rowT_former hc a _ _ y)).symm.trans h
+      refine rightC_wit dR _ _ _ (fun j hj => wit_leaf_right (hp A _ _ hx (hR j) hj)) ?_ y hy h
+      intro op' b hc' hy' hfam
+      obtain ⟨ha, hq⟩ := frag_exact (o := o) dL hc hx
+      obtain ⟨hb, hq'⟩ := frag_exact (o := o) dR hc' hy'
+      have hT := fun p u hu => pairX_wit dL dR hL hR prev hp A (a p) u hu (hq p) (ih p (hq p))
+      exact run_shares wl ha hb ((shares_of_famOf (fun p => Bool.not_eq_false _ ▸ fun e => by
+        obtain ⟨_, _, h⟩ := hT p Graph.never rfl e; exact nomatch h) hc hc' hfam).mono fun p q => hT p _ (hq' q))
     cases op with
     | never => exact nomatch h
-    | refine _ _ => exact nomatch hx
-    | opaq => exact nomatch hx
-    | held _ _ _ => exact nomatch hx
-    | legacy => exact nomatch hx
+    | refine _ _ | opaq | held _ _ _ | legacy => exact nomatch hx
     | union m =>
-      simp_rowG at h
       simp only [Frag] at hx
       obtain ⟨p, -, hp'⟩ := all_false h
       obtain ⟨v, h1, h2⟩ := ih p (List.all_eq_true.mp hx p (List.mem_finRange p)) y hy hp'
       exact ⟨v, union_of dL p h1, h2⟩
-    | prim g =>
-      simp_rowG at h
-      refine rightC_wit dR _ _ _ hrestart ?_ y hy h
-      intro y' _ hf hfam
-      cases y' with
-      | leaf _ => exact nomatch hf
-      | node op' b =>
-        cases op' with
-        | prim g' =>
-          obtain ⟨v, h1, h2⟩ := wl.prim g g' hfam
-          exact ⟨v, h1, h2⟩
-        | set => exact nomatch hfam
-        | list _ _ _ => exact nomatch hfam
-        | obj _ _ _ => exact nomatch hfam
-        | _ => exact nomatch hf
-    | set =>
-      simp_rowG at h
-      refine rightC_wit dR _ _ _ hrestart ?_ y hy h
-      intro y' hy' hf hfam
-      cases y' with
-      | leaf _ => exact nomatch hf
-      | node op' b =>
-        cases op' with
-        | set =>
-          simp only [Frag, Bool.and_eq_true] at hx hy'
-          simp only [famSetG] at hfam
-          have hf1 : Frag (a ()) = true := frag_of_elemFrag _ hx.2
-          have hf2 : Frag (b ()) = true := frag_of_elemFrag _ hy'.2
-          have hpair : rowG dL.sys dR.sys prev A (a ()) (b ()) = false := by
-            cases ha : a () with
-            | leaf _ => rw [ha] at hf1; exact absurd hx.2 (by rw [ha]; simp [elemFrag])
-            | node opa a' => rw [ha] at hfam; exact hfam
-          obtain ⟨u, hu1, hu2⟩ := ih () hf1 _ hf2 hpair
-          cases hs : Mean.set (B := S.sig) with
-          | none => rw [hs] at hx; exact nomatch hx.1
-          | some L =>
-            exact set_wit dL dR hs a b hx.2 hy'.2 ⟨u, hu1, hu2⟩
-        | prim _ => exact nomatch hfam
-        | list _ _ _ => exact nomatch hfam
-        | obj _ _ _ => exact nomatch hfam
-        | _ => exact nomatch hf
-    | list n s m =>
-      simp_rowG at h
-      obtain ⟨hLsome, hfq⟩ := frag_list hx
-      refine rightC_wit dR _ _ _ hrestart ?_ y hy h
-      intro y' hy' hf hfam
-      cases y' with
-      | leaf _ => exact nomatch hf
-      | node op' b =>
-        cases op' with
-        | list n' s' m' =>
-          obtain ⟨-, hgq⟩ := frag_list hy'
-          cases hl : Mean.list (B := S.sig) with
-          | none => rw [hl] at hLsome; exact nomatch hLsome
-          | some L =>
-            simp only [famListG] at hfam
-            have e := listPartsX_eq a (fun x => pairX (sL := dL.sys) (sR := dR.sys) prev A x
-              (rowG dL.sys dR.sys prev A x))
-            rw [e] at hfam
-            obtain ⟨len, fs, us, hfs, hus, hz⟩ := listRowG_false hfam
-            rw [rowOfG_map] at hfs
-            obtain ⟨rowL, hrowL, rfl⟩ := Option.map_eq_some_iff.mp hfs
-            have hlen : (rowL.map fun x => pairX (sL := dL.sys) (sR := dR.sys) prev A x
-                (rowG dL.sys dR.sys prev A x)).length = us.length := by
-              rw [List.length_map, rowOfG_length hrowL, rowOfG_length hus]
-            have hz' := List.forall₂_map_left_iff.mp ((anyZipG_false_iff hlen).mp hz)
-            have hW := forall₂_of_mem hz' fun t u ht hu hT => by
-              obtain ⟨q, rfl⟩ := listParts_mem a (rowOfG_mem hrowL t ht)
-              obtain ⟨q', rfl⟩ := listParts_mem b (rowOfG_mem hus u hu)
-              exact pairX_wit dL dR hL hR prev hp A _ _ (hgq q') (hfq q)
-                (fun y hy' hr => ih q (hfq q) y hy' hr) hT
-            exact list_wit dL dR hl a b hrowL hus hW
-        | prim _ => exact nomatch hfam
-        | set => exact nomatch hfam
-        | obj _ _ _ => exact nomatch hfam
-        | _ => exact nomatch hf
-    | obj fs md w =>
-      simp_rowG at h
-      obtain ⟨hMsome, hmd, hfq⟩ := frag_obj hx
-      refine rightC_wit dR _ _ _ hrestart ?_ y hy h
-      intro y' hy' hf hfam
-      cases y' with
-      | leaf _ => exact nomatch hf
-      | node op' b =>
-        cases op' with
-        | obj fs' md' w' =>
-          obtain ⟨-, hmd', hgq⟩ := frag_obj hy'
-          cases hM : Mean.map (B := S.sig) with
-          | none => rw [hM] at hMsome; exact nomatch hMsome
-          | some F =>
-            simp only [famObjG, Bool.or_eq_false_iff, List.any_eq_false] at hfam
-            refine obj_wit dL dR hM a b hmd hmd' ?_
-            intro n hK
-            rcases Decidable.em (n ∈ fs) with hn | hn
-            · have hg : ((md ⟨n, hn⟩).isReq ||
-                  (slotAtG (md := md') b n).1.isReq) = true := by
-                have hK' : (reqS md n || reqS md' n) = true := hK
-                simp only [reqS, dif_pos hn, Bool.or_eq_true] at hK' ⊢
-                rcases hK' with h1 | h1
-                · exact Or.inl h1
-                · rcases Decidable.em (n ∈ fs') with h' | h'
-                  · rw [dif_pos h'] at h1
-                    refine Or.inr ?_
-                    rw [slotAtG_mem b ⟨n, h'⟩]; exact h1
-                  · rw [dif_neg h'] at h1; exact nomatch h1
-              have hT := hfam.1 ⟨n, hn⟩ (keyPos_complete fs _)
-              simp only [Bool.and_eq_true, hg, true_and] at hT
-              have hT' : pairX (sL := dL.sys) (sR := dR.sys) prev A (a (.inl ⟨n, hn⟩))
-                  (rowG dL.sys dR.sys prev A (a (.inl ⟨n, hn⟩))) (slotAtG (md := md') b n).2 = false := by
-                simpa using hT
-              rw [slotAtG_mem a ⟨n, hn⟩]
-              exact pairX_wit dL dR hL hR prev hp A _ _ (frag_slotAtG hgq n) (hfq _)
-                (fun y hy' hr => ih _ (hfq _) y hy' hr) hT'
-            · have hK' : (reqS md n || reqS md' n) = true := hK
-              have h1 : reqS md n = false := by simp [reqS, hn]
-              rw [h1, Bool.false_or] at hK'
-              have h' := mem_of_reqS hK'
-              have hr : (md' ⟨n, h'⟩).isReq = true := by simpa [reqS, h'] using hK'
-              have hT := hfam.2 ⟨n, h'⟩ (keyPos_complete fs' _)
-              have hmw : blockX (md := md) w (fun p => pairX (sL := dL.sys) (sR := dR.sys) prev A (a p)
-                  (rowG dL.sys dR.sys prev A (a p))) (b (.inl ⟨n, h'⟩)) = false := by
-                simp only [hr, hn, Bool.and_eq_true, decide_false, Bool.not_false, true_and] at hT
-                simpa using hT
-              obtain ⟨q, hq, hqT⟩ := blockX_slot w a hn
-                (fun x => pairX (sL := dL.sys) (sR := dR.sys) prev A x (rowG dL.sys dR.sys prev A x))
-                _ hmw
-              rw [slotAtG_mem b ⟨n, h'⟩, ← hq]
-              exact pairX_wit dL dR hL hR prev hp A _ _ (hgq _) (hfq q)
-                (fun y hy' hr => ih q (hfq q) y hy' hr) hqT
-        | prim _ => exact nomatch hfam
-        | set => exact nomatch hfam
-        | list _ _ _ => exact nomatch hfam
-        | _ => exact nomatch hf
+    | prim _ | set | list _ _ _ | obj _ _ _ => exact former rfl
 
 
 /-- **Completeness of the optimistic walk**: over the fragment, an answer `false` at any fuel and

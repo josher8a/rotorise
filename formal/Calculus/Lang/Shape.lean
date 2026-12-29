@@ -193,12 +193,17 @@ theorem runList_answers {a : (TOp.list (B := B) n t m).Pos → Mean.C B} {o : Or
 
 /-! ## The object -/
 
-/-- The shape of an object: the index is the name. A declared name reads its position, and the open
+/-- The position that reads a name of an object: a declared name reads its position, and the open
     block reads each other name. -/
+def objRow (fs : Finset String) (md : {x // x ∈ fs} → SlotMode B) (t : Fin 2) (k : String) :
+    Option (TOp.obj fs md t).Pos :=
+  if h : k ∈ fs then some (.inl ⟨k, h⟩) else optOf t fun p => .inr p
+
+/-- The shape of an object: the index is the name. -/
 def objShape (F : MapA (Mean.V (B := B)) (Mean.Mem (B := B)) Mean.mem Mean.d) (fs : Finset String)
     (md : {x // x ∈ fs} → SlotMode B) (t : Fin 2) : Shape (mapElems F.toSummand) (TOp.obj fs md t).Pos where
   admits _ := True
-  row k := if h : k ∈ fs then some (.inl ⟨k, h⟩) else optOf t fun p => .inr p
+  row := objRow fs md t
   absent o k := absentOf o (if h : k ∈ fs then some (mkField (md ⟨k, h⟩) .empty) else none)
 
 variable {F : MapA (Mean.V (B := B)) (Mean.Mem (B := B)) Mean.mem Mean.d} {fs : Finset String}
@@ -220,7 +225,7 @@ theorem objShape_slot (a : (TOp.obj fs md t).Pos → Mean.C B) (o : Orient) (k :
     cases u with
     | none => simp only [objRel, liftTable, e, Shape.slot, objShape, dif_pos hk]; cases md ⟨k, hk⟩ <;> exact Iff.rfl
     | some u =>
-      simp only [objRel, liftTable, entryCodec, e, Option.bind_some, Shape.slot, objShape, dif_pos hk,
+      simp only [objRel, liftTable, entryCodec, e, Option.bind_some, Shape.slot, objShape, objRow, dif_pos hk,
         Option.map_eq_some_iff]
       have hc : (mkField (md ⟨k, hk⟩) (a (.inl ⟨k, hk⟩))).codec = a (.inl ⟨k, hk⟩) := by cases md ⟨k, hk⟩ <;> rfl
       rw [hc]
@@ -230,7 +235,7 @@ theorem objShape_slot (a : (TOp.obj fs md t).Pos → Mean.C B) (o : Orient) (k :
     cases u with
     | none => simp only [objRel, liftTable, e, Shape.slot, objShape, dif_neg hk]
     | some u =>
-      simp only [objRel, liftTable, entryCodec, e, Shape.slot, objShape, dif_neg hk, Option.map_eq_some_iff]
+      simp only [objRel, liftTable, entryCodec, e, Shape.slot, objShape, objRow, dif_neg hk, Option.map_eq_some_iff]
       match t, a with
       | ⟨0, _⟩, _ => exact ⟨fun ⟨_, h, _⟩ => (nomatch h), fun ⟨_, _, h, _⟩ => (nomatch h)⟩
       | ⟨1, _⟩, a => exact ⟨fun ⟨v, hv, e⟩ => ⟨_, v, rfl, hv, e.symm⟩,

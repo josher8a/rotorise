@@ -181,8 +181,9 @@ fragment `Scoped.Frag`. The fragment is the free constructors that the universe 
 a union, the bottom, a list, an object with no fill, and a set over the primitives that a set
 holds. The meaning says which primitives a set holds: the member of the primitive has a set member
 (`Scoped.setOk`). `Scoped.WLaws` holds the dual law: two primitives that the leaf does not
-keep apart share a datum. Two sets over elements that share a datum then share the one-element set of
-the datum (`Scoped.set_wit`), because a set answers exactly where it has an element and each element
+keep apart share a datum. Two nodes whose positions share data then share a datum
+(`Scoped.run_shares`). Two sets share the one-element set of a common datum of the elements,
+because a set answers exactly where it has an element and each element
 answers (`Scoped.runSet_answers`). A common
 datum comes from a path of the walk, by induction. The fuel of `disjoint` suffices, because on a
 flat system each step of the walk lowers a measure of the table and the unguarded height.
@@ -196,7 +197,7 @@ lands in one class of root shapes: a primitive, a set, a list or an object. The 
 formers are disjoint, because the carrier is a coproduct. `Shapes` gives the class of each datum,
 and the landing fact of each former at each orientation: a primitive codec, the set lift, the list
 prism and the map prism. So two operations of different classes share no datum at either orientation
-(`former_of_run`, `AB.of_cls`). The catch-all rows of the decision read those theorems. A set and a keyed map are quotient containers, so the set laws stay a class
+(`former_of_run`). The soundness of the decision reads that theorem one time (`Scoped.shares_of_run`). A set and a keyed map are quotient containers, so the set laws stay a class
 of each universe. At DynamoDB, the class of a value or an attribute is its root constructor.
 
 **The set former is a lift, and not a prism.** The list and map formers are prisms from `List`
@@ -211,7 +212,7 @@ theorems of the shape of a set (`setShape_holds`, `Shape.Holds`). The elements a
 container share a sort: the member at a set, and the trivial sort at a list and at an object. Where
 each position keeps the sort, a container answers at a datum exactly where its shape admits the datum
 and each slot answers at each element (`Shape.Holds.answers`). The set laws of the top and of the
-witnesses are theorems of these laws (`Shape.Holds.sub_id`, `Scoped.set_wit`), so a target supplies the former and proves
+witnesses are theorems of these laws (`Shape.Holds.sub_id`, `Scoped.run_shares`), so a target supplies the former and proves
 no set fact of the top or of a witness. At DynamoDB the lift is `setCodec`, over the three wire-set constructors of
 `Value`, and the move is `setMove`.
 
@@ -1028,7 +1029,7 @@ term of another shape class is disjoint from it, and reads no reader. An unknown
 **The host reads an unbound `ref` as an unknown term.** At a declaration, a `ref` that names the
 union under declaration has no target yet. The model has no free variable, and the emitter refuses
 such a term as an open fragment. The decision keeps the bottom apart from every term, and two
-operations of different classes apart whatever their positions (`AB.of_cls`). So beside the bottom
+operations of different classes apart whatever their positions (`former_of_run`). So beside the bottom
 the unbound `ref` is disjoint, and beside any other term the host's test declines. A list of such a
 `ref` beside a string is disjoint from it.
 

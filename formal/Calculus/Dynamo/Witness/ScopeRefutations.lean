@@ -41,6 +41,25 @@ theorem Closed.not_equiv_refine_held :
           .string (.caller 0, false) [])).meaning isoTable) :=
   fun h => Bool.false_ne_true ((h.heldSet (.str "B")).mpr rfl)
 
+/-! ## A test that answers `false` at the bottom -/
+
+/-- Break of `Scoped.shares_of_famOf` without its premise at the bottom: the family of an object that
+    requires a name answers `false` at the closed object with no name, and the two nodes share no datum. -/
+theorem never_needed {B : Alg.Sig} [Alg.Leaf B] :
+    Alg.Scoped.famOf (B := B) (NR := 0) (.obj {"a"} (fun _ => .req) 0) (fun _ _ => false)
+      (.node (.obj ∅ (fun _ => .opt) 0) fun p => match p with
+        | .inl k => absurd k.2 (Finset.notMem_empty _)
+        | .inr q => nomatch q) = false ∧
+    ¬ Alg.Scoped.TOp.Shares (B := B) (.obj {"a"} (fun _ => .req) 0) (.obj ∅ (fun _ => .opt) 0) fun _ _ => True := by
+  refine ⟨Bool.eq_false_iff.mpr fun h => ?_, fun h => ?_⟩
+  · simp only [Alg.Scoped.famOf, Alg.Scoped.famObjG, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true] at h
+    rcases h with ⟨_, _, _, h⟩ | ⟨x, _⟩
+    · exact nomatch h
+    · exact absurd x.2 (Finset.notMem_empty _)
+  · obtain ⟨_, q, -, hq, -⟩ := h "a" (Bool.or_eq_true_iff.mpr
+      (.inl (dif_pos (Finset.mem_singleton.mpr rfl))))
+    exact nomatch hq
+
 /-! ## `set(union(c₁, c₂))`: typed, and refused by the store -/
 
 section Set

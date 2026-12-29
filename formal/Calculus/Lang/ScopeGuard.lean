@@ -981,7 +981,7 @@ theorem object_reads {F : MapA S.V S.M Mean.mem Mean.d} {fs : Finset String}
     split at hw
     · next hk =>
       obtain ⟨p, v, hp, hv, -⟩ := hw
-      simp only [objShape, dif_pos x.2] at hp; cases hp
+      simp only [objShape, objRow, dif_pos x.2] at hp; cases hp
       exact ⟨hk, Option.isSome_iff_exists.mpr ⟨v, hv⟩⟩
     · simp only [Shape.slot, objShape, dif_pos x.2] at hw; exact nomatch hw
   · rintro ⟨keys, g, he, h⟩

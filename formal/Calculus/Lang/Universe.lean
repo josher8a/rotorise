@@ -55,21 +55,9 @@ theorem apart_of_imp' {x y y' : Bool} (h : y = true → y' = true) (h' : (x && y
     (x && y) = false := by
   cases x <;> cases y <;> first | rfl | (rw [h rfl] at h'; exact h')
 
-/-- Two conjunctions are apart where their left conjuncts are, because each conjunction lies inside
-    its conjunct. -/
-theorem apart_and_left {a b c d : Bool} (h : (a && b) = false) : ((a && c) && (b && d)) = false :=
-  apart_of_imp (fun hx => (Bool.and_eq_true_iff.mp hx).1)
-    (apart_of_imp' (fun hy => (Bool.and_eq_true_iff.mp hy).1) h)
-
-/-- …and where their right conjuncts are. -/
-theorem apart_and_right {a b c d : Bool} (h : (c && d) = false) : ((a && c) && (b && d)) = false :=
-  apart_of_imp (fun hx => (Bool.and_eq_true_iff.mp hx).2)
-    (apart_of_imp' (fun hy => (Bool.and_eq_true_iff.mp hy).2) h)
-
 /-- The four formers of the term language, as classes of root shapes. -/
 inductive Former where
   | prim | set | list | object
-deriving DecidableEq
 
 /-- **The shape classes of a universe**: the former class of each datum, and the landing fact of
     each former of the signature. The carrier is one, so one class serves values and attributes,

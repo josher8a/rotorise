@@ -62,10 +62,6 @@ theorem lift_id (h : D.lift φ (fun _ => Eq) x y) : x = y :=
     ⟨fun hu => let ⟨_, hw, e⟩ := h.2.1 k _ hu; e ▸ hw,
       fun hw => let ⟨_, hu, e⟩ := h.2.2 k _ hw; e ▸ hu⟩
 
-/-- A relation that holds of each element and itself lifts to the datum and itself. -/
-theorem lift_refl (hF : D.dom x) (hφ : φ x) (h : ∀ k u, D.elem k u x → R k u u) : D.lift φ R x x :=
-  ⟨⟨⟨hF, hφ⟩, hF, hφ⟩, fun k u hu => ⟨u, hu, h k u hu⟩, fun k u hu => ⟨u, hu, h k u hu⟩⟩
-
 /-- **A functional relation divides out of a composite**: from the converse, the composite and the
     order. -/
 theorem lift_div (hf : ∀ k u w w', R k u w → R k u w' → w = w') (h : D.lift φ R x y)

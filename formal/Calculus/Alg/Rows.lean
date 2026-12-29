@@ -1,33 +1,16 @@
 import Mathlib.Data.List.Forall2
 
 /-!
-# The rows, over any carrier
+# The rows of a `list` shape, over any carrier
 
-A term hands up a row: a predicate on the carrier of one side. The value side and the
-attribute side combine the rows of the subterms with one algebra. The carrier is the only
-difference: `Value` on the write side, and `Attr` on the read side. So this module states each
-combinator and each lemma one time, over a type parameter `α`, and each side instantiates it.
+`rowOfG` assigns the positions of a shape to a length. A row of terms and a row of partially applied
+tests share each fact, so this module states each fact one time, over a type parameter.
 
 The module imports no `Calculus` module. A proof here therefore cannot use a fact of a carrier,
 and the axiom base of each declaration is the base of the list library alone.
 -/
 
-namespace Calculus
-
-variable {α : Type}
-
-/-- The suffix's row: position for position, and a length mismatch refused. -/
-def zipP : List (α → Bool) → List α → Bool
-  | [], [] => true
-  | P :: Ps, v :: vs => P v && zipP Ps vs
-  | _, _ => false
-
-/-! ## The row of a `list` shape
-
-`rowOfG` assigns a shape's positions to a length. The facts below hold at any element type, so a
-term row and a row of partially applied tests share them. -/
-
-namespace Alg
+namespace Calculus.Alg
 
 /-- **The row a `list` shape assigns to `n` positions**: the prefix, the spread as often as
     the middle needs, then the suffix. `none` is the length the shape refuses. One
@@ -107,44 +90,6 @@ theorem rowOfG_map {α β : Type} (g : α → β) (pre : List α) (sp : Option �
   | some c =>
       simp only [rowOfG, Option.map_some, List.length_map]
       split <;> simp [List.map_append, List.map_replicate]
-
-/-- **The row transfers a relation.** Two shapes whose prefixes, spreads and suffixes are
-    related position for position assign related rows at every length. A proof reads its
-    own relation off the two rows rather than off the shapes. -/
-theorem rowOfG_forall₂ {α β : Type} {R : α → β → Prop}
-    {pre₁ : List α} {pre₂ : List β} {sp₁ : Option α} {sp₂ : Option β}
-    {suf₁ : List α} {suf₂ : List β}
-    (hp : List.Forall₂ R pre₁ pre₂)
-    (hs : (sp₁ = none ∧ sp₂ = none) ∨ ∃ a b, sp₁ = some a ∧ sp₂ = some b ∧ R a b)
-    (hf : List.Forall₂ R suf₁ suf₂) {n : Nat} {r₁ : List α} {r₂ : List β}
-    (h₁ : rowOfG pre₁ sp₁ suf₁ n = some r₁) (h₂ : rowOfG pre₂ sp₂ suf₂ n = some r₂) :
-    List.Forall₂ R r₁ r₂ := by
-  have hlp := hp.length_eq
-  have hlf := hf.length_eq
-  rcases hs with ⟨rfl, rfl⟩ | ⟨a, b, rfl, rfl, hab⟩
-  · simp only [rowOfG] at h₁ h₂
-    split at h₁
-    · next he₁ =>
-        split at h₂
-        · next he₂ =>
-            simp only [Option.some.injEq] at h₁ h₂
-            subst h₁; subst h₂
-            exact forall₂_append hp hf
-        · exact absurd h₂ (by simp)
-    · exact absurd h₁ (by simp)
-  · simp only [rowOfG] at h₁ h₂
-    split at h₁
-    · exact absurd h₁ (by simp)
-    · next he₁ =>
-        split at h₂
-        · exact absurd h₂ (by simp)
-        · next he₂ =>
-            simp only [Option.some.injEq] at h₁ h₂
-            subst h₁; subst h₂
-            refine forall₂_append (forall₂_append hp ?_) hf
-            have hc : n - pre₁.length - suf₁.length = n - pre₂.length - suf₂.length := by omega
-            rw [hc]
-            exact forall₂_replicate hab _
 
 /-- A spreading shape has a row at every length its prefix and suffix fit inside. -/
 theorem rowOfG_total {α : Type} {pre suf : List α} {c : α} {n : Nat}
@@ -412,6 +357,4 @@ theorem alignedAll_forall₂ {Ag : X → Y → Prop} {T : X → Y → Bool}
 
 end Aligned
 
-end Alg
-
-end Calculus
+end Calculus.Alg

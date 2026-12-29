@@ -194,19 +194,6 @@ theorem Holds.agree (H : s.Holds member depth run sort) (H' : s'.Holds member de
       obtain ⟨p, v, hp, hv, rfl⟩ := h1; obtain ⟨q, v', hq, hv', rfl⟩ := h2
       exact congrArg some (hr k p q hp hq u v v' hv hv')
 
-/-- **Two containers are apart** at a datum with an index that the two slots cannot share. -/
-theorem Holds.apart (H : s.Holds member depth run sort) (H' : s'.Holds member depth run' sort') {x : V}
-    (hk : D.dom x → s.admits x → s'.admits x →
-      ∃ k u, D.elem k u x ∧ ∀ w w', s.slot a o k u w → s'.slot b o k u w' → False) :
-    (((run a).f o x).isSome && ((run' b).f o x).isSome) = false :=
-  Bool.eq_false_iff.mpr fun hb => by
-    obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.mp hb
-    obtain ⟨⟨hd, hφ⟩, A⟩ := H.acts h1
-    obtain ⟨⟨-, hφ'⟩, A'⟩ := H'.acts h2
-    obtain ⟨k, u, hu, hn⟩ := hk hd hφ hφ'
-    obtain ⟨w, hw⟩ := A k u hu; obtain ⟨w', hw'⟩ := A' k u hu
-    exact hn w w' hw hw'
-
 end Shape
 
 end Calculus.Alg

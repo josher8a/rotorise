@@ -375,17 +375,17 @@ theorem obj_agree {N N' : Nat} (φL : Graph S.sig N → Mean.C S.sig) (φR : Gra
       have hb := objShape_row b hq
       rcases Decidable.em (n ∈ fs) with hn | hn
       · have := (H1 ⟨n, hn⟩ (keyPos_complete fs _)).2
-        simp only [objShape, dif_pos hn] at hp; cases hp
+        simp only [objShape, objRow, dif_pos hn] at hp; cases hp
         rw [← hb]; exact this
-      simp only [objShape, dif_neg hn] at hp
+      simp only [objShape, objRow, dif_neg hn] at hp
       rcases Decidable.em (n ∈ fs') with hn' | hn'
       · have := (H2 ⟨n, hn'⟩ (keyPos_complete fs' _)).2
         simp only [slotK, dif_neg hn] at this
-        simp only [objShape, dif_pos hn'] at hq; cases hq
+        simp only [objShape, objRow, dif_pos hn'] at hq; cases hq
         match s, a, p, hp, this with
         | ⟨0, _⟩, _, _, hp, _ => exact nomatch hp
         | ⟨1, _⟩, _, _, hp, this => cases hp; exact this
-      · simp only [objShape, dif_neg hn'] at hq
+      · simp only [objShape, objRow, dif_neg hn'] at hq
         match s, a, p, hp, s', b, q, hq, H3 with
         | ⟨0, _⟩, _, _, hp, _, _, _, _, _ => exact nomatch hp
         | ⟨1, _⟩, _, _, _, ⟨0, _⟩, _, _, hq, _ => exact nomatch hq

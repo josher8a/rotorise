@@ -16,6 +16,11 @@ operation of the left operand. The walk holds the table, the fuel and the test b
 (`pairX`), and the row reads the walk at the next fuel. `rowSpecG` is the row of disjointness, and
 `decG` is the walk of that row. `Scoped.compat` is the walk of the row of agreement.
 
+`TOp.Shares` lifts a relation through the positions of two nodes: the pairs of positions that a common
+datum of the two nodes reads stand in the relation. The family of a former (`famOf`) answers `false`
+exactly at the lifting of the tests that answer `false`. The walks of the soundness, the exactness and
+the fuel read the lifting, so no walk has a case for each former.
+
 `Scoped.disjoint_sound` states the soundness: where the decision answers `true`, no datum of any
 depth is accepted by both meanings at the orientation. The pairs that the walk visits form one
 relation (`Vis`). Each visited pair passes the rows at tests that the relation holds, or is two
@@ -23,7 +28,7 @@ entries whose bodies the relation holds (`vis_postW`). The proof is a rule induc
 derivation of the left answer (`Eval`), with no fuel, no table and no step index. A derivation goes
 one level down into the datum only at a container. The fixed point of the system has a derivation
 at each input (`eval_of_mng`), because the system has no cycle of unguarded edges. The laws of a universe enter
-at the codecs: the primitive law and the set law (`Laws`), and the shape classes (`Shapes`). A
+at the codecs: the primitive law (`Laws`) and the shape classes (`Shapes`). A
 refinement accepts a part of what its inner term accepts, so the decision reads through a
 refinement and reads no predicate.
 
@@ -74,6 +79,14 @@ abbrev Tbl (NL NR : Nat) := List (Fin NL × Fin NR)
 
 /-- The bottom as a graph term. -/
 def Graph.never {N : Nat} : Graph B N := .node .never fun p => nomatch p
+
+/-- The former class of an operation, where the operation is a former or a primitive. -/
+def TOp.cls : TOp B → Option Former
+  | .prim _ => some .prim
+  | .set => some .set
+  | .list _ _ _ => some .list
+  | .obj _ _ _ => some .object
+  | _ => none
 
 /-- **The rows of the right operand.** `fam` answers each term first. The bottom admits nothing,
     and agrees with every term. A union is read where each option is, and a refinement where its
@@ -147,13 +160,36 @@ def famObjG {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B}
   | .node (.prim _) _ | .node .set _ | .node (.list _ _ _) _ => true
   | _ => false
 
-variable {sL sR}
-
 /-- The test of the open block of a left object: `true` where the object has no block. -/
 def blockX {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} :
     (w : Fin 2) → ((TOp.obj fs md w).Pos → Graph B NR → Bool) → Graph B NR → Bool
   | ⟨0, _⟩, _ => fun _ => true
   | ⟨1, _⟩, g => g (.inr ⟨0, Nat.one_pos⟩)
+
+/-- Whether an object requires a name: the name is declared, and its slot requires it. -/
+def reqS {fs : Finset String} (md : {x // x ∈ fs} → SlotMode B) (k : String) : Bool :=
+  if h : k ∈ fs then (md ⟨k, h⟩).isReq else false
+
+/-- **The lifting of a relation through two nodes**: the pairs of positions that a common datum of the
+    two nodes reads stand in the relation. -/
+def TOp.Shares : (op op' : TOp B) → (op.Pos → op'.Pos → Prop) → Prop
+  | .prim g, .prim g', _ => Leaf.primsApart g g' = false
+  | .set, .set, R => R () ()
+  | .list n t m, .list n' t' m', R => ∃ l r r', listRow n t m l = some r ∧ listRow n' t' m' l = some r' ∧
+      List.Forall₂ R r r'
+  | .obj fs md t, .obj fs' md' t', R => ∀ k, (reqS md k || reqS md' k) = true →
+      ∃ p q, objRow fs md t k = some p ∧ objRow fs' md' t' k = some q ∧ R p q
+  | _, _, _ => False
+
+/-- The family of a former or a primitive at the tests of its positions. -/
+def famOf : (op : TOp B) → (op.Pos → Graph B NR → Bool) → Graph B NR → Bool
+  | .prim g, _ => famPrimG g
+  | .set, T => famSetG (T ())
+  | .list _ _ _, T => famListG (listPartsX (B := B) T).1 (listPartsX (B := B) T).2.1 (listPartsX (B := B) T).2.2
+  | .obj _ md s, T => famObjG (md := md) (fun k => T (.inl k)) (blockX (md := md) s T)
+  | _, _ => fun _ => false
+
+variable {sL sR}
 
 /-- **A pair of positions below a guard.** A pair of entries is looked up or assumed, and spends
     one fuel. Any other pair has a closed side, which holds no leaf, so no cycle passes through
@@ -188,22 +224,15 @@ def walk (R : Row sL sR) : Nat → Tbl NL NR → Graph B NL → Graph B NR → B
 
 variable (sL sR)
 
-/-- **The row of disjointness**, one case for each operation of the left operand. -/
+/-- **The row of disjointness**: one case for the bottom, the refinement and the union, and one case
+    for each other operation, which reads its family. -/
 def rowSpecG : Row sL sR where
   leaf rs j y := rs (sL j) y
   node rs op a self kid y := match op, a, self, kid with
     | .never, _, _, _ => true
-    | .held s k ks, a, _, _ => rightC sR (rs (.node (.held s k ks) a)) (fun _ => false) y
-    | .legacy, a, _, _ => rightC sR (rs (.node (.legacy) a)) (fun _ => false) y
-    | .opaq, a, _, _ => rightC sR (rs (.node .opaq a)) (fun _ => false) y
     | .refine _ _, _, self, _ => self () y
     | .union m, _, self, _ => (List.finRange m).all fun p => self p y
-    | .prim g, a, _, _ => rightC sR (rs (.node (.prim g) a)) (famPrimG g) y
-    | .set, a, _, kid => rightC sR (rs (.node .set a)) (famSetG (kid ())) y
-    | .list n s m, a, _, kid => rightC sR (rs (.node (.list n s m) a))
-        (famListG (listPartsX (B := B) kid).1 (listPartsX (B := B) kid).2.1 (listPartsX (B := B) kid).2.2) y
-    | .obj fs md s, a, _, kid => rightC sR (rs (.node (.obj fs md s) a))
-        (famObjG (md := md) (fun k => kid (.inl k)) (blockX (md := md) s kid)) y
+    | op, a, _, kid => rightC sR (rs (.node op a)) (famOf op kid) y
 
 /-- **One row per operation of the left operand**, with `prev` as the walk at the next fuel. -/
 def rowG (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A : Tbl NL NR) :
@@ -216,84 +245,144 @@ def fuel (NL NR : Nat) : Nat := (NL * NR + 1) * (NL + NR + 2)
 /-- **The walk at a fuel**, the walk of the row of disjointness. -/
 def decG : Nat → Tbl NL NR → Graph B NL → Graph B NR → Bool := walk (rowSpecG sL sR)
 
-variable {sL sR}
-
-/-- The case of `rowG` at an entry. -/
-theorem rowG_leaf (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A : Tbl NL NR) (j : Fin NL)
-    (y : Graph B NR) : rowG sL sR prev A (.leaf j) y = prev A (sL j) y := rfl
-
-/-- The case of `rowG` at the bottom. -/
-theorem rowG_never (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A : Tbl NL NR)
-    (a : (TSig B).Pos TOp.never → Graph B NL) (y : Graph B NR) :
-    rowG sL sR prev A (.node .never a) y = true := rfl
-
-/-- The case of `rowG` at a refinement. -/
-theorem rowG_refine (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A : Tbl NL NR)
-    {p : B.P false} {pA : B.P true} (a : (TSig B).Pos (TOp.refine p pA) → Graph B NL) (y : Graph B NR) :
-    rowG sL sR prev A (.node (.refine p pA) a) y = rowG sL sR prev A (a ()) y := rfl
-
-/-- The case of `rowG` at a union. -/
-theorem rowG_union (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A : Tbl NL NR) {m : Nat}
-    (a : (TSig B).Pos (TOp.union m) → Graph B NL) (y : Graph B NR) :
-    rowG sL sR prev A (.node (.union m) a) y =
-      (List.finRange m).all fun p => rowG sL sR prev A (a p) y := rfl
-
-/-- The case of `rowG` at a primitive. -/
-theorem rowG_prim (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A : Tbl NL NR) (g : B.Ground)
-    (a : (TSig B).Pos (TOp.prim g) → Graph B NL) (y : Graph B NR) :
-    rowG sL sR prev A (.node (.prim g) a) y =
-      rightC sR (prev A (.node (.prim g) a)) (famPrimG g) y := rfl
-
-/-- The case of `rowG` at the top. -/
-theorem rowG_opaq (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A : Tbl NL NR)
-    (a : (TSig B).Pos TOp.opaq → Graph B NL) (y : Graph B NR) :
-    rowG sL sR prev A (.node .opaq a) y = rightC sR (prev A (.node .opaq a)) (fun _ => false) y := rfl
-
-/-- The case of `rowG` at a `held`. -/
-theorem rowG_held (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A : Tbl NL NR) {s : Bool}
-    {k : B.G s × Bool} {ks : List (B.G s × Bool)}
-    (a : (TSig B).Pos (TOp.held s k ks) → Graph B NL) (y : Graph B NR) :
-    rowG sL sR prev A (.node (.held s k ks) a) y =
-      rightC sR (prev A (.node (.held s k ks) a)) (fun _ => false) y := rfl
-
-/-- The case of `rowG` at a `legacy`. -/
-theorem rowG_legacy (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A : Tbl NL NR)
-    (a : (TSig B).Pos (TOp.legacy) → Graph B NL) (y : Graph B NR) :
-    rowG sL sR prev A (.node (.legacy) a) y =
-      rightC sR (prev A (.node (.legacy) a)) (fun _ => false) y := rfl
-
-/-- The case of `rowG` at a set. -/
-theorem rowG_set (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A : Tbl NL NR)
-    (a : (TSig B).Pos TOp.set → Graph B NL) (y : Graph B NR) :
-    rowG sL sR prev A (.node .set a) y = rightC sR (prev A (.node .set a)) (famSetG
-      (pairX (sL := sL) (sR := sR) prev A (a ()) (rowG sL sR prev A (a ())))) y := rfl
-
-/-- The case of `rowG` at a list. -/
-theorem rowG_list (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A : Tbl NL NR) {n m : Nat}
-    {s : Fin 2} (a : (TSig B).Pos (TOp.list n s m) → Graph B NL) (y : Graph B NR) :
-    rowG sL sR prev A (.node (.list n s m) a) y =
-      rightC sR (prev A (.node (.list n s m) a)) (famListG
-        (listPartsX (B := B) (fun p => pairX (sL := sL) (sR := sR) prev A (a p) (rowG sL sR prev A (a p)))).1
-        (listPartsX (B := B) (fun p => pairX (sL := sL) (sR := sR) prev A (a p) (rowG sL sR prev A (a p)))).2.1
-        (listPartsX (B := B) (fun p => pairX (sL := sL) (sR := sR) prev A (a p) (rowG sL sR prev A (a p)))).2.2)
-        y := rfl
-
-/-- The case of `rowG` at an object. -/
-theorem rowG_obj (prev : Tbl NL NR → Graph B NL → Graph B NR → Bool) (A : Tbl NL NR)
-    {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {s : Fin 2}
-    (a : (TSig B).Pos (TOp.obj fs md s) → Graph B NL) (y : Graph B NR) :
-    rowG sL sR prev A (.node (.obj fs md s) a) y =
-      rightC sR (prev A (.node (.obj fs md s) a)) (famObjG (md := md)
-        (fun k => pairX (sL := sL) (sR := sR) prev A (a (.inl k)) (rowG sL sR prev A (a (.inl k))))
-        (blockX (md := md) s fun p => pairX (sL := sL) (sR := sR) prev A (a p) (rowG sL sR prev A (a p)))) y :=
-  rfl
-
-/-- **The cases of `rowG`**, as one tactic. -/
-macro "simp_rowG" loc:(Lean.Parser.Tactic.location)? : tactic =>
-  `(tactic| simp only [rowG_leaf, rowG_never, rowG_refine, rowG_union, rowG_prim, rowG_opaq,
-    rowG_held, rowG_legacy, rowG_set, rowG_list, rowG_obj] $[$loc]?)
-
 end Rows
+
+/-! ## Two nodes that share a datum -/
+
+section Shares
+variable {B : Sig}
+
+/-- A name that an object requires is a name that the object declares. -/
+theorem mem_of_reqS {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {k : String}
+    (h : reqS md k = true) : k ∈ fs := by
+  unfold reqS at h; split at h
+  · assumption
+  · exact nomatch h
+
+/-- The lifting is monotone. -/
+theorem TOp.Shares.mono [Leaf B] : ∀ {op op' : TOp B} {R S : op.Pos → op'.Pos → Prop},
+    (∀ p q, R p q → S p q) → TOp.Shares op op' R → TOp.Shares op op' S := by
+  intro op op' R S h hm
+  cases op <;> cases op' <;> first
+    | exact hm
+    | exact h _ _ hm
+    | (obtain ⟨l, r, r', h1, h2, hF⟩ := hm; exact ⟨l, r, r', h1, h2, hF.imp fun _ _ => h _ _⟩)
+    | (intro k hk; obtain ⟨p, q, h1, h2, hr⟩ := hm k hk; exact ⟨p, q, h1, h2, h p q hr⟩)
+
+/-- The slot term of a name is the term at the position of the name. -/
+theorem slotAtG_row {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {t : Fin 2}
+    (a : (TOp.obj fs md t).Pos → Graph B N) (k : String) :
+    (slotAtG (md := md) a k).2 = ((objRow fs md t k).map a).getD Graph.never := by
+  unfold slotAtG objRow
+  split
+  · rfl
+  · match t, a with
+    | ⟨0, _⟩, _ => rfl
+    | ⟨1, _⟩, _ => rfl
+
+/-- The slot of a name requires the name where the object does. -/
+theorem slotAtG_req {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {t : Fin 2}
+    (a : (TOp.obj fs md t).Pos → Graph B N) (k : String) :
+    (slotAtG (md := md) a k).1.isReq = reqS md k := by
+  unfold slotAtG reqS; split <;> rfl
+
+/-- **The family answers `false` where the two nodes share a datum at tests that answer `false`.** -/
+theorem famOf_of_shares [Leaf B] {NR : Nat} {op op' : TOp B} {T : op.Pos → Graph B NR → Bool}
+    {b : op'.Pos → Graph B NR} (h : TOp.Shares op op' fun p q => T p (b q) = false) :
+    famOf op T (.node op' b) = false := by
+  cases op with
+  | prim g => cases op' with
+    | prim g' => exact h
+    | _ => exact h.elim
+  | set => cases op' with
+    | set => exact h
+    | _ => exact h.elim
+  | list n t m => cases op' with
+    | list n' t' m' =>
+      obtain ⟨l, r, r', h1, h2, hF⟩ := h
+      refine Bool.eq_false_iff.mpr fun hc => ?_
+      have := (alignedAll_iff once_any).mp hc l (r.map T) (r'.map b)
+        ((rowOfG_listPartsX T l).trans (congrArg _ h1)) ((rowOfG_listPartsX b l).trans (congrArg _ h2))
+      rw [(anyZipG_false_iff (by simp [hF.length_eq])).mpr
+        (List.forall₂_map_left_iff.mpr (List.forall₂_map_right_iff.mpr hF))] at this
+      exact nomatch this
+    | _ => exact h.elim
+  | obj fs md t => cases op' with
+    | obj fs' md' t' =>
+      refine Bool.eq_false_iff.mpr fun hc => ?_
+      simp only [famOf, famObjG, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true] at hc
+      rcases hc with ⟨x, _, hr, hg⟩ | ⟨x, _, ⟨hx, hr⟩, hmw⟩
+      · obtain ⟨p, q, hp, hq, hT⟩ := h x.1 (by
+          rw [slotAtG_req] at hr; simpa [reqS, x.2] using hr)
+        rw [objRow, dif_pos x.2] at hp; cases hp
+        rw [slotAtG_row, hq] at hg
+        exact nomatch hg.symm.trans hT
+      · have hxn : x.1 ∉ fs := by simpa using hx
+        obtain ⟨p, q, hp, hq, hT⟩ := h x.1 (by simp [reqS, x.2, hr])
+        rw [objRow, dif_neg hxn] at hp
+        rw [objRow, dif_pos x.2] at hq; cases hq
+        match t, T, p, hp, hT, hmw with
+        | ⟨0, _⟩, _, _, hp, _, _ => exact nomatch hp
+        | ⟨1, _⟩, _, _, hp, hT, hmw => cases hp; exact nomatch hmw.symm.trans hT
+    | _ => exact h.elim
+  | _ => exact h.elim
+
+/-- **Two nodes share a datum at tests that answer `false` where the family answers `false`**, for
+    tests that answer `true` at the bottom. -/
+theorem shares_of_famOf [Leaf B] {NR : Nat} {op op' : TOp B} {T : op.Pos → Graph B NR → Bool}
+    (hT : ∀ p, T p Graph.never = true) {b : op'.Pos → Graph B NR} (hc : op.cls.isSome = true)
+    (hc' : op'.cls.isSome = true) (h : famOf op T (.node op' b) = false) :
+    TOp.Shares op op' fun p q => T p (b q) = false := by
+  cases op with
+  | prim g => cases op' with
+    | prim g' => exact h
+    | set | list _ _ _ | obj _ _ _ => exact nomatch h
+    | _ => exact nomatch hc'
+  | set => cases op' with
+    | set => exact h
+    | prim _ | list _ _ _ | obj _ _ _ => exact nomatch h
+    | _ => exact nomatch hc'
+  | list n t m => cases op' with
+    | list n' t' m' =>
+      obtain ⟨l, fs, us, h1, h2, hz⟩ := alignedAll_false h
+      rw [rowOfG_listPartsX] at h1
+      replace h2 := (rowOfG_listPartsX b l).symm.trans h2
+      obtain ⟨r, hr, rfl⟩ := Option.map_eq_some_iff.mp h1
+      obtain ⟨r', hr', rfl⟩ := Option.map_eq_some_iff.mp h2
+      exact ⟨l, r, r', hr, hr', List.forall₂_map_left_iff.mp (List.forall₂_map_right_iff.mp
+        ((anyZipG_false_iff (by simp [rowOfG_length hr, rowOfG_length hr'])).mp hz))⟩
+    | prim _ | set | obj _ _ _ => exact nomatch h
+    | _ => exact nomatch hc'
+  | obj fs md t => cases op' with
+    | obj fs' md' t' =>
+      intro k hk
+      simp only [famOf, famObjG, Bool.or_eq_false_iff, List.any_eq_false, Bool.and_eq_true, not_and,
+        Bool.not_eq_true] at h
+      rcases Decidable.em (k ∈ fs) with hn | hn
+      · have := h.1 ⟨k, hn⟩ (keyPos_complete fs _) (by rw [slotAtG_req]; simpa [reqS, hn] using hk)
+        rw [slotAtG_row] at this
+        cases hq : objRow fs' md' t' k with
+        | none => rw [hq] at this; exact nomatch this.symm.trans (hT _)
+        | some q => rw [hq] at this; exact ⟨_, q, dif_pos hn, rfl, this⟩
+      · have h1 : reqS md k = false := by simp [reqS, hn]
+        rw [h1, Bool.false_or] at hk
+        have h' := mem_of_reqS hk
+        have := h.2 ⟨k, h'⟩ (keyPos_complete fs' _) ⟨by simpa using hn, by simpa [reqS, h'] using hk⟩
+        match t, T, this with
+        | ⟨0, _⟩, _, this => exact nomatch this
+        | ⟨1, _⟩, _, this => exact ⟨_, _, dif_neg hn, dif_pos h', this⟩
+    | prim _ | set | list _ _ _ => exact nomatch h
+    | _ => exact nomatch hc'
+  | _ => exact nomatch hc
+
+/-- A term that a family separates is a node of a former or a primitive. -/
+theorem famOf_node [Leaf B] {NR : Nat} {op : TOp B} {T : op.Pos → Graph B NR → Bool} {y : Graph B NR}
+    (h : famOf op T y = true) : ∃ op' b, y = .node op' b ∧ op'.cls.isSome = true := by
+  cases y with
+  | leaf _ => cases op <;> exact nomatch h
+  | node op' b => refine ⟨op', b, rfl, ?_⟩; cases op <;> cases op' <;> first | rfl | exact nomatch h
+
+end Shares
 
 /-! ## The views -/
 
@@ -344,60 +433,6 @@ def viewsDisjoint [Mean B] [Leaf B] {NL NR : Nat} (dL : Closed B NL) (rL : Fin N
 end Calculus.Alg.Scoped
 
 namespace Calculus.Alg.Scoped
-
-/-! ## Rows of positions, apart -/
-
-section RowsGen
-variable {X Y V : Type} (P : X → V → Bool) (Q : Y → V → Bool)
-
-/-- A test is sound for a position where every partner it accepts shares no datum. -/
-def SoundG (x : X) (f : Y → Bool) : Prop := ∀ y, f y = true → ∀ u, (P x u && Q y u) = false
-
-/-- Two rows share no row of data. -/
-def RowsAp (r₁ : List X) (r₂ : List Y) : Prop :=
-  ∀ ws : List V, (zipP (r₁.map P) ws && zipP (r₂.map Q) ws) = false
-
-variable {P Q}
-
-/-- One sound test that accepts a position of two aligned rows keeps the two rows apart. -/
-theorem rowsAp_of_anyZip : ∀ {r₁ : List X} {fs : List (Y → Bool)}, List.Forall₂ (SoundG P Q) r₁ fs →
-    ∀ {r₂ : List Y}, anyZipG fs r₂ = true → RowsAp P Q r₁ r₂
-  | _, _, .nil, _, h, _ => by simp [anyZipG] at h
-  | t :: r₁, f :: fs, .cons ht hr, r₂, h, ws => by
-      cases r₂ with
-      | nil => simp [anyZipG] at h
-      | cons u r₂ =>
-        cases ws with
-        | nil => simp [zipP]
-        | cons w ws =>
-          simp only [anyZipG, Bool.or_eq_true] at h
-          simp only [List.map_cons, zipP]
-          rcases h with h | h
-          · exact apart_and_left (ht u h w)
-          · exact apart_and_right (rowsAp_of_anyZip hr h ws)
-
-/-- **Two list shapes apart at each common length**, where the row of the shapes finds one
-    disjoint position. -/
-theorem listRowG_sound {pre suf : List X} {sp : Option X} {fpre fsuf : List (Y → Bool)}
-    {fsp : Option (Y → Bool)} (hp : List.Forall₂ (SoundG P Q) pre fpre)
-    (hs : (sp = none ∧ fsp = none) ∨ ∃ t f, sp = some t ∧ fsp = some f ∧ SoundG P Q t f)
-    (hf : List.Forall₂ (SoundG P Q) suf fsuf) {pre₂ suf₂ : List Y} {sp₂ : Option Y}
-    (h : listRowG fpre fsp fsuf pre₂ sp₂ suf₂ = true) :
-    ∀ n r₁ r₂, rowOfG pre sp suf n = some r₁ → rowOfG pre₂ sp₂ suf₂ n = some r₂ →
-      RowsAp P Q r₁ r₂ := by
-  intro n r₁ r₂ h₁ h₂
-  have hl := rowOfG_isSome_len' h₁
-  have hlp := hp.length_eq
-  have hlf := hf.length_eq
-  obtain ⟨fs, hfs⟩ : ∃ fs, rowOfG fpre fsp fsuf n = some fs := by
-    rcases hs with ⟨rfl, rfl⟩ | ⟨t, f, rfl, rfl, -⟩
-    · rw [rowOfG_none_eq] at h₁ ⊢; split at h₁
-      · exact ⟨_, if_pos (by omega)⟩
-      · exact nomatch h₁
-    · exact rowOfG_total (by omega)
-  exact rowsAp_of_anyZip (rowOfG_forall₂ hp hs hf h₁ hfs) ((alignedAll_iff once_any).mp h n _ _ hfs h₂)
-
-end RowsGen
 
 /-! ## The pairs that a walk visits -/
 
@@ -465,14 +500,6 @@ theorem vis_pair {m : Nat} {A : Tbl NL NR} {i : Fin NL} {j : Fin NR}
 
 end Walk
 
-/-- The parts of a list node at a test of each position are the tests of the parts. -/
-theorem listPartsX_eq {N n m : Nat} {s : Fin 2} {X : Type}
-    (a : (TOp.list n s m (B := B)).Pos → Graph B N) (T : Graph B N → X) :
-    listPartsX (fun p => T (a p)) =
-      ((listParts a).1.map T, (listParts a).2.1.map T, (listParts a).2.2.map T) := by
-  simp only [listPartsX, listParts, List.map_ofFn, Function.comp_def]
-  rw [optOf_mapX T s (fun p => a (.inr (.inl p)))]
-
 variable [Leaf B] {sL sR}
 
 /-- **The row with two tests**: the restart `Rr`, and the test `Rc` of a child below a guard. -/
@@ -497,6 +524,13 @@ theorem goW_eq_rowT (R : Row sL sR) (prev : Tbl NL NR → Graph B NL → Graph B
       fun p => funext (ih p)
     exact congrArg (fun F => R.node (prev A) op a F
       (fun p => pairX (sL := sL) (sR := sR) prev A (a p) (goW R prev A (a p))) y) (funext h)
+
+/-- The row of a former or a primitive is its family, at each pair of tests. -/
+theorem rowT_former {op : TOp B}
+    (hc : op.cls.isSome = true) (a : op.Pos → Graph B NL) (Rr Rc : Graph B NL → Graph B NR → Bool) (y) :
+    rowT (rowSpecG sL sR) Rr Rc (.node op a) y =
+      rightC sR (Rr (.node op a)) (famOf op fun p => Rc (a p)) y := by
+  cases op <;> first | rfl | exact nomatch hc
 
 /-- **Post-fixed up to the unfolding of two entries**: each pair passes the row at two tests that
     the relation holds, or is two entries whose bodies the relation holds. -/
@@ -592,12 +626,6 @@ def PW (Φ : Option (Mean.V (B := S.sig)) → Option (Mean.V (B := S.sig)) → P
 variable {τ o}
 
 variable {Φ : Option (Mean.V (B := S.sig)) → Option (Mean.V (B := S.sig)) → Prop}
-
-variable (o) in
-/-- **Apart below a depth**: no datum of a smaller depth is accepted by both codecs at the
-    orientation. -/
-def AB (k : Nat) (c c' : Mean.C S.sig) : Prop :=
-  ∀ v, Mean.d (B := S.sig) v < k → ((c.f o v).isSome && (c'.f o v).isSome) = false
 
 /-- A codec cut at a depth. -/
 def trunc (d : Nat) (c : Mean.C S.sig) : Mean.C S.sig where
@@ -815,14 +843,6 @@ theorem bind_some_eq {X : Type} {c : Bool} {r : Option X} {q : X → Bool} {b : 
       · rw [hq] at h'; exact nomatch h'
       · rw [hq] at h'; exact h'
 
-omit [Sem S] in
-/-- Where the left side answers, apart sides leave the right side without an answer. -/
-theorem none_of_apart {X : Type} {a b : Option X} {w : X} (h : (a.isSome && b.isSome) = false)
-    (ha : a = some w) : b = none := by
-  subst ha; cases b
-  · rfl
-  · exact nomatch h
-
 /-! ### The rows of the right operand -/
 
 /-- **The rows of the right operand, by rule induction on the right derivation**: each answer of
@@ -906,14 +926,6 @@ theorem rightC_mng (dR : GSys τ NR) {o : Orient} {v : Mean.V (B := S.sig)}
 
 /-! ### The shape classes -/
 
-/-- The former class of an operation, where the operation is a former or a primitive. -/
-def TOp.cls {B : Sig} : TOp B → Option Former
-  | .prim _ => some .prim
-  | .set => some .set
-  | .list _ _ _ => some .list
-  | .obj _ _ _ => some .object
-  | _ => none
-
 /-- **An operation of a class accepts only data of that class.** -/
 theorem former_of_run [Shapes S] {op : TOp S.sig} {c : Former} (hc : op.cls = some c)
     (a : op.Pos → Mean.C S.sig) {v : Mean.V (B := S.sig)}
@@ -949,23 +961,6 @@ theorem former_of_run [Shapes S] {op : TOp S.sig} {c : Former} (hc : op.cls = so
   | legacy => exact nomatch hc
   | union _ => exact nomatch hc
 
-/-- **Two operations of different classes are apart.** -/
-theorem AB.of_cls [Shapes S] {k : Nat} {op op' : TOp S.sig} {c c' : Former} (hc : op.cls = some c)
-    (hc' : op'.cls = some c') (hne : c ≠ c') (a : op.Pos → Mean.C S.sig)
-    (b : op'.Pos → Mean.C S.sig) : AB o k (TOp.run τ op a) (TOp.run τ op' b) := fun v _ => by
-  cases h1 : ((TOp.run τ op a).f o v).isSome
-  · rfl
-  · cases h2 : ((TOp.run τ op' b).f o v).isSome
-    · rfl
-    · exact absurd ((former_of_run hc a h1).symm.trans (former_of_run hc' b h2)) hne
-
-/-- Two operations of different classes are apart, the right one a node of a graph. -/
-theorem AB.of_cls_node [Shapes S] {k N : Nat} (d : GSys τ N) {op op' : TOp S.sig}
-    {c c' : Former} (a : op.Pos → Mean.C S.sig) (b : op'.Pos → Graph S.sig N)
-    (hc : op.cls = some c) (hc' : op'.cls = some c') (hne : c ≠ c') :
-    AB o k (TOp.run τ op a) (mng τ d (.node op' b)) :=
-  AB.of_cls hc hc' hne a fun p => mng τ d (b p)
-
 variable (S o) in
 /-- **The laws of a universe that the decision reads**, at one orientation, over codecs. -/
 structure Laws [Leaf S.sig] : Prop where
@@ -973,60 +968,95 @@ structure Laws [Leaf S.sig] : Prop where
   prim : ∀ g g', Leaf.primsApart g g' = true → ∀ v,
     (((Mean.ground (B := S.sig) g).f o v).isSome && ((Mean.ground (B := S.sig) g').f o v).isSome) = false
 
-/-! ### The families -/
+/-! ### Two codecs that share a datum -/
+
+variable (o) in
+/-- **Two codecs share a datum**: both answer at one datum. -/
+def Share (c c' : Mean.C S.sig) : Prop := ∃ v, (c.f o v).isSome = true ∧ (c'.f o v).isSome = true
+
+/-- A slot that is required has no answer at absence. -/
+theorem absent_req {F : MapA (Mean.V (B := S.sig)) (Mean.Mem (B := S.sig)) Mean.mem Mean.d}
+    {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig} {t : Fin 2} {k : String}
+    (h : reqS md k = true) : (objShape F fs md t).absent o k = none := by
+  have hk := mem_of_reqS h
+  simp only [reqS, dif_pos hk] at h
+  simp only [objShape, dif_pos hk]
+  cases hm : md ⟨k, hk⟩ with
+  | req => rfl
+  | _ => rw [hm] at h; exact nomatch h
 
 variable [Leaf S.sig] [Shapes S]
 
-/-- The family of a primitive accepts only a partner that shares no datum with the primitive. -/
-theorem famPrimG_sound (laws : Laws S o) (d : GSys τ N) {k : Nat} {g : S.sig.Ground}
-    (a : (TOp.prim g).Pos → Mean.C S.sig) :
-    ∀ y, famPrimG g y = true → AB o k (TOp.run τ (.prim g) a) (mng τ d y)
-  | .leaf _, h => nomatch h
-  | .node op b, h => by
-    cases op with
-    | prim g' => exact fun v _ => laws.prim g g' h v
-    | set => exact AB.of_cls_node (c := .prim) (c' := .set) (op' := .set) d a b rfl rfl (by decide)
-    | list _ _ _ => exact AB.of_cls_node (c := .prim) (c' := .list) (op' := .list _ _ _) d a b rfl rfl (by decide)
-    | obj _ _ _ => exact AB.of_cls_node (c := .prim) (c' := .object) (op' := .obj _ _ _) d a b rfl rfl (by decide)
-    | opaq => exact nomatch h
-    | never => exact nomatch h
-    | refine _ _ => exact nomatch h
-    | held _ _ _ => exact nomatch h
-    | legacy => exact nomatch h
-    | union _ => exact nomatch h
-
-omit [Leaf S.sig] in
-/-- The family of a set accepts only a partner that shares no datum with the set. -/
-theorem famSetG_sound (d : GSys τ N) {k : Nat}
-    (a : (TOp.set (B := S.sig)).Pos → Mean.C S.sig) {mt : Graph S.sig N → Bool}
-    (hmt : ∀ e, mt e = true → ∀ v, (((a ()).f o v).isSome && ((mng τ d e).f o v).isSome) = false) :
-    ∀ y, famSetG mt y = true → AB o k (TOp.run τ .set a) (mng τ d y)
-  | .leaf _, h => nomatch h
-  | .node op b, h => by
-    cases op with
+/-- **The positions of two nodes that answer at one datum share smaller data.** The terms owe no premise. -/
+theorem shares_of_run (laws : Laws S o) {op op' : TOp S.sig} (hc : op.cls.isSome = true)
+    (hc' : op'.cls.isSome = true) {a : op.Pos → Mean.C S.sig} {b : op'.Pos → Mean.C S.sig}
+    {v : Mean.V (B := S.sig)} (h1 : ((TOp.run τ op a).f o v).isSome = true)
+    (h2 : ((TOp.run τ op' b).f o v).isSome = true) :
+    TOp.Shares op op' fun p q => ∃ u, Mean.d u < Mean.d v ∧ ((a p).f o u).isSome = true ∧
+      ((b q).f o u).isSome = true := by
+  obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp hc
+  obtain ⟨c', hc'⟩ := Option.isSome_iff_exists.mp hc'
+  obtain rfl : c = c' := (former_of_run hc a h1).symm.trans (former_of_run hc' b h2)
+  cases op with
+  | prim g => cases op' with
+    | prim g' =>
+      refine Bool.eq_false_iff.mpr fun h => ?_
+      have := laws.prim g g' h v
+      exact nomatch (Bool.and_eq_true_iff.mpr ⟨h1, h2⟩).symm.trans this
+    | _ => cases hc; exact nomatch hc'
+  | set => cases op' with
     | set =>
-      intro v _
-      show (((TOp.run τ .set a).f o v).isSome && ((TOp.run τ .set fun p => mng τ d (b p)).f o v).isSome) = false
-      simp only [TOp.run]
-      split
-      · next L _ =>
-        exact Bool.eq_false_iff.mpr fun hv => by
-          rw [Bool.and_eq_true] at hv
-          obtain ⟨⟨⟨u, hu⟩, -⟩, A⟩ := (setShape_holds L).acts (a := a) hv.1
-          obtain ⟨_, _, w, -, h1, -⟩ := A () (some u) ⟨u, rfl, hu⟩
-          obtain ⟨_, _, w', -, h2, -⟩ := ((setShape_holds L).acts (a := fun p => mng τ d (b p)) hv.2).2 () (some u) ⟨u, rfl, hu⟩
-          exact nomatch (Bool.and_eq_true_iff.mpr ⟨Option.isSome_iff_exists.mpr ⟨w, h1⟩,
-            Option.isSome_iff_exists.mpr ⟨w', h2⟩⟩).symm.trans (hmt _ h u)
-      · rfl
-    | prim _ => exact AB.of_cls_node (c := .set) (c' := .prim) (op' := .prim _) d a b rfl rfl (by decide)
-    | list _ _ _ => exact AB.of_cls_node (c := .set) (c' := .list) (op' := .list _ _ _) d a b rfl rfl (by decide)
-    | obj _ _ _ => exact AB.of_cls_node (c := .set) (c' := .object) (op' := .obj _ _ _) d a b rfl rfl (by decide)
-    | opaq => exact nomatch h
-    | never => exact nomatch h
-    | refine _ _ => exact nomatch h
-    | held _ _ _ => exact nomatch h
-    | legacy => exact nomatch h
-    | union _ => exact nomatch h
+      simp only [TOp.run] at h1 h2
+      cases hL : Mean.set (B := S.sig) with
+      | none => rw [hL] at h1; exact nomatch h1
+      | some L =>
+        rw [hL] at h1 h2
+        obtain ⟨⟨⟨u, hu⟩, -⟩, A⟩ := (setShape_holds L).acts (a := a) h1
+        obtain ⟨_, _, w, -, e1, -⟩ := A () (some u) ⟨u, rfl, hu⟩
+        obtain ⟨_, _, w', -, e2, -⟩ := ((setShape_holds L).acts (a := b) h2).2 () (some u) ⟨u, rfl, hu⟩
+        exact ⟨u, L.d_lt hu, Option.isSome_iff_exists.mpr ⟨w, e1⟩, Option.isSome_iff_exists.mpr ⟨w', e2⟩⟩
+    | _ => cases hc; exact nomatch hc'
+  | list n t m => cases op' with
+    | list n' t' m' =>
+      simp only [TOp.run] at h1 h2
+      cases hL : Mean.list (B := S.sig) with
+      | none => rw [hL] at h1; exact nomatch h1
+      | some L =>
+        rw [hL] at h1 h2
+        obtain ⟨⟨xs, rfl⟩, -⟩ := (listShape_holds (L := L)).acts h1 |>.1
+        obtain ⟨r, hr, hF⟩ := runList_answers.mp h1
+        obtain ⟨r', hr', hF'⟩ := runList_answers.mp h2
+        refine ⟨_, r, r', hr, hr', (forall₂_idx _ _).2 ⟨hF.length_eq.trans hF'.length_eq.symm, fun i p q hp hq => ?_⟩⟩
+        obtain ⟨hi, -⟩ := List.getElem?_eq_some_iff.mp hp
+        have hu := List.getElem?_eq_getElem (l := xs) (i := i) (hF.length_eq ▸ hi)
+        exact ⟨_, L.d_lt xs _ (List.mem_of_getElem? hu), ((forall₂_idx _ _).1 hF).2 i _ _ hp hu,
+          ((forall₂_idx _ _).1 hF').2 i _ _ hq hu⟩
+    | _ => cases hc; exact nomatch hc'
+  | obj fs md t => cases op' with
+    | obj fs' md' t' =>
+      simp only [TOp.run] at h1 h2
+      cases hF : Mean.map (B := S.sig) with
+      | none => rw [hF] at h1; exact nomatch h1
+      | some F =>
+        rw [hF] at h1 h2
+        obtain ⟨⟨x, rfl⟩, -⟩ := (objShape_holds (F := F)).acts h1 |>.1
+        intro k hk
+        obtain ⟨w, hw⟩ := runObj_answers.mp h1 k
+        obtain ⟨w', hw'⟩ := runObj_answers.mp h2 k
+        cases hu : x.at k with
+        | none =>
+          rw [hu] at hw hw'
+          rcases Bool.or_eq_true_iff.mp hk with h | h
+          · exact nomatch (absent_req h).symm.trans hw
+          · exact nomatch (absent_req h).symm.trans hw'
+        | some u =>
+          rw [hu] at hw hw'
+          obtain ⟨p, y, hp, hy, -⟩ := hw; obtain ⟨q, y', hq, hy', -⟩ := hw'
+          obtain ⟨hk', e⟩ := MapOf.at_eq_some.mp hu
+          exact ⟨p, q, hp, hq, u, e ▸ F.d_lt x ⟨k, hk'⟩, Option.isSome_iff_exists.mpr ⟨y, hy⟩,
+            Option.isSome_iff_exists.mpr ⟨y', hy'⟩⟩
+    | _ => cases hc; exact nomatch hc'
+  | _ => exact nomatch hc
 
 variable {NL : Nat} {dL : GSys τ NL} {dR : GSys τ NR}
 
@@ -1038,28 +1068,6 @@ theorem optOf_map {X Y : Type} (g : X → Y) : ∀ (s : Fin 2) (f : Fin s → X)
     optOf s (fun p => g (f p)) = (optOf s f).map g
   | ⟨0, _⟩, _ => rfl
   | ⟨1, _⟩, _ => rfl
-
-omit [Leaf S.sig] [Shapes S] in
-/-- A relation that holds between each element and its image holds between a list and its map. -/
-theorem forall₂_map_self {X Y : Type} {R : X → Y → Prop} {f : X → Y} :
-    ∀ l : List X, (∀ t ∈ l, R t (f t)) → List.Forall₂ R l (l.map f)
-  | [], _ => .nil
-  | t :: l, h => .cons (h t List.mem_cons_self) (forall₂_map_self l fun t' ht => h t' (List.mem_cons_of_mem _ ht))
-
-omit [Leaf S.sig] [Shapes S] in
-/-- An optional term and its optional test are both absent, or both present and related. -/
-theorem optCases {X Y : Type} {R : X → Y → Prop} {f : X → Y} (sp : Option X)
-    (h : ∀ t ∈ sp, R t (f t)) :
-    (sp = none ∧ sp.map f = none) ∨ ∃ t g, sp = some t ∧ sp.map f = some g ∧ R t g := by
-  cases sp with
-  | none => exact Or.inl ⟨rfl, rfl⟩
-  | some t => exact Or.inr ⟨t, f t, rfl, rfl, h t rfl⟩
-
-omit [Leaf S.sig] [Shapes S] in
-/-- The list codec of a list node of a graph, over the meanings of its positions. -/
-theorem mng_list {N : Nat} (d : GSys τ N) {n m : Nat} {s' : Fin 2}
-    (a : (TOp.list n s' m (B := S.sig)).Pos → Graph S.sig N) :
-    mng τ d (.node (.list n s' m) a) = TOp.run τ (.list n s' m) (fun p => mng τ d (a p)) := rfl
 
 omit [Leaf S.sig] [Shapes S] in
 /-- The codec row of a list node is the map of the term row through a codec of each term. -/
@@ -1089,88 +1097,6 @@ theorem list_answers {N : Nat} (φ : Graph S.sig N → Mean.C S.sig)
     obtain ⟨r, hr', rfl⟩ := Option.map_eq_some_iff.mp hr
     exact ⟨r, hr', List.forall₂_map_left_iff.mp hF⟩
 
-omit [Leaf S.sig] [Shapes S] in
-/-- A member of a count of zero or one is a value of the function. -/
-theorem optOf_mem {X : Type} : ∀ (s : Fin 2) (f : Fin s → X) (c : X), c ∈ optOf s f → ∃ p, f p = c
-  | ⟨0, _⟩, _, _, h => nomatch h
-  | ⟨1, _⟩, _, _, h => by cases h; exact ⟨_, rfl⟩
-
-/-- A row of tests holds where each test holds at its place. -/
-theorem zipP_of {X V : Type} {f : X → V → Bool} : ∀ {r : List X} {xs : List V}, r.length = xs.length →
-    (∀ (i : Nat) p u, r[i]? = some p → xs[i]? = some u → f p u = true) → zipP (r.map f) xs = true
-  | [], [], _, _ => rfl
-  | [], _ :: _, h, _ => nomatch h
-  | _ :: _, [], h, _ => nomatch h
-  | p :: r, u :: xs, h, hi => Bool.and_eq_true_iff.mpr ⟨hi 0 p u rfl rfl,
-      zipP_of (Nat.succ.inj h) fun i => hi (i + 1)⟩
-
-omit [Leaf S.sig] in
-/-- **The list row is sound.** -/
-theorem listRow_sound {test : Graph S.sig NL → Graph S.sig NR → Bool} {k : Nat}
-    {n₁ m₁ : Nat} {s₁' : Fin 2} (a : (TOp.list n₁ s₁' m₁ (B := S.sig)).Pos → Graph S.sig NL)
-    (htest : ∀ p y', test (a p) y' = true → AB o k (mng τ dL (a p)) (mng τ dR y'))
-    (y : Graph S.sig NR)
-    (h : famListG ((listParts a).1.map test) ((listParts a).2.1.map test)
-        ((listParts a).2.2.map test) y = true) :
-    AB o (k + 1) (mng τ dL (.node (.list n₁ s₁' m₁) a)) (mng τ dR y) := by
-  cases y with
-  | leaf _ => exact nomatch h
-  | node op b =>
-    cases op with
-    | prim _ => exact AB.of_cls_node (op := .list n₁ s₁' m₁) (c := .list) (c' := .prim) (op' := .prim _) dR (fun p => mng τ dL (a p)) b rfl rfl (by decide)
-    | set => exact AB.of_cls_node (op := .list n₁ s₁' m₁) (c := .list) (c' := .set) (op' := .set) dR (fun p => mng τ dL (a p)) b rfl rfl (by decide)
-    | obj _ _ _ => exact AB.of_cls_node (op := .list n₁ s₁' m₁) (c := .list) (c' := .object) (op' := .obj _ _ _) dR (fun p => mng τ dL (a p)) b rfl rfl (by decide)
-    | opaq => exact nomatch h
-    | never => exact nomatch h
-    | refine _ _ => exact nomatch h
-    | held _ _ _ => exact nomatch h
-    | legacy => exact nomatch h
-    | union _ => exact nomatch h
-    | list n₂ s₂' m₂ =>
-      intro v hv
-      show (((TOp.run τ (.list n₁ s₁' m₁) fun p => mng τ dL (a p)).f o v).isSome &&
-        ((TOp.run τ (.list n₂ s₂' m₂) fun p => mng τ dR (b p)).f o v).isSome) = false
-      simp only [TOp.run]
-      split
-      · next L _ =>
-        refine Bool.eq_false_iff.mpr fun hb => ?_
-        obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.mp hb
-        obtain ⟨⟨-, xs, r₁, rfl, hr₁⟩, A1⟩ := (listShape_holds (L := L)).acts (a := fun p => mng τ dL (a p)) h1
-        obtain ⟨⟨-, xs', r₂, hx, hr₂⟩, A2⟩ := (listShape_holds (L := L)).acts (a := fun p => mng τ dR (b p)) h2
-        cases L.p.into_inj hx
-        -- the test is sound at the data below the depth of the list
-        let P : Graph S.sig NL → Mean.V (B := S.sig) → Bool := fun t u =>
-          decide (Mean.d (B := S.sig) u < k) && ((mng τ dL t).f o u).isSome
-        let Q : Graph S.sig NR → Mean.V (B := S.sig) → Bool := fun t u => ((mng τ dR t).f o u).isSome
-        have hsnd : ∀ p, SoundG P Q (a p) (test (a p)) := fun p y' hy u => by
-          refine Bool.eq_false_iff.mpr fun hh => ?_
-          obtain ⟨h1, h2⟩ := Bool.and_eq_true_iff.mp hh
-          obtain ⟨hd, h1⟩ := Bool.and_eq_true_iff.mp h1
-          exact nomatch (htest p y' hy u (of_decide_eq_true hd)).symm.trans (Bool.and_eq_true_iff.mpr ⟨h1, h2⟩)
-        have hrows := listRowG_sound (P := P) (Q := Q)
-          (forall₂_map_self _ fun t ht => by obtain ⟨p, rfl⟩ := List.mem_ofFn.mp ht; exact hsnd _)
-          (optCases _ fun t ht => by obtain ⟨p, rfl⟩ := optOf_mem _ _ _ ht; exact hsnd _)
-          (forall₂_map_self _ fun t ht => by obtain ⟨p, rfl⟩ := List.mem_ofFn.mp ht; exact hsnd _) h
-          xs.length (r₁.map a) (r₂.map b) ((rowOfG_listPartsX a _).trans (congrArg _ hr₁))
-          ((rowOfG_listPartsX b _).trans (congrArg _ hr₂)) xs
-        have z1 : zipP ((r₁.map a).map P) xs = true := by
-          refine (congrArg (zipP · xs) List.map_map).trans (zipP_of (rowOfG_length hr₁) fun i p u hp hu => ?_)
-          have hd := L.d_lt xs u (List.mem_of_getElem? hu)
-          obtain ⟨_, p', w, hp', hw, -⟩ := A1 (xs.length, i) (some u) ⟨u, rfl, xs, rfl, rfl, hu⟩
-          have e : (listShape L n₁ s₁' m₁).row (xs.length, i) = some p := by
-            simp only [listShape, hr₁, Option.bind_some]; exact hp
-          cases e.symm.trans hp'
-          exact Bool.and_eq_true_iff.mpr ⟨decide_eq_true (by omega), Option.isSome_iff_exists.mpr ⟨w, hw⟩⟩
-        have z2 : zipP ((r₂.map b).map Q) xs = true := by
-          refine (congrArg (zipP · xs) List.map_map).trans (zipP_of (rowOfG_length hr₂) fun i p u hp hu => ?_)
-          obtain ⟨_, p', w, hp', hw, -⟩ := A2 (xs.length, i) (some u) ⟨u, rfl, xs, rfl, rfl, hu⟩
-          have e : (listShape L n₂ s₂' m₂).row (xs.length, i) = some p := by
-            simp only [listShape, hr₂, Option.bind_some]; exact hp
-          cases e.symm.trans hp'
-          exact Option.isSome_iff_exists.mpr ⟨w, hw⟩
-        rw [z1, z2] at hrows; exact nomatch hrows
-      · rfl
-
 /-! ### The object row -/
 
 omit [Sem S] [Leaf S.sig] [Shapes S] in
@@ -1194,14 +1120,7 @@ omit [Leaf S.sig] [Shapes S] in
 /-- The shape of an object reads the position of the slot that the tests read. -/
 theorem objShape_row (a : (TOp.obj fs md t).Pos → Graph S.sig N) {k : String} {p}
     (h : (objShape F fs md t).row k = some p) : (slotAtG (md := md) a k).2 = a p := by
-  simp only [objShape, slotAtG] at h ⊢
-  split at h
-  · next hk => cases h; rw [dif_pos hk]
-  · next hk =>
-    rw [dif_neg hk]
-    match t, a, p, h with
-    | ⟨0, _⟩, _, _, h => exact nomatch h
-    | ⟨1, _⟩, _, _, h => cases h; rfl
+  rw [slotAtG_row, show objRow fs md t k = some p from h]; rfl
 
 omit [Leaf S.sig] [Shapes S] in
 /-- **A slot accepts the absence of its name** exactly where `absentOkG` says so. -/
@@ -1239,87 +1158,10 @@ theorem obj_answers (φ : Graph S.sig N → Mean.C S.sig) (hnev : ∀ w, ((φ Gr
       cases hp : (objShape F fs md t).row k with
       | some p => exact ⟨_, p, v, hp, (congrArg (fun t => (φ t).f o u) (objShape_row a hp)).symm.trans hv, rfl⟩
       | none =>
-        simp only [objShape] at hp
-        split at hp
-        · exact nomatch hp
-        · next hk =>
-          simp only [slotAtG, dif_neg hk] at hv
-          match t, a, hp, hv with
-          | ⟨0, _⟩, _, _, hv => have := hnev u; rw [hv] at this; exact nomatch this
-          | ⟨1, _⟩, _, hp, _ => exact nomatch hp
+        rw [slotAtG_row, show objRow fs md t k = none from hp] at hv
+        exact nomatch (hnev u).symm.trans (Option.isSome_iff_exists.mpr ⟨v, hv⟩)
 
 end ObjectSlots
-
-omit [Leaf S.sig] in
-/-- **The object row is sound.** -/
-theorem objRow_sound {test : Graph S.sig NL → Graph S.sig NR → Bool} {k : Nat}
-    {fs : Finset String} {md : {x // x ∈ fs} → SlotMode S.sig}
-    {w : Fin 2} (a : (TOp.obj fs md w).Pos → Graph S.sig NL)
-    (htest : ∀ p y', test (a p) y' = true → AB o k (mng τ dL (a p)) (mng τ dR y'))
-    (y : Graph S.sig NR)
-    (h : famObjG (md := md) (fun k => test (a (.inl k))) (blockX (md := md) w fun p => test (a p)) y = true) :
-    AB o (k + 1) (mng τ dL (.node (.obj fs md w) a)) (mng τ dR y) := by
-  cases y with
-  | leaf _ => exact nomatch h
-  | node op b =>
-    cases op with
-    | prim _ => exact AB.of_cls_node (op := .obj fs md w) (c := .object) (c' := .prim) (op' := .prim _) dR (fun p => mng τ dL (a p)) b rfl rfl (by decide)
-    | set => exact AB.of_cls_node (op := .obj fs md w) (c := .object) (c' := .set) (op' := .set) dR (fun p => mng τ dL (a p)) b rfl rfl (by decide)
-    | list _ _ _ => exact AB.of_cls_node (op := .obj fs md w) (c := .object) (c' := .list) (op' := .list _ _ _) dR (fun p => mng τ dL (a p)) b rfl rfl (by decide)
-    | opaq => exact nomatch h
-    | never => exact nomatch h
-    | refine _ _ => exact nomatch h
-    | held _ _ _ => exact nomatch h
-    | legacy => exact nomatch h
-    | union _ => exact nomatch h
-    | obj fs' md' w' =>
-      simp only [famObjG, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true] at h
-      intro v hv
-      show (((TOp.run τ (.obj fs md w) fun p => mng τ dL (a p)).f o v).isSome &&
-        ((TOp.run τ (.obj fs' md' w') fun p => mng τ dR (b p)).f o v).isSome) = false
-      simp only [TOp.run]
-      split
-      · next F _ =>
-        -- the index is the name that the test finds: one slot requires it, and the two entries are apart
-        have key : ∀ n, ((slotAtG (md := md) a n).1.isReq = true ∨ (slotAtG (md := md') b n).1.isReq = true) →
-            (∀ p q, (objShape F fs md w).row n = some p → (objShape F fs' md' w').row n = some q →
-              AB o k (mng τ dL (a p)) (mng τ dR (b q))) →
-            (((runObj F fun p => mng τ dL (a p)).f o v).isSome &&
-              ((runObj F fun p => mng τ dR (b p)).f o v).isSome) = false :=
-          fun n hreq hE => (objShape_holds (F := F)).apart objShape_holds fun ⟨m, hm⟩ _ _ => by
-            subst hm
-            refine ⟨n, m.at n, ⟨m, rfl, rfl⟩, fun z z' h1 h2 => ?_⟩
-            cases hu : m.at n with
-            | none =>
-              rw [hu] at h1 h2
-              replace h1 := (objShape_absent a o n).symm.trans h1
-              replace h2 := (objShape_absent b o n).symm.trans h2
-              have hq : ∀ {x : SlotMode S.sig}, x.isReq = true →
-                  absentOf o (some (mkField x .empty)) = none := fun {x} hx => by
-                cases x with
-                | req => rfl
-                | _ => exact nomatch hx
-              rcases hreq with hr | hr
-              · exact nomatch (hq hr).symm.trans h1
-              · exact nomatch (hq hr).symm.trans h2
-            | some u =>
-              rw [hu] at h1 h2
-              obtain ⟨p, y, hp, hy, -⟩ := h1; obtain ⟨q, y', hq, hy', -⟩ := h2
-              have := (objShape_holds (F := F) (md := md) (t := w)).under ⟨m, rfl, hu⟩
-              have := hE p q hp hq u (by omega)
-              rw [hy, hy'] at this; exact nomatch this
-        rcases h with ⟨x, _, hr, hg⟩ | ⟨x, _, ⟨hx, hr⟩, hmw⟩
-        · refine key x.1 (hr.imp (fun h => by rw [slotAtG_mem a x]; exact h) id) fun p q hp hq => ?_
-          simp only [objShape, dif_pos x.2] at hp; cases hp
-          rw [objShape_row b hq] at hg; exact htest _ _ hg
-        · have hxn : x.1 ∉ fs := by simpa using hx
-          refine key x.1 (.inr (by rw [slotAtG_mem b x]; exact hr)) fun p q hp hq => ?_
-          simp only [objShape, dif_neg hxn] at hp
-          simp only [objShape, dif_pos x.2] at hq; cases hq
-          match w, a, p, hp, htest, hmw with
-          | ⟨0, _⟩, _, _, hp, _, _ => exact nomatch hp
-          | ⟨1, _⟩, _, _, hp, htest, hmw => cases hp; exact htest _ _ hmw
-      · rfl
 
 /-! ### A graph term below the top -/
 
@@ -1633,53 +1475,31 @@ theorem post_soundP (laws : Laws S o) {R : Graph S.sig NL → Graph S.sig NR →
           nomatch (hf Rc hc y h).symm.trans hb) heq Rr Rc hr hc y h b hm).elim
   have none' : ∀ {v}, ∀ Rc, SubR Rc R → ∀ y : Graph S.sig NR, false = true →
       (mng τ dR y).f o v = none := fun _ _ _ h => nomatch h
+  -- one case for the formers and the primitives
+  have former : ∀ (op : TOp S.sig) (a : op.Pos → Graph S.sig NL) v w, op.cls.isSome = true →
+      (mng τ dL (.node op a)).f o v = some w →
+      (∀ p u, Mean.d u < Mean.d v → ∀ w', (mng τ dL (a p)).f o u = some w' →
+        ∀ y, R (a p) y → (mng τ dR y).f o u = none) →
+      RowsAt dR (rowSpecG dL.sys dR.sys) R o v (fun r => r = none) (.node op a) := by
+    intro op a v w hcl hx ih
+    refine guard (fun Rc => famOf op fun p => Rc (a p)) (fun Rc hc y h => ?_) (rowT_former hcl a)
+    obtain ⟨op', b, rfl, hcl'⟩ := famOf_node h
+    refine Option.not_isSome_iff_eq_none.mp fun hy => ?_
+    have hm := shares_of_run (τ := τ) laws hcl hcl' (a := fun p => mng τ dL (a p)) (b := fun q => mng τ dR (b q))
+      (Option.isSome_iff_exists.mpr ⟨w, hx⟩) hy
+    refine nomatch h.symm.trans (famOf_of_shares (hm.mono fun p q hs => Bool.eq_false_iff.mpr fun ht => ?_))
+    obtain ⟨u, hu, h1, h2⟩ := hs
+    obtain ⟨w', hw'⟩ := Option.isSome_iff_exists.mp h1
+    rw [ih p u hu w' hw' _ (hc _ _ ht)] at h2; exact nomatch h2
   intro x o' v r h ho w hw
   refine post_sound (dL := dL) (dR := dR)
     (I := fun _ => True) (Q := fun _ r => r = none) (B := fun _ _ => false)
     hR (fun _ _ _ _ _ h => nomatch h) (fun _ _ _ => rfl) (fun _ _ _ _ _ _ _ => rfl)
     (fun _ _ _ _ _ _ => rfl) (fun _ => trivial) (fun _ _ _ => trivial) (fun _ => trivial)
     ?_ ?_ ?_ ?_ h ho w hw trivial
-  · exact fun g a v w hx => guard (fun _ => famPrimG g) (fun _ _ y h =>
-      none_of_apart (famPrimG_sound laws dR (k := Mean.d (B := S.sig) v + 1)
-        (fun p => mng τ dL (a p)) y h v (Nat.lt_succ_self _)) hx) fun _ _ _ => rfl
+  · exact fun g a v w hx => former (.prim g) a v w rfl hx fun p => (nomatch (show Empty from p))
   · exact fun a v w _ => guard (fun _ _ => false) none' fun _ _ _ => rfl
-  · intro op a v w hk hx ih
-    have hAB : ∀ Rc, SubR Rc R → ∀ p y, Rc (a p) y = true →
-        AB o (Mean.d (B := S.sig) v) (mng τ dL (a p)) (mng τ dR y) := by
-      intro Rc hc p y hy u hu
-      cases hcu : (mng τ dL (a p)).f o u with
-      | none => rfl
-      | some w' => rw [ih p u hu w' hcu y (hc _ _ hy)]; rfl
-    cases op with
-    | list n s m =>
-      refine guard (fun Rc => famListG ((listParts a).1.map Rc) ((listParts a).2.1.map Rc)
-        ((listParts a).2.2.map Rc)) (fun Rc hc y h => none_of_apart
-          (listRow_sound a (hAB Rc hc) y h v (Nat.lt_succ_self _)) hx) fun Rr Rc y => ?_
-      simp only [rowT, rowSpecG]
-      rw [listPartsX_eq a Rc]
-    | obj fs md s =>
-      exact guard (fun Rc => famObjG (md := md) (fun k => Rc (a (.inl k)))
-        (blockX (md := md) s fun p => Rc (a p))) (fun Rc hc y h => none_of_apart
-          (objRow_sound a (hAB Rc hc) y h v (Nat.lt_succ_self _)) hx) fun _ _ _ => rfl
-    | set =>
-      refine guard (fun Rc => famSetG (Rc (a ()))) (fun Rc hc y h => ?_) fun _ _ _ => rfl
-      let a' : (TOp.set (B := S.sig)).Pos → Mean.C S.sig :=
-        fun _ => trunc (Mean.d (B := S.sig) v - 1) (mng τ dL (a ()))
-      have hmt : ∀ e, Rc (a ()) e = true → ∀ u,
-          (((a' ()).f o u).isSome && ((mng τ dR e).f o u).isSome) = false := by
-        intro e he u
-        show ((if Mean.d (B := S.sig) u ≤ Mean.d (B := S.sig) v - 1 then (mng τ dL (a ())).f o u
-          else none).isSome && _) = false
-        split
-        · next hu => exact hAB Rc hc () e he u (by have := Mean.d_pos (B := S.sig) v; omega)
-        · rfl
-      have hag := (TStep_lawful τ).down TOp.set rfl (Mean.d (B := S.sig) v - 1) a'
-        (fun p => mng τ dL (a p)) (fun _ => trunc_agree _ _)
-      have hx' : (TOp.run τ .set a').f o v = some w :=
-        (hag.f o v (by have := Mean.d_pos (B := S.sig) v; omega)).trans hx
-      exact none_of_apart (famSetG_sound dR (k := Mean.d (B := S.sig) v + 1) a' hmt y h v
-        (Nat.lt_succ_self _)) hx'
-    | _ => exact nomatch hk
+  · exact fun op a v w hk hx ih => former op a v w (by cases op <;> first | rfl | exact nomatch hk) hx ih
   · intro op a v w hk _ _ _
     cases op with
     | held _ _ _ => exact guard (fun _ _ => false) none' fun _ _ _ => rfl

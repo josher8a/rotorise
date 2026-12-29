@@ -156,7 +156,6 @@ theorem rowG_right_never {ρL : Fin NL → Nat} (hρ : ∀ i j, (sL i).ulv (TSig
     | never => rfl
     | refine _ _ => exact ihb () (Nat.lt_of_le_of_lt (hgt_child ρL b rfl ()) h)
     | union m =>
-      rw [rowG_union]
       exact List.all_eq_true.mpr fun p _ => ihb p (Nat.lt_of_le_of_lt (hgt_child ρL b rfl p) h)
     | prim _ => rfl
     | set => rfl
@@ -166,98 +165,17 @@ theorem rowG_right_never {ρL : Fin NL → Nat} (hρ : ∀ i j, (sL i).ulv (TSig
     | held _ _ _ => rfl
     | legacy => rfl
 
-section Mono
-variable {X : Type}
-
-/-- A test that implies another at the arguments that satisfy `U`. -/
-def TestMono (U : X → Prop) (f f' : X → Bool) : Prop := ∀ u, U u → f u = true → f' u = true
-
-omit [Leaf B] in
-/-- **A zip that finds a disjoint position keeps it** under a test that implies another. -/
-theorem anyZipG_mono {U : X → Prop} {fs fs' : List (X → Bool)}
-    (hF : List.Forall₂ (TestMono U) fs fs') :
-    ∀ {us : List X}, (∀ u ∈ us, U u) → anyZipG fs us = true → anyZipG fs' us = true := by
-  induction hF with
-  | nil => intro us _ h; exact h
-  | cons hf _ ih =>
-    intro us hU h
-    cases us with
-    | nil => exact nomatch h
-    | cons u us =>
-      simp only [anyZipG, Bool.or_eq_true] at h ⊢
-      rcases h with h | h
-      · exact Or.inl (hf u (hU u List.mem_cons_self) h)
-      · exact Or.inr (ih (fun v hv => hU v (List.mem_cons_of_mem _ hv)) h)
-
-/-- Each position of a row is a position that the shape declares. -/
-theorem rowOfG_mem {α : Type} {pre suf : List α} {sp : Option α} {n : Nat} {row : List α}
-    (h : rowOfG pre sp suf n = some row) : ∀ t ∈ row, t ∈ pre ∨ sp = some t ∨ t ∈ suf := by
-  intro t ht
-  cases sp with
-  | none =>
-    rw [rowOfG_none_eq] at h
-    split at h
-    · cases h
-      rcases List.mem_append.mp ht with h | h
-      · exact Or.inl h
-      · exact Or.inr (Or.inr h)
-    · exact nomatch h
-  | some c =>
-    rw [rowOfG_some_eq] at h
-    split at h
-    · exact nomatch h
-    · cases h
-      rcases List.mem_append.mp ht with h | h
-      · rcases List.mem_append.mp h with h | h
-        · exact Or.inl h
-        · exact Or.inr (Or.inl (by rw [(List.mem_replicate.mp h).2]))
-      · exact Or.inr (Or.inr h)
-
-omit [Leaf B] in
-/-- **The list row keeps its answer `true`** under tests that imply tests, at the arguments that
-    the row reads. -/
-theorem listRowG_mono {U : X → Prop} {fpre fpre' fsuf fsuf' : List (X → Bool)}
-    {fsp fsp' : Option (X → Bool)} {pre₂ suf₂ : List X} {sp₂ : Option X}
-    (hp : List.Forall₂ (TestMono U) fpre fpre')
-    (hs : (fsp = none ∧ fsp' = none) ∨ ∃ f f', fsp = some f ∧ fsp' = some f' ∧ TestMono U f f')
-    (hf : List.Forall₂ (TestMono U) fsuf fsuf')
-    (hU : ∀ u ∈ pre₂, U u) (hU' : ∀ u, sp₂ = some u → U u) (hU'' : ∀ u ∈ suf₂, U u)
-    (h : listRowG fpre fsp fsuf pre₂ sp₂ suf₂ = true) :
-    listRowG fpre' fsp' fsuf' pre₂ sp₂ suf₂ = true := by
-  refine (alignedAll_iff once_any).mpr fun n r r' h1 h2 => ?_
-  have hl := rowOfG_isSome_len' h1
-  have e1 := hp.length_eq
-  have e2 := hf.length_eq
-  obtain ⟨r₀, h0⟩ : ∃ r₀, rowOfG fpre fsp fsuf n = some r₀ := by
-    rcases hs with ⟨rfl, rfl⟩ | ⟨f, f', rfl, rfl, -⟩
-    · rw [rowOfG_none_eq] at h1 ⊢; split at h1
-      · next hn => exact ⟨_, if_pos (by omega)⟩
-      · exact nomatch h1
-    · exact rowOfG_total (by omega)
-  exact anyZipG_mono (rowOfG_forall₂ hp hs hf h0 h1) (fun u hu => by
-    rcases rowOfG_mem h2 u hu with h | h | h
-    · exact hU _ h
-    · exact hU' _ h
-    · exact hU'' _ h) ((alignedAll_iff once_any).mp h n _ _ h0 h2)
-
-omit [Leaf B] in
-/-- **The object row keeps its answer `true`** under tests that imply tests, at the arguments
-    that the row reads. -/
-theorem famObjG_mono {NR : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B}
-    {g g' : {x // x ∈ fs} → Graph B NR → Bool} {mw mw' : Graph B NR → Bool}
-    {U : Graph B NR → Prop} (hg : ∀ k, TestMono U (g k) (g' k)) (hmw : TestMono U mw mw')
-    {fs' : Finset String} {md' : {x // x ∈ fs'} → SlotMode B} {s' : Fin 2}
-    {b : (TOp.obj fs' md' s' (B := B)).Pos → Graph B NR}
-    (hU : ∀ k : {x // x ∈ fs}, U (slotAtG (md := md') b k.1).2)
-    (hU' : ∀ k : {x // x ∈ fs'}, U (b (.inl k)))
-    (h : famObjG (md := md) g mw (.node (.obj fs' md' s') b) = true) :
-    famObjG (md := md) g' mw' (.node (.obj fs' md' s') b) = true := by
-  simp only [famObjG, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true] at h ⊢
-  rcases h with ⟨k, hk, h1, h2⟩ | ⟨k, hk, ⟨h1, h2⟩, h3⟩
-  · exact Or.inl ⟨k, hk, h1, hg k _ (hU k) h2⟩
-  · exact Or.inr ⟨k, hk, ⟨h1, h2⟩, hmw _ (hU' k) h3⟩
-
-end Mono
+/-- **A family keeps its answer `true`** under tests that imply tests: a family answers `false` exactly at a
+    monotone relation. -/
+theorem famOf_mono {NR : Nat} {op op' : TOp B} {T T' : op.Pos → Graph B NR → Bool}
+    (hT : ∀ p, T' p Graph.never = true) (hc : op.cls.isSome = true) {b : op'.Pos → Graph B NR}
+    (hm : ∀ p q, T p (b q) = true → T' p (b q) = true) (h : famOf op T (.node op' b) = true) :
+    famOf op T' (.node op' b) = true := by
+  obtain ⟨_, _, e, hc'⟩ := famOf_node h
+  cases e
+  refine Bool.not_eq_false _ ▸ fun hf => nomatch h.symm.trans (famOf_of_shares
+    ((shares_of_famOf hT hc hc' hf).mono fun p q hq => Bool.eq_false_iff.mpr fun ht => ?_))
+  exact nomatch hq.symm.trans (hm p q ht)
 
 section RightC
 variable {NR : Nat} (sR : Fin NR → Graph B NR)
@@ -445,59 +363,18 @@ theorem pairX_mono (F : Fueled sL sR ρL ρR) {prev prev' : Tbl NL NR → Graph 
 
 end Measure
 
-section RowMono
-
-omit [Leaf B] in
-/-- A member of the parts of a list node is a position of the node. -/
-theorem listParts_mem {N n m : Nat} {s : Fin 2}
-    (a : (TOp.list n s m (B := B)).Pos → Graph B N) {t : Graph B N}
-    (h : t ∈ (listParts a).1 ∨ (listParts a).2.1 = some t ∨ t ∈ (listParts a).2.2) :
-    ∃ q, a q = t := by
-  rcases h with h | h | h
-  · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp h
-    exact ⟨_, rfl⟩
-  · obtain ⟨p, hp⟩ := optOf_mem s (fun p => a (.inr (.inl p))) t (by simpa [listParts] using h)
-    exact ⟨_, hp⟩
-  · obtain ⟨p, rfl⟩ := List.mem_ofFn.mp h
-    exact ⟨_, rfl⟩
-
-omit [Leaf B] in
-/-- Two tests of a position, one implying the other, give two tests of a list of positions. -/
-theorem forall₂_map_map {X Y : Type} {R : Y → Y → Prop} {l : List X} {f g : X → Y}
-    (h : ∀ t ∈ l, R (f t) (g t)) : List.Forall₂ R (l.map f) (l.map g) := by
-  induction l with
-  | nil => exact .nil
-  | cons t l ih =>
-    exact .cons (h t List.mem_cons_self) (ih fun t' ht' => h t' (List.mem_cons_of_mem _ ht'))
-
-omit [Leaf B] in
-/-- The block test of an object keeps its answer `true` under tests that imply tests. -/
-theorem blockX_mono {NR : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B}
-    {U : Graph B NR → Prop} (w : Fin 2)
-    (g g' : (TOp.obj fs md w (B := B)).Pos → Graph B NR → Bool)
-    (h : ∀ q, TestMono U (g q) (g' q)) :
-    TestMono U (blockX (md := md) w g) (blockX (md := md) w g') := by
-  match w, g, g', h with
-  | ⟨0, _⟩, _, _, _ => exact fun _ _ h => h
-  | ⟨1, _⟩, g, g', h => exact h _
-
-omit [Leaf B] in
-/-- **The slot of a name in an object of flat terms is an entry or the bottom.** -/
-theorem slotAtG_leafOrNever {NR : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B}
-    {w : Fin 2} {b : (TOp.obj fs md w (B := B)).Pos → Graph B NR}
-    (hb : ∀ q, ∃ j, b q = .leaf j) (n : String) : LeafOrNever (slotAtG (md := md) b n).2 := by
-  unfold slotAtG
-  split
-  · obtain ⟨j, hj⟩ := hb (.inl ⟨n, ‹_›⟩); exact Or.inl ⟨j, hj⟩
-  · match w, b, hb with
-    | ⟨0, _⟩, _, _ => exact Or.inr ⟨(fun p => nomatch p), rfl⟩
-    | ⟨1, _⟩, b, hb => obtain ⟨j, hj⟩ := hb (.inr ⟨0, Nat.one_pos⟩); exact Or.inl ⟨j, hj⟩
-
-end RowMono
-
 section RowMonoMain
 variable {NL NR : Nat} (sL : Fin NL → Graph B NL) (sR : Fin NR → Graph B NR)
   (ρL : Fin NL → Nat) (ρR : Fin NR → Nat)
+
+omit [Leaf B] in
+/-- A former of a flat term holds an entry at each position. -/
+theorem flat_former {N : Nat} {op : TOp B} {a : op.Pos → Graph B N} (hc : op.cls.isSome = true)
+    (h : Flat1 (.node op a) = true) (p : op.Pos) : ∃ j, a p = .leaf j := by
+  cases op with
+  | prim _ => exact nomatch (show Empty from p)
+  | set | list _ _ _ | obj _ _ _ => exact flat1_down rfl h p
+  | _ => exact nomatch hc
 
 /-- **A row keeps its answer `true`** where the walk that it reads does, at the calls that the
     measure bounds. -/
@@ -527,116 +404,28 @@ theorem row_mono (F : Fueled sL sR ρL ρR)
       refine hM A _ (sR j) hx (F.flatR j) ?_ hp
       unfold phi at hφ ⊢
       omega
+    have former : op.cls.isSome = true → rowG sL sR prev' A (.node op a) y = true := fun hc => by
+      have e := fun prev => (goW_eq_rowT (rowSpecG sL sR) prev A (.node op a) y).trans (rowT_former hc a _ _ y)
+      refine (e prev').trans (rightC_mono sR (fun y' hy' hf => ?_) y hy hr ((e prev).symm.trans h))
+      obtain ⟨op', b, rfl, hc'⟩ := famOf_node hf
+      refine famOf_mono (fun p => ?_) hc (fun p q => ?_) hf <;> obtain ⟨i, hi⟩ := flat_former hc hx p <;> rw [hi]
+      · exact hN A (sL i) _ (Nat.lt_of_le_of_lt (hgt_entry (B := B) (sys := sL) F.edgeL i) (F.ltL i))
+      · obtain ⟨j, hj⟩ := flat_former hc' hy' q
+        rw [hj]; exact pairX_mono sL sR ρL ρR F hM hN hbud i _ (Or.inl ⟨j, rfl⟩)
     cases op with
     | never => rfl
     | refine q qA =>
-      simp_rowG at h ⊢
       refine ih () (flat1_keep rfl hx ()) y hy ?_ h
       have := hgt_child ρL a (o := TOp.refine q qA) rfl ()
       unfold phi at hφ ⊢
       omega
     | union k =>
-      simp_rowG at h ⊢
-      refine List.all_eq_true.mpr fun p hp => ?_
-      refine ih p (flat1_keep rfl hx p) y hy ?_ (List.all_eq_true.mp h p hp)
+      refine List.all_eq_true.mpr fun p hp => ih p (flat1_keep rfl hx p) y hy ?_ (List.all_eq_true.mp h p hp)
       have := hgt_child ρL a (o := TOp.union k) rfl p
       unfold phi at hφ ⊢
       omega
-    | prim g =>
-      simp_rowG at h ⊢
-      exact rightC_mono sR (fun y' _ h' => h') y hy hr h
-    | opaq =>
-      simp_rowG at h ⊢
-      exact rightC_mono sR (fun y' _ h' => h') y hy hr h
-    | held _ _ _ =>
-      simp_rowG at h ⊢
-      exact rightC_mono sR (fun y' _ h' => h') y hy hr h
-    | legacy =>
-      simp_rowG at h ⊢
-      exact rightC_mono sR (fun y' _ h' => h') y hy hr h
-    | set =>
-      obtain ⟨i, hi⟩ := flat1_down (o := TOp.set) rfl hx ()
-      simp_rowG at h ⊢
-      rw [hi] at h ⊢
-      refine rightC_mono sR ?_ y hy hr h
-      intro y' hy' hfam
-      cases y' with
-      | leaf _ => exact nomatch hfam
-      | node op' b =>
-        cases op' with
-        | set =>
-          obtain ⟨j, hj⟩ := flat1_down (o := TOp.set) rfl hy' ()
-          simp only [famSetG] at hfam ⊢
-          exact pairX_mono sL sR ρL ρR F hM hN hbud i _ (Or.inl ⟨j, hj⟩) hfam
-        | prim _ => exact hfam
-        | list _ _ _ => exact hfam
-        | obj _ _ _ => exact hfam
-        | _ => exact nomatch hfam
-    | list n s k =>
-      have hdown := fun q => flat1_down (o := TOp.list n s k) rfl hx q
-      simp_rowG at h ⊢
-      rw [listPartsX_eq a (fun x => pairX (sL := sL) (sR := sR) prev A x (rowG sL sR prev A x))] at h
-      rw [listPartsX_eq a (fun x => pairX (sL := sL) (sR := sR) prev' A x (rowG sL sR prev' A x))]
-      refine rightC_mono sR ?_ y hy hr h
-      intro y' hy' hfam
-      cases y' with
-      | leaf _ => exact nomatch hfam
-      | node op' b =>
-        cases op' with
-        | list n' s' k' =>
-          have hbd := fun q => flat1_down (o := TOp.list n' s' k') rfl hy' q
-          have hU : ∀ t, (t ∈ (listParts b).1 ∨ (listParts b).2.1 = some t ∨ t ∈ (listParts b).2.2) →
-              LeafOrNever t := by
-            intro t ht
-            obtain ⟨q, rfl⟩ := listParts_mem b ht
-            obtain ⟨j, hj⟩ := hbd q
-            exact Or.inl ⟨j, hj⟩
-          have hT : ∀ t, (t ∈ (listParts a).1 ∨ (listParts a).2.1 = some t ∨ t ∈ (listParts a).2.2) →
-              TestMono LeafOrNever
-                ((fun x => pairX (sL := sL) (sR := sR) prev A x (rowG sL sR prev A x)) t)
-                ((fun x => pairX (sL := sL) (sR := sR) prev' A x (rowG sL sR prev' A x)) t) := by
-            intro t ht
-            obtain ⟨q, rfl⟩ := listParts_mem a ht
-            obtain ⟨i, hi⟩ := hdown q
-            rw [hi]
-            exact fun u hu h => pairX_mono sL sR ρL ρR F hM hN hbud i u hu h
-          simp only [famListG] at hfam ⊢
-          refine listRowG_mono (U := LeafOrNever) (forall₂_map_map fun t ht => hT t (Or.inl ht)) ?_
-            (forall₂_map_map fun t ht => hT t (Or.inr (Or.inr ht)))
-            (fun u hu => hU u (Or.inl hu)) (fun u hu => hU u (Or.inr (Or.inl hu)))
-            (fun u hu => hU u (Or.inr (Or.inr hu))) hfam
-          cases hsp : (listParts a).2.1 with
-          | none => exact Or.inl ⟨rfl, rfl⟩
-          | some t => exact Or.inr ⟨_, _, rfl, rfl, hT t (Or.inr (Or.inl hsp))⟩
-        | prim _ => exact hfam
-        | set => exact hfam
-        | obj _ _ _ => exact hfam
-        | _ => exact nomatch hfam
-    | obj fs md w =>
-      have hdown := fun q => flat1_down (o := TOp.obj fs md w) rfl hx q
-      simp_rowG at h ⊢
-      refine rightC_mono sR ?_ y hy hr h
-      intro y' hy' hfam
-      cases y' with
-      | leaf _ => exact nomatch hfam
-      | node op' b =>
-        cases op' with
-        | obj fs' md' w' =>
-          have hbd := fun q => flat1_down (o := TOp.obj fs' md' w') rfl hy' q
-          have hT : ∀ q, TestMono LeafOrNever
-              ((fun x => pairX (sL := sL) (sR := sR) prev A x (rowG sL sR prev A x)) (a q))
-              ((fun x => pairX (sL := sL) (sR := sR) prev' A x (rowG sL sR prev' A x)) (a q)) := by
-            intro q
-            obtain ⟨i, hi⟩ := hdown q
-            rw [hi]
-            exact fun u hu h => pairX_mono sL sR ρL ρR F hM hN hbud i u hu h
-          exact famObjG_mono (md := md) (fun k => hT (.inl k)) (blockX_mono w _ _ hT)
-            (fun k => slotAtG_leafOrNever hbd k.1)
-            (fun k => by obtain ⟨j, hj⟩ := hbd (.inl k); exact Or.inl ⟨j, hj⟩) hfam
-        | prim _ => exact hfam
-        | set => exact hfam
-        | list _ _ _ => exact hfam
-        | _ => exact nomatch hfam
+    | opaq | held _ _ _ | legacy => exact rightC_mono sR (fun _ _ h => h) y hy hr h
+    | prim _ | set | list _ _ _ | obj _ _ _ => exact former rfl
 
 end RowMonoMain
 
