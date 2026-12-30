@@ -1,12 +1,12 @@
 import { termOf } from './denote'
 import { setOwn } from './result'
 import type { Field, Term, TermNode } from './term'
-import { mapChildren, throughRefs, withDef } from './term'
+import { mapChildren, reaches, throughRefs, withDef } from './term'
 
 export type Clause = TermNode<'object'>
 
 /** A pattern names only the keys that it constrains. The opening makes each undeclared key `opaque`, at every object. */
-// 'wire' skips the outer view of a term, so the opening reads the wire side only.
+// The default row reads the wire side, and the row of `held` decides on the caller side.
 export const opened = throughRefs((t, opened): Term => {
     switch (t.kind) {
         case 'object': {
@@ -24,6 +24,14 @@ export const opened = throughRefs((t, opened): Term => {
         }
         case 'set':
             return t
+        // An undeclared name goes from the row to the value as it is, so the two sides open together.
+        // The name needs a map on the row, so the caller side stays closed over a row with no object.
+        case 'held':
+            return {
+                ...t,
+                inner: opened(t.inner),
+                outer: reaches(t.inner, ['object']) ? opened(t.outer) : t.outer,
+            }
         default:
             return mapChildren(t, opened, 'wire')
     }

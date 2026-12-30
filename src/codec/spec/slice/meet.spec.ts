@@ -1669,3 +1669,86 @@ describe('the meet of an older reading reads each pair that both sides read, and
         })
     })
 })
+
+describe('a held in a meet holds an undeclared name at both sides, where the row is a map', () => {
+    const meetAt = (a: AnyCodec, b: AnyCodec): AnyCodec =>
+        (meet as (a: AnyCodec, b: AnyCodec) => AnyCodec)(a, b)
+    const same = <V>() => ({ encode: (v: V) => v, decode: (v: V) => v })
+    const c = object({ c: string })
+    const h = held(c, c, same<Decoded<typeof c>>())
+    const m = object({ m: string })
+    const cases: [string, (one: AnyCodec) => AnyCodec, AnyCodec][] = [
+        ['a name of the other side', (x) => x, m],
+        ['a shared name', (x) => x, object({ c: string, m: string })],
+        ['an optional name', (x) => x, object({ m: optional(string) })],
+        ['below a field', (x) => object({ f: x } as never), object({ f: m })],
+        ['below a list', (x) => list(x), list(m)],
+        ['in a union', (x) => union([x, object({ z: string('9') })]), m],
+        [
+            'in the current form of an older reading',
+            (x) =>
+                (
+                    legacy as (o: {
+                        current: AnyCodec
+                        older: AnyCodec
+                    }) => AnyCodec
+                )({
+                    current: x,
+                    older: object({ c: decimal }),
+                }),
+            m,
+        ],
+        [
+            'under a refinement',
+            (x) =>
+                codecOfTerm({
+                    kind: 'refine',
+                    inner: termOf(x),
+                    q: { is: () => true, what: 'any value' },
+                }),
+            m,
+        ],
+    ]
+
+    it.each(cases)(
+        'refuses an identity adapter where the plain pair meets, and gives no silent never: %s',
+        (_name, put, other) => {
+            for (const [a, b] of [
+                [put(h), other],
+                [other, put(h)],
+            ] as const)
+                expect(() => meetAt(a, b)).toThrow(CodecError)
+            for (const [a, b] of [
+                [put(c), other],
+                [other, put(c)],
+            ] as const)
+                expect(defOf(meetAt(a, b)).kind).not.toBe('never')
+        },
+    )
+
+    it('stays never where the two sides share no value: a literal, a kind, or two rows of one name', () => {
+        const k = object({ c: string('1', '2') })
+        const hk = held(k, k, same<Decoded<typeof k>>())
+        for (const [a, b] of [
+            [hk, object({ c: string('3') })],
+            [hk, object({ c: string('3'), m: string })],
+            [h, string],
+            [h, object({ c: decimal, m: string })],
+        ] as const) {
+            expect(defOf(meetAt(a, b))).toEqual(never.def)
+            expect(defOf(meetAt(b, a))).toEqual(never.def)
+        }
+    })
+
+    it('stays never for two adapters over a string whose closed caller sides share no value, because the row holds no undeclared name', () => {
+        const over = (outer: AnyCodec): AnyCodec =>
+            held(string, outer as never, {
+                encode: (v: unknown) => JSON.stringify(v),
+                decode: (v: string) => JSON.parse(v) as never,
+            })
+        const one = over(object({ c: string('1') }))
+        const two = over(object({ m: string('1') }))
+        expect(defOf(meetAt(one, two))).toEqual(never.def)
+        expect(defOf(meetAt(two, one))).toEqual(never.def)
+    })
+})

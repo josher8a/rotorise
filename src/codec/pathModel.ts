@@ -891,8 +891,14 @@ export type OpenT<T> = T extends ['object', ['mk', infer F, infer W]]
               Sp extends ['some', infer S] ? ['some', OpenT<S>] : Sp,
               { [I in keyof Suf]: OpenT<Suf[I]> },
           ]
-        : T extends ['held', infer S, infer I, ...infer R]
-          ? ['held', S, OpenT<I>, ...R]
+        : T extends ['held', infer S, infer I, infer O, ...infer R]
+          ? [
+                'held',
+                S,
+                OpenT<I>,
+                true extends ReachesMap<I> ? OpenT<O> : O,
+                ...R,
+            ]
           : T extends ['refine', infer I, ...infer R]
             ? ['refine', OpenT<I>, ...R]
             : T extends ['legacy', infer I, infer F]
@@ -900,6 +906,34 @@ export type OpenT<T> = T extends ['object', ['mk', infer F, infer W]]
               : T extends ['scope', infer D, infer K]
                 ? ['scope', { [N in keyof D]: OpenT<D[N]> }, K]
                 : T
+
+/**
+ * Whether a term reaches an object, as `reaches` reads it at run time. The type reads no target of a
+ * name, so a name and a scope answer `true`. The answer is a union, and a reader asks for `true`.
+ */
+type ReachesMap<T> = T extends
+    | ['object', unknown]
+    | ['ref', unknown]
+    | ['scope', unknown, unknown]
+    ? true
+    : T extends ['held', unknown, infer I, ...unknown[]]
+      ? ReachesMap<I>
+      : T extends ['refine', infer I, ...unknown[]]
+        ? ReachesMap<I>
+        : T extends ['legacy', infer I, infer F]
+          ? ReachesMap<I> | ReachesMap<F>
+          : T extends ['union', infer Os extends unknown[]]
+            ? ReachesMap<Os[number]>
+            : T extends [
+                    'list',
+                    infer Pre extends unknown[],
+                    infer Sp,
+                    infer Suf extends unknown[],
+                ]
+              ?
+                    | ReachesMap<Pre[number] | Suf[number]>
+                    | (Sp extends ['some', infer S] ? ReachesMap<S> : false)
+              : false
 
 /**
  * The caller view of a term, as `viewAt` reads it at run time: a `held` node is its outer term, the

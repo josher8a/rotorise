@@ -370,28 +370,38 @@ type HeldRefusal<Fs extends readonly unknown[]> = Fs extends readonly [
         : HeldRefusal<[MeetOfTwo<A, B>, ...R]>
     : false
 /**
- * The refusal needs the two parts apart in neither view. A pair apart in one view shares no pair.
+ * The refusal needs the two parts apart in neither view. A pair apart in one view shares no pair. A
+ * `held` meets as `opened` reads it, so where a factor writes as a `held` the type reads both factors
+ * open. An older reading over any other form is read closed: the type states no premise of its two
+ * current forms, and an open reading refuses a meet that the run time builds.
  */
-type HeldPairRefused<A, B> = [
-    NodeOf<TermOf<Marks<A>>>,
-    NodeOf<TermOf<Marks<B>>>,
-] extends [infer NA, infer NB]
+type HeldPairRefused<A, B> = true extends
+    | WritesHeld<NodeOf<TermOf<Marks<A>>>>
+    | WritesHeld<NodeOf<TermOf<Marks<B>>>>
+    ? PairRefused<
+          OpenT<TermOf<Marks<A>>>,
+          OpenT<TermOf<Marks<B>>>,
+          [MeetBelow<A, B>, MeetBelow<B, A>]
+      >
+    : PairRefused<
+          TermOf<Marks<A>>,
+          TermOf<Marks<B>>,
+          [FitsCodec<A, B>, FitsCodec<B, A>]
+      >
+type PairRefused<TA, TB, Below> = [NodeOf<TA>, NodeOf<TB>] extends [
+    infer NA,
+    infer NB,
+]
     ? true extends IsPart<NA> | IsPart<NB>
         ? true extends IsRefine<NA> | IsRefine<NB> | OneAdapter<NA, NB>
             ? false
-            : [FitsCodec<A, B>, FitsCodec<B, A>] extends ['f', 'f']
-              ? ApartG<
-                    TermOf<Marks<A>>,
-                    [],
-                    TermOf<Marks<B>>,
-                    [],
-                    []
-                > extends true
+            : Below extends ['f', 'f']
+              ? ApartG<TA, [], TB, [], []> extends true
                   ? false
                   : ApartG<
-                          CallerView<NA, TermOf<Marks<A>>>,
+                          CallerView<NA, TA>,
                           [],
-                          CallerView<NB, TermOf<Marks<B>>>,
+                          CallerView<NB, TB>,
                           [],
                           []
                       > extends true
@@ -400,6 +410,12 @@ type HeldPairRefused<A, B> = [
               : false
         : false
     : false
+/** Whether a node writes as a `held`: the node, or the current form of an older reading. */
+type WritesHeld<N> = N extends ['held', ...unknown[]]
+    ? true
+    : N extends ['legacy', infer Current, unknown]
+      ? WritesHeld<NodeOf<Current>>
+      : false
 /**
  * A `held` node reads its outer term, and an older node reads its current form. The view is the term
  * `T` of the factor, not the node, because the term holds the scope that binds its names. A held side
@@ -414,7 +430,7 @@ type CallerView<N, T> = N extends [
 ]
     ? O
     : N extends ['legacy', infer Current, unknown]
-      ? Current
+      ? CallerView<NodeOf<Current>, Current>
       : T
 type IsPart<N> = N extends ['held', ...unknown[]] | ['legacy', unknown, unknown]
     ? true

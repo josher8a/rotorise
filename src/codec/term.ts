@@ -828,7 +828,7 @@ const alternativesOf = <B extends LiteralBase>(
  * that the walk meets again is recursive. A `ref` with no target names a codec not yet declared. Both
  * answer "reaches".
  */
-const reaches = (
+export const reaches = (
     t: Term,
     kinds: readonly Term['kind'][],
     seen: Set<Term> = new Set(),

@@ -883,22 +883,26 @@ describe('a copy of a term keeps each part that it does not view', () => {
         expect(entry.unsafeDecode({ M: { k: { S: 'x' } } })).toEqual({ k: 'x' })
     })
 
-    it('keeps the outer term of an adapter when the view reads the wire side', () => {
-        const outer = object({ a: string })
-        const adapter = held(
+    const overString = () =>
+        held(
             string,
-            outer as never,
+            object({ a: string }) as never,
             {
                 encode: (v: unknown) => v as string,
                 decode: (v: string) => v,
             } as never,
-        )
-        const def = adapter.def as Held
-        const copy = opened(def) as Held
+        ).def as Held
+
+    it('keeps the outer term of an adapter when the view reads the wire side', () => {
+        const def = overString()
+        const copy = mapChildren(def, (t) => ({ ...t }), 'wire') as Held
         expect(copy.outer).toBe(def.outer)
-        expect(mapChildren(def, (t) => ({ ...t }), 'wire')).toMatchObject({
-            outer: def.outer,
-        })
+        expect(copy.inner).not.toBe(def.inner)
+    })
+
+    it('keeps the caller side of an adapter closed over a row that holds no object, because an undeclared name needs a map', () => {
+        const def = overString()
+        expect((opened(def) as Held).outer).toBe(def.outer)
     })
 })
 

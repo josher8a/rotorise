@@ -20,6 +20,7 @@ import {
     drop,
     exclude,
     extract,
+    held,
     item,
     list,
     narrow,
@@ -115,6 +116,47 @@ describe('drop', () => {
         expectTypeOf<Decoded<typeof rest>>().toBeNever()
         expect(termOf(rest).kind).toBe('never')
         expect(termOf(drop(Wide, Few)).kind).toBe('never')
+    })
+
+    it('narrow keeps and drop drops an option that a pattern under an adapter meets, as for the plain pattern', () => {
+        const Wide = object({ c: string, m: string })
+        const Few = object({ c: string })
+        type Value = Decoded<typeof Few>
+        const Adapted = held(Few, Few, {
+            encode: (v: Value) => v,
+            decode: (v: Value) => v,
+        })
+        const kept = narrow(Wide, Adapted)
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
+            Decoded<typeof Wide>
+        >()
+        expect(kept.encode({ c: 'k', m: 'z' })).toEqual({
+            M: { c: { S: 'k' }, m: { S: 'z' } },
+        })
+        const rest = drop(Wide, Adapted)
+        expectTypeOf<Decoded<typeof rest>>().toBeNever()
+        expect(termOf(rest).kind).toBe('never')
+    })
+
+    it('narrow drops and drop keeps an option over a string that holds more names than the pattern over a string, because the row holds no undeclared name', () => {
+        const Wide = object({ c: string('1'), m: string('1') })
+        const Few = object({ c: string('1') })
+        type A = Decoded<typeof Wide>
+        type B = Decoded<typeof Few>
+        const Option = held(string, Wide, {
+            encode: (v: A) => v.c,
+            decode: (): A => ({ c: '1', m: '1' }),
+        })
+        const Pattern = held(string, Few, {
+            encode: (v: B) => v.c,
+            decode: (): B => ({ c: '1' }),
+        })
+        const kept = narrow(Option, Pattern)
+        expectTypeOf<Decoded<typeof kept>>().toBeNever()
+        expect(termOf(kept).kind).toBe('never')
+        const rest = drop(Option, Pattern)
+        expectTypeOf<Decoded<typeof rest>>().toEqualTypeOf<A>()
+        expect(termOf(rest).kind).not.toBe('never')
     })
 
     it('drop takes a pattern that is no object', () => {

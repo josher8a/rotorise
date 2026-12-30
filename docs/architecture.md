@@ -596,6 +596,9 @@ the extraction keeps the present part with the key required, and the exclusion k
 part. A dissection splits no member. A pattern has no decode of its own, so a pattern is a set of
 values: an option fits where every value that the option decodes, as written, is a value of the
 opening of the pattern. The opening holds every undeclared name of an object pattern at `opaque`.
+An undeclared name goes from the row to the value as it is, so the opening opens the two sides of a
+`held` together. The name needs a map on the row, so the caller side stays closed where the stored
+side holds no object.
 The host decides this on a fragment, and the order is the value order of the meet: an option fits
 exactly where the meet that reads the option as written and the pattern open is the option. The
 model reads the fit as `extractF` reads it: the opened pattern writes from each value that the
@@ -885,7 +888,9 @@ relation. A refinement meets as the refinement of the meet of its inner term, wh
 other side holds, because a pair of the meet has one value. The predicate reads the value of the
 meet, so a predicate that reads a name that its inner term does not declare can refuse the value.
 A `held` meets only a part that it lies
-below: an opaque function decides which common rows relate one value. An older reading writes as its
+below: an opaque function decides which common rows relate one value. The meet reads the `held` open,
+so a `held` over an object and an object with another name are not apart, and the meet refuses them.
+An older reading writes as its
 current form, and reads as a choice of its forms, each at the values that the current form writes.
 The meet distributes over the choice: the meet of the two current forms, then the meet of each other
 pair of read forms. Each form reads its own names, as an option of a union does, so the meet can

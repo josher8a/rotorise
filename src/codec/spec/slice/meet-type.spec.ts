@@ -8,6 +8,7 @@ import type { AnyCodec, Decoded } from '../../codec'
 import {
     array,
     boolean,
+    CodecError,
     decimal,
     exclude,
     extract,
@@ -206,6 +207,36 @@ describe('the type of a meet reads the values that the run time keeps', () => {
         const agedLast = meet(other, aged)
         const four: Decoded<typeof agedLast> = { c: 'k', m: 'z' }
         expect(agedLast.decode(row)).toEqual(four)
+    })
+
+    /**
+     * **The type reads a `held` open at both sides.** An undeclared name goes from the row to the value,
+     * so an adapter over an object overlaps an object with another name, and neither lies below.
+     */
+    it('refuses a held over an object beside an object with another name, and builds the plain pair', () => {
+        const c = object({ c: string })
+        type Value = Decoded<typeof c>
+        const h = held(c, c, {
+            encode: (v: Value) => v,
+            decode: (v: Value) => v,
+        })
+        const m = object({ m: string })
+        const maybe = object({ m: optional(string) })
+        // @ts-expect-error the adapter decides which rows with `m` relate one value
+        expect(() => meet(h, m)).toThrow(CodecError)
+        // @ts-expect-error the same pair in the other order
+        expect(() => meet(m, h)).toThrow(CodecError)
+        // @ts-expect-error the closed `{ c }` lies below the open `{ m? }`, and the open `{ c }` does not
+        expect(() => meet(h, maybe)).toThrow(CodecError)
+        // @ts-expect-error the same pair in the other order
+        expect(() => meet(maybe, h)).toThrow(CodecError)
+        const aged = legacy({ current: h, older: object({ c: decimal }) })
+        // @ts-expect-error the older reading writes as the adapter
+        expect(() => meet(aged, m)).toThrow(CodecError)
+        const row = { M: { c: { S: 'k' }, m: { S: 'z' } } }
+        const plain = legacy({ current: c, older: object({ c: decimal }) })
+        for (const met of [meet(c, m), meet(c, maybe), meet(plain, m)])
+            expect(met.decode(row)).toEqual({ c: 'k', m: 'z' })
     })
 
     /**
