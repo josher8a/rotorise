@@ -1373,7 +1373,7 @@ theorem post_sound (hR : PostT Rw R) {B : Graph S.sig NL → Graph S.sig NR → 
     (opaq : ∀ a v w, (mng τ dL (.node .opaq a)).f o v = some w →
       RowsAt dR Rw R o v (Q w) (.node .opaq a))
     (down : ∀ (op : TOp S.sig) (a : op.Pos → Graph S.sig NL) v w, TOp.kind op = .down →
-      (mng τ dL (.node op a)).f o v = some w →
+      (mng τ dL (.node op a)).f o v = some w → I (.node op a) →
       (∀ p u, Mean.d u < Mean.d v → ∀ w', (mng τ dL (a p)).f o u = some w' →
         ∀ y, R (a p) y → Q w' ((mng τ dR y).f o u)) → RowsAt dR Rw R o v (Q w) (.node op a))
     (wall : ∀ (op : TOp S.sig) (a : op.Pos → Graph S.sig NL) v w, TOp.kind op = .wall →
@@ -1425,7 +1425,7 @@ theorem post_sound (hR : PostT Rw R) {B : Graph S.sig NL → Graph S.sig NR → 
           List.all_eq_true.mp h p.succ (List.mem_finRange _)))))
   | @down op a o' v hk C hC ih =>
     intro ho w hw hi; subst o'
-    exact node (down op a v w hk ((mng_of_eval _ (Eval.down hk C hC)).trans hw)
+    exact node (down op a v w hk ((mng_of_eval _ (Eval.down hk C hC)).trans hw) hi
       fun p u hu w' hw' => (ih p o u hu rfl w' ((mng_of_eval _ (hC p o u hu)).symm.trans hw')
         (child hi (fun h => by rw [hk] at h; exact nomatch h) p)).2)
   | @wall op a o' v hk hC ih =>
@@ -1499,7 +1499,7 @@ theorem post_soundP (laws : Laws S o) {R : Graph S.sig NL → Graph S.sig NR →
     ?_ ?_ ?_ ?_ h ho w hw trivial
   · exact fun g a v w hx => former (.prim g) a v w rfl hx fun p => (nomatch (show Empty from p))
   · exact fun a v w _ => guard (fun _ _ => false) none' fun _ _ _ => rfl
-  · exact fun op a v w hk hx ih => former op a v w (by cases op <;> first | rfl | exact nomatch hk) hx ih
+  · exact fun op a v w hk hx _ ih => former op a v w (by cases op <;> first | rfl | exact nomatch hk) hx ih
   · intro op a v w hk _ _ _
     cases op with
     | held _ _ _ => exact guard (fun _ _ => false) none' fun _ _ _ => rfl

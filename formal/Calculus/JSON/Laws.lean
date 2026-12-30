@@ -39,9 +39,6 @@ theorem jsonSLaws (o : Orient) : SLaws jsonSyn o where
     have : g = g' := of_decide_eq_true h
     subst this; exact hv
   top := id_topLaws
-  primEq g g' h _ := by
-    have : g = g' := of_decide_eq_true h
-    rw [this]
   split _ _ h := nomatch h
 
 /-- A value of each ground. -/

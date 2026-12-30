@@ -603,8 +603,10 @@ The host decides this on a fragment, and the order is the value order of the mee
 exactly where the meet that reads the option as written and the pattern open is the option. The
 model reads the fit as `extractF` reads it: the opened pattern writes from each value that the
 option writes from, at the host. `Closed.belowAt` at the host is a sound decision of that
-containment. A product whose fields split into parts is below a term where each choice of parts is
-below the term. `opaque`
+containment. At a set, and at the stored side of a `held` and of a `legacy`, the model also asks that
+the two parts agree. At that stored side, the model asks the containment of the outer term or of the
+current term at the other orientation too. A product whose fields split into parts is below a term
+where each choice of parts is below the term. `opaque`
 is the top, and a term that holds no value is the bottom. The value side reads a key that holds
 undefined as an absent key, because DynamoDB stores no undefined: `undefinable(...)` decodes the
 absent row to that key, and `opaque` refuses that key on a write. An open block that admitted the

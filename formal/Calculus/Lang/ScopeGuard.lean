@@ -744,13 +744,13 @@ theorem Rooted.condBits_sound {x : Rooted S.sig} {t : Graph S.sig x.N} {pre : Li
     rw [hc]; exact hb π c.atom
 
 /-- Whether a kept option reads each value that a cover reads. -/
-def coverBy [LeafLe S.sig] (os : List (Rooted S.sig)) (keep : Rooted S.sig → Bool) : Option (Rooted S.sig) → Bool
+def coverBy [Leaf S.sig] [LeafLe S.sig] (os : List (Rooted S.sig)) (keep : Rooted S.sig → Bool) : Option (Rooted S.sig) → Bool
   | some r => os.any fun o => keep o && belowAt .dual r.d r.root o.d o.root
   | none => false
 
 /-- **The certificate of a guard, over any atoms**, with the cover of a member as a parameter: a
     rooted codec that reads each value that the member stores. -/
-def certC [LeafLe S.sig] (cover : (x : Rooted S.sig) → Graph S.sig x.N → Option (Rooted S.sig))
+def certC [Leaf S.sig] [LeafLe S.sig] (cover : (x : Rooted S.sig) → Graph S.sig x.N → Option (Rooted S.sig))
     (os : List (Rooted S.sig)) (keep : Rooted S.sig → Bool) (pre : List Seg) (gs : List (F (Cnd A))) :
     Bool :=
   os.all fun x =>
@@ -791,7 +791,8 @@ theorem primFilter_sound (τ : (s : Bool) → TableAt S.sig s) (f : S.Ground →
 
 /-- **The guard is exact, over any atoms**: the order laws at the dual, the soundness of the cover,
     and the laws of the printer. -/
-theorem certC_exact [LeafLe S.sig] (τ : (s : Bool) → TableAt S.sig s) (slaws : SLaws S .dual)
+theorem certC_exact [Leaf S.sig] [LeafLe S.sig] [Shapes S] (τ : (s : Bool) → TableAt S.sig s)
+    (laws : ∀ o, Laws S o) (slaws : ∀ o, SLaws S o)
     {cover : (x : Rooted S.sig) → Graph S.sig x.N → Option (Rooted S.sig)} (hcov : CoverSound τ cover)
     {os : List (Rooted S.sig)} {keep : Rooted S.sig → Bool} {pre : List Seg}
     {gs : List (F (Cnd A))} (h : certC cover os keep pre gs = true) {R v : S.V}
@@ -799,7 +800,7 @@ theorem certC_exact [LeafLe S.sig] (τ : (s : Bool) → TableAt S.sig s) (slaws 
     (hA : preS (fun x : {x // x ∈ os} => x.1.meaning τ) (fun _ => True) v) :
     gs.all (·.eval (Cnd.eval S) R) = true ↔
       preS (fun x : {x // x ∈ os} => x.1.meaning τ) (fun x => keep x.1 = true) v := by
-  have : TopLaws S := slaws.top
+  have : TopLaws S := (slaws .dual).top
   let st := fun (x : Rooted S.sig) (t : Graph S.sig x.N) => ((Rooted.stored τ x t).p v).isSome = true
   have hsound : ∀ (x : Rooted S.sig) (t : Graph S.sig x.N), st x t → ∀ g : F (Cnd A),
       OK (g.bits (Rooted.condBits x t pre)) (g.eval (Cnd.eval S) R) := fun x t ht =>
@@ -815,7 +816,7 @@ theorem certC_exact [LeafLe S.sig] (τ : (s : Bool) → TableAt S.sig s) (slaws 
       · rfl
   have bsound : ∀ (x k : Rooted S.sig), belowAt .dual x.d x.root k.d k.root = true →
       ((x.meaning τ).p v).isSome = true → ((k.meaning τ).p v).isSome = true := fun x k hb =>
-    belowAt_sound (τ := τ) slaws hb v
+    belowAt_sound (τ := τ) laws slaws hb v
   refine cert_exact (fun x : {x // x ∈ os} => x.1.meaning τ) (fun x => keep x.1)
     (σ := fun x => Graph S.sig x.1.N) (fun x => Rooted.members x.1) (fun x t => st x.1 t)
     (fun x hx => Rooted.member_stored τ x.1 hx) _ _ _ ?kd ?dd ?bd
@@ -1382,7 +1383,7 @@ def splitClause (neg : Bool) (cs : List (Cnd A)) : List (F (Cnd A)) :=
     conjuncts of the pattern (`splitClause`), and the other conjuncts meet the certificate of the kept
     options. The split compares conditions
     as syntax, so only the split reads `DecidableEq A`. -/
-def certSplitC [LeafLe S.sig] (cover : (x : Rooted S.sig) → Graph S.sig x.N → Option (Rooted S.sig))
+def certSplitC [Leaf S.sig] [LeafLe S.sig] (cover : (x : Rooted S.sig) → Graph S.sig x.N → Option (Rooted S.sig))
     (os : List (Rooted S.sig)) (keep : Rooted S.sig → Bool) (φ : Rooted S.sig) (neg : Bool)
     (pre : List Seg) (gs : List (F (Cnd A))) : Bool :=
   match Rooted.preconditionOf (A := A) φ pre with
@@ -1393,7 +1394,8 @@ def certSplitC [LeafLe S.sig] (cover : (x : Rooted S.sig) → Graph S.sig x.N �
 /-- **The guard of a split is exact**: on an item whose value at the path the union reads, a guard
     that meets the certificate holds exactly where a kept option reads the value, and the pattern
     admits the item (`neg` false) or does not admit the item (`neg` true). -/
-theorem certSplitC_exact [LeafLe S.sig] (τ : (s : Bool) → TableAt S.sig s) (slaws : SLaws S .dual)
+theorem certSplitC_exact [Leaf S.sig] [LeafLe S.sig] [Shapes S] (τ : (s : Bool) → TableAt S.sig s)
+    (laws : ∀ o, Laws S o) (slaws : ∀ o, SLaws S o)
     {cover : (x : Rooted S.sig) → Graph S.sig x.N → Option (Rooted S.sig)} (hcov : CoverSound τ cover)
     {os : List (Rooted S.sig)} {keep : Rooted S.sig → Bool} {φ : Rooted S.sig}
     {neg : Bool} {pre : List Seg} {gs : List (F (Cnd A))} (h : certSplitC cover os keep φ neg pre gs = true)
@@ -1407,7 +1409,7 @@ theorem certSplitC_exact [LeafLe S.sig] (τ : (s : Bool) → TableAt S.sig s) (s
   split at h
   · next cs hcs =>
     rw [Bool.and_eq_true] at h
-    rw [all_split _ h.1, Bool.and_eq_true, certC_exact τ slaws hcov h.2 hR hA,
+    rw [all_split _ h.1, Bool.and_eq_true, certC_exact τ laws slaws hcov h.2 hR hA,
       ← Rooted.preconditionOf_exact τ hcs R hitem]
     refine and_congr Iff.rfl ?_
     have hc : ((cs.map F.cond).all fun g => g.eval (Cnd.eval S) R) = cs.all (Cnd.eval S · R) := by

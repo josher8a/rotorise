@@ -68,7 +68,7 @@ theorem Closed.certC_exact (α : Table) {os : List Closed} {keep : Closed → Bo
     (hA : Alg.preS (fun x : {x // x ∈ os} => x.1.meaning α) (fun _ => True) A) :
     gs.all (·.eval R) = true ↔
       Alg.preS (fun x : {x // x ∈ os} => x.1.meaning α) (fun x => keep x.1 = true) A := by
-  have hG := Alg.Scoped.certC_exact (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) (dynSLaws .dual)
+  have hG := Alg.Scoped.certC_exact (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) dynLaws dynSLaws
     (Alg.Scoped.primFilter_sound (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) isLit) h
     (R := R) (v := A) hR ((preS_rooted α os (fun _ => True) (fun _ => True) (fun _ => Iff.rfl) A).mp hA)
   exact hG.trans (preS_rooted α os (fun x => keep x = true) (fun r => keep ⟨r.N, r.d, r.root⟩ = true)
@@ -110,7 +110,7 @@ theorem Closed.certSplitC_exact (α : Table) {os : List Closed} {keep : Closed �
       Alg.preS (fun x : {x // x ∈ os} => x.1.meaning α) (fun x => keep x.1 = true) A ∧
         φ.admAt α pre R = !neg := by
   obtain ⟨keys, g, rfl⟩ := hitem
-  have hG := Alg.Scoped.certSplitC_exact (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) (dynSLaws .dual)
+  have hG := Alg.Scoped.certSplitC_exact (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) dynLaws dynSLaws
     (Alg.Scoped.primFilter_sound (S := dynSyn) (Alg.tables dynSyn.o α dynTableA) isLit) h
     (R := .m keys g) (v := A) hR ((preS_rooted α os (fun _ => True) (fun _ => True) (fun _ => Iff.rfl) A).mp hA)
     ⟨_, keys, g, rfl, rfl⟩

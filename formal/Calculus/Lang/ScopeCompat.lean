@@ -529,7 +529,7 @@ theorem post_soundC (laws : Laws S o) (hι : IdentSound (τ := τ) cL cR ι)
       (fun _ _ _ _ h _ => nomatch h) (fun _ _ _ => rfl)
   · exact fun a v w hx => guard_at (τ := τ) (op := .opaq) (a := a) laws hR hx
       (fun _ _ _ _ h _ => nomatch h) (fun _ _ _ => rfl)
-  · intro op a v w hk hx ih
+  · intro op a v w hk hx _ ih
     obtain ⟨j, hj⟩ : ∃ j, Mean.d (B := S.sig) v = j + 1 :=
       ⟨_, (Nat.succ_pred_eq_of_pos (Mean.d_pos (B := S.sig) v)).symm⟩
     have hAB : ∀ t, (t = Graph.never ∨ ∃ p, a p = t) → ∀ y', R t y' →

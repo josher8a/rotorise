@@ -13,20 +13,30 @@ accepts, and an `opaq` on the right accepts each datum. An object is below a rig
 product rule only. The absence of a name depends on the orientation, so the row reads the orientation. The walk is the walk of `Scoped.disjoint`. A fuel bounds the walk, and an empty
 fuel answers `false`.
 
-A set is below a set where the left element is below the right element, and the right element
-reaches no adapter (`famSetS`). The lift of a set is not monotone in its element at DynamoDB:
-an element codec outside the top can send two elements of one set to two kinds of set. A set is
-monotone where the right element keeps the member (`set_below`). A restriction of the top keeps the
-member, so the row reads `belowTop`. A list is
-below a list where the right shape writes each length that the left shape writes, and each pair of
-positions at a common length is below (`listLeG`).
+Containment asks one fact: the right meaning accepts each input of the left meaning. The two
+answers can differ. At three nodes the fact of the node needs two facts of a part: containment and
+agreement (`Agree`), which together put each pair of the left part in the right part
+(`Below.pair`).
 
-A term is below the same term in the other scope (`sameG`): a leaf unfolds to its entry, and two
-nodes have one operation and the same term at each position. A set reads `sameG` on its element,
-and a `held` and a `legacy` read `sameG` on the node. A `held` is also below a `held` of the same
-side and adapter at an orientation whose caller side is the side of the `held`, where the inner
-and the outer are each below (`famHeldS`). A primitive that the signature splits is below a term
-where each part is (`LeafLe.split`).
+* A set is below a set where the left element is below the right element and the two agree
+  (`famSetS`, `set_below`). Containment alone lets an element send two members of one set to two
+  kinds of set.
+* A `held` is below a `held` of the same side and adapter (`famHeldS`). At an orientation whose
+  caller side is the side of the `held`, the inner and the outer are each below (`held1_below`).
+  At the other orientation the inner terms are below and agree, and the outer terms are below at
+  the flipped orientation, because the outer term filters what the inner term answers
+  (`held1_below_stored`).
+* A `legacy` is below a term that holds both its terms, and below a `legacy` whose current and
+  older term hold its two terms (`famLegacyS`). Where the orientation reads, the older terms
+  agree, and the current terms are below at the flipped orientation, because the current term
+  filters what the older term reads (`legacy_below`).
+
+The agreement of two parts is the walk of `Scoped.compat` (`agreeT`). The walk of containment has
+one level for each flip of the orientation (`belowK`). A flipped question is about terms with no
+leaf, so no table of entries holds a flipped pair. A list is below a list where the right shape
+writes each length that the left shape writes, and each pair of positions at a common length is
+below (`listLeG`). A primitive that the signature splits is below a term where each part is
+(`LeafLe.split`).
 
 An object is below a right term by the product rule (`decompObjS`). The options of the right
 term that are objects, and whose names outside the left object and whose block hold the left
@@ -70,38 +80,6 @@ class LeafLe (B : Sig) where
   split : B.Ground → Option (List B.Ground)
 
 variable {B : Sig}
-
-/-! ## One term -/
-
-/-- Whether a graph has no leaf. -/
-def noLeafB {N : Nat} (t : Graph B N) : Bool := (List.finRange N).all fun j => !t.lv (TSig B) j
-
-/-- **One operation beside a node**, at the test `f` of each position: the same operation, and
-    each position passes `f` against the position of the node. Two primitives are one where the
-    order puts each below the other. A refinement, a list and an object have no test, because the
-    signature decides no equality of a predicate. -/
-def sameN [LeafLe B] {NR : Nat} : (op : TOp B) → (op.Pos → Graph B NR → Bool) → Graph B NR → Bool
-  | .prim g, _, .node (.prim g') _ => LeafLe.primLe g g' && LeafLe.primLe g' g
-  | .opaq, _, .node .opaq _ => true
-  | .never, _, .node .never _ => true
-  | .set, f, .node .set b => f () (b ())
-  | .union m, f, .node (.union m') b =>
-      if h : m = m' then (List.finRange m).all fun p => f p (b (Fin.cast h p)) else false
-  | .held s k₀ ks, f, .node (.held s' k₀' ks') b =>
-      decide ((⟨s, k₀ :: ks⟩ : (s : Bool) × List (B.G s × Bool)) = ⟨s', k₀' :: ks'⟩) &&
-        f true (b true) && f false (b false)
-  | .legacy, f, .node (.legacy) b => f true (b true) && f false (b false)
-  | _, _, _ => false
-
-/-- **One term in two scopes**, at a fuel: a leaf unfolds to its entry, and two nodes have the same
-    operation and the same term at each position. Two such terms have one map in any two systems
-    of the scopes (`sameG_f`). An empty fuel answers `false`. -/
-def sameG [LeafLe B] {NL NR : Nat} (sL : Fin NL → Graph B NL) (sR : Fin NR → Graph B NR) :
-    Nat → Graph B NL → Graph B NR → Bool
-  | 0, _, _ => false
-  | n + 1, .leaf i, y => sameG sL sR n (sL i) y
-  | n + 1, .node op a, .leaf j => sameG sL sR n (.node op a) (sR j)
-  | n + 1, .node op a, .node op' b => sameN op (fun p => sameG sL sR n (a p)) (.node op' b)
 
 /-! ## The split of a container -/
 
@@ -157,29 +135,24 @@ def listLeG {X Y : Type} (T : X → Y → Bool) (pre : List X) (sp : Option X) (
     | some _, none => false) &&
     alignedAll (allZipT T) pre sp suf pre₂ sp₂ suf₂
 
-/-- **The family of a left set**: a right set whose element reaches no adapter (`belowTop`), where
-    the left element is below the right element at the pair test `kid` below a guard; or an `opaq`.
-    A set over an element outside the top can refuse a set whose elements the element accepts, so
-    the family reads `belowTop`. A right element of the same term as the left element `x` gives
-    the same set. -/
-def famSetS [LeafLe B] (x : Graph B NL) (kid : Graph B NR → Bool) : Graph B NR → Bool
-  | .node .set b => (belowTop sR (b ()) && kid (b ())) || sameG sL sR (fuel NL NR) x (b ())
+/-- **The family of a left set**: a right set whose element holds, and agrees with the left
+    element. -/
+def famSetS (agr kid : Graph B NR → Bool) : Graph B NR → Bool
+  | .node .set b => kid (b ()) && agr (b ())
   | .node .opaq _ => true
   | _ => false
 
-/-- **The family of a left `held`**: the same term (`sameG`); or, at an orientation whose caller
-    side is the side of the `held`, a right `held` with the same side and adapter word, where the
-    inner and the outer of the left `held` hold no leaf and are below the inner and the outer of
-    the right `held`; or an `opaq`. At the other orientation the `held` reads the outer at the
-    dual orientation, on the value that the inner writes, so only the same term is below. -/
-def famHeldS [LeafLe B] (o : Orient) {s : Bool} {k₀ : B.G s × Bool} {ks : List (B.G s × Bool)}
+/-- **The family of a left `held`**: a right `held` of one side and one adapter word. At the caller
+    side both terms hold. At the stored side the inner terms hold and agree, and the outer terms
+    hold at the flipped orientation. -/
+def famHeldS (o : Orient) (agr flip : Graph B NL → Graph B NR → Bool) {s : Bool}
+    {k₀ : B.G s × Bool} {ks : List (B.G s × Bool)}
     (a : (TOp.held s k₀ ks (B := B)).Pos → Graph B NL)
     (kid : (TOp.held s k₀ ks (B := B)).Pos → Graph B NR → Bool) : Graph B NR → Bool
   | .node (.held s' k₀' ks') b =>
-      sameG sL sR (fuel NL NR) (.node (.held s k₀ ks) a) (.node (.held s' k₀' ks') b) ||
-        (o.c == s &&
-          decide ((⟨s, k₀ :: ks⟩ : (s : Bool) × List (B.G s × Bool)) = ⟨s', k₀' :: ks'⟩) &&
-          noLeafB (a true) && noLeafB (a false) && kid true (b true) && kid false (b false))
+      decide ((⟨s, k₀ :: ks⟩ : (s : Bool) × List (B.G s × Bool)) = ⟨s', k₀' :: ks'⟩) &&
+        kid true (b true) && ((o.c == s && kid false (b false)) ||
+          (o.s == s && agr (a true) (b true) && flip (a false) (b false)))
   | .node .opaq _ => true
   | _ => false
 
@@ -188,17 +161,15 @@ def legacyKids : Graph B NR → Option (Graph B NR × Graph B NR)
   | .node (.legacy) b => some (b false, b true)
   | _ => none
 
-/-- **The family of a left `legacy`**: a right term below which the current term and the stored
-    term of the `legacy` are; or, at the host, a right `legacy` whose current term
-    and stored term are above the two terms of the left `legacy`. A `legacy` writes as its current
-    term, and it reads where the current term reads or where the stored term reads. The fit of the
-    host is the order of the meet, which reads the pairs of the stored term, so each rule asks for
-    the stored term too. Each term holds no leaf, because each term is behind a wall. -/
-def famLegacyS (o : Orient) (a : (TOp.legacy (B := B)).Pos → Graph B NL)
+/-- **The family of a left `legacy`**: a right term that holds both terms, or a right `legacy` whose
+    two terms hold them, where at the stored side the older terms agree and the current terms hold
+    at the flipped orientation. -/
+def famLegacyS (o : Orient) (agr flip : Graph B NL → Graph B NR → Bool)
+    (a : (TOp.legacy (B := B)).Pos → Graph B NL)
     (kid : (TOp.legacy (B := B)).Pos → Graph B NR → Bool) (y : Graph B NR) : Bool :=
-  (noLeafB (a false) && noLeafB (a true) && kid false y && kid true y) ||
-    (!o.c && noLeafB (a false) && noLeafB (a true) &&
-      (legacyKids y).any fun t => kid false t.1 && kid true t.2)
+  (kid false y && kid true y) ||
+    (legacyKids y).any fun t => kid false t.1 && kid true t.2 &&
+      (!o.c || (agr (a true) t.2 && flip (a false) t.1))
 
 /-- **The split row of a left primitive**: where the signature splits the primitive, each part
     reads the right operand through `rightS`. -/
@@ -301,7 +272,8 @@ def decompListS : {n m : Nat} → {s : Fin 2} → ((TOp.list n s m (B := B)).Pos
 
 /-- **The row of containment** at the orientation, one case for each operation of the left
     operand. -/
-def rowSpecS [LeafLe B] (o : Orient) : Row sL sR where
+def rowSpecS [LeafLe B] (o : Orient) (agr flip : Graph B NL → Graph B NR → Bool) :
+    Row sL sR where
   leaf rs j y := rs (sL j) y
   node rs op a self kid y := match op, a, self, kid with
     | .never, _, _, _ => true
@@ -311,27 +283,33 @@ def rowSpecS [LeafLe B] (o : Orient) : Row sL sR where
         splitRowS sR (rs (.node (.prim g) a)) g y
     | .obj fs md s, a, _, kid => rightS sR (rs (.node (.obj fs md s) a)) famTop y ||
         decompObjS sR o a kid y
-    | .set, a, _, kid => rightS sR (rs (.node .set a)) (famSetS sL sR (a ()) (kid ())) y
+    | .set, a, _, kid => rightS sR (rs (.node .set a)) (famSetS (agr (a ())) (kid ())) y
     | .list n s m, a, _, kid => rightS sR (rs (.node (.list n s m) a)) (famListS kid) y ||
         decompListS (NL := NL) sR kid y
     | .held s k₀ ks, a, _, kid =>
-      rightS sR (rs (.node (.held s k₀ ks) a)) (famHeldS sL sR o a kid) y
+      rightS sR (rs (.node (.held s k₀ ks) a)) (famHeldS o agr flip a kid) y
     | .legacy, a, _, kid =>
-      rightS sR (rs (.node (.legacy) a)) (famLegacyS o a kid) y
+      rightS sR (rs (.node (.legacy) a)) (famLegacyS o agr flip a kid) y
     | op, a, _, _ => rightS sR (rs (.node op a)) famTop y
 
-/-- **The walk at a fuel**, the walk of the row of containment at the orientation. -/
-def belowG [LeafLe B] (o : Orient) : Nat → Tbl NL NR → Graph B NL → Graph B NR → Bool :=
-  walk (rowSpecS sL sR o)
+/-- Whether two parts of two closed codecs agree at the orientation. -/
+def agreeT [Mean B] [Leaf B] (o : Orient) (x : Graph B NL) (y : Graph B NR) : Bool :=
+  compG sL sR o twoScopes (fuel NL NR) [] x y
+
+/-- **The walk**, with one level for each flip of the orientation. A flipped question is about terms
+    with no leaf, so no table of entries holds a flipped pair. -/
+def belowK [Mean B] [Leaf B] [LeafLe B] : Nat → Orient → Graph B NL → Graph B NR → Bool
+  | 0, _ => fun _ _ => false
+  | n + 1, o => walk (rowSpecS sL sR o (agreeT sL sR o) (belowK n o.op)) (fuel NL NR) []
 
 end Rows
 
 /-- **Whether each datum of the left closed codec is a datum of the right closed codec** at one
     orientation, at their roots. This is extraction, which reads one leg. The fuel is the fuel of
-    `disjoint`. -/
-def belowAt [LeafLe B] {NL NR : Nat} (o : Orient) (dL : Closed B NL) (rL : Fin NL)
+    `disjoint`, and it bounds the flips too. -/
+def belowAt [Mean B] [Leaf B] [LeafLe B] {NL NR : Nat} (o : Orient) (dL : Closed B NL) (rL : Fin NL)
     (dR : Closed B NR) (rR : Fin NR) : Bool :=
-  belowG dL.graph dR.graph o (fuel NL NR) [] (.leaf rL) (.leaf rR)
+  belowK dL.graph dR.graph (fuel NL NR) o (.leaf rL) (.leaf rR)
 
 /-- An undeclared name of an object node reads the open block as an `optional` slot. -/
 theorem slotAtG_out {N : Nat} {fs : Finset String} {md : {x // x ∈ fs} → SlotMode B} {s : Fin 2}
@@ -359,13 +337,22 @@ structure SLaws (S : Syn) [Sem S] [LeafLe S.sig] (o : Orient) : Prop where
       ((Mean.ground (B := S.sig) g').f o v).isSome = true
   /-- The laws of the top. -/
   top : TopLaws S
-  /-- Two primitives that the order puts each below the other have one codec. -/
-  primEq : ∀ g g', LeafLe.primLe g g' = true → LeafLe.primLe g' g = true →
-    Mean.ground (B := S.sig) g = Mean.ground (B := S.sig) g'
   /-- **A split covers its primitive**: each datum that the primitive accepts, one part accepts. -/
   split : ∀ g gs, LeafLe.split g = some gs → ∀ v,
     ((Mean.ground (B := S.sig) g).f o v).isSome = true →
     ∃ g' ∈ gs, ((Mean.ground (B := S.sig) g').f o v).isSome = true
+
+/-- **Containment at an orientation**: the second map answers at each input where the first map
+    answers. The two answers can differ. -/
+def Below {V M : Type} (o : Orient) (c d : Codec V M) : Prop :=
+  ∀ x, (c.f o x).isSome = true → (d.f o x).isSome = true
+
+/-- **Containment and agreement are the order of the pairs**: each pair of the first map is a pair
+    of the second map. -/
+theorem Below.pair {V M : Type} {o : Orient} {c d : Codec V M} (h : Below o c d) (ha : Agree o c d)
+    {x y : V} (hx : c.f o x = some y) : d.f o x = some y := by
+  obtain ⟨z, hz⟩ := Option.isSome_iff_exists.mp (h x (by rw [hx]; rfl))
+  rw [ha x y z hx hz]; exact hz
 
 /-! ## Soundness -/
 
@@ -468,22 +455,6 @@ theorem famTop_acc {N : Nat} (d : GSys τ N) :
   | .node (.refine _ _) _, h | .node (.held _ _ _) _, h | .node (.legacy) _, h
   | .node (.obj _ _ _) _, h | .node (.union _) _, h => nomatch h
 
-/-- **A right `legacy` accepts what its current term accepts**, at each orientation. -/
-theorem legacyKids_acc {N : Nat} (d : GSys τ N) :
-    ∀ (y : Graph S.sig N) (t : Graph S.sig N × Graph S.sig N), legacyKids y = some t →
-      ∀ u, ((mng τ d t.1).f o u).isSome = true → ((mng τ d y).f o u).isSome = true := by
-  intro y t h u hu
-  cases y with
-  | leaf _ => exact nomatch h
-  | node op b =>
-    cases op with
-    | legacy =>
-      simp only [legacyKids, Option.some.injEq] at h
-      subst h
-      exact extendRead_acc _ _ o u hu
-    | prim _ | opaq | never | set | list _ _ _ | refine _ _ | held _ _ _ | obj _ _ _ | union _ =>
-      exact nomatch h
-
 /-- A cut of the bottom accepts nothing. -/
 theorem trunc_never {N : Nat} (d : GSys τ N) (j : Nat) (w : Mean.V (B := S.sig)) :
     ((trunc j (mng τ d Graph.never)).f o w).isSome = false := by
@@ -530,19 +501,20 @@ theorem listLeG_sound {X Y : Type} {Ag : X → Y → Prop} {T : X → Y → Bool
         exact rowOfG_total (by omega)
   exact ⟨r₂, h₂, alignedAll_forall₂ hT h.2 n r r₂ hr h₂⟩
 
-/-- **A set below another**: where the right element keeps the member of each datum that the right
-    element moves, and accepts each datum that the left element accepts, the right set accepts each
-    set that the left set accepts. -/
-theorem set_below {c c' : Mean.C S.sig} (hs : ∀ u v, c'.f o u = some v → Mean.mem v = Mean.mem u)
-    (h : ∀ w, (c.f o w).isSome = true → (c'.f o w).isSome = true) :
-    ∀ v, ((TOp.run τ .set fun _ => c).f o v).isSome = true →
-      ((TOp.run τ .set fun _ => c').f o v).isSome = true := by
+/-- **A set below another**: the element is below the right element, and the two agree. -/
+theorem set_below {c c' : Mean.C S.sig} (h : Below o c c') (ha : Agree o c c') :
+    Below o (TOp.run τ .set fun _ => c) (TOp.run τ .set fun _ => c') := by
   simp only [TOp.run]
   split
   · next L _ =>
-    exact fun v => (setShape_holds L).acc (setShape_holds L) (n := Mean.d (B := S.sig) v) (a := fun _ => c)
-      (b := fun _ => c') (fun _ h => h) (fun _ w h => ⟨w, h⟩) (fun _ p hp => ⟨p, hp, fun w _ => h w⟩)
-      (fun _ => hs) (Nat.le_succ _)
+    intro x hx
+    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp hx
+    refine Option.isSome_iff_exists.mpr ⟨y, ((setShape_holds L).lift (fun _ => c') o x y).2
+      (Elems.lift_mono (fun k u w _ _ hs => ?_)
+      (((setShape_holds L).lift (fun _ => c) o x y).1 hy))⟩
+    cases u with
+    | none => exact hs
+    | some u => obtain ⟨p, v, hp, hv, hw⟩ := hs; exact ⟨p, v, hp, h.pair ha hv, hw⟩
   · exact fun _ hv => nomatch hv
 
 /-- **A list below another**: where, at each length that the left list writes, the right list
@@ -580,11 +552,6 @@ theorem list_below {n m n' m' : Nat} {s s' : Fin 2}
       hi k.2 _ _ (by rw [List.getElem?_map, hp]; rfl) (by rw [List.getElem?_map, hq]; rfl) w⟩
   · exact fun _ hv => nomatch hv
 
-omit [Sem S] in
-/-- A graph that `noLeafB` admits has no leaf. -/
-theorem noLeaf_of_noLeafB {N : Nat} {t : Graph S.sig N} (h : noLeafB t = true) : NoLeaf t :=
-  fun j => by simpa using List.all_eq_true.mp h j (List.mem_finRange j)
-
 /-- **A `held` below another at the caller side of the `held`**: at an orientation whose caller
     side is the side `s`, the `held` reads its outer and its inner at the orientation, on the
     datum. So a `held` over an inner and an outer that accept more accepts more. -/
@@ -598,6 +565,49 @@ theorem held1_below {V M M₁ : Type} {s : Bool} {c c' : Codec V M} {P P' : Code
   simp only [held1_f_isSome, bne_self_eq_false, Bool.false_or, hs', Bool.true_or, gate_true,
     Bool.and_eq_true] at h ⊢
   exact ⟨hP _ h.1, hc _ h.2⟩
+
+/-- **A `held` below another at the stored side of the `held`**: the inner terms are below and
+    agree, and the outer terms are below at the flipped orientation. -/
+theorem held1_below_stored {V M M₁ : Type} {o : Orient} {c c' : Codec V M} {P P' : Codec V M₁}
+    {w : PairAt V} (hc : Below o c c')
+    (ha : Agree o c c') (hP : Below o.op P P') : Below o (held1 o.s c P w) (held1 o.s c' P' w) := by
+  intro x hx
+  obtain ⟨y, h⟩ := Option.isSome_iff_exists.mp hx
+  obtain ⟨h₁, h₂, h₃⟩ := refine2_f.mp h
+  rw [adapt2_f] at h₂
+  obtain ⟨z, hz, hy⟩ := Option.map_eq_some_iff.mp h₂
+  refine Option.isSome_iff_exists.mpr ⟨y, refine2_f.mpr
+    ⟨?_, by rw [adapt2_f, hc.pair ha hz]; exact congrArg some hy, ?_⟩⟩
+  · obtain ⟨⟨c₀, s₀⟩, ho⟩ := o
+    cases c₀ <;> cases s₀ <;> first | exact absurd rfl ho | rfl
+  · obtain ⟨⟨c₀, s₀⟩, ho⟩ := o
+    cases c₀ <;> cases s₀ <;> first | exact absurd rfl ho | exact hP y h₃
+
+/-- **A `legacy` below a `legacy`**: the current terms are below, and the older terms are below.
+    Where the orientation reads, the older terms agree, and the current terms are below at the
+    flipped orientation too. -/
+theorem legacy_below {a b : Bool → Mean.C S.sig} (hp : Below o (a false) (b false))
+    (hr : Below o (a true) (b true))
+    (hd : o.c = false ∨ (Agree o (a true) (b true) ∧ Below o.op (a false) (b false))) :
+    Below o (TOp.run τ (.legacy) a) (TOp.run τ (.legacy) b) := by
+  obtain ⟨⟨c, s⟩, hcs⟩ := o
+  cases c <;> cases s
+  · exact absurd rfl hcs
+  · exact hp
+  · obtain ⟨ha, he⟩ := hd.resolve_left (fun h => nomatch h)
+    have hb : ∀ {x v}, ((b false).p x = some v ∨
+        ((b false).p x = none ∧ (b true).p x = some v ∧ ((b false).e v).isSome = true)) →
+        ((TOp.run τ (.legacy) b).f ⟨(true, false), hcs⟩ x).isSome = true :=
+      fun h => Option.isSome_iff_exists.mpr ⟨_, extendRead_p.mpr h⟩
+    intro x hx
+    obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp hx
+    rcases extendRead_p.mp hv with h | ⟨_, h, hw⟩
+    · obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp (hp x (Option.isSome_iff_exists.mpr ⟨v, h⟩))
+      exact hb (Or.inl hw)
+    · rcases Option.eq_none_or_eq_some ((b false).p x) with hn | ⟨w, hw'⟩
+      · exact hb (Or.inr ⟨hn, hr.pair ha h, he v hw⟩)
+      · exact hb (Or.inl hw')
+  · exact absurd rfl hcs
 
 /-! ### The product rule -/
 
@@ -919,105 +929,19 @@ theorem decompListS_never {NL NR : Nat} (sR : Fin NR → Graph S.sig NR) {n m : 
     cases k <;> rfl
   | ⟨1, _⟩, _ => rfl
 
+/-- **Agreement of two parts is sound**, at the walk of `compat`. -/
+theorem agreeT_sound [Leaf S.sig] [Shapes S] [TopLaws S] (laws : Laws S o) {NL NR : Nat}
+    (cL : Closed S.sig NL) (cR : Closed S.sig NR) {x : Graph S.sig NL} {y : Graph S.sig NR} (hx : Good x)
+    (h : agreeT cL.graph cR.graph o x y = true) :
+    Agree o (mng τ (Closed.toG τ cL) x) (mng τ (Closed.toG τ cR) y) := by
+  intro v w z hw hz
+  have he := eval_of_mng (Closed.toG τ cL) x o v
+  rw [hw] at he
+  exact (post_soundC (cL := cL) (cR := cR) laws (identSound_twoScopes cL cR)
+    (vis_postW (rowSpecC cL.graph cR.graph o twoScopes)) he rfl w rfl hx).2 y
+    (vis_walk cL.graph cR.graph _ h fun _ hp => nomatch hp) z hz
+
 variable [LeafLe S.sig]
-
-omit [LeafLe S.sig] in
-/-- **The map of an operation reads the maps of its positions**: two families of positions with
-    one map at each position give one map. A `keep` and a `down` operation read the law of the
-    algebra, and a wall reads the maps of its two terms. -/
-theorem run_f_congr {op : TOp S.sig} {a b : op.Pos → Mean.C S.sig} (h : ∀ p, (a p).f = (b p).f) :
-    (TOp.run τ op a).f = (TOp.run τ op b).f := by
-  funext o x
-  have hd : ∀ p, AgreeLe Mean.d (Mean.d (B := S.sig) x) (a p) (b p) :=
-    fun p => ⟨fun o' y _ => congrFun (congrFun (h p) o') y⟩
-  have hkeep : op.kind = .keep → (TOp.run τ op a).f o x = (TOp.run τ op b).f o x :=
-    fun hk => ((TStep_lawful τ).keep op hk _ a b hd).f o x (Nat.le_refl _)
-  have hdown : op.kind = .down → (TOp.run τ op a).f o x = (TOp.run τ op b).f o x :=
-    fun hk => ((TStep_lawful τ).down op hk _ a b hd).f o x (Nat.le_succ _)
-  cases op with
-  | prim _ | opaq | never | refine _ _ | union _ => exact hkeep rfl
-  | set | list _ _ _ | obj _ _ _ => exact hdown rfl
-  | held s k₀ ks => simp only [TOp.run, held1, refine2, adapt2, Codec.e, Codec.p, h true, h false]
-  | legacy =>
-    simp only [TOp.run, Codec.extendRead, Codec.ofEP, Codec.e, Codec.p, h true, h false]
-
-/-- **One term has one map in two systems**: where `sameG` admits two terms, a leaf unfolds to its
-    entry, which has the map of the leaf, and two nodes of one operation over positions of one map
-    have one map. -/
-theorem sameG_f (laws : SLaws S o) {NL NR : Nat} (dL : GSys τ NL) (dR : GSys τ NR) :
-    ∀ n (x : Graph S.sig NL) (y : Graph S.sig NR), sameG dL.sys dR.sys n x y = true →
-      (mng τ dL x).f = (mng τ dR y).f := by
-  intro n
-  induction n with
-  | zero => exact fun _ _ h => nomatch h
-  | succ n ih =>
-  have hrun : ∀ (op : TOp S.sig) (a₁ : op.Pos → Graph S.sig NL) (b₁ : op.Pos → Graph S.sig NR),
-      (∀ p, (mng τ dL (a₁ p)).f = (mng τ dR (b₁ p)).f) →
-      (mng τ dL (.node op a₁)).f = (mng τ dR (.node op b₁)).f :=
-    fun _ a₁ b₁ hp => run_f_congr (a := fun p => mng τ dL (a₁ p)) (b := fun p => mng τ dR (b₁ p)) hp
-  intro x y h
-  cases x with
-  | leaf i => rw [mng_leaf]; exact ih _ y h
-  | node op a =>
-  cases y with
-  | leaf j => rw [mng_leaf dR]; exact ih _ _ h
-  | node op' b =>
-  cases op with
-  | prim g =>
-    cases op' with
-    | prim g' =>
-      simp only [sameG, sameN, Bool.and_eq_true] at h
-      exact congrArg Codec.f (laws.primEq g g' h.1 h.2)
-    | opaq | never | set | list _ _ _ | refine _ _ | held _ _ _ | legacy | obj _ _ _
-    | union _ => exact nomatch h
-  | opaq =>
-    cases op' with
-    | opaq => rfl
-    | prim _ | never | set | list _ _ _ | refine _ _ | held _ _ _ | legacy | obj _ _ _
-    | union _ => exact nomatch h
-  | never =>
-    cases op' with
-    | never => rfl
-    | prim _ | opaq | set | list _ _ _ | refine _ _ | held _ _ _ | legacy | obj _ _ _
-    | union _ => exact nomatch h
-  | set =>
-    cases op' with
-    | set => exact hrun .set a b fun _ => ih (a ()) (b ()) h
-    | prim _ | opaq | never | list _ _ _ | refine _ _ | held _ _ _ | legacy | obj _ _ _
-    | union _ => exact nomatch h
-  | union m =>
-    cases op' with
-    | union m' =>
-      simp only [sameG, sameN] at h
-      split at h
-      · next hm =>
-        subst hm
-        exact hrun (.union m) a b fun p =>
-          ih (a p) (b p) (List.all_eq_true.mp h p (List.mem_finRange p))
-      · exact nomatch h
-    | prim _ | opaq | never | set | list _ _ _ | refine _ _ | held _ _ _ | legacy
-    | obj _ _ _ => exact nomatch h
-  | held s k₀ ks =>
-    cases op' with
-    | held s' k₀' ks' =>
-      simp only [sameG, sameN, Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨⟨he, h1⟩, h2⟩ := h
-      cases he
-      exact hrun (.held s k₀ ks) a b fun
-        | true => ih (a true) (b true) h1
-        | false => ih (a false) (b false) h2
-    | prim _ | opaq | never | set | list _ _ _ | refine _ _ | legacy | obj _ _ _
-    | union _ => exact nomatch h
-  | legacy =>
-    cases op' with
-    | legacy =>
-      simp only [sameG, sameN, Bool.and_eq_true] at h
-      exact hrun (.legacy) a b fun
-        | true => ih (a true) (b true) h.1
-        | false => ih (a false) (b false) h.2
-    | prim _ | opaq | never | set | list _ _ _ | refine _ _ | held _ _ _ | obj _ _ _
-    | union _ => exact nomatch h
-  | list _ _ _ | refine _ _ | obj _ _ _ => exact nomatch h
 
 /-- The family of a primitive that accepts the datum accepts the datum: the law of the order, or
     an `opaq`. -/
@@ -1032,21 +956,22 @@ theorem famPrimS_acc (laws : SLaws S o) {N : Nat} (d : GSys τ N) {g : S.sig.Gro
   | .node (.obj _ _ _) _, h | .node (.union _) _, h => nomatch h
 
 variable {NL NR : Nat} {cL : Closed S.sig NL} {cR : Closed S.sig NR}
+  {agr flip : Graph S.sig NL → Graph S.sig NR → Bool}
 
 /-- **A left node whose row is a family that `rightS` reads**: each term that its rows admit
     accepts the datum, where each row that holds gives a family whose terms accept the datum. The
     proof is a strong induction on the bound of the unguarded entries of the right term. -/
 theorem rows_atE {R : Graph S.sig NL → Graph S.sig NR → Prop}
-    (hR : PostT (rowSpecS cL.graph cR.graph o) R) {x : Graph S.sig NL} (hx : ∀ i, x ≠ .leaf i)
-    (hrow : ∀ Rr Rc, SubR Rc R → ∀ y, rowT (rowSpecS cL.graph cR.graph o) Rr Rc x y = true →
+    (hR : PostT (rowSpecS cL.graph cR.graph o agr flip) R) {x : Graph S.sig NL} (hx : ∀ i, x ≠ .leaf i)
+    (hrow : ∀ Rr Rc, SubR Rc R → ∀ y, rowT (rowSpecS cL.graph cR.graph o agr flip) Rr Rc x y = true →
       ∃ fam : Graph S.sig NR → Bool,
         (∀ y', fam y' = true → ((mng τ (Closed.toG τ cR) y').f o v).isSome = true) ∧
         rightS cR.graph (Rr x) fam y = true) :
-    ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y, rowT (rowSpecS cL.graph cR.graph o) Rr Rc x y = true →
+    ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y, rowT (rowSpecS cL.graph cR.graph o agr flip) Rr Rc x y = true →
       ((mng τ (Closed.toG τ cR) y).f o v).isSome = true := by
   suffices H : ∀ n Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
       (∀ k : Fin NR, y.ulv (TSig S.sig) k = true → k.val < n) →
-      rowT (rowSpecS cL.graph cR.graph o) Rr Rc x y = true →
+      rowT (rowSpecS cL.graph cR.graph o agr flip) Rr Rc x y = true →
       ((mng τ (Closed.toG τ cR) y).f o v).isSome = true from
     fun Rr Rc hr hc y h => H NR Rr Rc hr hc y (fun k _ => k.isLt) h
   intro n
@@ -1063,31 +988,35 @@ theorem rows_atE {R : Graph S.sig NL → Graph S.sig NR → Prop}
 /-- **A left node that reads the right operand through `rightS`**: each term that its rows admit
     accepts the datum, where each term of the family accepts it. -/
 theorem rows_at {R : Graph S.sig NL → Graph S.sig NR → Prop}
-    (hR : PostT (rowSpecS cL.graph cR.graph o) R) {x : Graph S.sig NL} (hx : ∀ i, x ≠ .leaf i)
+    (hR : PostT (rowSpecS cL.graph cR.graph o agr flip) R) {x : Graph S.sig NL} (hx : ∀ i, x ≠ .leaf i)
     {fam : (Graph S.sig NL → Graph S.sig NR → Bool) → Graph S.sig NR → Bool}
     (hfam : ∀ Rc, SubR Rc R → ∀ y, fam Rc y = true →
       ((mng τ (Closed.toG τ cR) y).f o v).isSome = true)
     (heq : ∀ Rr Rc y,
-      rowT (rowSpecS cL.graph cR.graph o) Rr Rc x y = rightS cR.graph (Rr x) (fam Rc) y) :
-    ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y, rowT (rowSpecS cL.graph cR.graph o) Rr Rc x y = true →
+      rowT (rowSpecS cL.graph cR.graph o agr flip) Rr Rc x y = rightS cR.graph (Rr x) (fam Rc) y) :
+    ∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y, rowT (rowSpecS cL.graph cR.graph o agr flip) Rr Rc x y = true →
       ((mng τ (Closed.toG τ cR) y).f o v).isSome = true :=
   rows_atE hR hx fun Rr Rc hc y h => ⟨fam Rc, hfam Rc hc, (heq Rr Rc y).symm.trans h⟩
 
 /-- **Soundness of `belowAt` by rule induction on the left derivation**, over a relation post-fixed
     up to unfolding: where the left term accepts the datum, each term that the relation pairs with
     the left term accepts the datum too. -/
-theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR → Prop}
-    (hR : PostT (rowSpecS cL.graph cR.graph o) R) :
-    ∀ {x o' v r}, Eval (Closed.toG τ cL) x o' v r → o' = o → ∀ w, r = some w →
+theorem post_soundS (laws : SLaws S o)
+    (hagr : ∀ x y, Good x → agr x y = true →
+      Agree o (mng τ (Closed.toG τ cL) x) (mng τ (Closed.toG τ cR) y))
+    (hflip : ∀ x y, NoLeaf x → flip x y = true →
+      Below o.op (mng τ (Closed.toG τ cL) x) (mng τ (Closed.toG τ cR) y))
+    {R : Graph S.sig NL → Graph S.sig NR → Prop}
+    (hR : PostT (rowSpecS cL.graph cR.graph o agr flip) R) :
+    ∀ {x o' v r}, Eval (Closed.toG τ cL) x o' v r → o' = o → ∀ w, r = some w → Good x →
       (∀ Rr Rc, SubR Rr R → SubR Rc R → ∀ y,
-        rowT (rowSpecS cL.graph cR.graph o) Rr Rc x y = true →
+        rowT (rowSpecS cL.graph cR.graph o agr flip) Rr Rc x y = true →
         ((mng τ (Closed.toG τ cR) y).f o v).isSome = true) ∧
       ∀ y, R x y → ((mng τ (Closed.toG τ cR) y).f o v).isSome = true := by
-  refine fun h ho w hw => post_sound (dL := Closed.toG τ cL) (dR := Closed.toG τ cR)
-    (I := fun _ => True) (Q := fun _ r => r.isSome = true) (B := fun _ _ => false)
+  refine post_sound (dL := Closed.toG τ cL) (dR := Closed.toG τ cR)
+    (I := Good) (Q := fun _ r => r.isSome = true) (B := fun _ _ => false)
     hR (fun _ _ _ _ _ h => nomatch h) (fun _ _ _ => rfl) (fun _ _ _ _ _ _ _ => rfl)
-    (fun _ _ _ _ _ _ => rfl) (fun _ => trivial) (fun _ _ _ => trivial) (fun _ => trivial)
-    ?_ ?_ ?_ ?_ h ho w hw trivial
+    (fun _ _ _ _ _ _ => rfl) (fun i j => (SSys.order cL).2 i j) good_child good_tail ?_ ?_ ?_ ?_
   · intro g a v w hx
     have hg : ((Mean.ground (B := S.sig) g).f o v).isSome = true :=
       Option.isSome_iff_exists.mpr ⟨w, hx⟩
@@ -1102,7 +1031,7 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
       · exact nomatch h
   · exact fun a v w _ => rows_at hR (fun _ h => by cases h) (fam := fun _ => famTop)
       (fun _ _ => famTop_acc _) fun _ _ _ => rfl
-  · intro op a v w hk hx ih
+  · intro op a v w hk hx hg ih
     obtain ⟨j, hj⟩ : ∃ j, Mean.d (B := S.sig) v = j + 1 :=
       ⟨_, (Nat.succ_pred_eq_of_pos (Mean.d_pos (B := S.sig) v)).symm⟩
     have hchild : ∀ p t, R (a p) t → ∀ u,
@@ -1119,7 +1048,7 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
     cases op with
     | set =>
       refine rows_at hR (fun _ h => by cases h)
-        (fam := fun Rc => famSetS cL.graph cR.graph (a ()) (Rc (a ())))
+        (fam := fun Rc => famSetS (agr (a ())) (Rc (a ())))
         (fun Rc hc y h => ?_)
         fun _ _ _ => rfl
       cases y with
@@ -1128,21 +1057,10 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
         cases op' with
         | opaq => rw [mng_of_eval _ Eval.opaq]; rfl
         | set =>
-          simp only [famSetS, Bool.or_eq_true, Bool.and_eq_true] at h
-          rcases h with h | h
-          swap
-          · have hr := run_f_congr (τ := τ) (op := .set)
-              (a := fun p => mng τ (Closed.toG τ cL) (a p))
-              (b := fun q => mng τ (Closed.toG τ cR) (b q))
-              fun _ => sameG_f laws (Closed.toG τ cL) (Closed.toG τ cR) _ _ _ h
-            exact Option.isSome_iff_exists.mpr ⟨w, (congrFun (congrFun hr o) v).symm.trans hx⟩
-          have top := laws.top
-          have hsub : Sub (trunc j (mng τ (Closed.toG τ cR) (b ()))) (Syn.top (S := S)) :=
-            sub_trunc fun o' x y _ hxy => sub_of_belowTop (Closed.toG τ cR) h.1 o' x y hxy
-          exact PW.down (Φ := fun x y => x.isSome = true → y.isSome = true)
-            (op := .set) (op' := .set) rfl rfl
-            (set_below (τ := τ) (fun u v h => congrArg Mean.mem (Option.some.inj (hsub o u v h)).symm)
-              (hchild () (b ()) (hc _ _ h.2)))
+          simp only [famSetS, Bool.and_eq_true] at h
+          exact PW.down (Φ := fun x y => x.isSome = true → y.isSome = true) (op := .set) (op' := .set) rfl rfl
+            (set_below (τ := τ) (hchild () (b ()) (hc _ _ h.1)) (agree_trunc fun u _ y z h1 h2 =>
+              hagr (a ()) (b ()) (good_child hg (fun h => nomatch h) ()) h.2 u y z h1 h2))
             v (by omega) (Option.isSome_iff_exists.mpr ⟨w, hx⟩)
         | prim _ | never | list _ _ _ | obj _ _ _ | refine _ _ | held _ _ _ | legacy | union _ =>
           exact nomatch h
@@ -1195,11 +1113,11 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
           (fun p u hu => hchild p u (hc _ _ hu)) hv y' hy,
           rightS_of_fam _ _ _ (fun b => decompObjS_never _ _ _ b) y h⟩
     | _ => exact nomatch hk
-  · intro op a v w hk hx _ ih
+  · intro op a v w hk hx hg ih
     cases op with
     | held s k₀ ks =>
       refine rows_at hR (fun _ h => by cases h)
-        (fam := fun Rc => famHeldS cL.graph cR.graph o a fun p => Rc (a p))
+        (fam := fun Rc => famHeldS o agr flip a fun p => Rc (a p))
         (fun Rc hc y h => ?_)
         fun _ _ _ => rfl
       cases y with
@@ -1208,60 +1126,84 @@ theorem post_soundS (laws : SLaws S o) {R : Graph S.sig NL → Graph S.sig NR �
         cases op' with
         | opaq => rw [mng_of_eval _ Eval.opaq]; rfl
         | held s' k₀' ks' =>
-          simp only [famHeldS, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq,
-            decide_eq_true_eq] at h
-          rcases h with h | ⟨⟨⟨⟨⟨hs, he⟩, hn₁⟩, hn₂⟩, hk₁⟩, hk₂⟩
-          · exact Option.isSome_iff_exists.mpr ⟨w, (congrFun (congrFun
-              (sameG_f laws (Closed.toG τ cL) (Closed.toG τ cR) _ _ _ h) o) v).symm.trans hx⟩
-          · cases he
-            have hin : ∀ p, noLeafB (a p) = true → Rc (a p) (b p) = true → ∀ u,
-                ((mng τ (Closed.toG τ cL) (a p)).f o u).isSome = true →
-                ((mng τ (Closed.toG τ cR) (b p)).f o u).isSome = true := by
-              intro p hn hr u hu
-              obtain ⟨w', hw'⟩ := Option.isSome_iff_exists.mp hu
-              exact ih p (noLeaf_of_noLeafB hn) trivial u w' hw' (b p) (hc _ _ hr)
-            exact held1_below (c := mng τ (Closed.toG τ cL) (a true))
+          simp only [famHeldS, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
+          obtain ⟨⟨he, hk₁⟩, h⟩ := h
+          cases he
+          have hnl := noLeaf_wall hg rfl
+          have hin : ∀ p, Rc (a p) (b p) = true →
+              Below o (mng τ (Closed.toG τ cL) (a p)) (mng τ (Closed.toG τ cR) (b p)) := by
+            intro p hr u hu
+            obtain ⟨w', hw'⟩ := Option.isSome_iff_exists.mp hu
+            exact ih p (hnl p) (good_of_noLeaf (hnl p)) u w' hw' (b p) (hc _ _ hr)
+          rcases h with ⟨hs, hk₂⟩ | ⟨⟨hs, ha⟩, hf⟩
+          · exact held1_below (c := mng τ (Closed.toG τ cL) (a true))
               (c' := mng τ (Closed.toG τ cR) (b true)) (P := mng τ (Closed.toG τ cL) (a false))
               (P' := mng τ (Closed.toG τ cR) (b false)) (w := (τ s).word (k₀ :: ks)) hs
-              (hin true hn₁ hk₁) (hin false hn₂ hk₂) v (Option.isSome_iff_exists.mpr ⟨w, hx⟩)
+              (hin true hk₁) (hin false hk₂) v (Option.isSome_iff_exists.mpr ⟨w, hx⟩)
+          · subst hs
+            exact held1_below_stored (w := (τ o.s).word (k₀ :: ks)) (hin true hk₁)
+              (hagr _ _ (good_of_noLeaf (hnl true)) ha)
+              (hflip _ _ (hnl false) hf) v (Option.isSome_iff_exists.mpr ⟨w, hx⟩)
         | prim _ | never | set | list _ _ _ | obj _ _ _ | refine _ _ | legacy | union _ =>
           exact nomatch h
     | legacy =>
-      refine rows_at hR (fun _ h => by cases h) (fam := fun Rc => famLegacyS o a fun p => Rc (a p))
+      refine rows_at hR (fun _ h => by cases h) (fam := fun Rc => famLegacyS o agr flip a fun p => Rc (a p))
         (fun Rc hc y h => ?_) fun _ _ _ => rfl
-      simp only [famLegacyS, Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true',
-        Option.any_eq_true] at h
-      have hin : ∀ p t, noLeafB (a p) = true → Rc (a p) t = true → ∀ u,
-          ((mng τ (Closed.toG τ cL) (a p)).f o u).isSome = true →
-          ((mng τ (Closed.toG τ cR) t).f o u).isSome = true := by
-        intro p t hn hr u hu
+      have hnl := noLeaf_wall hg rfl
+      have hin : ∀ p t, Rc (a p) t = true →
+          Below o (mng τ (Closed.toG τ cL) (a p)) (mng τ (Closed.toG τ cR) t) := by
+        intro p t hr u hu
         obtain ⟨w', hw'⟩ := Option.isSome_iff_exists.mp hu
-        exact ih p (noLeaf_of_noLeafB hn) trivial u w' hw' t (hc _ _ hr)
-      have hsplit := legacy_acc_split (τ := τ) (o := o)
-        (fun p => mng τ (Closed.toG τ cL) (a p)) v (Option.isSome_iff_exists.mpr ⟨w, hx⟩)
-      rcases h with ⟨⟨⟨hn, hn'⟩, hk⟩, hk'⟩ | ⟨⟨⟨hoc, hn⟩, _⟩, t, ht, hk, _⟩
-      · rcases hsplit with hv | ⟨_, hv⟩
-        · exact hin false y hn hk v hv
-        · exact hin true y hn' hk' v hv
-      · rcases hsplit with hv | ⟨hc', _⟩
-        · exact legacyKids_acc (Closed.toG τ cR) y t ht v (hin false t.1 hn hk v hv)
-        · rw [hc'] at hoc; exact nomatch hoc
+        exact ih p (hnl p) (good_of_noLeaf (hnl p)) u w' hw' t (hc _ _ hr)
+      simp only [famLegacyS, Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', Option.any_eq_true] at h
+      rcases h with ⟨hk, hk'⟩ | ⟨t, ht, ⟨hk, hk'⟩, h⟩
+      · rcases legacy_acc_split (τ := τ) (o := o) (fun p => mng τ (Closed.toG τ cL) (a p)) v
+          (Option.isSome_iff_exists.mpr ⟨w, hx⟩) with hv | ⟨_, hv⟩
+        · exact hin false y hk v hv
+        · exact hin true y hk' v hv
+      · cases y with
+        | leaf _ => exact nomatch ht
+        | node op' b =>
+          cases op' with
+          | legacy =>
+            simp only [legacyKids, Option.some.injEq] at ht
+            subst ht
+            exact legacy_below (τ := τ) (a := fun p => mng τ (Closed.toG τ cL) (a p))
+              (b := fun p => mng τ (Closed.toG τ cR) (b p))
+              (hin false _ hk) (hin true _ hk')
+              (h.imp id fun h => ⟨hagr _ _ (good_of_noLeaf (hnl true)) h.1, hflip _ _ (hnl false) h.2⟩)
+              v (Option.isSome_iff_exists.mpr ⟨w, hx⟩)
+          | prim _ | opaq | never | set | list _ _ _ | refine _ _ | held _ _ _ | obj _ _ _
+          | union _ => exact nomatch ht
     | _ => exact nomatch hk
 
 end Sound
 
-/-- **Soundness of containment at one orientation**: where `belowAt o` answers `true`, each datum
-    that the left meaning accepts at `o`, the right meaning accepts too. -/
-theorem belowAt_sound {S : Syn} [Sem S] [LeafLe S.sig]
-    {τ : (s : Bool) → TableAt S.sig s} {o : Orient} (laws : SLaws S o) {NL NR : Nat}
+/-- **Soundness of the walk for two parts**, by induction on the levels of the flip. -/
+theorem belowK_sound {S : Syn} [Sem S] [Leaf S.sig] [Shapes S] [LeafLe S.sig]
+    {τ : (s : Bool) → TableAt S.sig s} (laws : ∀ o, Laws S o) (slaws : ∀ o, SLaws S o) {NL NR : Nat}
+    (dL : Closed S.sig NL) (dR : Closed S.sig NR) :
+    ∀ n o x y, Good x → belowK dL.graph dR.graph n o x y = true →
+      Below o (mng τ (Closed.toG τ dL) x) (mng τ (Closed.toG τ dR) y)
+  | 0, _, _, _, _, h => nomatch h
+  | n + 1, o, x, y, hg, h => by
+    have : TopLaws S := (slaws o).top
+    intro v hl
+    obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hl
+    have he := eval_of_mng (Closed.toG τ dL) x o v
+    exact (post_soundS (cL := dL) (cR := dR) (slaws o)
+      (fun x y hx ha => agreeT_sound (τ := τ) (laws o) dL dR hx ha)
+      (fun x y hx hf => belowK_sound laws slaws dL dR n o.op x y (good_of_noLeaf hx) hf)
+      (vis_postW (rowSpecS dL.graph dR.graph o (agreeT dL.graph dR.graph o)
+        (belowK dL.graph dR.graph n o.op)))
+      he rfl w hw hg).2 y (vis_root dL.graph dR.graph _ h)
+
+/-- **Soundness of containment at one orientation.** -/
+theorem belowAt_sound {S : Syn} [Sem S] [Leaf S.sig] [Shapes S] [LeafLe S.sig]
+    {τ : (s : Bool) → TableAt S.sig s} {o : Orient} (laws : ∀ o, Laws S o)
+    (slaws : ∀ o, SLaws S o) {NL NR : Nat}
     {dL : Closed S.sig NL} {dR : Closed S.sig NR} {rL : Fin NL} {rR : Fin NR}
-    (h : belowAt o dL rL dR rR = true) (v : Mean.V (B := S.sig)) :
-    ((Closed.meaning τ dL rL).f o v).isSome = true →
-      ((Closed.meaning τ dR rR).f o v).isSome = true := by
-  intro hl
-  obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp hl
-  exact (post_soundS (cL := dL) (cR := dR) laws (vis_postW (rowSpecS dL.graph dR.graph o))
-    (eval_of_mng (Closed.toG τ dL) (.leaf rL) o v) rfl w hw).2 _
-    (vis_root dL.graph dR.graph _ h)
+    (h : belowAt o dL rL dR rR = true) : Below o (Closed.meaning τ dL rL) (Closed.meaning τ dR rR) :=
+  belowK_sound laws slaws dL dR _ o _ _ (fun _ => rfl) h
 
 end Calculus.Alg.Scoped

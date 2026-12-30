@@ -71,7 +71,7 @@ theorem belowAt_sound {τ : (s : Bool) → TableAt jsonSig s} (o : Orient) {NL N
     (h : belowAt o dL rL dR rR = true) (v : Json) :
     ((Scoped.Closed.meaning τ dL rL).f o v).isSome = true →
       ((Scoped.Closed.meaning τ dR rR).f o v).isSome = true :=
-  Alg.Scoped.belowAt_sound (S := jsonSyn) (jsonSLaws o) h v
+  Alg.Scoped.belowAt_sound (S := jsonSyn) jsonLaws jsonSLaws h v
 
 /-- **The compatibility is sound at JSON**: two compatible closed codecs agree at both
     orientations. -/
@@ -110,7 +110,7 @@ theorem certC_exact (τ : (s : Bool) → TableAt jsonSig s)
     (hA : preS (fun x : {x // x ∈ os} => Scoped.Rooted.meaning (S := jsonSyn) τ x.1) (fun _ => True) v) :
     gs.all (·.eval (Cnd.eval jsonSyn) R) = true ↔
       preS (fun x : {x // x ∈ os} => Scoped.Rooted.meaning (S := jsonSyn) τ x.1) (fun x => keep x.1 = true) v :=
-  Alg.Scoped.certC_exact (S := jsonSyn) τ (jsonSLaws .dual) hcov h hR hA
+  Alg.Scoped.certC_exact (S := jsonSyn) τ jsonLaws jsonSLaws hcov h hR hA
 
 /-- **The precondition of a graph term is exact at JSON**: the JSON conditions hold on an item
     exactly where the term reads the value at the path. -/
@@ -149,7 +149,7 @@ theorem certSplitC_exact (τ : (s : Bool) → TableAt jsonSig s)
     gs.all (·.eval (Cnd.eval jsonSyn) R) = true ↔
       preS (fun x : {x // x ∈ os} => Scoped.Rooted.meaning (S := jsonSyn) τ x.1) (fun x => keep x.1 = true) v ∧
         Scoped.Rooted.admAt (S := jsonSyn) τ φ pre R = !neg :=
-  Alg.Scoped.certSplitC_exact (S := jsonSyn) τ (jsonSLaws .dual) hcov h hR hA hitem
+  Alg.Scoped.certSplitC_exact (S := jsonSyn) τ jsonLaws jsonSLaws hcov h hR hA hitem
 
 /-! ## L3: the paths -/
 

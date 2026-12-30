@@ -8,14 +8,15 @@ import Calculus.Dynamo.Lang.ScopeSound
 `Closed.belowAt` is the scoped decision of containment over the graph at DynamoDB, at an orientation. DynamoDB supplies
 the order of two primitives (`dynLeafLe`, through `Ground.le`), and the split of the boolean base
 into its two literals (`Ground.split`), as the host normal form splits it. The law that the
-decision reads holds at each orientation (`dynSLaws`), so each datum that the left meaning accepts,
+decision reads holds at each orientation (`dynSLaws`, `dynLaws`), so each datum that the left meaning accepts,
 the right meaning accepts too (`Closed.belowAt_sound`).
 
 The kernel checks the verdict of `Closed.belowAt` on concrete pairs at the end of this file. An
 object is below an object where, at each name, the left slot is below the right slot at presence
 and at absence, and the left block is below the right block. The open block of a pattern is `opaq`,
 as the host opens a pattern. An object or a tuple whose positions hold the boolean base is also
-below a union where each choice of a literal at those positions is below one option.
+below a union where each choice of a literal at those positions is below one option. A set, and the
+stored side of a `held` and of a `legacy`, also ask that two parts agree.
 -/
 
 namespace Calculus
@@ -38,21 +39,6 @@ def Ground.split : Ground → Option (List Ground)
 instance dynLeafLe : Alg.Scoped.LeafLe dynSig where
   primLe := Ground.le
   split := Ground.split
-
-/-- **The order is antisymmetric**: two primitives that the order puts each below the other are
-    one primitive. -/
-theorem Ground.le_antisymm : ∀ g g' : Ground, Ground.le g g' = true → Ground.le g' g = true → g = g'
-  | .base _, .base _, h, _ => by obtain rfl := of_decide_eq_true h; rfl
-  | .base _, .literal _ _, h, _ => nomatch h
-  | .literal _ _, .base _, _, h => nomatch h
-  | .literal k x, .literal k' x', h, _ => by
-      simp only [Ground.le] at h
-      split at h
-      · next he =>
-        subst he
-        obtain rfl := of_decide_eq_true h
-        rfl
-      · exact nomatch h
 
 /-- **The boolean base is the join of its two literals**: each value of the base is one of the two
     literals, at the primitive rows. -/
@@ -108,7 +94,6 @@ theorem dynSLaws (o : Orient) : Alg.Scoped.SLaws dynSyn o where
       congrFun (ground_selfdual g') v
     rw [← h1, ← h2]; exact h
   top := Ω_topLaws .host
-  primEq g g' h h' := by rw [Ground.le_antisymm g g' h h']
   split g gs hs v := by
     have e : ∀ g'' : Ground, PrimAdm.admV (S := dynSyn) g'' v =
         ((Mean.ground (B := dynSig) g'').f .host v).isSome := fun g'' =>
@@ -132,7 +117,7 @@ def Closed.belowAt (o : Alg.Orient) (x y : Closed) : Bool :=
     meaning accepts at that orientation, the right meaning accepts too. -/
 theorem Closed.belowAt_sound {o : Alg.Orient} {x y : Closed} (h : x.belowAt o y = true) (α : Table)
     (v : Value) : ((x.meaning α).f o v).isSome = true → ((y.meaning α).f o v).isSome = true :=
-  Alg.Scoped.belowAt_sound (S := dynSyn) (dynSLaws o) h v
+  Alg.Scoped.belowAt_sound (S := dynSyn) dynLaws dynSLaws h v
 
 /-! ## Worked pairs -/
 
@@ -173,6 +158,101 @@ theorem Closed.belowAt_host_heldLits_heldNS : heldLits.belowAt .host heldNS = tr
 /-- **A `held` over more is not below a `held` over less at the write**: the inner `number` writes
     numbers that the union of two literals does not write. -/
 theorem Closed.not_belowAt_host_heldNS_heldLits : heldNS.belowAt .host heldLits = false := by
+  decide
+
+/-! ### Agreement of the parts, and the flipped orientation
+
+At a set, and at the stored side of a `held` and of a `legacy`, containment also asks that two parts
+agree, and it asks the outer term or the current term at the flipped orientation. Each pair with the
+answer `false` fails one of these premises alone. -/
+
+/-- A `held` at the caller side with the text adapter. -/
+abbrev heldText {N k : Nat} (inner outer : Scoped.Graph.Term 0) : Scoped.Term N k :=
+  .held false inner outer (.decimalText, false) []
+
+/-- The literal number `1` with the outer text `"1"`: the host codec `decimal('1')`. -/
+abbrev decimalOne {N k : Nat} : Scoped.Term N k :=
+  heldText (Scoped.Graph.Term.literal .number (WFNumeral.of "1"))
+    (Scoped.Graph.Term.literal .string "1")
+
+/-- Each number with the outer `string`: the host codec `decimal`. -/
+abbrev decimalAll {N k : Nat} : Scoped.Term N k :=
+  heldText Scoped.Graph.Term.number Scoped.Graph.Term.string
+
+/-- `decimalOne` as a graph with no leaf, at the older term of a `legacy`. -/
+abbrev decimalOneG : Scoped.Graph.Term 0 :=
+  Scoped.Graph.Term.held false (Scoped.Graph.Term.literal .number (WFNumeral.of "1"))
+    (Scoped.Graph.Term.literal .string "1") (.decimalText, false) []
+
+/-- `decimalAll` as a graph with no leaf, at the older term of a `legacy`. -/
+abbrev decimalAllG : Scoped.Graph.Term 0 :=
+  Scoped.Graph.Term.held false Scoped.Graph.Term.number Scoped.Graph.Term.string
+    (.decimalText, false) []
+
+/-- A `held` of a caller function over an inner term, with the outer `string`. -/
+abbrev heldCall (inner : Scoped.Graph.Term 0) : Closed :=
+  Closed.one (.held false inner Scoped.Graph.Term.string (.caller 0, false) [])
+
+/-- An object with one name `"k"` at a mode, over the literal `"a"`, below a `legacy` whose older term
+    is one adapter. -/
+def legacyK (m : Alg.Scoped.SlotMode dynSig) : Closed :=
+  Closed.one (.legacyFrom
+    (Scoped.Graph.Term.object ⟨{"k"}, fun _ => (m, Scoped.Graph.Term.literal .string "a"), none⟩)
+    (Scoped.Graph.Term.held false Scoped.Graph.Term.null Scoped.Graph.Term.opaq (.caller 0, false) []))
+
+/-- **A set of one literal is below the set of its base through one adapter**, at each side: the
+    elements are below, and they agree. -/
+theorem Closed.belowAt_set_decimalOne_decimalAll :
+    (Closed.two (.set 1) decimalOne).belowAt .host (Closed.two (.set 1) decimalAll) = true ∧
+      (Closed.two (.set 1) decimalOne).belowAt .dual (Closed.two (.set 1) decimalAll) = true := by
+  decide
+
+/-- **Containment of the element is not enough for a set**: the union holds each text, and it sends
+    the text `"1"` to a number, so two members of one set go to two kinds of set. -/
+theorem Closed.not_belowAt_host_set_disagrees :
+    (Closed.two (.set 1) .string).belowAt .host
+      (Closed.two (.set 1) (.union [decimalOne, .string])) = false := by
+  decide
+
+/-- **A `held` over a literal is below the `held` over its base at the read**: the inner terms are
+    below and agree, and the outer literal is below the outer base at the write. -/
+theorem Closed.belowAt_dual_decimalOne_decimalAll :
+    (Closed.one decimalOne).belowAt .dual (Closed.one decimalAll) = true := by
+  decide
+
+/-- **Containment of the inner term is not enough at the read**: `opaq` holds the number, and it
+    gives the adapter another value than the inner `held` gives. -/
+theorem Closed.not_belowAt_dual_held_disagrees :
+    (heldCall decimalOneG).belowAt .dual (heldCall Scoped.Graph.Term.opaq) = false := by
+  decide
+
+/-- **The outer term is read at the write**: the left `held` reads the number `2.5` as a text that the
+    right outer literal refuses. -/
+theorem Closed.not_belowAt_dual_held_outer :
+    (Closed.one decimalAll).belowAt .dual (Closed.one (heldText Scoped.Graph.Term.number
+      (Scoped.Graph.Term.literal .string "1"))) = false := by
+  decide
+
+/-- **A `legacy` is below a `legacy` at the read** where both terms are below, the older terms agree,
+    and the current terms are below at the write. -/
+theorem Closed.belowAt_dual_legacy :
+    (Closed.one (.legacyFrom (Scoped.Graph.Term.literal .string "1") decimalOneG)).belowAt .dual
+      (Closed.one (.legacyFrom Scoped.Graph.Term.string decimalAllG)) = true := by
+  decide
+
+/-- **Containment of the older term is not enough at the read**: `opaq` reads the number `1` as a
+    number, and the current term does not write a number. -/
+theorem Closed.not_belowAt_dual_legacy_disagrees :
+    (Closed.one (.legacyFrom (Scoped.Graph.Term.literal .string "1") decimalOneG)).belowAt .dual
+      (Closed.one (.legacyFrom (Scoped.Graph.Term.literal .string "1") Scoped.Graph.Term.opaq)) =
+        false := by
+  decide
+
+/-- **The current term is read at the write too**: a `fill` slot refuses to write an object
+    without the name, and an `optional` slot writes that object. So the right `legacy` refuses an older
+    object that the left `legacy` reads. -/
+theorem Closed.not_belowAt_dual_legacy_current :
+    (legacyK .opt).belowAt .dual (legacyK (.fill (.str "a"))) = false := by
   decide
 
 end Calculus
