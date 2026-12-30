@@ -245,8 +245,8 @@ describe('the type of a meet reads the values that the run time keeps', () => {
      * other side by the predicate.
      */
     it('refines the other side by the predicate where the other side holds an adapter', () => {
-        const notOne = (value: unknown): value is unknown => value !== '1'
-        const both: AnyCodec = meet(refine(opaque, notOne), decimal)
+        const notOne = (value: string): value is string => value !== '1'
+        const both: AnyCodec = meet(refine(decimal, notOne), decimal)
         expect(failed(both.decode({ N: '2.5' }))).toBe(false)
         expect(failed(both.decode({ N: '1' }))).toBe(true)
         expect(failed(both.decode({ S: '2.5' }))).toBe(true)
@@ -628,5 +628,77 @@ describe('the presence lift in the type gives the answer of the run time', () =>
         const none = extract(Closed, Named)
         expectTypeOf<Decoded<typeof none>>().toEqualTypeOf<never>()
         expect(termOf(none)).toEqual({ kind: 'never' })
+    })
+})
+
+describe('the type of a meet with a declared opaque', () => {
+    const Named = object({ k: string })
+    type Open = { readonly k: string } & { readonly [name: string]: unknown }
+
+    it('keeps a codec that reads each row as its raw value', () => {
+        const one = meet(string, opaque)
+        expectTypeOf<Decoded<typeof one>>().toEqualTypeOf<string>()
+        const field = meet(Named, object({ k: opaque }))
+        expectTypeOf<Decoded<typeof field>>().toEqualTypeOf<{
+            readonly k: string
+        }>()
+        expect(field.def).toEqual(Named.def)
+    })
+
+    it('is never where the values of the adapter are not raw', () => {
+        expectTypeOf(meet(decimal, opaque)).toBeNever()
+        expectTypeOf(meet(opaque, decimal)).toBeNever()
+        expectTypeOf(
+            meet(object({ k: decimal }), object({ k: opaque })),
+        ).toBeNever()
+        expect(defOf(meet(object({ k: decimal }), opaque))).toEqual(never.def)
+    })
+
+    it('refuses at the call a caller function that can give the raw value', () => {
+        // @ts-expect-error `number` gives a number, and the type cannot read its function
+        expect(() => meet(number, opaque)).toThrow(CodecError)
+        // @ts-expect-error the refusal reads both orders
+        expect(() => meet(opaque, number)).toThrow(CodecError)
+    })
+
+    it('reads a legacy by its current form', () => {
+        const one = meet(legacy({ current: string, older: decimal }), opaque)
+        expectTypeOf<Decoded<typeof one>>().toEqualTypeOf<string>()
+        expect(orThrow(one.decode({ S: 'x' }))).toBe('x')
+    })
+
+    it('is an open object where an object meets opaque, alone and in an array', () => {
+        const left = meet(Named, opaque)
+        const right = meet(opaque, Named)
+        expectTypeOf<Decoded<typeof left>>().toEqualTypeOf<Open>()
+        expectTypeOf<Decoded<typeof right>>().toEqualTypeOf<Open>()
+        const listed = meet(array(Named), opaque)
+        expectTypeOf<Decoded<typeof listed>>().toEqualTypeOf<readonly Open[]>()
+        const row = { M: { k: { S: 'x' }, z: { S: 'y' } } }
+        expect(orThrow(left.decode(row))).toEqual({ k: 'x', z: 'y' })
+        expect(orThrow(listed.decode({ L: [row] }))).toEqual([
+            { k: 'x', z: 'y' },
+        ])
+    })
+
+    it('refuses a factor after an open result, because the type reads no open block, and takes opaque last', () => {
+        const more = object({ q: string })
+        // @ts-expect-error the meet of the first two factors is open
+        expect(defOf(meet(Named, opaque, more)).kind).toBe('object')
+        const last = meet(Named, more, opaque)
+        expectTypeOf<Decoded<typeof last>['q']>().toEqualTypeOf<string>()
+        expect(defOf(last).kind).toBe('object')
+    })
+
+    it('opens a recursive codec at each level', () => {
+        const Tree = scope({
+            Tree: object({ v: string, n: optional(ref('Tree')) }),
+        }).Tree
+        const open = meet(Tree, opaque)
+        type Below = NonNullable<Decoded<typeof open>['n']>
+        expectTypeOf<Below['v']>().toEqualTypeOf<string>()
+        expectTypeOf<Below['other']>().toEqualTypeOf<unknown>()
+        const row = { M: { v: { S: 'x' }, z: { S: 'y' } } }
+        expect(orThrow(open.decode(row))).toEqual({ v: 'x', z: 'y' })
     })
 })

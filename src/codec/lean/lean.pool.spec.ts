@@ -3589,12 +3589,12 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         }
         expect(broken).toEqual([])
         expect(count).toEqual({
-            pairs: 2727,
-            sameTerm: 2722,
-            sameAccepts: 5,
+            pairs: 2726,
+            sameTerm: 2720,
+            sameAccepts: 6,
             undecided: 0,
-            bothRefused: 2,
-            skipped: 612,
+            bothRefused: 15,
+            skipped: 600,
         })
     })
 
@@ -3713,13 +3713,13 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             ),
         ).toEqual([true, true, true, true, true, true])
         expect(count).toEqual({
-            triples: 380,
-            pairRefused: 80,
-            allRefused: 2,
-            sameTerm: 348,
+            triples: 900,
+            pairRefused: 600,
+            allRefused: 101,
+            sameTerm: 746,
             sameAccepts: 0,
             undecided: 0,
-            skipped: 30,
+            skipped: 53,
         })
     })
 
@@ -4418,7 +4418,7 @@ describe('arbitraryOf refuses a recursive codec that holds no finite value, and 
                 }
             }
         // the pin keeps the run from being vacuous: the one level of the type reads each such node
-        expect({ terms, empty }).toEqual({ terms: 23198, empty: 186 })
+        expect({ terms, empty }).toEqual({ terms: 24053, empty: 199 })
     })
 
     it('draws a value where the codec holds one, and refuses where it holds none, over the pool and the shapes', () => {
@@ -4444,10 +4444,10 @@ describe('arbitraryOf refuses a recursive codec that holds no finite value, and 
             else classes.refused++
         }
         expect({ codecs, ...classes }).toEqual({
-            codecs: 1947,
+            codecs: 2019,
             empty: 3,
-            drawn: 1869,
-            refused: 75,
+            drawn: 1940,
+            refused: 76,
         })
     })
 })

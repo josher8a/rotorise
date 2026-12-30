@@ -868,16 +868,18 @@ factors holds each merge of an option of the first factor with an option of the
 second, outer over the first. The term of a product is the union of the merges. The host operation is `meet`, as TypeScript reads `A & B`: two closed
 objects at disjoint names meet as this product, and at a shared name the host meets the two fields.
 Each factor reads open, so two objects meet on the alignment of the names: a name that one factor
-declares meets the open block of the other factor, which is `opaque` where that factor is closed,
-and the two open blocks meet. The result closes again where both factors are closed. The meet of two
-recursive factors is recursive: a pair of nodes that the walk meets again below itself is a
-reference to the meet of the pair. The meet is the intersection of the two relations between stored
-rows and decoded values, each side read open. The model states the meet of two codecs as the
-intersection of the two graphs at each orientation (`Codec.meet`): the greatest lower bound of
-`Sub`, and lawful where both sides are lawful. The model holds no codec at the open block of a
-closed factor: a codec is a partial map, so no codec lies above two codecs that send one input to
-two outputs, and the model's `opaque` is the identity. So the model states the product of two closed
-objects as the pairing of two payload maps, and not as `Codec.meet`. At a shared
+declares meets the open block of the other factor. The open block of a closed factor states nothing,
+so the name keeps its codec there, and the two open blocks meet. The result closes again where both
+factors are closed. A declared `opaque` is a codec, and meets as the identity: the meet holds the
+rows that the other side reads as their raw values. So an object that meets a declared `opaque` is
+open. The meet of two recursive factors is recursive: a pair of nodes that the walk meets again
+below itself is a reference to the meet of the pair. The meet is the intersection of the two
+relations between stored rows and decoded values, each side read open. The model states the meet of
+two codecs as the intersection of the two graphs at each orientation (`Codec.meet`): the greatest
+lower bound of `Sub`, and lawful where both sides are lawful. The model holds no codec at the open
+block of a closed factor: a codec is a partial map, so no codec lies above two codecs that send one
+input to two outputs, and `opaque` is the identity on both sides. So the model states the product of
+two closed objects as the pairing of two payload maps, and not as `Codec.meet`. At a shared
 name, a required side makes the slot required. A `fill(...)` side makes the slot required, except
 where both sides are fills of one value, because a fill value and an absence share no absent row.
 `optional` with `undefinable(...)` is `undefinable(...)`. A factor

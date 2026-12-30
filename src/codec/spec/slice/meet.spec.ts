@@ -7,6 +7,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { AttributeValue } from '../../attribute'
 import { codecOfTerm } from '../../capabilities'
+import { opened } from '../../clause'
 import type { AnyCodec, Decoded } from '../../codec'
 import {
     array,
@@ -22,6 +23,7 @@ import {
     meet,
     never,
     nullable,
+    nullValue,
     number,
     object,
     opaque,
@@ -38,6 +40,7 @@ import {
 } from '../../codec'
 import { dynamoNumber } from '../../prisms'
 import { failed, orThrow } from '../../result'
+import { mapChildren, openBlock } from '../../term'
 import {
     arbitraryOf,
     checkDecodesAreWritable,
@@ -852,15 +855,12 @@ describe('a thunk changes no verdict of the order', () => {
         scope({ At: ref('It'), It: codec }).At
 
     /**
-     * **`opaque` is the unit of the meet, written plain or behind a `ref`.** A union that meets the
-     * unit is the union itself. Read at the written node, the thunked unit distributes the union, and
-     * the two meets overlap, which no union holds.
+     * **A factor that reads each row as its raw value lies below `opaque`, written plain or behind a
+     * `ref`.** A union that lies below is the meet itself. Read at the written node, the thunked `opaque`
+     * distributes the union, and the walk builds a second union.
      */
-    it('returns the other factor when one factor is opaque behind a ref', () => {
-        const kind: AnyCodec = union([
-            object({ a: string }),
-            object({ b: number }),
-        ])
+    it('returns the other factor when one factor is opaque behind a ref, and the other reads raw', () => {
+        const kind: AnyCodec = union([string, boolean])
         for (const top of [opaque, thunked(opaque)]) {
             expect(meet(kind, top)).toBe(kind)
             expect(meet(top, kind)).toBe(kind)
@@ -1127,10 +1127,21 @@ describe('the meet reads the unit and the bottom before it reads a factor, and a
         expect(defOf(meet(ref('Pet'), never))).toEqual(never.def)
     })
 
-    /** The unit `opaque` gives the other factor back unread, so a free name beside it is no refusal. */
-    it('meets the unit and a free name at the free name', () => {
-        expect(defOf(meet(opaque, ref('Pet'))).kind).toBe('ref')
-        expect(defOf(meet(ref('Pet'), opaque)).kind).toBe('ref')
+    /** The identity holds only the raw values of the other factor, and no reader knows the codec of a free name. */
+    it('refuses a free name beside opaque, because the meet cannot read whether the name reads raw', () => {
+        expect(() => meet(opaque, ref('Pet'))).toThrow(CodecError)
+        expect(() => meet(ref('Pet'), opaque)).toThrow(CodecError)
+        expect(() => meet(list(ref('Pet')), opaque)).toThrow(CodecError)
+    })
+
+    /** The open block gives the other factor back unread, so a free name that one object declares is no refusal. */
+    it('keeps a free name that the other object does not declare', () => {
+        const free = object({ k: ref('Pet') })
+        for (const met of [
+            meet(free, object({ j: string })),
+            meet(object({ j: string }), free),
+        ])
+            expect(defOf(met).kind).toBe('object')
     })
 
     /** Two dissections that give one result for each pair of options meet at a dissection on the key set that they share. */
@@ -1750,5 +1761,123 @@ describe('a held in a meet holds an undeclared name at both sides, where the row
         const two = over(object({ m: string('1') }))
         expect(defOf(meetAt(one, two))).toEqual(never.def)
         expect(defOf(meetAt(two, one))).toEqual(never.def)
+    })
+})
+
+describe('a declared opaque is the identity codec in a meet, and an open block states nothing', () => {
+    const meetAt = (a: AnyCodec, b: AnyCodec): AnyCodec =>
+        (meet as (a: AnyCodec, b: AnyCodec) => AnyCodec)(a, b)
+    /** The meet is `never` at both orders of the factors. */
+    const expectNever = (a: AnyCodec, b: AnyCodec) => {
+        expect(defOf(meetAt(a, b))).toEqual(defOf(never))
+        expect(defOf(meetAt(b, a))).toEqual(defOf(never))
+    }
+    const both = (a: AnyCodec, b: AnyCodec): AnyCodec[] => [
+        meetAt(a, b),
+        meetAt(b, a),
+    ]
+    const tree = (leaf: AnyCodec): AnyCodec =>
+        scope({ Tree: object({ v: leaf, n: optional(ref('Tree')) }) })
+            .Tree as AnyCodec
+
+    it('returns a factor that reads each row as its raw value', () => {
+        const older = legacy({ current: string, older: nullValue as never })
+        for (const raw of [string, string('x'), boolean, list(string), older])
+            for (const met of both(raw, opaque)) expect(met).toBe(raw)
+    })
+
+    it.each<[string, AnyCodec, AnyCodec]>([
+        ['alone', decimal, opaque],
+        ['at a name', object({ k: decimal }), object({ k: opaque })],
+        ['in a list', list(decimal), list(opaque)],
+        ['in a set', set(decimal), opaque],
+        ['in a list, against the whole', list(decimal), opaque],
+        [
+            'under a refinement',
+            refine(opaque, (_v): _v is unknown => true),
+            decimal,
+        ],
+        ['at a name, against the whole', object({ k: decimal }), opaque],
+    ])(
+        'meets an adapter whose values are not raw at never: %s',
+        (_name, a, b) => {
+            expectNever(a, b)
+        },
+    )
+
+    it('reads no raw value through the older form of a legacy', () => {
+        const older = (codec: AnyCodec): AnyCodec =>
+            legacy({ current: string, older: codec as never })
+        for (const met of both(older(decimal), older(opaque))) {
+            expect(orThrow(met.decode({ S: 'x' }))).toBe('x')
+            expect(failed(met.decode({ N: '1' }))).toBe(true)
+        }
+    })
+
+    it('refuses a legacy whose current form writes a value that opaque writes to another attribute, and gives no silent never', () => {
+        const numeral = legacy({ current: decimal, older: string })
+        const row = { S: '1' }
+        expect(orThrow(numeral.decode(row))).toBe('1')
+        expect(orThrow(opaque.decode(row))).toBe('1')
+        expect(() => meetAt(numeral, opaque)).toThrow(CodecError)
+        expect(() => meetAt(opaque, numeral)).toThrow(CodecError)
+    })
+
+    it('refuses a caller function that can give the raw value, because the host cannot read the function', () => {
+        const id = { encode: (v: string) => v, decode: (v: string) => v }
+        for (const one of [number, held(string, string, id)])
+            for (const [a, b] of [
+                [one, opaque],
+                [opaque, one],
+                [object({ k: one }), object({ k: opaque })],
+            ] as const)
+                expect(() => meetAt(a, b)).toThrow(CodecError)
+    })
+
+    it('holds an undeclared name as its raw value, because opaque holds each name', () => {
+        const row = { M: { a: { S: 'x' }, z: { N: '1' } } }
+        for (const met of both(object({ a: string }), opaque))
+            expect(orThrow(met.decode(row))).toEqual(
+                orThrow(opaque.decode(row)),
+            )
+    })
+
+    it('keeps an adapter at a name that the other object does not declare, because its open block states nothing', () => {
+        for (const met of both(object({ k: decimal }), object({ j: opaque })))
+            expect(
+                orThrow(met.decode({ M: { k: { N: '1' }, j: { S: 'x' } } })),
+            ).toEqual({ k: '1', j: 'x' })
+    })
+
+    it('ends on a recursive codec, and reads each level as the identity', () => {
+        const row = { M: { v: { S: 'x' }, n: { M: { v: { S: 'y' } } } } }
+        for (const met of both(tree(string), opaque))
+            expect(orThrow(met.decode(row))).toEqual({ v: 'x', n: { v: 'y' } })
+        for (const met of both(tree(decimal), opaque))
+            expect(defOf(met)).toEqual(never.def)
+    })
+
+    it('keeps the one open block through an opening and a copy, and puts no open block in a result', () => {
+        const blocks = (root: unknown): unknown[] => {
+            const seen = new Set<unknown>()
+            const walk = (t: unknown): unknown[] => {
+                if (typeof t !== 'object' || t === null || seen.has(t))
+                    return []
+                if (t === openBlock) return [t]
+                seen.add(t)
+                return Object.values(t).flatMap(walk)
+            }
+            return walk(root)
+        }
+        const a = object({ a: string })
+        const once = opened(termOf(a))
+        for (const t of [once, opened(once), mapChildren(once, (x) => x)])
+            expect(blocks(t)).toEqual([openBlock])
+        for (const other of [object({ b: string }), opaque])
+            for (const met of [
+                ...both(a, other),
+                ...both(object({ f: a }), object({ f: other })),
+            ])
+                expect(blocks(defOf(met))).toEqual([])
     })
 })

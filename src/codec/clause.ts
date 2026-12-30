@@ -1,7 +1,7 @@
 import { termOf } from './denote'
 import { setOwn } from './result'
 import type { Field, Term, TermNode } from './term'
-import { mapChildren, reaches, throughRefs, withDef } from './term'
+import { mapChildren, openBlock, reaches, throughRefs, withDef } from './term'
 
 export type Clause = TermNode<'object'>
 
@@ -18,7 +18,7 @@ export const opened = throughRefs((t, opened): Term => {
                 kind: 'object',
                 body: {
                     fields,
-                    rest: rest === undefined ? { kind: 'opaq' } : opened(rest),
+                    rest: rest === undefined ? openBlock : opened(rest),
                 },
             }
         }

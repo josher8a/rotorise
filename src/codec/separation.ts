@@ -29,6 +29,8 @@ import {
     isBase,
     markField,
     nodeOf,
+    openBlock,
+    readsRaw,
     sameAdapter,
     sameTerm,
     withDef,
@@ -67,11 +69,9 @@ export const walkAt = (readings: MeetReadings, order: Order): MeetWalk => ({
     entered: new Map(),
 })
 
-/** The term that admits every value: the open block of a closed object read open. */
-const opaqueTerm: Term = { kind: 'opaq' }
-
+/** The block of a body at a reading. A closed body holds nothing there as written, and states nothing there when open. */
 export const blockOf = (body: Body, reading: MeetReading): Term =>
-    body.rest ?? (reading === 'open' ? opaqueTerm : never.def)
+    body.rest ?? (reading === 'open' ? openBlock : never.def)
 
 /**
  * Each name that a side declares, with the slot of each side: the declared field, or `optional` of
@@ -196,8 +196,11 @@ type BelowN<A, P, EA, EP, Seen extends readonly unknown[]> = HoldsNoValue<
     EA
 > extends true
     ? 't'
-    : P extends ['opaq']
-      ? 't'
+    : P extends ['opaq'] | ['raw']
+      ? // the open block admits every pair, and a declared `opaque` in a meet admits a raw value
+        P extends ['raw']
+          ? ReadsRaw<A>
+          : 't'
       : // a ref that no scope binds: the type cannot read its term
         A extends ['ref', unknown]
         ? 'u'
@@ -276,6 +279,44 @@ type BelowN<A, P, EA, EP, Seen extends readonly unknown[]> = HoldsNoValue<
                               : 'f'
                           : 'f'
                       : BelowShape<A, P, EA, EP, Seen>
+/**
+ * Whether a term reads each row as its raw value, as `readsRaw` reads it at run time. The term is
+ * open, so `['opaq']` is an open block, and `['raw']` is a declared `opaque`. The type reads no target
+ * of a name, so it cannot decide there.
+ */
+type ReadsRaw<T> = T extends ['raw'] | ['never'] | ['prim', unknown]
+    ? 't'
+    : T extends ['opaq'] | ['held', ...unknown[]]
+      ? 'f'
+      : T extends ['legacy', infer I, infer F]
+        ? AllOf<ReadsRaw<I> | ReadsRaw<F>>
+        : T extends ['refine' | 'set', infer I, ...unknown[]]
+          ? ReadsRaw<I>
+          : T extends ['union', infer Os extends unknown[]]
+            ? AllOf<ReadsRaw<Os[number]>>
+            : T extends [
+                    'list',
+                    infer Pre extends unknown[],
+                    infer Sp,
+                    infer Suf extends unknown[],
+                ]
+              ? AllOf<
+                    | ReadsRaw<Pre[number] | Suf[number]>
+                    | (Sp extends ['some', infer E] ? ReadsRaw<E> : 't')
+                >
+              : T extends ['object', ['mk', infer F, ['some', infer W]]]
+                ? AllOf<
+                      | ReadsRaw<W>
+                      | {
+                            [K in keyof F]: F[K] extends [
+                                'req' | 'optional',
+                                infer S,
+                            ]
+                                ? ReadsRaw<S>
+                                : 'f'
+                        }[keyof F]
+                  >
+                : 'u'
 type SomeOf<U extends Fit> = 't' extends U ? 't' : 'u' extends U ? 'u' : 'f'
 export type AllOf<U extends Fit> = 'f' extends U
     ? 'f'
@@ -806,7 +847,8 @@ const fitsNode = (
     order: Order,
     fits: (a: Term, p: Term) => boolean,
 ): boolean => {
-    if (holdsNoValue(A) || P.kind === 'opaq') return true
+    if (holdsNoValue(A) || P === openBlock) return true
+    if (P.kind === 'opaq' && (order !== 'pairs' || readsRaw(A))) return true
     if (A.kind === 'union') return A.options.every((one) => fits(one, P))
     if (A.kind === 'refine') {
         return (

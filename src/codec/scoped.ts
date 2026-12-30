@@ -5,6 +5,7 @@
  * The walk of this file is the one disjointness decision of the host, the TypeScript library. Each walk
  * takes a fuel, so each walk ends.
  */
+
 import type { Attribute, AttributeName } from './attribute'
 import type {
     Alternatives,
@@ -15,6 +16,7 @@ import type {
     Term,
     TermNode,
 } from './term'
+import { openBlock } from './term'
 
 type StoredLiteral =
     | Attribute<'S'>
@@ -770,8 +772,9 @@ export const agreesWrite = (x: Term, y: Term): boolean =>
     agreesAt('write', x, y, true)
 
 /**
- * The write half of two factors of a meet. `opaque` is the unit of the meet, so each term agrees with it: an object that
- * is read open holds `opaque` at a name that it does not declare, and that name decides nothing.
+ * The write half of two factors of a meet. The open block is the unit of the meet, so each term agrees
+ * with it: an object that is read open states nothing at a name that it does not declare. A declared
+ * `opaque` writes the raw value, so it agrees only with a term that writes each common value alike.
  */
 export const agreesMet = (x: Term, y: Term): boolean =>
     agreesAt('write', x, y, true, true)
@@ -832,11 +835,11 @@ const heldIn = (half: Half, side: Side, at: At): At =>
  * are bounded by the top. Two positions that share no datum agree, and so do the two positions inside
  * which their `held`s act, and the two views of the half.
  */
-const isOpaqueAt = (at: At): boolean =>
-    at.kind === 'term' && at.def.kind === 'opaq'
+const isOpenBlockAt = (at: At): boolean =>
+    at.kind === 'term' && at.def === openBlock
 
 const agreeBase = (k: Agreement, l: At, r: At): boolean =>
-    (k.unit && (isOpaqueAt(l) || isOpaqueAt(r))) ||
+    (k.unit && (isOpenBlockAt(l) || isOpenBlockAt(r))) ||
     isNeverAt(l) ||
     isNeverAt(r) ||
     (belowTopAt(k.left, l) && belowTopAt(k.right, r)) ||

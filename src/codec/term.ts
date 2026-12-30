@@ -288,9 +288,42 @@ export const fillEquals = (a: unknown, b: unknown): boolean => {
 /**
  * `relation` compares stored rows with decoded values, so a `fill` slot pairs the absent row with its
  * fill value. `value` compares decoded values alone. A pattern has no decode, so a `fill` slot reads
- * as required.
+ * as required. `pairs` is the order of the meet: it is `relation`, and a term lies below a declared
+ * `opaque` only where the term reads each row as its raw value.
  */
-export type Order = 'relation' | 'value'
+export type Order = 'relation' | 'value' | 'pairs'
+
+/**
+ * The open block of an object that is read open. The block states nothing, so the block is the unit of
+ * a meet. A declared `opaque` is a codec: the identity, which reads each row as its raw value. The two
+ * have one kind, because each fit admits every value at both. Only the meet tells them apart, and the
+ * meet reads the object identity of this term. A walk that copied the term would lose the fact.
+ */
+export const openBlock: Term = { kind: 'opaq' }
+
+/**
+ * Whether a term reads each row as its raw value, so that the identity codec holds each pair of the
+ * term. An open block is not such a term, because the block can hold a pair with an adapter.
+ */
+export const readsRaw = (root: Term): boolean => {
+    const seen = new Set<Term>()
+    const walk = (t: Term): boolean => {
+        if (seen.has(t)) return true
+        seen.add(t)
+        if (t === openBlock || t.kind === 'held') return false
+        if (t.kind === 'ref' && targetOf(t) === undefined) return false
+        if (
+            t.kind === 'object' &&
+            Object.values(t.body.fields).some(
+                (field) =>
+                    field.mark === 'fill' || field.mark === 'undefinable',
+            )
+        )
+            return false
+        return childrenOf(t, 'wire').every(walk)
+    }
+    return walk(root)
+}
 
 /**
  * `undefinable` pairs the absent row with `{ k: undefined }`, which `optional` reads as `{}`.

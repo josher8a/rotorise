@@ -866,46 +866,55 @@ type PrimsApartT<G, G2> = G extends ['base' | 'literal', infer K, ...unknown[]]
             : true
         : Undecided
     : Undecided
-/** An object without a declared rest opens to `opaq` at each undeclared name, as the run time opens a pattern. */
-export type OpenT<T> = T extends ['object', ['mk', infer F, infer W]]
+/**
+ * An object without a declared rest opens to `opaq` at each undeclared name, as the run time opens a
+ * pattern. `Raw` is the node that a declared `opaque` writes. The order of the meet writes `['raw']`
+ * there, because the open block states nothing and a declared `opaque` is the identity.
+ */
+export type OpenT<T, Raw = ['opaq']> = T extends [
+    'object',
+    ['mk', infer F, infer W],
+]
     ? [
           'object',
           [
               'mk',
               {
                   [K in keyof F]: F[K] extends [infer M, infer S]
-                      ? [M, OpenT<S>]
+                      ? [M, OpenT<S, Raw>]
                       : F[K]
               },
               W extends ['some', infer R]
-                  ? ['some', OpenT<R>]
+                  ? ['some', OpenT<R, Raw>]
                   : ['some', ['opaq']],
           ],
       ]
     : T extends ['union', infer Os]
-      ? ['union', { [I in keyof Os]: OpenT<Os[I]> }]
+      ? ['union', { [I in keyof Os]: OpenT<Os[I], Raw> }]
       : T extends ['list', infer Pre, infer Sp, infer Suf]
         ? [
               'list',
-              { [I in keyof Pre]: OpenT<Pre[I]> },
-              Sp extends ['some', infer S] ? ['some', OpenT<S>] : Sp,
-              { [I in keyof Suf]: OpenT<Suf[I]> },
+              { [I in keyof Pre]: OpenT<Pre[I], Raw> },
+              Sp extends ['some', infer S] ? ['some', OpenT<S, Raw>] : Sp,
+              { [I in keyof Suf]: OpenT<Suf[I], Raw> },
           ]
         : T extends ['held', infer S, infer I, infer O, ...infer R]
           ? [
                 'held',
                 S,
-                OpenT<I>,
-                true extends ReachesMap<I> ? OpenT<O> : O,
+                OpenT<I, Raw>,
+                true extends ReachesMap<I> ? OpenT<O, Raw> : O,
                 ...R,
             ]
           : T extends ['refine', infer I, ...infer R]
-            ? ['refine', OpenT<I>, ...R]
+            ? ['refine', OpenT<I, Raw>, ...R]
             : T extends ['legacy', infer I, infer F]
-              ? ['legacy', OpenT<I>, OpenT<F>]
+              ? ['legacy', OpenT<I, Raw>, OpenT<F, Raw>]
               : T extends ['scope', infer D, infer K]
-                ? ['scope', { [N in keyof D]: OpenT<D[N]> }, K]
-                : T
+                ? ['scope', { [N in keyof D]: OpenT<D[N], Raw> }, K]
+                : T extends ['opaq']
+                  ? Raw
+                  : T
 
 /**
  * Whether a term reaches an object, as `reaches` reads it at run time. The type reads no target of a

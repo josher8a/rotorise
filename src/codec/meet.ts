@@ -41,6 +41,7 @@ import type { HasPlace } from './scopeSlice'
 import type {
     BelowT,
     FitsCodec,
+    IsRef,
     IsRefine,
     MeetReading,
     MeetWalk,
@@ -75,7 +76,9 @@ import {
     markField,
     nodeAs,
     nodeOf,
+    openBlock,
     optionsOf,
+    readsRaw,
     sameAdapter,
     sameOrigin,
     unboundRefs,
@@ -136,11 +139,68 @@ type MeetCodecs<A, B> = [StoredMembers<A> & StoredMembers<B>] extends [never]
         ? A
         : [MeetBelow<B, A>] extends ['t']
           ? B
-          : [ArrayElement<A>] extends [never]
-            ? MeetByDecoded<A, B>
-            : [ArrayElement<B>] extends [never]
-              ? MeetByDecoded<A, B>
-              : MeetArrays<ArrayElement<A>, ArrayElement<B>>
+          : [TermOf<B>] extends [['opaq']]
+            ? MeetRaw<A, B>
+            : [TermOf<A>] extends [['opaq']]
+              ? MeetRaw<B, A>
+              : [ArrayElement<A>] extends [never]
+                ? MeetByDecoded<A, B>
+                : [ArrayElement<B>] extends [never]
+                  ? MeetByDecoded<A, B>
+                  : MeetArrays<ArrayElement<A>, ArrayElement<B>>
+
+/**
+ * The meet of a codec `C` and a declared `opaque`, the codec `Raw`, where `C` holds a part that is not
+ * raw. Each part of `C` meets the identity, as `rawAt` gives it at run time. The object is open,
+ * because `opaque` holds each undeclared name.
+ */
+type MeetRaw<C, Raw> = IsRef<TermOf<C>> extends true
+    ? RawRecursive<OpenT<TermOf<C>>, C>
+    : C extends {
+            readonly spec: infer S extends Record<string, ObjectSlot>
+        }
+      ? RawSpecs<S, Raw> extends infer Met extends Record<string, ObjectSlot>
+          ? HoldsNone<Met> extends true
+              ? never
+              : ObjectCodec<show<Met>, Raw & AnyCodec>
+          : never
+      : [ArrayElement<C>] extends [never]
+        ? RawApart<NodeOf<TermOf<C>>> extends true
+            ? never
+            : Overlap<Raw, C>
+        : MeetArrays<ArrayElement<C>, Raw>
+/** The opened term is the answer for a recursive codec: a walk of its slots does not end. */
+type RawRecursive<T, C> = AttributeCodec<
+    DecodeTerm<T>,
+    AttributeOf<C> & AttributeValue
+> &
+    TermMark<T>
+type RawSpecs<S, Raw> = {
+    readonly [K in keyof S]: MeetSlot<S[K], MarkedMeet<'optional', Raw>>
+}
+/**
+ * Whether the caller side of a `held` is apart from the raw values of its stored side. No value is
+ * then common to the `held` and to a declared `opaque`.
+ */
+type RawApart<N> = N extends ['held', unknown, infer I, infer O, ...unknown[]]
+    ? NodeOf<I> extends ['held', ...unknown[]]
+        ? false
+        : ApartG<O, [], I, [], []>
+    : N extends ['refine', infer I, ...unknown[]]
+      ? RawApart<NodeOf<I>>
+      : false
+
+/**
+ * Whether the run time refuses the node against a declared `opaque`. A `held` that is not apart from
+ * its raw values is refused. An older reading reads its current form here.
+ */
+type RawRefused<N> = N extends ['held', ...unknown[]]
+    ? RawApart<N> extends true
+        ? false
+        : true
+    : N extends ['legacy', infer Current, unknown]
+      ? RawRefused<NodeOf<Current>>
+      : false
 
 /** The element of an `array` codec, or `never` for any other codec. */
 type ArrayElement<C> = C extends { readonly [elementMarker]?: infer E }
@@ -154,7 +214,11 @@ type ArrayElement<C> = C extends { readonly [elementMarker]?: infer E }
  * so the result is not `never`.
  */
 type MeetArrays<EA, EB> = MeetOfTwo<EA, EB> extends infer M
-    ? ArrayOver<([M] extends [never] ? typeof never : M) & AnyCodec>
+    ? [M] extends [never]
+        ? ArrayOver<typeof never>
+        : M extends AnyCodec
+          ? ArrayOver<M>
+          : never
     : never
 
 type MeetByDecoded<A, B> = [Decoded<A> & Decoded<B>] extends [never]
@@ -325,8 +389,8 @@ type MeetOfTwo<X, Y> = [TermOf<X>] extends [['never']]
                 : MeetOptions<X, Y>
 
 type MeetBelow<A, B> = BelowT<
-    OpenT<TermOf<Marks<A>>>,
-    OpenT<TermOf<Marks<B>>>,
+    OpenT<TermOf<Marks<A>>, ['raw']>,
+    OpenT<TermOf<Marks<B>>, ['raw']>,
     [],
     [],
     []
@@ -349,45 +413,50 @@ type FoldMeet<Fs extends readonly unknown[]> = Fs extends readonly [
 type ValidateMeet<Fs extends readonly unknown[]> = Fs extends readonly []
     ? ErrorMessage<'[meet] a meet is taken of one factor or more, and none was given'>
     : [AnyOpen<Fs[number]>] extends [never]
-      ? HeldRefusal<Fs> extends true
-          ? ErrorMessage<'[meet] a factor holds a `held` or an older part that fits neither side, and the two parts are apart in neither view. An opaque function decides which common rows relate one value, and the host cannot read the function. Meet only a part that one side fits'>
-          : unknown
-      : ErrorMessage<'[meet] a factor holds undeclared names through a `rest` codec, and the type of a meet reads no open block. Close every factor: give it no open key entry'>
+      ? FoldRefusal<Fs>
+      : ErrorMessage<'[meet] a factor holds undeclared names through a `rest` codec, and the type of a meet reads no open block. Close every factor: give it no open key entry, and name a declared `opaque` last'>
 
 /**
  * The type refuses a fold that reaches a `held` or an older part, as the run time does. `'u'` in one
  * direction is no refusal, because the type cannot decide the order. Two caller adapters meet at
  * `'u'`: the type cannot see whether they are one adapter or two, so the run time refuses the second.
- * A `held` part below a field of an object is refused at run time only.
+ * A `held` part below a field of an object is refused at run time only. An object that meets a
+ * declared `opaque` is open, so the type refuses the next factor of the fold.
  */
-type HeldRefusal<Fs extends readonly unknown[]> = Fs extends readonly [
+type FoldRefusal<Fs extends readonly unknown[]> = Fs extends readonly [
     infer A,
     infer B,
     ...infer R extends readonly unknown[],
 ]
     ? HeldPairRefused<A, B> extends true
-        ? true
-        : HeldRefusal<[MeetOfTwo<A, B>, ...R]>
-    : false
+        ? ErrorMessage<'[meet] a factor holds a `held` or an older part that fits neither side, and the two parts are apart in neither view. An opaque function decides which common rows relate one value, and the host cannot read the function. Meet only a part that one side fits'>
+        : R extends readonly []
+          ? unknown
+          : ValidateMeet<[MeetOfTwo<A, B>, ...R]>
+    : unknown
 /**
  * The refusal needs the two parts apart in neither view. A pair apart in one view shares no pair. A
  * `held` meets as `opened` reads it, so where a factor writes as a `held` the type reads both factors
  * open. An older reading over any other form is read closed: the type states no premise of its two
  * current forms, and an open reading refuses a meet that the run time builds.
  */
-type HeldPairRefused<A, B> = true extends
-    | WritesHeld<NodeOf<TermOf<Marks<A>>>>
-    | WritesHeld<NodeOf<TermOf<Marks<B>>>>
-    ? PairRefused<
-          OpenT<TermOf<Marks<A>>>,
-          OpenT<TermOf<Marks<B>>>,
-          [MeetBelow<A, B>, MeetBelow<B, A>]
-      >
-    : PairRefused<
-          TermOf<Marks<A>>,
-          TermOf<Marks<B>>,
-          [FitsCodec<A, B>, FitsCodec<B, A>]
-      >
+type HeldPairRefused<A, B> = [TermOf<Marks<B>>] extends [['opaq']]
+    ? RawRefused<NodeOf<TermOf<Marks<A>>>>
+    : [TermOf<Marks<A>>] extends [['opaq']]
+      ? RawRefused<NodeOf<TermOf<Marks<B>>>>
+      : true extends
+              | WritesHeld<NodeOf<TermOf<Marks<A>>>>
+              | WritesHeld<NodeOf<TermOf<Marks<B>>>>
+        ? PairRefused<
+              OpenT<TermOf<Marks<A>>>,
+              OpenT<TermOf<Marks<B>>>,
+              [MeetBelow<A, B>, MeetBelow<B, A>]
+          >
+        : PairRefused<
+              TermOf<Marks<A>>,
+              TermOf<Marks<B>>,
+              [FitsCodec<A, B>, FitsCodec<B, A>]
+          >
 type PairRefused<TA, TB, Below> = [NodeOf<TA>, NodeOf<TB>] extends [
     infer NA,
     infer NB,
@@ -562,6 +631,10 @@ export const meetParts = (a: Term, b: Term, walk: MeetWalk): Result<Term> => {
     if (common !== undefined) return termOfTerms(common)
     if (aBelow) return a
     if (bBelow) return b
+    const rawB = B.kind === 'opaq' ? rawAt(A, B) : undefined
+    if (rawB !== undefined) return meetParts(a, rawB, walk)
+    const rawA = A.kind === 'opaq' ? rawAt(B, A) : undefined
+    if (rawA !== undefined) return meetParts(rawA, b, walk)
     if (A.kind === 'list' && B.kind === 'list') return meetLists(A, B, walk)
     if (A.kind === 'set' && B.kind === 'set') {
         const elem = meetOfTwo(A.elem, B.elem, walk)
@@ -821,6 +894,24 @@ const isPartialIso = (root: Term): boolean => {
     return walk(root)
 }
 
+/**
+ * A declared `opaque` at the rows of `t`: the part that reads the rows of `t` as their raw values. The
+ * walk passes the one node `raw` down. A new node at each level would be a new pair at each level, and
+ * the meet of a recursive codec would not end.
+ */
+const rawAt = (t: Term, raw: TermNode<'opaq'>): Term | undefined => {
+    if (t.kind === 'object')
+        return { kind: 'object', body: { fields: {}, rest: raw } }
+    if (t.kind === 'list')
+        return { kind: 'list', pre: [], suf: [], spread: raw }
+    if (t.kind === 'set') return { kind: 'set', elem: raw }
+    return t.kind === 'held' &&
+        nodeOf(t.inner).kind !== 'opaq' &&
+        readsRaw(t.inner)
+        ? t.inner
+        : undefined
+}
+
 export const refined = (
     r: TermNode<'refine'>,
     inner: () => Result<Term>,
@@ -1002,7 +1093,8 @@ const meetObjects = (
 }
 
 /**
- * Each rule reads the node behind each `ref`. So a thunk changes no meet.
+ * Each rule reads the node behind each `ref`. So a thunk changes no meet. The open block states
+ * nothing, so the other side is the answer. A declared `opaque` states the raw value of each row.
  */
 export const meetOfTwo = (
     first: Term,
@@ -1014,8 +1106,10 @@ export const meetOfTwo = (
     }
     const A = nodeOf(first)
     const B = nodeOf(second)
-    if (B.kind === 'opaq') return first
-    if (A.kind === 'opaq') return second
+    const states = (t: Term) =>
+        t.kind !== 'opaq' || (walk.order === 'pairs' && t !== openBlock)
+    if (!states(B)) return first
+    if (!states(A)) return second
     // The walk meets a recursive pair again. That pair is a `ref` to its own meet, bound when the walk
     // returns.
     const entered = walk.entered.get(A) ?? new Map<Term, RefSlot>()
@@ -1135,11 +1229,7 @@ export const meetResult = (factors: readonly AnyCodec[]): Result<AnyCodec> => {
         scan: for (const [at, left] of terms.entries()) {
             for (const [to, right] of terms.entries()) {
                 if (to <= at) continue
-                const met = meetOfTwo(
-                    left,
-                    right,
-                    walkAt(asComposed, 'relation'),
-                )
+                const met = meetOfTwo(left, right, walkAt(asComposed, 'pairs'))
                 if (failed(met)) {
                     refusal ??= met
                     continue
@@ -1163,9 +1253,10 @@ export const meetResult = (factors: readonly AnyCodec[]): Result<AnyCodec> => {
 }
 
 /**
- * Each factor reads open: a closed object holds each undeclared name at `opaque`. A fill that one
- * factor declares becomes a required slot, because the fill and the open slot of the other factor
- * share no absent row.
+ * Each factor reads open: a closed object states nothing at an undeclared name. A declared `opaque`
+ * is the identity codec, so the meet reads a row only where the other factors read its raw value. A
+ * fill that one factor declares becomes a required slot, because the fill and the open slot of the
+ * other factor share no absent row.
  *
  * Each order of the factors gives one answer: a pair that holds no common value empties the meet,
  * whatever another pair refuses.
