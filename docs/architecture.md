@@ -884,13 +884,14 @@ whose caller views share no value, meet at `never`, because each view is a proje
 relation. A refinement meets as the refinement of the meet of its inner term, whatever adapter the
 other side holds, because a pair of the meet has one value. A `held` meets only a part that it lies
 below: an opaque function decides which common rows relate one value. An older reading writes as its
-current form, and reads the older pairs of a value that the current form writes. Two older readings
-meet at the older reading of the meets of their two forms, and an older reading meets a term at the
-meet of its current form. The rule has two premises: each value that both sides write goes to one
-attribute, and the term, or each of the two current forms, holds no older reading. Without the first
-premise, a pair that both sides read can hold a value that no common pair writes. Without the second
-premise, the meet can miss a pair that both sides read. The meet refuses there. The model has no
-term for the meet at a shared name.
+current form, and reads as a choice of its forms, each at the values that the current form writes.
+The meet distributes over the choice: the meet of the two current forms, then the meet of each other
+pair of read forms. Each form reads its own names, as an option of a union does, so the meet can
+read a row that holds a name of an older form alone. The rule has one premise: the two current forms
+write each common value to one attribute. The premise decides only at a value that a pair with an
+older form can share. Without the premise, the meet can read a value that no common pair writes, so
+the meet refuses. A factor that lies below the other stays the meet, also where the other factor is
+an older reading. The model has no term for the meet at a shared name.
 
 The prism inventory is partial on both sides on purpose. The gaps are the constructions that are
 not one payload between one pair: the numeric constructor, where the numeral gate stops the

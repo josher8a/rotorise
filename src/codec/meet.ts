@@ -34,7 +34,7 @@ import type {
     UnionCodec,
 } from './scope'
 import { dissectionOf } from './scope'
-import { agreesWrite, alignedRows, callerApart, storedApart } from './scoped'
+import { agreesMet, alignedRows, callerApart, storedApart } from './scoped'
 import type { FocusAt, RootOf } from './scopePath'
 import { isLocated, restrictResult } from './scopePath'
 import type { HasPlace } from './scopeSlice'
@@ -79,8 +79,9 @@ import {
     sameAdapter,
     sameOrigin,
     unboundRefs,
+    withDef,
 } from './term'
-import { sameLiteral } from './value'
+import { own, sameLiteral } from './value'
 
 /**
  * The meet of two slots at one name. The type reads no fill value, so the run time decides where
@@ -553,41 +554,16 @@ export const meetParts = (a: Term, b: Term, walk: MeetWalk): Result<Term> => {
     }
     // Parts apart in the stored view or the caller view share no pair, so the meet is the bottom.
     // The caller view reads each side at its reading: an open side holds more values.
-    if (storedApart(A, B) || callerApart(readA, readB)) return bottom
+    if (storedApart(readA, readB) || callerApart(readA, readB)) return bottom
     if (A.kind === 'refine') {
         return refined(A, () => meetOfTwo(A.inner, b, walk))
     }
     if (B.kind === 'refine') {
         return refined(B, () => meetOfTwo(a, B.inner, walk))
     }
-    // An older reading writes as its current form, and reads the pairs of its older form whose value
-    // the current form writes. The meet reads a pair where both sides read it, so each pair that it
-    // reads needs a value that it writes. Where each value that both sides write goes to one
-    // attribute, and the other side holds no older reading, an older pair of a value that both write is
-    // a pair of both current forms. An older reading of the other side reads a row that it does not
-    // write, and the meet of the current forms can miss that row. Two older readings meet at the older
-    // reading of the meets of their two forms, and an older reading meets a term at the meet of its
-    // current form. Otherwise the meet refuses, because a common pair can hold a value that no common
-    // pair writes, or the meet can miss a common pair.
-    if (A.kind === 'legacy' && B.kind === 'legacy') {
-        if (
-            agreesWrite(A.inner, B.inner) &&
-            holdsNoOlderReading(A.inner) &&
-            holdsNoOlderReading(B.inner)
-        )
-            return andThen(meetOfTwo(A.inner, B.inner, walk), (inner) =>
-                holdsNoValue(inner)
-                    ? bottom
-                    : andThen(meetOfTwo(A.from, B.from, walk), (from) =>
-                          holdsNoValue(from) ? inner : legacyTerm(inner, from),
-                      ),
-            )
-    } else if (A.kind === 'legacy') {
-        if (agreesWrite(A.inner, b) && holdsNoOlderReading(b))
-            return meetOfTwo(A.inner, b, walk)
-    } else if (B.kind === 'legacy') {
-        if (agreesWrite(a, B.inner) && holdsNoOlderReading(a))
-            return meetOfTwo(a, B.inner, walk)
+    if (A.kind === 'legacy' || B.kind === 'legacy') {
+        const met = meetReadings(a, b, walk)
+        if (met !== undefined) return met
     }
     for (const one of [A, B]) {
         if (one.kind === 'held' || one.kind === 'legacy') {
@@ -603,13 +579,228 @@ export const meetParts = (a: Term, b: Term, walk: MeetWalk): Result<Term> => {
     )
 }
 
-/** Whether a term holds no `legacy` that a read of the term runs, at any depth. */
-const holdsNoOlderReading = (root: Term): boolean => {
+/** The read forms of a term: its current form, then each older form. A term with no older form has one read form. */
+const readingsOf = (t: Term): readonly [Term, ...Term[]] => {
+    const n = nodeOf(t)
+    return n.kind === 'legacy' ? [...readingsOf(n.inner), n.from] : [t]
+}
+
+/**
+ * The meet where a factor is a `legacy`. A `legacy` writes as its current form, and reads as a choice of its read
+ * forms, each at the values that the current form writes. The meet distributes over the choice: the meet of
+ * the two current forms, then the meet of each other pair of read forms.
+ *
+ * The premise: the two current forms write each common value to one attribute. Otherwise the meet can read a value that
+ * the meet does not write. The premise decides only at a value that a pair with an older form can share. The answer
+ * is `undefined` where the premise is not shown.
+ */
+const meetReadings = (
+    a: Term,
+    b: Term,
+    walk: MeetWalk,
+): Result<Term> | undefined => {
+    const [mine, theirs] = walk.readings
+    const [currentA, ...restA] = readingsOf(a)
+    const [currentB, ...restB] = readingsOf(b)
+    const oldersA = adding(currentA, restA, mine, walk)
+    const oldersB = adding(currentB, restB, theirs, walk)
+    const pairs = [
+        ...oldersB.map((older) => [currentA, older] as const),
+        ...oldersA.flatMap((older) =>
+            [currentB, ...oldersB].map((other) => [older, other] as const),
+        ),
+    ]
+    // Whether a value of the two current options can be a value of the pair.
+    const shares = (x: Term, y: Term, oneA: Term, oneB: Term): boolean =>
+        !storedApart(readAs(x, mine), readAs(y, theirs)) &&
+        !callerApart(readAs(x, mine), readAs(oneA, mine)) &&
+        !callerApart(readAs(y, theirs), readAs(oneB, theirs))
+    const settled = optionsOf(currentA).every((oneA) =>
+        optionsOf(currentB).every(
+            (oneB) =>
+                agreesMet(readAs(oneA, mine), readAs(oneB, theirs)) ||
+                !pairs.some(([p, q]) =>
+                    optionsOf(p).some((x) =>
+                        optionsOf(q).some((y) => shares(x, y, oneA, oneB)),
+                    ),
+                ),
+        ),
+    )
+    if (!settled) return undefined
+    const met = meetOfTwo(currentA, currentB, walk)
+    if (failed(met)) return met
+    if (holdsNoValue(met)) return bottom
+    let sofar = met
+    for (const [p, q] of pairs) {
+        if (p === currentA && addsNoPair(p, q, mine)) continue
+        if (q === currentB && addsNoPair(q, p, theirs)) continue
+        const from = meetOfTwo(
+            p === currentA
+                ? within(p, currentB, (x, y) => meetOfTwo(x, y, walk))
+                : p,
+            q === currentB
+                ? within(q, currentA, (x, y) => meetOfTwo(y, x, walk))
+                : q,
+            walk,
+        )
+        if (failed(from)) return from
+        if (!holdsNoValue(from)) sofar = legacyTerm(sofar, from)
+    }
+    return sofar
+}
+
+/** The options of the older forms that can add a pair: an option below an option of the current form adds none. */
+const adding = (
+    current: Term,
+    olders: readonly Term[],
+    reading: MeetReading,
+    walk: MeetWalk,
+): readonly Term[] =>
+    olders.flatMap((older) => {
+        const kept = optionsOf(older).filter(
+            (one) =>
+                !optionsOf(current).some(
+                    (other) =>
+                        (reading === 'written' || declaresNames(other, one)) &&
+                        below(
+                            readAs(one, reading),
+                            readAs(other, reading),
+                            walk.order,
+                        ),
+                ),
+        )
+        return kept.length === 0 ? [] : [termOfTerms(kept)]
+    })
+
+/**
+ * Whether a current form adds no pair beside an older form of the other side, under the premise of `meetReadings`.
+ * A partial isomorphism writes each value to the attribute that it read, so the two current forms share the pair.
+ * An open object reads an undeclared name at any attribute, so the form must declare each name of the older form.
+ */
+const addsNoPair = (
+    current: Term,
+    older: Term,
+    reading: MeetReading,
+): boolean =>
+    isPartialIso(current) &&
+    (reading === 'written' || declaresNames(current, older))
+
+/** Whether `t` declares each name that `other` declares, at each position that the two share. */
+const declaresNames = (t: Term, other: Term): boolean => {
+    const T = nodeOf(t)
+    const O = nodeOf(other)
+    if (T.kind === 'union')
+        return T.options.every((one) => declaresNames(one, O))
+    if (O.kind === 'union')
+        return O.options.every((one) => declaresNames(T, one))
+    if (O.kind === 'legacy')
+        return declaresNames(T, O.inner) && declaresNames(T, O.from)
+    if (O.kind === 'refine') return declaresNames(T, O.inner)
+    if (T.kind === 'object' && O.kind === 'object') {
+        const { fields, rest } = T.body
+        return (
+            rest !== undefined ||
+            (O.body.rest === undefined &&
+                Object.entries(O.body.fields).every(([name, field]) => {
+                    const mine = own(fields, name)
+                    return (
+                        mine !== undefined && declaresNames(mine.def, field.def)
+                    )
+                }))
+        )
+    }
+    if (T.kind === 'list' && O.kind === 'list')
+        return alignedRows(
+            T.pre,
+            T.spread,
+            T.suf,
+            O.pre,
+            O.spread,
+            O.suf,
+        ).every(([ls, rs]) =>
+            ls.every((one, at) => {
+                const there = rs[at]
+                return there === undefined || declaresNames(one, there)
+            }),
+        )
+    return true
+}
+
+/**
+ * The current form `t` at the values that the other current form writes too. A leaf that is a partial isomorphism is
+ * the meet of the two there. Any other position keeps its form, and `t` gains no name of the other side.
+ * Each term between the result and `t` gives one meet.
+ */
+const within = (
+    t: Term,
+    other: Term,
+    meetAt: (one: Term, there: Term) => Result<Term>,
+): Term => {
+    const T = nodeOf(t)
+    const O = nodeOf(other)
+    const optionsAt = (options: readonly Term[]): Term =>
+        termOfTerms(options.filter((one) => !holdsNoValue(one)))
+    if (T.kind === 'union')
+        return optionsAt(T.options.map((one) => within(one, O, meetAt)))
+    if (T.kind === 'object' || T.kind === 'list') {
+        if (O.kind === 'union')
+            return optionsAt(O.options.map((one) => within(T, one, meetAt)))
+        if (O.kind === 'legacy' || O.kind === 'refine')
+            return within(T, O.inner, meetAt)
+        if (T.kind === 'object' && O.kind === 'object') {
+            const fields: Record<string, Field> = {}
+            for (const [name, field] of Object.entries(T.body.fields)) {
+                const there = own(O.body.fields, name)
+                setOwn(
+                    fields,
+                    name,
+                    there === undefined
+                        ? field
+                        : withDef(field, within(field.def, there.def, meetAt)),
+                )
+            }
+            return { ...T, body: { ...T.body, fields } }
+        }
+        if (
+            T.kind === 'list' &&
+            O.kind === 'list' &&
+            T.pre.length === O.pre.length &&
+            T.suf.length === O.suf.length
+        ) {
+            const at = (one: Term, there: Term | undefined): Term =>
+                there === undefined ? one : within(one, there, meetAt)
+            return {
+                ...T,
+                pre: T.pre.map((one, i) => at(one, O.pre[i])),
+                ...(T.spread === undefined
+                    ? {}
+                    : { spread: at(T.spread, O.spread) }),
+                suf: T.suf.map((one, i) => at(one, O.suf[i])),
+            }
+        }
+        return t
+    }
+    if (!isPartialIso(T)) return t
+    const met = meetAt(t, other)
+    return failed(met) ? t : met
+}
+
+/** Whether the read is the inverse of the write. An older reading and a `fill` each read a row that no write gives. */
+const isPartialIso = (root: Term): boolean => {
     const seen = new Set<Term>()
     const walk = (t: Term): boolean => {
         if (seen.has(t)) return true
         seen.add(t)
-        return t.kind !== 'legacy' && childrenOf(t, 'wire').every(walk)
+        return (
+            t.kind !== 'legacy' &&
+            !(
+                t.kind === 'object' &&
+                Object.values(t.body.fields).some(
+                    (field) => field.mark === 'fill',
+                )
+            ) &&
+            childrenOf(t, 'wire').every(walk)
+        )
     }
     return walk(root)
 }

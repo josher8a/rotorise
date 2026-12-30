@@ -5,6 +5,8 @@
  * of the meet is in `meet-type.spec.ts`.
  */
 import { describe, expect, expectTypeOf, it } from 'vitest'
+import type { AttributeValue } from '../../attribute'
+import { codecOfTerm } from '../../capabilities'
 import type { AnyCodec, Decoded } from '../../codec'
 import {
     array,
@@ -34,7 +36,7 @@ import {
     undefinable,
     union,
 } from '../../codec'
-import { binary, dynamoNumber } from '../../prisms'
+import { dynamoNumber } from '../../prisms'
 import { failed, orThrow } from '../../result'
 import {
     arbitraryOf,
@@ -1281,12 +1283,7 @@ describe('a factor of a product that holds no common value', () => {
     const stored = () =>
         legacy({
             current: object({ a: undefinable(decimal) }),
-            older: held(binary, {
-                encode: () => new Uint8Array(),
-                decode: () => {
-                    throw new Error('the old format is gone')
-                },
-            }),
+            older: object({ a: string }),
         })
     const meetAt = (a: AnyCodec, b: AnyCodec): AnyCodec =>
         (meet as (a: AnyCodec, b: AnyCodec) => AnyCodec)(a, b)
@@ -1304,6 +1301,10 @@ describe('a factor of a product that holds no common value', () => {
      * the open blocks refuse.
      */
     it('meets two objects at never where one required name holds no common value, whatever name the walk reaches first', () => {
+        // the part refuses alone, so the answer `never` below comes from the empty factor
+        expect(() =>
+            meetAt(object({ b: inner }), object({ b: stored() })),
+        ).toThrow(CodecError)
         const vFirst: AnyCodec = object({ v: dynamoNumber, b: inner })
         const bFirst: AnyCodec = object({ b: inner, v: dynamoNumber })
         const right: AnyCodec = object({ b: stored() }, [
@@ -1359,7 +1360,7 @@ describe('a factor of a product that holds no common value', () => {
             [
                 object({ b: stored() }),
                 object({ v: dynamoNumber, b: inner }),
-                object({ b: stored() }, [string, optional(string)]),
+                object({ b: inner }, [string, optional(string)]),
             ],
         ]
         for (const factors of cases)
@@ -1434,5 +1435,163 @@ describe('the meet of an older reading reads each pair that both sides read, and
                         a: '1',
                     })
             }
+    })
+
+    /** The two orders of the factors. A meet reads one set of rows in both. */
+    const bothOrders = (a: AnyCodec, b: AnyCodec) =>
+        [meetAt(a, b), meetAt(b, a)].map((met) =>
+            codecOfTerm<unknown, AttributeValue>(termOf(met)),
+        )
+    const S = (text: string) => ({ S: text })
+    const N = (text: string) => ({ N: text })
+    const M = (fields: Record<string, AttributeValue>) => ({ M: fields })
+
+    it('meets an older reading of two equal forms as the form, where the other side declares fewer names', () => {
+        const form = () => object({ v: string, a: string('1', 'x') })
+        const other = object({ a: string('1', 'y') })
+        expect(defOf(meetAt(older(form(), form()), other))).toEqual(
+            defOf(meetAt(form(), other)),
+        )
+        expect(defOf(meetAt(other, older(form(), form())))).toEqual(
+            defOf(meetAt(other, form())),
+        )
+    })
+
+    it('reads the older form of a name that the other side does not declare', () => {
+        const a = string('1', 'x')
+        const aged = older(object({ n: string, a }), object({ n: decimal, a }))
+        for (const met of bothOrders(aged, object({ a: string('1', 'y') }))) {
+            const value = { n: '1', a: '1' }
+            expect(met.decode(M({ n: N('1'), a: S('1') }))).toEqual(value)
+            expect(met.encode(value)).toEqual(M({ n: S('1'), a: S('1') }))
+            expect(failed(met.decode(M({ n: N('1'), a: S('x') })))).toBe(true)
+        }
+    })
+
+    it('reads the older form of a name that one option of the current form declares and the option that holds the older form does not', () => {
+        const aged = older(string, decimal)
+        const one = string('1')
+        const left = older(
+            union([
+                object({ x: one, y: decimal('1'), n: one }),
+                object({ y: aged } as never),
+            ]),
+            object({ x: aged, y: one } as never),
+        )
+        for (const met of bothOrders(left, object({ n: one }))) {
+            const row = M({ x: S('1'), y: S('1'), n: S('1') })
+            expect(met.decode(row)).toEqual({ x: '1', y: '1', n: '1' })
+        }
+    })
+
+    it('reads the absent row that an older form and the other side both fill, and requires the name where the other side does not fill', () => {
+        const left = older(
+            object({ a: string('1', 'x') }),
+            object({ a: fill(string('1', 'x'), '1') }),
+        )
+        const filled = object({ a: fill(string('1', 'y'), '1') })
+        for (const met of bothOrders(left, filled)) {
+            expect(met.decode(M({}))).toEqual({ a: '1' })
+            expect(met.encode({ a: '1' })).toEqual(M({ a: S('1') }))
+            expect(failed(met.decode(M({ a: S('x') })))).toBe(true)
+        }
+        const required = object({ a: string('1', 'y') })
+        for (const met of bothOrders(left, required))
+            expect(defOf(met)).toEqual(defOf(object({ a: string('1') })))
+    })
+
+    it('reads no row that a side refuses, where one option of a current form fills a name and another option requires it', () => {
+        const x = string('1', '2')
+        const y = string('1')
+        const left = older(
+            union([
+                object({ x: string('1'), y: fill(y, '1') }),
+                object({ x: string('2'), y }),
+            ]),
+            object({ x: nullable(never) }),
+        )
+        const right = older(object({ x, y }), object({ x, y: fill(y, '1') }))
+        for (const met of bothOrders(left, right)) {
+            expect(met.decode(M({ x: S('1') }))).toEqual({ x: '1', y: '1' })
+            // the left side reads `x: 2` only beside `y`
+            expect(failed(left.decode(M({ x: S('2') })))).toBe(true)
+            expect(failed(met.decode(M({ x: S('2') })))).toBe(true)
+        }
+    })
+
+    it('reads each pair of read forms of a chain of older readings, and the two tiers give one answer', () => {
+        const chain = older(older(string('1', 'x'), decimal), boolean)
+        const other = older(older(string('1', 'y'), boolean), decimal)
+        for (const met of bothOrders(chain, other)) {
+            // the shadow of the suite compares the compiled read of an item with the interpreter
+            const row = item(object({ k: met }))
+            expect(row.encode({ k: '1' })).toEqual({ k: S('1') })
+            expect(row.decode({ k: S('1') })).toEqual({ k: '1' })
+            expect(row.decode({ k: N('1') })).toEqual({ k: '1' })
+            for (const k of [S('x'), S('y'), N('2'), { BOOL: true }])
+                expect(failed(row.decode({ k }))).toBe(true)
+        }
+    })
+
+    it('asks for one attribute only at a value that an older form can read', () => {
+        // the two current forms write `{ k: 'a', p: '1' }` to two attributes
+        const current = object({ k: string('a', 'b'), p: string('1', 'q') })
+        const other = union([
+            object({
+                k: string('a'),
+                p: union([string('q'), decimal('1')]),
+            }),
+            object({ k: string('b'), p: string('1', 'q') }),
+        ])
+        const apart = older(
+            current,
+            object({ k: string('b'), p: decimal('1') }),
+        )
+        for (const met of bothOrders(apart, other)) {
+            const row = M({ k: S('b'), p: N('1') })
+            expect(met.decode(M({ k: S('a'), p: S('q') }))).toEqual({
+                k: 'a',
+                p: 'q',
+            })
+            expect(failed(met.decode(M({ k: S('a'), p: S('1') })))).toBe(true)
+            // the other side reads no number at `k: 'b'`
+            expect(failed(met.decode(row))).toBe(true)
+        }
+        const shared = older(
+            current,
+            object({ k: string('a'), p: decimal('1') }),
+        )
+        expect(refuses(() => meetAt(shared, other))).toBe(true)
+        expect(refuses(() => meetAt(other, shared))).toBe(true)
+    })
+
+    it('meets a caller adapter of an older form that the current form of the other side writes apart from', () => {
+        const same = { encode: (v: string) => v, decode: (v: string) => v }
+        const p = held(decimal, opaque, same as never) as unknown as AnyCodec
+        const a = string('1', 'x')
+        const left = older(object({ p: string, a }), object({ p, a } as never))
+        const right = object({
+            p: union([string, number]),
+            a: fill(string('1', 'y'), '1'),
+        })
+        for (const met of bothOrders(left, right)) {
+            const row = M({ p: S('z'), a: S('1') })
+            expect(met.decode(row)).toEqual({ p: 'z', a: '1' })
+            expect(met.encode({ p: 'z', a: '1' })).toEqual(row)
+        }
+    })
+
+    it('meets a refinement and an object that declares fewer names', () => {
+        const form = object({ v: string, a: string('1', 'x') })
+        const other = object({ a: string('1', 'y') })
+        const fine = refine(
+            form,
+            (value): value is Decoded<typeof form> => value.v.length > 0,
+        )
+        for (const met of bothOrders(fine, other)) {
+            const row = M({ v: S('z'), a: S('1') })
+            expect(met.decode(row)).toEqual({ v: 'z', a: '1' })
+            expect(failed(met.decode(M({ v: S('z'), a: S('x') })))).toBe(true)
+        }
     })
 })

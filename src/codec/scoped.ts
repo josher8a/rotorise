@@ -743,6 +743,7 @@ type Agreement = Ctx & {
     readonly viewL: Side
     readonly viewR: Side
     readonly one: boolean
+    readonly unit: boolean
 }
 
 /**
@@ -768,8 +769,21 @@ export const agreesRead = (x: Term, y: Term): boolean =>
 export const agreesWrite = (x: Term, y: Term): boolean =>
     agreesAt('write', x, y, true)
 
+/**
+ * The write half of two factors of a meet. `opaque` is the unit of the meet, so each term agrees with it: an object that
+ * is read open holds `opaque` at a name that it does not declare, and that name decides nothing.
+ */
+export const agreesMet = (x: Term, y: Term): boolean =>
+    agreesAt('write', x, y, true, true)
+
 /** `scoped` says whether the two options are two roots of one flat scope. */
-const agreesAt = (half: Half, x: Term, y: Term, scoped: boolean): boolean => {
+const agreesAt = (
+    half: Half,
+    x: Term,
+    y: Term,
+    scoped: boolean,
+    unit = false,
+): boolean => {
     const mode: Mode = half === 'write' ? 'caller' : 'stored'
     const sidesOf = (m: Mode): readonly [Side, Side] | undefined => {
         if (scoped) return sharedSidesOf(x, y, m)
@@ -786,7 +800,7 @@ const agreesAt = (half: Half, x: Term, y: Term, scoped: boolean): boolean => {
     const diagonal: Table = scoped ? left.bodies.map((_, j) => [j, j]) : []
     return walkOf(
         agreeRow,
-        (c): Agreement => ({ ...c, half, viewL, viewR, one: scoped }),
+        (c): Agreement => ({ ...c, half, viewL, viewR, one: scoped, unit }),
         left,
         right,
     )(
@@ -818,7 +832,11 @@ const heldIn = (half: Half, side: Side, at: At): At =>
  * are bounded by the top. Two positions that share no datum agree, and so do the two positions inside
  * which their `held`s act, and the two views of the half.
  */
+const isOpaqueAt = (at: At): boolean =>
+    at.kind === 'term' && at.def.kind === 'opaq'
+
 const agreeBase = (k: Agreement, l: At, r: At): boolean =>
+    (k.unit && (isOpaqueAt(l) || isOpaqueAt(r))) ||
     isNeverAt(l) ||
     isNeverAt(r) ||
     (belowTopAt(k.left, l) && belowTopAt(k.right, r)) ||
