@@ -9,7 +9,8 @@
  * option stays in the type of `narrow` and in the type of `drop`, so each type holds each value that
  * the run time keeps.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, expectTypeOf, it } from 'vitest'
+import type { Decoded } from '../../codec'
 import {
     array,
     at,
@@ -28,10 +29,12 @@ import {
     path,
     preconditions,
     ref,
+    refine,
     scope,
     set,
     spread,
     string,
+    termOf,
     union,
 } from '../../codec'
 
@@ -93,6 +96,25 @@ describe('drop', () => {
         expect(drop(AB, P).encode({ k: 'B', x: 1 })).not.toBeInstanceOf(
             CodecError,
         )
+    })
+
+    it('narrow keeps and drop drops an option that a refined pattern with fewer names meets, as for the plain pattern', () => {
+        const Wide = object({ v: string, a: string('1', 'x') })
+        const Few = object({ a: string('1', 'y') })
+        const Refined = refine(Few, (few): few is typeof few => few.a === '1')
+        const value = { v: 'q', a: '1' } as const
+        for (const kept of [narrow(Wide, Few), narrow(Wide, Refined)])
+            expect(kept.encode(value)).toEqual({
+                M: { v: { S: 'q' }, a: { S: '1' } },
+            })
+        const kept = narrow(Wide, Refined)
+        expectTypeOf<Decoded<typeof kept>>().toEqualTypeOf<
+            Decoded<typeof Wide>
+        >()
+        const rest = drop(Wide, Refined)
+        expectTypeOf<Decoded<typeof rest>>().toBeNever()
+        expect(termOf(rest).kind).toBe('never')
+        expect(termOf(drop(Wide, Few)).kind).toBe('never')
     })
 
     it('drop takes a pattern that is no object', () => {

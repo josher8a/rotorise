@@ -893,11 +893,13 @@ export type OpenT<T> = T extends ['object', ['mk', infer F, infer W]]
           ]
         : T extends ['held', infer S, infer I, ...infer R]
           ? ['held', S, OpenT<I>, ...R]
-          : T extends ['legacy', infer I, infer F]
-            ? ['legacy', OpenT<I>, OpenT<F>]
-            : T extends ['scope', infer D, infer K]
-              ? ['scope', { [N in keyof D]: OpenT<D[N]> }, K]
-              : T
+          : T extends ['refine', infer I, ...infer R]
+            ? ['refine', OpenT<I>, ...R]
+            : T extends ['legacy', infer I, infer F]
+              ? ['legacy', OpenT<I>, OpenT<F>]
+              : T extends ['scope', infer D, infer K]
+                ? ['scope', { [N in keyof D]: OpenT<D[N]> }, K]
+                : T
 
 /**
  * The caller view of a term, as `viewAt` reads it at run time: a `held` node is its outer term, the

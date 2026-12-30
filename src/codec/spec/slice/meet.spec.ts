@@ -1594,4 +1594,78 @@ describe('the meet of an older reading reads each pair that both sides read, and
             expect(failed(met.decode(M({ v: S('z'), a: S('x') })))).toBe(true)
         }
     })
+
+    describe('a refinement of an object that declares fewer names', () => {
+        const wide = object({ v: string, a: string('1', 'x') })
+        const narrow = object({ a: string('1', 'y') })
+        const other = object({ a: string('z') })
+        const all = (c: AnyCodec): AnyCodec =>
+            codecOfTerm({
+                kind: 'refine',
+                inner: termOf(c),
+                q: { is: () => true, what: 'any value' },
+            })
+        const row = (a: string) => M({ v: S('q'), a: S(a) })
+        const cases: [
+            string,
+            (refined: (c: AnyCodec) => AnyCodec) => [AnyCodec, AnyCodec],
+            (at: AttributeValue) => AttributeValue,
+        ][] = [
+            ['at the root', (r) => [wide, r(narrow)], (at) => at],
+            ['at both sides', (r) => [r(wide), r(narrow)], (at) => at],
+            [
+                'below a field',
+                (r) => [object({ f: wide }), object({ f: r(narrow) } as never)],
+                (at) => M({ f: at }),
+            ],
+            [
+                'below a list',
+                (r) => [list(wide), list(r(narrow))],
+                (at) => ({ L: [at] }),
+            ],
+            [
+                'over a union',
+                (r) => [wide, r(union([narrow, other]))],
+                (at) => at,
+            ],
+            [
+                'over an older reading',
+                (r) => [wide, r(older(narrow, other))],
+                (at) => at,
+            ],
+        ]
+
+        it.each(cases)(
+            'that refuses no value reads and writes as the meet of its inner term: %s',
+            (_name, pair, place) => {
+                const plain = bothOrders(...pair((c) => c))
+                const refined = bothOrders(...pair(all))
+                for (const [at, met] of refined.entries()) {
+                    const value = met.decode(place(row('1')))
+                    expect(failed(value)).toBe(false)
+                    expect(value).toEqual(plain[at]?.decode(place(row('1'))))
+                    expect(met.encode(value)).toEqual(place(row('1')))
+                    // one side alone reads each of these rows
+                    for (const a of ['x', 'y'])
+                        expect(failed(met.decode(place(row(a))))).toBe(true)
+                }
+            },
+        )
+
+        it('reads the value of the meet, so a predicate that counts the names counts the names of both sides', () => {
+            const names = (count: number): AnyCodec =>
+                refine(
+                    narrow,
+                    (value): value is typeof value =>
+                        Object.keys(value).length === count,
+                )
+            for (const met of bothOrders(wide, names(2)))
+                expect(met.decode(row('1'))).toEqual({ v: 'q', a: '1' })
+            // the predicate holds at each value of its own inner term, and refuses each value of the meet
+            for (const met of bothOrders(wide, names(1))) {
+                expect(failed(met.decode(row('1')))).toBe(true)
+                expect(failed(met.encode({ v: 'q', a: '1' }))).toBe(true)
+            }
+        })
+    })
 })

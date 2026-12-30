@@ -132,9 +132,9 @@ type MeetCodecs<A, B> = [StoredMembers<A> & StoredMembers<B>] extends [never]
     ? never
     : [A, B] extends [AnyObjectCodec, AnyObjectCodec]
       ? MeetObjects<A, B>
-      : [FitsCodec<A, B>] extends ['t']
+      : [MeetBelow<A, B>] extends ['t']
         ? A
-        : [FitsCodec<B, A>] extends ['t']
+        : [MeetBelow<B, A>] extends ['t']
           ? B
           : [ArrayElement<A>] extends [never]
             ? MeetByDecoded<A, B>

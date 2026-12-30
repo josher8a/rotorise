@@ -23,7 +23,6 @@ export const opened = throughRefs((t, opened): Term => {
             }
         }
         case 'set':
-        case 'refine':
             return t
         default:
             return mapChildren(t, opened, 'wire')

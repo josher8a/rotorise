@@ -882,7 +882,9 @@ that lies below the other is the meet, and a union distributes only where neithe
 other. Two lists meet on their aligned rows. Two parts whose stored views share no attribute, or
 whose caller views share no value, meet at `never`, because each view is a projection of the
 relation. A refinement meets as the refinement of the meet of its inner term, whatever adapter the
-other side holds, because a pair of the meet has one value. A `held` meets only a part that it lies
+other side holds, because a pair of the meet has one value. The predicate reads the value of the
+meet, so a predicate that reads a name that its inner term does not declare can refuse the value.
+A `held` meets only a part that it lies
 below: an opaque function decides which common rows relate one value. An older reading writes as its
 current form, and reads as a choice of its forms, each at the values that the current form writes.
 The meet distributes over the choice: the meet of the two current forms, then the meet of each other

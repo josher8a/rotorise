@@ -182,6 +182,33 @@ describe('the type of a meet reads the values that the run time keeps', () => {
     })
 
     /**
+     * **The type reads both sides open, as the run time does.** A closed `{ c }` lies below an open
+     * `{ m? }`, and an open `{ c }` does not. So the meet holds the optional name of the other side.
+     */
+    it('holds an optional name that one side alone declares, for a refinement and for an older reading', () => {
+        const plain = object({ c: string })
+        const other = object({ m: optional(string) })
+        const refined = refine(plain, (v): v is typeof v => v.c !== '')
+        const aged = legacy({ current: plain, older: object({ c: decimal }) })
+        const row = { M: { c: { S: 'k' }, m: { S: 'z' } } }
+        const control = meet(plain, other)
+        const value: Decoded<typeof control> = { c: 'k', m: 'z' }
+        expect(control.decode(row)).toEqual(value)
+        const refinedFirst = meet(refined, other)
+        const one: Decoded<typeof refinedFirst> = { c: 'k', m: 'z' }
+        expect(refinedFirst.decode(row)).toEqual(one)
+        const refinedLast = meet(other, refined)
+        const two: Decoded<typeof refinedLast> = { c: 'k', m: 'z' }
+        expect(refinedLast.decode(row)).toEqual(two)
+        const agedFirst = meet(aged, other)
+        const three: Decoded<typeof agedFirst> = { c: 'k', m: 'z' }
+        expect(agedFirst.decode(row)).toEqual(three)
+        const agedLast = meet(other, aged)
+        const four: Decoded<typeof agedLast> = { c: 'k', m: 'z' }
+        expect(agedLast.decode(row)).toEqual(four)
+    })
+
+    /**
      * **A refinement meets through an adapter.** A pair of the meet is one row and one value that
      * both sides relate, so the predicate reads that value on either side. The meet refines the
      * other side by the predicate.

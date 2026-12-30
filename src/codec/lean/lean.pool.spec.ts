@@ -3326,15 +3326,20 @@ describe('fits is the order of the meet', () => {
         // only where one side holds no value
         expect(sampledNo).toBeGreaterThan(0)
         expect(disagree).toEqual([
+            'pool_0_19_4 rl',
+            'pool_0_19_7 rl',
+            'pool_0_21_1 lr',
             'pool_0_34_1 lr',
             'pool_0_39_1 lr',
             'pool_0_60_6 rl',
             'pool_0_64_5 rl',
             'pool_0_78_3 rl',
             'pool_0_84_2 rl',
+            'pool_0_90_0 rl',
             'pool_0_90_3 rl',
             'pool_0_94_3 lr',
             'pool_0_94_7 lr',
+            'pool_0_133_4 lr',
             'pool_0_136_4 rl',
             'pool_0_m lr',
             'pool_0_d133_2 lr',
@@ -3584,12 +3589,12 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
         }
         expect(broken).toEqual([])
         expect(count).toEqual({
-            pairs: 2741,
-            sameTerm: 2736,
+            pairs: 2727,
+            sameTerm: 2722,
             sameAccepts: 5,
             undecided: 0,
             bothRefused: 2,
-            skipped: 598,
+            skipped: 612,
         })
     })
 
@@ -3711,10 +3716,10 @@ describe('the algebraic laws of narrow and of the meet, over the pool', () => {
             triples: 380,
             pairRefused: 80,
             allRefused: 2,
-            sameTerm: 349,
+            sameTerm: 348,
             sameAccepts: 0,
             undecided: 0,
-            skipped: 29,
+            skipped: 30,
         })
     })
 
@@ -4413,7 +4418,7 @@ describe('arbitraryOf refuses a recursive codec that holds no finite value, and 
                 }
             }
         // the pin keeps the run from being vacuous: the one level of the type reads each such node
-        expect({ terms, empty }).toEqual({ terms: 22603, empty: 177 })
+        expect({ terms, empty }).toEqual({ terms: 23198, empty: 186 })
     })
 
     it('draws a value where the codec holds one, and refuses where it holds none, over the pool and the shapes', () => {
@@ -4439,10 +4444,10 @@ describe('arbitraryOf refuses a recursive codec that holds no finite value, and 
             else classes.refused++
         }
         expect({ codecs, ...classes }).toEqual({
-            codecs: 1924,
+            codecs: 1947,
             empty: 3,
-            drawn: 1853,
-            refused: 68,
+            drawn: 1869,
+            refused: 75,
         })
     })
 })
